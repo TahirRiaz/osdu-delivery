@@ -17,13 +17,13 @@ loaders with configuration.
 <tr>
 <td width="50%" valign="top">
 <h3>Why it exists</h3>
-<a href="https://www.youtube.com/watch?v=yffQyPOpJcA"><img src="https://img.youtube.com/vi/yffQyPOpJcA/maxresdefault.jpg" width="100%" alt="Stop building OSDU ingestion pipelines"></a>
-<br><strong><a href="https://www.youtube.com/watch?v=yffQyPOpJcA">Stop building OSDU ingestion pipelines</a></strong> (3:42). Start here.
+<a href="https://www.youtube.com/watch?v=2Jm4NTT7IpU"><img src="https://img.youtube.com/vi/2Jm4NTT7IpU/maxresdefault.jpg" width="100%" alt="Stop building OSDU ingestion pipelines"></a>
+<br><strong><a href="https://www.youtube.com/watch?v=2Jm4NTT7IpU">Stop building OSDU ingestion pipelines</a></strong> (3:42). Start here.
 </td>
 <td width="50%" valign="top">
 <h3>How it works</h3>
-<a href="https://www.youtube.com/watch?v=vxYiGkvaSLs"><img src="https://img.youtube.com/vi/vxYiGkvaSLs/maxresdefault.jpg" width="100%" alt="Architecture and data flow"></a>
-<br><strong><a href="https://www.youtube.com/watch?v=vxYiGkvaSLs">Architecture and data flow</a></strong> (6:18). No coding or OSDU knowledge needed.
+<a href="https://www.youtube.com/watch?v=5PzbekUe-4M"><img src="https://img.youtube.com/vi/5PzbekUe-4M/maxresdefault.jpg" width="100%" alt="Architecture and data flow"></a>
+<br><strong><a href="https://www.youtube.com/watch?v=5PzbekUe-4M">Architecture and data flow</a></strong> (6:18). No coding or OSDU knowledge needed.
 </td>
 </tr>
 </table>
@@ -44,7 +44,7 @@ loaders with configuration.
 - **An AI assistant that builds it with you.** Ask for a new data type and it reads the schema, drafts the mapping and
   opens a pull request for a person to review. It works from definitions and delivery metadata, and reads data only
   when asked, over what an approved AI context opens ([MCP guide](osdu/docs/reference/guides/mcp.md)). Where the EU AI
-  Act places it: [Is OSDU Delivery high-risk AI?](https://www.youtube.com/watch?v=-JwDR8WOWoQ) (7:38), an
+  Act places it: [Is OSDU Delivery high-risk AI?](https://www.youtube.com/watch?v=NKLt6CCzu48) (7:38), an
   interpretation, not legal advice.
 
 ## Try it
