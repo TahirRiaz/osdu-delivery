@@ -5,6 +5,17 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [1.0.8]
 
+### Mappings
+
+- **Staged records render with the file you are editing.** On a mapping's page (**Preview Mapping**), a staged record and
+  the Overview's rendered record are rendered with the text in your editor in place of the mapping the estate last
+  synced, and everything else as synced from main, so you see what the mapping makes of real rows before you commit it.
+  Nothing is written or sent. The dry run and the value checks still read the synced mapping
+  ([previewing a mapping](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode.md#previewing-a-mapping)).
+- **A record that would go out restricted until complete says so.** Its preview names the access restriction and the
+  values it goes without, `$restrictWhenMissing` at work before anything reaches OSDU
+  ([restricted access](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-restricted-access.md#finding-what-is-missing)).
+
 ### Templates
 
 - **Comparing two versions of a kind says which changes matter to your mappings.** Compare versions weighs every change

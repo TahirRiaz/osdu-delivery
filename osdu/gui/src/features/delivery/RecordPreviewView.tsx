@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
-  Ban, CircleCheck, CircleMinus, CirclePause, CirclePlus, Download, ExternalLink, FileWarning, Info, RefreshCw, SearchX, TriangleAlert,
+  Ban, CircleCheck, CircleMinus, CirclePause, CirclePlus, Download, ExternalLink, FileWarning, Info, Lock, RefreshCw, SearchX, TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -15,6 +15,7 @@ import { DataTable, type Column } from "@/components/DataTable";
 import { ExplainMark, ExplainTip } from "@/components/ExplainTip";
 import { IdChip } from "@/components/IdChip";
 import { IconAction } from "@/components/IconAction";
+import { StatePill } from "@/components/StatusBadge";
 import { RelativeTime } from "@/components/RelativeTime";
 import { TruncatedText } from "@/components/TruncatedText";
 import { useScrollFit } from "@/hooks/useScrollFit";
@@ -30,6 +31,7 @@ import {
   type DeliveryPreviewFile,
   type DeliveryPreviewPayloadPart,
   type DeliveryPreviewReference,
+  type DeliveryPreviewRestriction,
   type DeliveryPreviewSearch,
   type DeliveryPreviewStep,
   type DeliveryRecordPreview,
@@ -41,7 +43,7 @@ import { RecordStatusBadge } from "./DeliveryBadges";
 import { LedgerStanding } from "./LedgerStanding";
 import { Fact, FactGrid, NoFact } from "./Facts";
 import { IssueMessage } from "./IssueMessage";
-import { assertionHoldText, heldByAssertion, wouldHold } from "./previewHolds";
+import { assertionHoldText, heldByAssertion, restrictionExplained, restrictionText, wouldHold } from "./previewHolds";
 import { RecordName } from "./RecordName";
 import { SchemaCheckPane } from "./SchemaCheckView";
 import { schemaMatchVisual } from "./dryRun";
@@ -110,6 +112,21 @@ export function HoldReasons({ document, testId }: { document: DeliveryPreviewDoc
       {document.holds.map((hold) => <IssueMessage key={hold} text={hold} compact />)}
       {heldByAssertion(document) && <span className="text-[12px] leading-5" data-testid={`${testId}-assertion`}>{assertionHoldText(document)}</span>}
     </div>
+  );
+}
+
+/**
+ * A previewed record a delivery would send restricted until complete (osdu/docs/reference/flow/mapping-restricted-access.md):
+ * the warning chip a delivered record wears, the restriction and the first value it goes without, and every value with how it
+ * gets its own access back on hover. The document already carries the restriction's groups and leaves the values out.
+ */
+export function PreviewRestriction({ restriction, testId }: { restriction: DeliveryPreviewRestriction; testId: string }) {
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid={testId}>
+      <StatePill tone="warning" label="restricted until complete" icon={Lock} testId={`${testId}-badge`} />
+      <span className="min-w-0 text-[12.5px] leading-5" data-testid={`${testId}-text`}>{restrictionText(restriction)}</span>
+      <ExplainMark title="Restricted until complete" text={restrictionExplained(restriction)} testId={`${testId}-why`} />
+    </span>
   );
 }
 
@@ -573,6 +590,15 @@ function PreviewVerdict({ preview, onShow, flat }: {
           <FactGrid>
             <Fact label="Held for" wide testId="preview-holds">
               <HoldReasons document={document} testId="preview-hold-reasons" />
+            </Fact>
+          </FactGrid>
+        </div>
+      )}
+      {document?.restriction && (
+        <div className={cn("border-t pt-2", flat && "pt-1.5")}>
+          <FactGrid>
+            <Fact label="Access" wide testId="preview-access">
+              <PreviewRestriction restriction={document.restriction} testId="preview-restriction" />
             </Fact>
           </FactGrid>
         </div>

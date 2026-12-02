@@ -2,7 +2,9 @@ using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SqlFlow.Core;
 using SqlFlow.Delivery.Data;
+using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Engine;
+using SqlFlow.Delivery.Engine.Preview;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Model;
@@ -153,6 +155,103 @@ public sealed class RestrictedUntilCompleteTests : IDisposable
                 Assert.True(await Catalog.AccessRestrictionRegistry.RemoveAsync(db, restriction.RestrictionId));
             }
         }
+    }
+
+    [Fact]
+    public async Task A_preview_renders_a_log_missing_its_creator_under_the_restriction_and_says_so_writing_nothing()
+    {
+        var tables = await EstateAsync();
+        Change(tables, 0, "creator", null);
+        var restriction = await RegisterAsync(Restriction, Hold);
+        var (runtime, ledger) = await RuntimeAsync(tables);
+        using (runtime)
+        {
+            var previewer = new RecordPreviewer(runtime);
+            var missing = await previewer.PreviewAsync(SourceKeyOf(0));
+            var whole = await previewer.PreviewAsync(SourceKeyOf(1));
+
+            // The log missing its creator renders without the property, under the restriction's groups, and the preview says
+            // under which restriction and what it goes without, as a delivered record's ledger row says it.
+            AssertRestricted(missing, restriction);
+
+            // The log with its creator keeps the access its mapping gives, and the preview says nothing of a restriction.
+            AssertOwnAccess(whole, restriction);
+
+            // Nothing is written: no record in the ledger, nothing in OSDU.
+            Assert.Empty(_platform.Records);
+            Assert.Empty(await ledger.ListRecordsAsync(runtime.Flow.Id, null, 10));
+        }
+    }
+
+    [Fact]
+    public async Task A_preview_from_the_editors_text_renders_it_in_place_of_the_synced_mapping()
+    {
+        var tables = await EstateAsync();
+        Change(tables, 0, "creator", null);
+        var restriction = await RegisterAsync(Restriction, Hold);
+
+        // The estate synced the mapping before it marked anything: a preview of it gives the log its mapping's own access.
+        var (synced, _) = await RuntimeAsync(tables, restricted: false);
+        using (synced)
+        {
+            var preview = await new RecordPreviewer(synced).PreviewAsync(SourceKeyOf(0));
+            Assert.False(Acl(preview).SameAs(restriction.Acl));
+            Assert.Null(preview.Document!.Restriction);
+        }
+
+        // The editor's text marks the creator $restrictWhenMissing: a preview given it renders the log as that text would,
+        // restricted, and a log with its creator as before.
+        var workingCopy = new MappingWorkingCopy("WellLog@1.4.0", await RestrictedMappingAsync());
+        var (edited, ledger) = await RuntimeAsync(tables, restricted: false, workingCopy);
+        using (edited)
+        {
+            var previewer = new RecordPreviewer(edited);
+            AssertRestricted(await previewer.PreviewAsync(SourceKeyOf(0)), restriction);
+            AssertOwnAccess(await previewer.PreviewAsync(SourceKeyOf(1)), restriction);
+            Assert.Empty(_platform.Records);
+            Assert.Empty(await ledger.ListRecordsAsync(edited.Flow.Id, null, 10));
+        }
+
+        // A working copy of a mapping the flow does not render with, or one declaring another mapping, is refused rather than
+        // previewing the synced mapping as if it were the editor's.
+        var other = await Assert.ThrowsAsync<FlowValidationException>(() => RuntimeAsync(tables, restricted: false, workingCopy with { Reference = "Wellbore@1.0.0" }));
+        Assert.Contains("the editor's text stands in for mapping Wellbore@1.0.0, and the flow renders with WellLog@1.4.0", other.Message, StringComparison.Ordinal);
+        var renamed = workingCopy with { Yaml = workingCopy.Yaml.Replace("name: WellLog", "name: WellLogDraft", StringComparison.Ordinal) };
+        Assert.NotEqual(workingCopy.Yaml, renamed.Yaml);
+        var wrongName = await Assert.ThrowsAsync<FlowValidationException>(() => RuntimeAsync(tables, restricted: false, renamed));
+        Assert.Contains("declares mapping 'WellLogDraft', and it stands in for 'WellLog@1.4.0'", wrongName.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A preview of the first sample log, missing its creator: restricted, the property left out, and said so.</summary>
+    private static void AssertRestricted(RecordPreview preview, AccessRestrictionState restriction)
+    {
+        Assert.True(preview.Found, preview.Reason);
+        var document = Assert.IsType<PreviewDocument>(preview.Document);
+        Assert.False(document.Held, string.Join("; ", document.Holds));
+        Assert.True(Acl(preview).SameAs(restriction.Acl));
+        Assert.Null(document.Rendered!["data"]!["Source"]);
+        var said = Assert.IsType<PreviewRestriction>(document.Restriction);
+        Assert.Equal((restriction.RestrictionId, Restriction), (said.Id, said.Name));
+        Assert.Equal(["osdu.data.Source: dataset.creator is empty"], said.Missing);
+    }
+
+    /// <summary>A preview of the second sample log, with its creator: the access its mapping gives, and no restriction said.</summary>
+    private static void AssertOwnAccess(RecordPreview preview, AccessRestrictionState restriction)
+    {
+        Assert.True(preview.Found, preview.Reason);
+        var document = Assert.IsType<PreviewDocument>(preview.Document);
+        Assert.False(Acl(preview).SameAs(restriction.Acl));
+        Assert.NotNull(document.Rendered!["data"]!["Source"]);
+        Assert.Null(document.Restriction);
+    }
+
+    private static RecordAcl Acl(RecordPreview preview)
+        => RecordAcl.OfRecord(preview.Document?.Rendered ?? throw new InvalidOperationException("the preview rendered no document")) ?? throw new InvalidOperationException("the rendered document carries no ACL");
+
+    private static string SourceKeyOf(int index)
+    {
+        var log = SampleEstate.Logs()[index];
+        return SourceKey.Display(SampleWellLogs.System, [log.SourceProject, log.LogId]);
     }
 
     [Fact]
@@ -339,24 +438,32 @@ public sealed class RestrictedUntilCompleteTests : IDisposable
 
     private async Task<MemoryIngestionTables> EstateAsync() => await SampleEstate.BuildAsync(_root, Now.AddMinutes(-5), time: _clock);
 
-    /// <summary>
-    /// The sample flow over a copy of its mapping that marks <c>data.Source</c> <c>$restrictWhenMissing</c> under
-    /// <c>restrictedAccess: legal-hold</c>, aimed at the stand-in OSDU under its platform root, failing fast.
-    /// </summary>
-    private async Task<FlowDefinition> FlowAsync()
+    /// <summary>The sample mapping, marking <c>data.Source</c> <c>$restrictWhenMissing</c> under <c>restrictedAccess: legal-hold</c>.</summary>
+    private static async Task<string> RestrictedMappingAsync()
     {
-        var mappings = Path.Combine(_root, "restricting-mappings");
-        Directory.CreateDirectory(mappings);
-        var sample = (await File.ReadAllTextAsync(Path.Combine(Samples.Mappings, "WellLog@1.4.0.yaml"))).ReplaceLineEndings("\n");
+        var sample = await SampleMappingAsync();
         const string Source = "    Source: { $from: creator }\n";
         const string Record = "\nrecord:\n";
         Assert.Contains(Source, sample, StringComparison.Ordinal);
         Assert.Contains(Record, sample, StringComparison.Ordinal);
-        await File.WriteAllTextAsync(
-            Path.Combine(mappings, "WellLog@1.4.0.yaml"),
-            sample
-                .Replace(Source, "    Source: { $from: creator, $restrictWhenMissing: true }\n", StringComparison.Ordinal)
-                .Replace(Record, $"\nrestrictedAccess: {Restriction}\n{Record}", StringComparison.Ordinal));
+        return sample
+            .Replace(Source, "    Source: { $from: creator, $restrictWhenMissing: true }\n", StringComparison.Ordinal)
+            .Replace(Record, $"\nrestrictedAccess: {Restriction}\n{Record}", StringComparison.Ordinal);
+    }
+
+    private static async Task<string> SampleMappingAsync()
+        => (await File.ReadAllTextAsync(Path.Combine(Samples.Mappings, "WellLog@1.4.0.yaml"))).ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// The sample flow over a copy of its mapping that marks <c>data.Source</c> <c>$restrictWhenMissing</c> under
+    /// <c>restrictedAccess: legal-hold</c> (or, not <paramref name="restricted"/>, the sample mapping as it is), aimed at the
+    /// stand-in OSDU under its platform root, failing fast.
+    /// </summary>
+    private async Task<FlowDefinition> FlowAsync(bool restricted = true)
+    {
+        var mappings = Path.Combine(_root, restricted ? "restricting-mappings" : "synced-mappings");
+        Directory.CreateDirectory(mappings);
+        await File.WriteAllTextAsync(Path.Combine(mappings, "WellLog@1.4.0.yaml"), restricted ? await RestrictedMappingAsync() : await SampleMappingAsync());
 
         var flow = Samples.LocalFlow(_root);
         return flow with
@@ -373,11 +480,12 @@ public sealed class RestrictedUntilCompleteTests : IDisposable
         };
     }
 
-    private async Task<(FlowRuntime Runtime, OsduLedger Ledger)> RuntimeAsync(MemoryIngestionTables tables)
+    private async Task<(FlowRuntime Runtime, OsduLedger Ledger)> RuntimeAsync(
+        MemoryIngestionTables tables, bool restricted = true, MappingWorkingCopy? workingCopy = null)
     {
         var ledger = _db.Ledger(_clock);
         var engine = Samples.Engine(ledger, _clock, protocols: _protocols, sources: tables);
-        var runtime = await FlowRuntime.CreateAsync(engine, await FlowAsync(), SampleEstate.Values);
+        var runtime = await FlowRuntime.CreateAsync(engine, await FlowAsync(restricted), SampleEstate.Values, workingCopy);
         await ledger.RegisterAsync(runtime.Flow);
         return (runtime, ledger);
     }

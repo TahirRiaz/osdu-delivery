@@ -197,9 +197,14 @@ Page**, which opens the report beside the file, where its queries run when the p
   ([the mapping overview](../concepts/mapping-overview.md)), **Properties** lays the mapping over its template attribute by
   attribute, and **Record shape** draws the record it renders. All three are drawn from the text of your file, so they
   show a mapping before it is pushed.
-- **Staged records** and the **Dry run** read rows, and a row is rendered by the control plane with the mapping the estate
-  last synced ([a dry run](../concepts/dry-run.md)). When your file differs from that mapping the page says so: push and
-  sync to render rows with the new text.
+- **Staged records** renders a row with your file: the control plane renders it with the text you are editing in place of
+  the mapping the estate last synced, and everything else (the flow, the other mappings, the templates, the cache, the
+  access restrictions) as synced from main. So you validate the mapping against the real rows before you commit it, and
+  nothing is written to the ledger or sent to OSDU. The Overview's rendered record does the same. A record your file
+  would send [restricted until complete](../flow/mapping-restricted-access.md) says so, under which restriction and what
+  it goes without. The **Dry run** and the value checks still read rows with the mapping the estate last synced
+  ([a dry run](../concepts/dry-run.md)); when your file differs from it the page says so. The web GUI's mapping page
+  renders with the synced mapping.
 - The page follows the file as you save it. While the editor holds changes you have not saved it shows the file as last
   saved and says so, with a link to show the unsaved text at once, so a line half typed never redraws the page.
 - A mapping the estate has not seen yet, such as a new file, has the same page: Overview, Properties and Record shape

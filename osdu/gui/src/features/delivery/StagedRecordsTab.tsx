@@ -39,6 +39,7 @@ import { StagedRecordList } from "./StagedRecordList";
 import { ProblemView, TaskProgress } from "./TemplateSheet";
 import type { StagedNarrowing as Narrowing, StagedSection, StagedView } from "./useStagedView";
 import { flowScope, type CheckMeta, type ValueCheckSession } from "./useValueCheck";
+import { useWorkingCopyRender } from "./workingCopyRender";
 import { formatCount } from "./valueCheck";
 
 /** The rows a page of the list reads. */
@@ -120,9 +121,11 @@ function DryRunFindings({ run, meta, onExample }: { run: DeliveryDryRun; meta: C
 function RecordPane({ line, flow, values }: { line: StagedLine; flow: DeliveryMappingFlow; values: Record<string, RunValue> }) {
   const key = useDebouncedValue(line.keyJson, STEP_DELAY_MS);
   const scope = flowScope(flow);
+  // On the working copy's page the record renders with the file the editor holds; elsewhere, with the mapping as synced.
+  const copy = useWorkingCopyRender();
   const preview = useQuery({
-    queryKey: ["delivery", "staged-record", flow.pipelineId, flow.interface, flow.partition, key, values],
-    queryFn: () => deliveryApi.preview(flow.pipelineId, { key, values, schemaCheck: true }, scope),
+    queryKey: ["delivery", "staged-record", flow.pipelineId, flow.interface, flow.partition, key, values, copy?.key ?? null],
+    queryFn: () => deliveryApi.preview(flow.pipelineId, { key, values, schemaCheck: true, workingCopy: copy?.workingCopy ?? null }, scope),
     enabled: key !== null,
     placeholderData: keepPreviousData,
     staleTime: 30000,

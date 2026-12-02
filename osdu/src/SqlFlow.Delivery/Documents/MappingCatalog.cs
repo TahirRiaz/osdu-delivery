@@ -15,6 +15,7 @@ public sealed class MappingCatalog
     private readonly string _directory;
     private readonly DeliveryDocumentLoader _loader;
     private readonly FolderTemplates _templates;
+    private readonly MappingWorkingCopy? _workingCopy;
 
     /// <param name="directory">The mappings directory.</param>
     /// <param name="loader">Reads each mapping document.</param>
@@ -23,16 +24,24 @@ public sealed class MappingCatalog
     /// path, up to the repository's top when the caller knows it (lineage reads a checkout), and otherwise up to the folder
     /// holding <c>.git</c>.
     /// </param>
-    public MappingCatalog(string directory, DeliveryDocumentLoader loader, FolderTemplates? templates = null)
+    /// <param name="workingCopy">
+    /// The text an editor holds of one of the mappings, read in place of its file (<see cref="MappingWorkingCopy"/>); null
+    /// reads every mapping from its file.
+    /// </param>
+    public MappingCatalog(string directory, DeliveryDocumentLoader loader, FolderTemplates? templates = null, MappingWorkingCopy? workingCopy = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentNullException.ThrowIfNull(loader);
         _directory = directory;
         _loader = loader;
         _templates = templates ?? FolderTemplates.Default;
+        _workingCopy = workingCopy;
     }
 
     public string Directory => _directory;
+
+    /// <summary>The text read in place of one mapping's file, or null when every mapping is read from its file.</summary>
+    public MappingWorkingCopy? WorkingCopy => _workingCopy;
 
     public MappingDefinition Load(string reference) => Load(reference, path => path);
 
@@ -71,11 +80,35 @@ public sealed class MappingCatalog
             ?? throw new FlowValidationException(
                 $"Mapping '{reference}' was not found under '{shown(_directory)}'. Expected one of: {string.Join(", ", candidates.Select(Path.GetFileName))}.");
 
+        if (_workingCopy is { } copy && copy.Reference.Equals(reference, StringComparison.Ordinal))
+        {
+            return LoadWorkingCopy(copy, path, shown(path), name);
+        }
+
         var mapping = _loader.LoadMapping(path, shown(path), _templates);
         if (!mapping.Name.Equals(name, StringComparison.Ordinal) || !mapping.Version.Equals(version, StringComparison.Ordinal))
         {
             throw new FlowValidationException(
                 $"{shown(path)}: declares '{mapping.Reference}' but is filed as '{reference}'. The file name and the document must agree.");
+        }
+
+        return mapping;
+    }
+
+    /// <summary>
+    /// The working copy's text read as the file at <paramref name="path"/> would be: its templates settled from the folders on
+    /// that file's path, every message naming the file as the editor's text. It may declare a version the file does not, since
+    /// an editor that raised the version renders what it holds; it must declare the mapping's name, or it is another mapping.
+    /// </summary>
+    private MappingDefinition LoadWorkingCopy(MappingWorkingCopy copy, string path, string shownPath, string name)
+    {
+        var full = Path.GetFullPath(path);
+        var source = $"{shownPath} (the editor's text)";
+        var mapping = _loader.ParseMapping(copy.Yaml, source, _templates.ForKindsAlone(full), full);
+        if (!mapping.Name.Equals(name, StringComparison.Ordinal))
+        {
+            throw new FlowValidationException(
+                $"{source}: declares mapping '{mapping.Name}', and it stands in for '{copy.Reference}', the mapping the flow renders with; a working copy renders in place of the same mapping, so keep its name '{name}'.");
         }
 
         return mapping;
@@ -102,6 +135,43 @@ public sealed class MappingCatalog
 }
 
 /// <summary>Resolves a flow's declared parameters against supplied values and substitutes tokens.</summary>
+/// <summary>
+/// The text an editor holds of a mapping, rendered in place of the file the estate synced
+/// (osdu/docs/reference/guides/vscode.md): a preview from the working copy's page renders the staged rows with what is being
+/// written, before it is pushed or synced. It stands in for the mapping <see cref="Reference"/> pins wherever a flow, or an
+/// enrichment of it, reads that mapping; nothing it renders is written to the ledger or sent.
+/// </summary>
+/// <param name="Reference">The mapping it stands in for, <c>Name@version</c>, as the flow pins it.</param>
+/// <param name="Yaml">The mapping document as the editor holds it.</param>
+public sealed record MappingWorkingCopy(string Reference, string Yaml)
+{
+    /// <summary>The longest reference a working copy names.</summary>
+    public const int MaxReferenceLength = 256;
+
+    /// <summary>
+    /// Why <paramref name="reference"/> and <paramref name="yaml"/> make no working copy (no reference, one that is not
+    /// <c>Name@version</c>, no text, a text longer than <paramref name="maxLength"/>), or null when they make one.
+    /// </summary>
+    public static string? Problem(string? reference, string? yaml, int maxLength)
+    {
+        var trimmed = reference?.Trim() ?? string.Empty;
+        var at = trimmed.IndexOf('@', StringComparison.Ordinal);
+        if (trimmed.Length == 0 || trimmed.Length > MaxReferenceLength || at <= 0 || at == trimmed.Length - 1 || trimmed.Any(char.IsControl))
+        {
+            return "Name the mapping the working copy stands in for as Name@version, as the flow pins it.";
+        }
+
+        if (string.IsNullOrWhiteSpace(yaml))
+        {
+            return $"Send the text of the working copy of {trimmed}.";
+        }
+
+        return yaml.Length > maxLength
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The working copy of {trimmed} is {yaml.Length:N0} characters; a preview renders one of at most {maxLength:N0}.")
+            : null;
+    }
+}
+
 public static class FlowParameters
 {
     /// <summary>The separator a location puts between the values of a parameter a run gives several (<see cref="WorkLocation"/>).</summary>

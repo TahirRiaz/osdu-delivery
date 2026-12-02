@@ -51,7 +51,7 @@ import type {
   DeliveryTakeoverAnswer, DeliveryTakeoverRequest, OrphanDeleteAnswer, OrphanDeletePreview, OrphanDeleteRequest,
   OrphanedDocument,
 } from "./delivery/orphanedDocuments";
-import type { DeliveryRecordPreview, DeliveryStagedRows } from "./delivery/preview";
+import type { DeliveryPreviewWorkingCopy, DeliveryRecordPreview, DeliveryStagedRows } from "./delivery/preview";
 import type {
   DeliveryRecordFlow, DeliveryRecordHit, DeliveryRecordListQuery, DeliveryRecordLookupQuery,
 } from "./delivery/recordLookup";
@@ -522,9 +522,14 @@ export const deliveryApi = {
   /**
    * Previews one record of an interface: the scope's first record, or the one `key` names (a source key, a delivery key, an
    * OSDU id the ledger holds, or a JSON array of the key's parts), rendered as a delivery would render it and sent nowhere.
-   * `values` fill the flow's parameters; the declared defaults fill the rest. Answered at once.
+   * `values` fill the flow's parameters; the declared defaults fill the rest. `workingCopy`, from a page over a mapping an
+   * editor holds, renders the record with that text in place of the mapping's synced file. Answered at once.
    */
-  preview: (pipelineId: string, request: { key?: string | null; values?: Record<string, RunValue>; schemaCheck?: boolean }, scope?: DeliveryFlowScope) =>
+  preview: (
+    pipelineId: string,
+    request: { key?: string | null; values?: Record<string, RunValue>; schemaCheck?: boolean; workingCopy?: DeliveryPreviewWorkingCopy | null },
+    scope?: DeliveryFlowScope,
+  ) =>
     post<DeliveryRecordPreview>(flowPath(pipelineId, "/preview", scope), request),
   /**
    * A page of the rows staged in an interface's scope, nothing of them rendered, resuming after `after`, narrowed to the rows

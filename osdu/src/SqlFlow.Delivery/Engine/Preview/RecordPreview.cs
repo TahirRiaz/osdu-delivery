@@ -251,6 +251,15 @@ public sealed record PreviewDocument
 
     public IReadOnlyList<string> Holds { get; init; } = [];
 
+    /// <summary>
+    /// The access restriction the record would go out under, restricted until complete, because values its mapping marks
+    /// <c>$restrictWhenMissing</c> are missing (osdu/docs/reference/flow/mapping-restricted-access.md): the document's
+    /// <c>acl</c> is already the restriction's groups, and the values are already out of it. Null for a record that goes out
+    /// with the access its mapping gives; a render that has no restriction to put the record under holds it, and
+    /// <see cref="Holds"/> says so.
+    /// </summary>
+    public PreviewRestriction? Restriction { get; init; }
+
     /// <summary>The document as the mapping renders it, or null when it is too large to return (see <see cref="Omitted"/>).</summary>
     public JsonObject? Rendered { get; init; }
 
@@ -420,6 +429,25 @@ public sealed record PreviewPlaceholder(string Path, string StandsFor);
 
 /// <summary>One question the render asked the platform's search, and what it found.</summary>
 public sealed record PreviewSearch(string Kind, string Field, string Value, string Outcome, string? Id);
+
+/// <summary>
+/// The access restriction a previewed record would go out under, restricted until complete
+/// (osdu/docs/reference/flow/mapping-restricted-access.md), as a delivered record's ledger row names it: the restriction's id
+/// and name in the partition's registry, and each value its mapping marks <c>$restrictWhenMissing</c> that it goes without,
+/// as the variable and why it is empty (<c>osdu.data.Source: dataset.creator is empty</c>).
+/// </summary>
+/// <param name="Id">The restriction's id in the registry.</param>
+/// <param name="Name">Its name, unique in its partition.</param>
+/// <param name="Missing">The values the record goes without, each said once.</param>
+public sealed record PreviewRestriction(int Id, string Name, IReadOnlyList<string> Missing)
+{
+    /// <summary>The restriction <paramref name="render"/> put the record under, or null for a record with its own access.</summary>
+    public static PreviewRestriction? Of(Rendering.RenderResult render)
+    {
+        ArgumentNullException.ThrowIfNull(render);
+        return render.Restriction is { } restriction ? new PreviewRestriction(restriction.RestrictionId, restriction.Name, render.Missing) : null;
+    }
+}
 
 /// <summary>An OSDU id the document refers to, the property it is in, and the record of the ledger that holds it, if any.</summary>
 public sealed record PreviewReference(string Id, string Property, PreviewHolder? Holder);

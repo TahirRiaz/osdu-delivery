@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import type { DeliveryOsduRead, DeliveryPreviewInputs, DeliveryRecord, DeliveryRecordPreview } from "../../api/delivery";
 import { Fact, FactGrid, NoFact } from "./Facts";
 import { canonicalText, differences, envelopeFirst, withoutOsduFields, type DifferenceKind } from "./osduDocument";
-import { HoldReasons, PreviewActionBadge, PreviewAssertions, PreviewChoices, PreviewEnrichment, PreviewSearches } from "./RecordPreviewView";
+import { HoldReasons, PreviewActionBadge, PreviewAssertions, PreviewChoices, PreviewEnrichment, PreviewRestriction, PreviewSearches } from "./RecordPreviewView";
 import { wouldHold } from "./previewHolds";
 import type { Settled } from "./answers";
 
@@ -197,7 +197,7 @@ function RenderResult({ results }: { results: RenderResults }) {
         </Alert>
       )}
 
-      {result?.found && (result.route.ddms || result.notes.length > 0 || decision !== null || held) && (
+      {result?.found && (result.route.ddms || result.notes.length > 0 || decision !== null || held || document?.restriction) && (
         <FactGrid>
           {(result.route.ddms || result.notes.length > 0) && (
             <Fact label="Route" wide testId="record-render-route">
@@ -219,6 +219,11 @@ function RenderResult({ results }: { results: RenderResults }) {
           {document !== null && held && (
             <Fact label="Held for" wide testId="record-render-holds">
               <HoldReasons document={document} testId="record-render-hold-reasons" />
+            </Fact>
+          )}
+          {document?.restriction && (
+            <Fact label="Access" wide testId="record-render-access">
+              <PreviewRestriction restriction={document.restriction} testId="record-render-restriction" />
             </Fact>
           )}
         </FactGrid>

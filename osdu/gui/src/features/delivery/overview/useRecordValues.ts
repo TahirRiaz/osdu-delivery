@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { deliveryApi, type DeliveryPreviewLedgerRecord, type DeliveryRecordPreview, type MappingOutline } from "../../../api/delivery";
 import { flowScope, type ValueCheckSession } from "../useValueCheck";
+import { useWorkingCopyRender } from "../workingCopyRender";
 import { lineOfRow, type StagedLine } from "../dryRun";
 import { fieldId, valueAt } from "./outlineModel.ts";
 
@@ -102,9 +103,12 @@ export function useRecordValues(outline: MappingOutline, session: ValueCheckSess
 
   const lines = useMemo(() => (rows.data === undefined ? null : rows.data.rows.map((row) => lineOfRow(row, null)).filter((line) => line.keyJson !== null && line.deletedUtc === null)), [rows.data]);
   const line = lines?.[Math.min(at, lines.length - 1)] ?? null;
+  // Asked as the rendered record under the canvas asks it, so the two share one answer: on the working copy's page, the
+  // editor's text.
+  const copy = useWorkingCopyRender();
   const preview = useQuery({
-    queryKey: ["delivery", "overview-record", flow?.pipelineId ?? null, flow?.interface ?? null, flow?.partition ?? null, line?.keyJson ?? null, sentValues],
-    queryFn: () => deliveryApi.preview(flow!.pipelineId, { key: line!.keyJson, values: sentValues }, flowScope(flow!)),
+    queryKey: ["delivery", "overview-record", flow?.pipelineId ?? null, flow?.interface ?? null, flow?.partition ?? null, line?.keyJson ?? null, sentValues, copy?.key ?? null],
+    queryFn: () => deliveryApi.preview(flow!.pipelineId, { key: line!.keyJson, values: sentValues, workingCopy: copy?.workingCopy ?? null }, flowScope(flow!)),
     enabled: reading && line !== null,
     staleTime: 30000,
     retry: false,

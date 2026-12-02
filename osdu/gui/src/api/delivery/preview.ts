@@ -116,6 +116,13 @@ export interface DeliveryPreviewDocument {
   characters: number;
   held: boolean;
   holds: string[];
+  /**
+   * The access restriction the record would go out under, restricted until complete, because values its mapping marks
+   * $restrictWhenMissing are missing (osdu/docs/reference/flow/mapping-restricted-access.md): `rendered` already carries
+   * the restriction's groups as its acl and leaves the values out. Absent for a record with its own access, and from an
+   * older control plane.
+   */
+  restriction?: DeliveryPreviewRestriction | null;
   rendered?: Record<string, unknown> | null;
   /** The document as the route sends it; absent when the route sends the rendered document as it is. */
   sent?: Record<string, unknown> | null;
@@ -139,6 +146,26 @@ export interface DeliveryPreviewDocument {
    * (osdu/docs/reference/flow/enrich.md); empty, or absent from an older control plane, for a mapping that declares none.
    */
   enrichment?: DeliveryPreviewEnrichStep[];
+}
+
+/** The access restriction a previewed record would go out under while values its mapping marks $restrictWhenMissing are missing. */
+export interface DeliveryPreviewRestriction {
+  /** The restriction's id in the partition's registry. */
+  id: number;
+  /** Its name, unique in its partition. */
+  name: string;
+  /** Each value the record goes without: the variable, then why it is empty. */
+  missing: string[];
+}
+
+/**
+ * The text an editor holds of a mapping, sent with a preview from the working copy's page: the record renders with it in
+ * place of the mapping's synced file, the rest of the estate as synced. Nothing is written.
+ */
+export interface DeliveryPreviewWorkingCopy {
+  /** The mapping it stands in for, Name@version, as the flow pins it. */
+  reference: string;
+  yaml: string;
 }
 
 /** What one enrichment of the flow's mapping did to the previewed record. */

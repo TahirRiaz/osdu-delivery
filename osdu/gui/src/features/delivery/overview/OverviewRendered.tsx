@@ -2,15 +2,18 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { FileText, Loader2, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
+import { FileText, Loader2, Lock, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RecordContentView } from "../RecordContentView";
 import { CopyButton } from "@/components/CopyButton";
+import { ExplainMark } from "@/components/ExplainTip";
 import { cn } from "@/lib/utils";
 import { deliveryApi } from "../../../api/delivery";
 import { ProblemView } from "../TemplateSheet";
 import { ValueCheckScope } from "../ValueCheckBar";
 import { flowScope, type ValueCheckSession } from "../useValueCheck";
+import { restrictionExplained, restrictionText } from "../previewHolds";
+import { useWorkingCopyRender } from "../workingCopyRender";
 import type { OverviewPart } from "./OverviewCanvas";
 import { PartLineageButton } from "./OverviewLineage";
 import type { PartTarget } from "./partTargets";
@@ -23,9 +26,11 @@ import { recordMarkdown, recordSections, type RecordSection } from "./recordMark
  */
 function useRendered(session: ValueCheckSession, recordKey: string | null) {
   const { flow, ready, sentValues } = session;
+  // On the working copy's page the record renders with the file the editor holds; elsewhere, with the mapping as synced.
+  const copy = useWorkingCopyRender();
   const preview = useQuery({
-    queryKey: ["delivery", "overview-record", flow?.pipelineId ?? null, flow?.interface ?? null, flow?.partition ?? null, recordKey, sentValues],
-    queryFn: () => deliveryApi.preview(flow!.pipelineId, { key: recordKey, values: sentValues }, flowScope(flow!)),
+    queryKey: ["delivery", "overview-record", flow?.pipelineId ?? null, flow?.interface ?? null, flow?.partition ?? null, recordKey, sentValues, copy?.key ?? null],
+    queryFn: () => deliveryApi.preview(flow!.pipelineId, { key: recordKey, values: sentValues, workingCopy: copy?.workingCopy ?? null }, flowScope(flow!)),
     enabled: flow !== null && ready,
     staleTime: 30000,
     retry: false,
@@ -294,6 +299,13 @@ export function OverviewDocument({ title, session, recordKey, lineage, onClose }
         <p className="flex shrink-0 items-start gap-1.5 border-b border-border px-3 py-1.5 text-[12.5px] text-warning" data-testid="mapping-overview-document-held">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>A delivery would hold this record: {document.holds.join("; ")}</span>
+        </p>
+      )}
+      {document?.restriction && (
+        <p className="flex shrink-0 items-start gap-1.5 border-b border-border px-3 py-1.5 text-[12.5px] text-warning" data-testid="mapping-overview-document-restricted">
+          <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0">{restrictionText(document.restriction)}</span>
+          <ExplainMark title="Restricted until complete" text={restrictionExplained(document.restriction)} testId="mapping-overview-document-restricted-why" />
         </p>
       )}
       {rendered !== null && shown === "markdown" && (
