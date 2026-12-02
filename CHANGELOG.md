@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **VS Code marks what a run would refuse a document for, on the line it is about, as you type.** The loader that a run
+  and `sqlflow validate` use reads each open file through the command line the extension carries, and its finding is
+  underlined on the node it names: `$restrictWhenMissing` with no `restrictedAccess` on that setting, a rule broken
+  (`parallelism.recordsAtOnce must be at least 1.`) on its key, a mapping a flow pins that is not there on `mapping`.
+  The language engine also marks a value of the wrong kind for its key and a key written twice in a block.
+  `sqlflow validate --stdio` answers an editor for each document it sends
+  ([what the editor marks](osdu/docs/reference/guides/vscode-problems.md),
+  [validate](sqlflow/docs/reference/cli/validate.md#checking-documents-for-an-editor)).
 - **A mapping's page in VS Code renders staged rows with the file you are editing.** Staged records and the Overview's
   rendered record render a row with the editor's text in place of the synced mapping, the rest of the estate as synced
   from main, so a mapping is validated against real rows before it is committed; nothing is written or sent.
@@ -1456,6 +1464,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A YAML document keeps its colours in VS Code while it is typed.** The language server painted every key as a
+  property, which a theme colours as a variable or not at all, over the YAML grammar's colour, and painted nothing
+  while a line was half typed, so the colours came and went. It now colours only a value its key allows, and the
+  grammar the rest. A syntax error is marked on its whole line, not on one character, and no longer hides every other
+  finding of the document: the keys above it are still checked
+  ([colours](osdu/docs/reference/guides/vscode-problems.md#colours)).
 - **A mapping is drawn as its delivery's input on the lineage graph.** A mapping that reads what an earlier wave
   delivered (a record's parent, a searched kind) was drawn in that wave's band, under what it reads and after that wave's
   deliveries, so it read as theirs; it now sits right above the delivery rendering with it, in that delivery's wave. A

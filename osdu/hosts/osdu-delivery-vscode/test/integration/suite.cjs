@@ -144,6 +144,73 @@ const checks = {
         await vscode.commands.executeCommand('undo');
     },
 
+    async 'what the loader refuses is marked on the line it is about, as it is typed'() {
+        // A node that restricts its record while a value is missing needs the mapping to name the restriction: only the
+        // loader knows, and the packaged command line's checks of open files say so on the setting that asks for it.
+        const document = await open('mappings/LogCurveBusinessValue@1.0.0.yaml');
+        const editor = vscode.window.activeTextEditor;
+        const line = document.getText().split(/\r?\n/).findIndex((text) => text === '    Code: { $from: code }');
+        assert.ok(line > 0, 'the sample maps Code');
+        await editor.edit((edit) => edit.replace(document.lineAt(line).range, '    Code: { $from: code, $restrictWhenMissing: true }'));
+        try {
+            const refusal = await until(
+                "the loader's refusal",
+                () => vscode.languages.getDiagnostics(document.uri).find((d) => d.code === 'flow-loader'),
+                90000
+            );
+            assert.equal(refusal.range.start.line, line);
+            assert.equal(document.getText(refusal.range), '$restrictWhenMissing');
+            assert.equal(refusal.severity, vscode.DiagnosticSeverity.Error);
+            assert.match(refusal.message, /record\.data\.Code is marked \$restrictWhenMissing, and the mapping names no restrictedAccess/);
+        } finally {
+            await vscode.commands.executeCommand('undo');
+        }
+        await until('the refusal to go once it is undone', () => !vscode.languages.getDiagnostics(document.uri).some((d) => d.code === 'flow-loader'));
+    },
+
+    async 'a value of the wrong kind, and a syntax error, are marked where they are written'() {
+        const document = await open('flows/welldb-wellbore-03-delivery.yaml');
+        const editor = vscode.window.activeTextEditor;
+        const lines = document.getText().split(/\r?\n/);
+        const timeout = lines.findIndex((text) => text === '  timeoutSeconds: 100');
+        await editor.edit((edit) => edit.replace(document.lineAt(timeout).range, '  timeoutSeconds: soon'));
+        try {
+            const typed = await until('the wrong kind of value', () => vscode.languages.getDiagnostics(document.uri).find((d) => d.code === 'flow-invalid-type'));
+            assert.equal(document.getText(typed.range), 'soon');
+            assert.equal(typed.severity, vscode.DiagnosticSeverity.Error);
+        } finally {
+            await vscode.commands.executeCommand('undo');
+        }
+
+        const broken = lines.findIndex((text) => text === '  recordsAtOnce: 4');
+        await editor.edit((edit) => edit.replace(document.lineAt(broken).range, '  recordsAtOnce: 4: 5'));
+        try {
+            const syntax = await until('the syntax error', () => vscode.languages.getDiagnostics(document.uri).find((d) => d.code === 'flow-parse'));
+            assert.equal(syntax.range.start.line, broken);
+            assert.equal(document.getText(syntax.range), 'recordsAtOnce: 4: 5', 'the whole line, not one character');
+        } finally {
+            await vscode.commands.executeCommand('undo');
+        }
+    },
+
+    async 'the grammar colours every key, and the language server only a value its key allows'() {
+        // A token the language server sends paints over the grammar's colour, so a key keeps the theme's colour for a YAML
+        // key, while it is typed and after, and only an allowed value of an enum is the language server's to colour.
+        const document = await open('flows/welldb-wellbore-03-delivery.yaml');
+        const legend = await vscode.commands.executeCommand('vscode.provideDocumentSemanticTokensLegend', document.uri);
+        assert.deepEqual(legend.tokenTypes, ['enumMember']);
+        const tokens = await until('the semantic tokens', () => vscode.commands.executeCommand('vscode.provideDocumentSemanticTokens', document.uri));
+        const lines = document.getText().split(/\r?\n/);
+        const coloured = [];
+        for (let i = 0, line = 0, character = 0; i < tokens.data.length; i += 5) {
+            line += tokens.data[i];
+            character = tokens.data[i] === 0 ? character + tokens.data[i + 1] : tokens.data[i + 1];
+            coloured.push(lines[line].slice(character, character + tokens.data[i + 2]));
+        }
+        assert.ok(coloured.includes('renderedHash'), coloured.join(', '));
+        assert.ok(!coloured.includes('render') && !coloured.includes('detect'), `no key is coloured: ${coloured.join(', ')}`);
+    },
+
     async 'a flow links to the mapping it pins and a schedule to its library'() {
         const document = await open('flows/welldb-wellbore-03-delivery.yaml');
         const links = await until('document links', async () => {

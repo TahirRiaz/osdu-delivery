@@ -9103,6 +9103,7 @@
       ],
       "related": [
         "delivery-guide-vscode-environments",
+        "delivery-guide-vscode-problems",
         "delivery-guide-mcp",
         "delivery-guide-writing-a-mapping",
         "delivery-concept-templates",
@@ -9191,6 +9192,50 @@
         "sqlflow/tools/sqlflow-vscode/src/gui/credentials.ts",
         "sqlflow/tools/sqlflow-vscode/src/host.ts",
         "osdu/hosts/osdu-delivery-vscode/package.json"
+      ]
+    },
+    {
+      "id": "delivery-guide-vscode-problems",
+      "corpus": "reference",
+      "path": "guides/vscode-problems.md",
+      "title": "What the VS Code extension marks in a document, and where",
+      "type": "guide",
+      "summary": "Every problem of a document is underlined on its line as you type: keys and values by the language engine, what a run would refuse by the loader itself.",
+      "keywords": [
+        "problems",
+        "underline",
+        "squiggle",
+        "diagnostics",
+        "errors in the editor",
+        "problems panel",
+        "syntax error",
+        "invalid yaml",
+        "wrong type",
+        "key written twice",
+        "loader checks",
+        "what a run would refuse",
+        "validate --stdio",
+        "restrictWhenMissing",
+        "restrictedAccess",
+        "semantic colours",
+        "colours vanish",
+        "sqlflow.cliPath"
+      ],
+      "related": [
+        "delivery-guide-vscode",
+        "delivery-guide-writing-a-mapping",
+        "delivery-flow-mapping-restricted-access",
+        "cli-validate"
+      ],
+      "sourceRefs": [
+        "sqlflow/tools/sqlflow-lang/src/features.rs",
+        "sqlflow/tools/sqlflow-lang/src/document.rs",
+        "sqlflow/tools/sqlflow-lang/src/placement.rs",
+        "sqlflow/tools/sqlflow-lsp/src/checks.rs",
+        "sqlflow/tools/sqlflow-lsp/src/server.rs",
+        "sqlflow/src/SqlFlow.Cli/ValidateServe.cs",
+        "sqlflow/tools/sqlflow-vscode/src/host.ts",
+        "sqlflow/tools/sqlflow-vscode/src/cli.ts"
       ]
     },
     {
