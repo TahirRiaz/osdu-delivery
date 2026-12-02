@@ -6,7 +6,8 @@ project made to SQLFlow on the way there and why each was made. Every one made u
 under the SQLFlow commit each row names, and every one made since, up to `5e553125` on `main`, has been carried to it as
 [section 3](#3-carried-to-sqlflow) lists: SQLFlow's `master` holds them at `16445eb8`. The GUI unit test job's install
 step and the ignored Python bytecode are the two made after, proposed to SQLFlow as
-[#60](https://github.com/TahirRiaz/SQLFlow/pull/60). Besides those, `sqlflow/` is SQLFlow as it stands except for the one
+[#60](https://github.com/TahirRiaz/SQLFlow/pull/60), and the GUI's move to `react-router` 7.18.7 (`fc4c55ec`) is not
+carried yet. Besides those, `sqlflow/` is SQLFlow as it stands except for the one
 difference section 5 lists. It is written for whoever wants the reason behind an extension
 point, or resolves a conflict during the next `git subtree pull`.
 
@@ -148,6 +149,7 @@ it, and they are the ones to carry upstream first.
 | `16445eb8` | A run that succeeded with warnings looked like any other succeeded run in the ledger, the API and the GUI, and the catalog kept a column's type only as its CREATE TABLE gave it, with no history of a change. | A run counts its warnings (`CatalogRun.WarningCount`, migration `RunWarningCountAndColumnTypeHistory`), shown in the warning tone wherever a run's status shows. Every type change a run reports is a row of `catalog.ColumnTypeChange` (its tier, outcome, the values that refused it, the manual steps, who and when), an applied one sets the column's catalog type at once, and `GET /runs/{id}/type-changes` and `GET /schema-changes/columns` serve them to a run's and a pipeline's page. |
 | [#60](https://github.com/TahirRiaz/SQLFlow/pull/60) | SQLFlow's CI job that unit tests the GUI installed nothing, and `gui/unit/pollingGate.test.ts` imports `@tanstack/react-query`, since what a held poll does once the gate opens is TanStack's query client's doing. The job failed with `ERR_MODULE_NOT_FOUND` on that one file, unseen here because this project's CI installs the packages first. | The job runs `npm ci`, with npm's cache, before the tests (`.github/workflows/ci.yml`). |
 | [#60](https://github.com/TahirRiaz/SQLFlow/pull/60) | Nothing ignored the bytecode Python writes beside `build_manifest.py` when a test of the documentation scripts imports it, and one build's file was committed with `896c1e60`. | `.gitignore` ignores `__pycache__/`, and the file is removed. The carry left it out, so SQLFlow never had it. |
+| `fc4c55ec` | GHSA-2rq8-3rm6-2w8f (high, unbounded route-manifest path expansion while a document is rendered on the server) and GHSA-qhgm-jj2j-75wj (high, prototype pollution in the turbo-stream deserializer `react-router` vendors) cover `react-router` from 7.0.0 up to 7.18.5. The GUI asked for `react-router-dom` `^7.18.4` and its lock held 7.18.4, which Dependabot reported. The GUI renders in the browser and uses neither, but a fresh resolve could still land inside both. | `react-router-dom` asks for `^7.18.7`, and the lock resolves `react-router` and `react-router-dom` 7.18.7, with `set-cookie-parser` 2.7.3 under them. Nothing else moves but the bundled dependencies of the optional `@tailwindcss/oxide-wasm32-wasi`, which npm now records. |
 
 ### Test determinism
 
