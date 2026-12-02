@@ -3,6 +3,21 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Writing documents
+
+- **What a run would refuse a document for is underlined on the line it is about, as you type.** The command line the
+  extension carries reads each open file as the loader a run uses does, when it opens, once you pause typing and when
+  any file is saved, and marks what it refuses on the node it names: a `$restrictWhenMissing` whose mapping names no
+  `restrictedAccess` on that setting, a rule broken on its key, a mapping a flow pins that is not there on `mapping`.
+  A value of the wrong kind for its key, and a key written twice in a block, are marked as you type too
+  ([what the editor marks](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode-problems.md)).
+- **A document keeps its colours while it is typed.** Keys keep your theme's colour for a YAML key instead of turning
+  plain once the language server answered, and a half-typed line no longer makes the colours come and go. A syntax
+  error is underlined on its whole line, and the keys above it are still checked
+  ([colours](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode-problems.md#colours)).
+
 ## [1.0.8]
 
 ### Mappings

@@ -41,6 +41,7 @@ keywords:
   - sqlflow.cliPath
 related:
   - delivery-guide-vscode-environments
+  - delivery-guide-vscode-problems
   - delivery-guide-mcp
   - delivery-guide-writing-a-mapping
   - delivery-concept-templates
@@ -138,7 +139,7 @@ pipeline document, and any other YAML stays plain YAML. `sqlflow.recognizeDocume
 
 | In the editor | What it does |
 | --- | --- |
-| Completion, hover and problems | Every key of every kind, from the same [key census](mcp.md#documentation-and-flow-language) as the GUI's editor and `validate_flow`. |
+| Completion, hover and problems | Every key of every kind, from the same [key census](mcp.md#documentation-and-flow-language) as the GUI's editor and `validate_flow`. What a run would refuse a document for is underlined too, on the line it is about, as you type: see [what the editor marks](vscode-problems.md). |
 | A mapping's `record` | Completes the properties of its template as you type, required ones first; a hover says what the schema says; a key the template lacks, and a required property nothing fills, are reported as you go. It reads the [template folders](../concepts/templates.md#template-folders) on the mapping's path in your working copy, so it works offline and before anything is pushed. |
 | Values | `render.mapping` offers the repository's mappings, `template.kind` its templates, `schedule` its schedules, `connection` what other flows connect to, `partitions` the partitions, `$param.` the document's parameters and `$cache.` what its cache flows declare. `$from`, `dataset.key` and a property's bare column offer the columns of the table the mapping's delivery flow reads, once the estate has seen it. |
 | Links | Ctrl+click a mapping a flow pins, a template a mapping fills, or a schedule a flow joins. |
@@ -295,7 +296,7 @@ out; **Make the Command Line and Server Available to Other Tools** puts them bac
 | `sqlflow.controlPlaneUrl` | The control plane. Empty uses the address the server was last given. An untrusted workspace cannot set it, so a repository cannot choose where your sign-in goes. Switching [environments](vscode-environments.md) sets it. |
 | `sqlflow.environments` | Your environments: each a control plane's address, its name and its stage, with its GUI's address if you give one ([environments](vscode-environments.md)). Your own settings only: a workspace cannot set it. |
 | `sqlflow.guiUrl` | The GUI's public address. With it a page offers itself in the browser, and links into the GUI are absolute. |
-| `sqlflow.cliPath` | The command line. Empty uses the one the extension carries, else `sqlflow` on the PATH. A machine setting: a workspace cannot name it. |
+| `sqlflow.cliPath` | The command line. Empty uses the one the extension carries, else `sqlflow` on the PATH. The [checks of open files](vscode-problems.md#what-a-run-would-refuse-the-loader) run through it too, and through the carried one when it is empty, never through one on the PATH. A machine setting: a workspace cannot name it. |
 | `sqlflow.lspBinaryPath`, `sqlflow.mcpBinaryPath` | A build of either server instead of the packaged one. Machine settings too. |
 | `sqlflow.recognizeDocuments` | Open YAML files by what they hold. On by default. |
 
@@ -358,6 +359,7 @@ They are the secrets DeltaForge's own workflows use. The Marketplace takes a ver
 
 ## See also
 
+- [What the editor marks in a document](vscode-problems.md)
 - [The MCP server](mcp.md)
 - [Writing a mapping](writing-a-mapping.md)
 - [Templates](../concepts/templates.md)
