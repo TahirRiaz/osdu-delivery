@@ -38,7 +38,6 @@ OSDU Delivery is open source, under the GNU GPL 3.0 or later.
 - [TahirRiaz/osdu-delivery](https://github.com/TahirRiaz/osdu-delivery): the source,
   [the guide](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode.md), and
   [issues](https://github.com/TahirRiaz/osdu-delivery/issues).
-- [equinor/osdu-delivery](https://github.com/equinor/osdu-delivery): Equinor's fork.
 
 ## Trademarks
 
