@@ -10,6 +10,8 @@ using SqlFlow.ControlPlane.Api;
 using SqlFlow.Core.Compute;
 using SqlFlow.Core.Identity;
 using SqlFlow.Delivery.ControlPlane;
+using SqlFlow.Delivery.Documents;
+using SqlFlow.Delivery.Engine.Operations;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Tests;
@@ -150,6 +152,21 @@ public sealed class DeliveryPreviewApiTests
             // Without a key it previews the scope's first record, and carries no key.
             var first = await RanAsync(client, token, previewPath, new { values = new Dictionary<string, string> { ["logSource"] = "COMPOSITE" } });
             Assert.Null(first.Argument("key"));
+            Assert.Null(first.Argument(PreviewRecordOperation.WorkingCopyReferenceArgument));
+
+            // From the working copy of a mapping an editor holds, the text and the mapping it stands in for reach the
+            // operation whole, however long the text; one naming no mapping, or with no text, is refused before it runs.
+            var text = "documentType: mapping\nname: WellLog\nversion: 1.4.0\n" + new string('#', 9000);
+            var edited = await RanAsync(client, token, previewPath, new
+            {
+                key = "PROJECT_A/LOG-0004",
+                values = new Dictionary<string, string> { ["logSource"] = "COMPOSITE" },
+                workingCopy = new { reference = " WellLog@1.4.0 ", yaml = text },
+            });
+            Assert.Equal(new MappingWorkingCopy("WellLog@1.4.0", text), PreviewRecordOperation.WorkingCopy(edited));
+            await RefusedAsync(client, token, previewPath, new { values = new Dictionary<string, string> { ["logSource"] = "S" }, workingCopy = new { reference = "WellLog", yaml = text } }, "as Name@version");
+            await RefusedAsync(client, token, previewPath, new { values = new Dictionary<string, string> { ["logSource"] = "S" }, workingCopy = new { reference = "WellLog@1.4.0", yaml = " " } }, "Send the text of the working copy");
+            await RefusedAsync(client, token, previewPath, new { values = new Dictionary<string, string> { ["logSource"] = "S" }, workingCopy = new { reference = "WellLog@1.4.0", yaml = new string('#', LongArgument.MaxLength + 1) } }, "a preview renders one of at most");
 
             // What the operation would refuse is refused here, before it runs.
             await RefusedAsync(client, token, previewPath, new { key = "x" }, "needs a value for logSource");

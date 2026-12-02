@@ -14,6 +14,7 @@ import { KindText } from "../features/delivery/KindText";
 import { mappingRoute } from "../features/delivery/mappingSearch";
 import { ProblemView } from "../features/delivery/TemplateSheet";
 import type { WorkspaceMapping } from "../features/delivery/workspaceMapping";
+import { WorkingCopyRenderContext, type WorkingCopyRender } from "../features/delivery/workingCopyRender";
 import { declaredMapping, placeWorkingCopy, textKey, workspaceMappingOf } from "./workingCopy";
 
 /** The text the page shows, and the document it is of. */
@@ -39,7 +40,10 @@ function Note({ icon: Icon, testId, children }: { icon: LucideIcon; testId: stri
 /**
  * The mapping's page over the text an editor holds: the same workspace a synced mapping's page is, read from the file,
  * whether or not the estate has seen it. What is drawn from the text (Overview, Properties, Record shape) is drawn for
- * either; what reads rows renders them with the mapping the estate synced, and says it waits for a sync while there is none.
+ * either. Once the estate has synced the mapping, a record previewed here (Staged records, the Overview's rendered record)
+ * renders with this text in place of the synced file, the rest of the estate as synced from main, so the file is
+ * validated before it is committed; the dry run and the value checks still read rows with the synced mapping. A mapping
+ * the estate has not seen has no rows to render, and the page says it waits for a sync.
  */
 function WorkingCopy({ shown, path, unsavedAhead, onShowUnsaved }: {
   shown: ShownText;
@@ -69,6 +73,11 @@ function WorkingCopy({ shown, path, unsavedAhead, onShowUnsaved }: {
     enabled: synced !== null,
   });
   const differs = syncedText.data !== undefined && normalise(syncedText.data.yaml) !== normalise(shown.text);
+
+  // The previews under the page render this text in place of the mapping the flows pin, as the estate synced it.
+  const render = useMemo<WorkingCopyRender | null>(
+    () => (synced === null ? null : { workingCopy: { reference: synced.reference, yaml: shown.text }, key: contentHash }),
+    [synced, shown.text, contentHash]);
 
   // A mapping the estate has not seen settles its template as a synced one does: from its repository's template folders.
   const template = useQuery({
@@ -126,8 +135,9 @@ function WorkingCopy({ shown, path, unsavedAhead, onShowUnsaved }: {
       )}
       {synced !== null && differs && (
         <Note icon={Info} testId="working-copy-mapping-differs">
-          Overview, Properties and Record shape show this file. Staged records and the dry run read rows with the mapping
-          the estate last synced, which differs from it: push and sync to render rows with this text.
+          This file differs from the mapping the estate last synced. A record previewed here, under Staged records or on the
+          Overview, renders with this file and the rest of the repository as synced from main, and nothing is sent. The dry
+          run and the value checks read rows with the synced mapping until you push and sync.
         </Note>
       )}
 
@@ -135,7 +145,9 @@ function WorkingCopy({ shown, path, unsavedAhead, onShowUnsaved }: {
       {mapping !== null && (
         // Keyed by the mapping alone: a save draws the text again inside the workspace, and the tab, the scope and what
         // a dry run found stay as they were, where another mapping, or this one once the estate has synced it, starts afresh.
-        <MappingWorkspace key={mapping.id ?? `working-copy|${path}`} detail={{ mapping, yaml: shown.text }} />
+        <WorkingCopyRenderContext.Provider value={render}>
+          <MappingWorkspace key={mapping.id ?? `working-copy|${path}`} detail={{ mapping, yaml: shown.text }} />
+        </WorkingCopyRenderContext.Provider>
       )}
     </div>
   );

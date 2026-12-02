@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A mapping's page in VS Code renders staged rows with the file you are editing.** Staged records and the Overview's
+  rendered record render a row with the editor's text in place of the synced mapping, the rest of the estate as synced
+  from main, so a mapping is validated against real rows before it is committed; nothing is written or sent.
+  `POST /flows/{pipelineId}/preview` takes it as `workingCopy`
+  ([previewing a mapping](osdu/docs/reference/guides/vscode.md#previewing-a-mapping)).
+- **A preview says when a record would go out restricted until complete.** Staged records, the Overview's rendered
+  record and a record's Render tab name the access restriction and the values the record goes without, in the words of a
+  delivered record's page; the API answers it as the document's `restriction`
+  ([finding what is missing](osdu/docs/reference/flow/mapping-restricted-access.md#finding-what-is-missing)).
 - **Every column keeps its type history, and a run that succeeded with warnings shows it.** Each change to an existing
   column's type a run reports is kept with its tier and outcome: a run's page lists them (opening one shows why, the
   values that refused it and the steps to make it by hand), a pipeline's page shows the ones its latest run left for an

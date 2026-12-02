@@ -171,6 +171,17 @@ public sealed partial class FlowRuntime : IDisposable
     /// </summary>
     public FailureGuard? Guard { get; set; }
 
+    /// <summary>The mappings a flow renders with: its own, then each enrichment's, in the order its steps declare them.</summary>
+    private static IEnumerable<string> MappingsOf(FlowDefinition flow)
+        => new[] { flow.Render.Mapping }
+            .Concat((flow.Enrich ?? []).SelectMany(step => new[] { step.Mapping, step.Records?.Mapping }))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal);
+
+    /// <summary>Whether the flow renders with the mapping <paramref name="reference"/> pins, as its own or an enrichment's.</summary>
+    private static bool RendersWith(FlowDefinition flow, string reference)
+        => MappingsOf(flow).Contains(reference, StringComparer.Ordinal);
+
     /// <summary>
     /// The source document this interface belongs to, when the caller has it (the executor and a source's run set it). A
     /// runtime without it reads the document from the flow's file when it needs the other interfaces.
@@ -185,7 +196,17 @@ public sealed partial class FlowRuntime : IDisposable
         return await CreateAsync(context, flow, parameters, ct).ConfigureAwait(false);
     }
 
-    public static async Task<FlowRuntime> CreateAsync(EngineContext context, FlowDefinition flow, IReadOnlyDictionary<string, string>? parameters, CancellationToken ct = default)
+    public static Task<FlowRuntime> CreateAsync(EngineContext context, FlowDefinition flow, IReadOnlyDictionary<string, string>? parameters, CancellationToken ct = default)
+        => CreateAsync(context, flow, parameters, workingCopy: null, ct);
+
+    /// <summary>
+    /// Resolves a flow with <paramref name="workingCopy"/>'s text read in place of the file of the mapping it names
+    /// (<see cref="MappingWorkingCopy"/>), so a preview renders what an editor holds; null reads every mapping from its file. A
+    /// working copy of a mapping the flow does not render with is refused, rather than rendering the synced mapping as if it
+    /// were the editor's.
+    /// </summary>
+    public static async Task<FlowRuntime> CreateAsync(
+        EngineContext context, FlowDefinition flow, IReadOnlyDictionary<string, string>? parameters, MappingWorkingCopy? workingCopy, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(flow);
@@ -201,11 +222,16 @@ public sealed partial class FlowRuntime : IDisposable
 
         var values = FlowParameters.Resolve(flow, parameters);
         var layout = DeliveryLayout.Resolve(flow);
-        var mappings = new MappingCatalog(layout.MappingsDirectory, context.Documents);
+        var mappings = new MappingCatalog(layout.MappingsDirectory, context.Documents, workingCopy: workingCopy);
 
         // What the mapping adds to each record, bound to what the flow says of its rows, files and workflows: every part of the run
         // reads the flow's enrichments from here (osdu/docs/reference/flow/enrich.md).
         flow = EnrichBinding.Bind(flow, mappings);
+        if (workingCopy is not null && !RendersWith(flow, workingCopy.Reference))
+        {
+            throw new FlowValidationException(
+                $"{KeyPaths.Where(flow)}: the editor's text stands in for mapping {workingCopy.Reference}, and the flow renders with {string.Join(", ", MappingsOf(flow))}; preview a flow that renders with it.");
+        }
 
         // A search source asks the platform the flow delivers to, under the flow's own auth and partition, over the
         // connection the runtime delivers with; nothing is sent until a render asks its first question.

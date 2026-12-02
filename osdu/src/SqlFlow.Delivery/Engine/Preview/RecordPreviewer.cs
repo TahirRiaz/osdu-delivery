@@ -547,6 +547,7 @@ public sealed class RecordPreviewer
             Characters = render.Canonical.Length,
             Held = render.IsHeld,
             Holds = render.Holds,
+            Restriction = PreviewRestriction.Of(render),
             Rendered = render.Document,
             Sent = rehearsal.Sent,
             Placeholders = rehearsal.Placeholders,

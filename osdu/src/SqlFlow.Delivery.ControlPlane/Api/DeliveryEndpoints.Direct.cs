@@ -21,13 +21,20 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 
 /// <summary>
 /// A preview of one record of a flow: the record's key, or none for the scope's first record, the flow parameter values the
-/// scope is read with (the declared defaults fill what is not given), and whether to hold the document to the partition's
-/// Schema service as well.
+/// scope is read with (the declared defaults fill what is not given), whether to hold the document to the partition's
+/// Schema service as well, and the working copy of a mapping an editor holds, rendered in place of the synced file.
 /// </summary>
 public sealed record DeliveryPreviewRequest(
     string? Key,
     [property: System.Text.Json.Serialization.JsonConverter(typeof(SqlFlow.Core.Runs.RunValuesJsonConverter))] IReadOnlyDictionary<string, string>? Values,
-    bool? SchemaCheck = null);
+    bool? SchemaCheck = null,
+    DeliveryPreviewWorkingCopy? WorkingCopy = null);
+
+/// <summary>
+/// The text an editor holds of a mapping, and the mapping it stands in for as the flow pins it (<c>Name@version</c>): the
+/// record renders with the text in place of the file the estate synced (<see cref="MappingWorkingCopy"/>). Nothing is written.
+/// </summary>
+public sealed record DeliveryPreviewWorkingCopy(string? Reference, string? Yaml);
 
 /// <summary>
 /// A read of one OSDU record through a flow's route and credentials, by its id (a version or a trailing colon is dropped),
@@ -139,6 +146,16 @@ public static partial class DeliveryEndpoints
         if (ParameterProblem(flow.Flow, values) is { } refused)
         {
             return Invalid(refused);
+        }
+
+        if (request?.WorkingCopy is { } workingCopy)
+        {
+            if (MappingWorkingCopy.Problem(workingCopy.Reference, workingCopy.Yaml, LongArgument.MaxLength) is { } wrong)
+            {
+                return Invalid(wrong);
+            }
+
+            PreviewRecordOperation.PutWorkingCopy(arguments, new MappingWorkingCopy(workingCopy.Reference!.Trim(), workingCopy.Yaml!));
         }
 
         if (values.Count > 0)
