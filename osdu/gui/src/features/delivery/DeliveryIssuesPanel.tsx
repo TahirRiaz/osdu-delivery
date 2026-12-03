@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, Loader2, RefreshCw } from "lucide-react";
@@ -14,9 +14,10 @@ import { RichTooltip } from "@/components/RichTooltip";
 import { SearchInput } from "@/components/SearchInput";
 import { deliveryApi, ledgerLabel, type DeliveryFlowScope, type DeliveryIssue } from "../../api/delivery";
 import { DimensionGrid } from "./dimensions/DimensionGrid";
+import { FlowCheckView } from "./DeliveryFlowCheckView";
 import { FindingsGrid, IssuesViewSwitch, type IssuesView } from "./DeliveryFindingsView";
 import { IssuePanel, IssueStates, ShapeMark } from "./DeliveryIssuePanel";
-import { findingsHintText } from "./findingText";
+import { CHECK_ALL, findingsHintText } from "./findingText";
 import { findingsQuery } from "./findingsQuery";
 import { IssueSummary } from "./IssueMessage";
 import { InterfacePicker } from "./InterfacePicker";
@@ -26,6 +27,8 @@ import { CompactTime } from "./RecordCells";
 import { problemText } from "./problemText";
 import { useInterfaceChoice } from "./useInterfaceChoice";
 import { useSteppedPanel } from "./useSteppedPanel";
+import { useValueCheckSession } from "./useValueCheck";
+import { flowKey } from "./valueCheck";
 
 /** How often the counts are read again while the tab is open: each read counts the blocked records of the ledger in view. */
 const REFRESH_MS = 30000;
@@ -37,31 +40,63 @@ const PANEL = "delivery-issue:";
 const OPEN_ROW: CSSProperties = { backgroundColor: "var(--accent)" };
 
 /**
- * A flow's Issues tab (osdu/docs/reference/concepts/record-lifecycle.md, Issues and Findings), in two views a switch at its
- * top picks, held in the address (`view=findings`): Blocked, the records a delivery holds or failed grouped by the issue that
- * keeps them blocked; and Findings, what the last check of each record's document found wrong with it whether or not that
- * held the record, which is what a mapping's data check finds of the records it reads. One interface's ledger in the title
- * bar's partition, as the Records tab is.
+ * A flow's Issues tab (osdu/docs/reference/concepts/record-lifecycle.md, Issues and Findings), in three views a switch at its
+ * top picks, held in the address (`view=findings`, `view=check`): Blocked, the records a delivery holds or failed grouped by
+ * the issue that keeps them blocked; Findings, what the last check of each record's document found wrong with it whether or
+ * not that held the record; and Check, the mapping's own check of the flow's rows, run from here, which says of each
+ * attribute the rows that fail it, why, and the source values behind them. A finding opens Check at its attribute
+ * (`check=<attribute>`, or `check=all` for every attribute), which checks it once the rows can be read. The check's results
+ * are kept while the reader moves between the views. One interface's ledger in the title bar's partition, as the Records
+ * tab is.
  */
 export function DeliveryIssuesPanel({ pipelineId, flowName }: { pipelineId: string; flowName: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const {
-    names, many, interfaceName, partitions, partition, headerPartition, outside, unplaced, active, scope, ready, selectInterface,
-  } = useInterfaceChoice(pipelineId, ["issue", "finding"]);
-  const view: IssuesView = searchParams.get("view") === "findings" ? "findings" : "blocked";
-  const showView = (next: IssuesView) => setSearchParams((current) => {
-    const params = new URLSearchParams(current);
-    if (next === "findings") {
-      params.set("view", "findings");
-    } else {
+    names, many, interfaceName, current, partitions, partition, headerPartition, outside, unplaced, active, scope, ready, selectInterface,
+  } = useInterfaceChoice(pipelineId, ["issue", "finding", "check"]);
+  const asked = searchParams.get("view");
+  const view: IssuesView = asked === "findings" || asked === "check" ? asked : "blocked";
+  const showView = (next: IssuesView) => setSearchParams((existing) => {
+    const params = new URLSearchParams(existing);
+    if (next === "blocked") {
       params.delete("view");
+    } else {
+      params.set("view", next);
     }
 
     // What was open belongs to the view it was open in.
     params.delete("issue");
     params.delete("finding");
+    params.delete("check");
     return params;
   }, { replace: true });
+
+  // A finding's way to its cause: the Check view, at its attribute (or every attribute), checked once the rows can be read.
+  // A step the reader can go Back from.
+  const openCheck = (attribute: string | null) => setSearchParams((existing) => {
+    const params = new URLSearchParams(existing);
+    params.set("view", "check");
+    params.set("check", attribute ?? CHECK_ALL);
+    params.delete("issue");
+    params.delete("finding");
+    return params;
+  });
+  const checkAsked = view === "check" ? searchParams.get("check") : null;
+  const consumeCheck = useCallback(() => setSearchParams((existing) => {
+    const params = new URLSearchParams(existing);
+    params.delete("check");
+    return params;
+  }, { replace: true }), [setSearchParams]);
+
+  // The check reads nothing until the Check view is first opened, then keeps what it found while the reader moves between
+  // the views; another interface is other rows, and starts afresh.
+  const [checkOpened, setCheckOpened] = useState(view === "check");
+  if (view === "check" && !checkOpened) {
+    setCheckOpened(true);
+  }
+
+  const pinned = current === undefined ? null : flowKey({ pipelineId, interface: current.interface, partition: current.partition ?? null });
+  const session = useValueCheckSession(checkOpened ? current?.mappingId ?? null : null, current?.mapping ?? "", pinned);
 
   if (outside !== null || unplaced) {
     return (
@@ -79,18 +114,28 @@ export function DeliveryIssuesPanel({ pipelineId, flowName }: { pipelineId: stri
           <InterfacePicker names={names} interfaceName={interfaceName} onSelect={selectInterface} caption={`of ${names.length} interfaces of ${flowName}`} />
         )}
       </div>
-      {view === "findings"
-        ? <FindingsGrid pipelineId={pipelineId} scope={scope} ready={ready} />
-        : (
-          <BlockedGrid
-            pipelineId={pipelineId}
-            flowName={flowName}
-            scope={scope}
-            partition={partition}
-            ready={ready}
-            onFindings={() => showView("findings")}
-          />
-        )}
+      {view === "check" && (
+        <FlowCheckView session={session} row={current} ready={ready} asked={checkAsked} onAsked={consumeCheck} />
+      )}
+      {view === "findings" && (
+        <FindingsGrid
+          pipelineId={pipelineId}
+          scope={scope}
+          ready={ready}
+          source={current === undefined ? null : { mapping: current.mapping, mappingId: current.mappingId ?? null, kind: current.kind }}
+          onCheck={openCheck}
+        />
+      )}
+      {view === "blocked" && (
+        <BlockedGrid
+          pipelineId={pipelineId}
+          flowName={flowName}
+          scope={scope}
+          partition={partition}
+          ready={ready}
+          onFindings={() => showView("findings")}
+        />
+      )}
     </div>
   );
 }

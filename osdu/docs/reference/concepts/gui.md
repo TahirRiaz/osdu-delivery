@@ -36,6 +36,7 @@ sourceRefs:
   - osdu/gui/src/features/delivery/followRuns.ts
   - osdu/gui/src/features/delivery/DeliveryIssuesPanel.tsx
   - osdu/gui/src/features/delivery/DeliveryIssuePanel.tsx
+  - osdu/gui/src/features/delivery/DeliveryFlowCheckView.tsx
   - osdu/gui/src/features/delivery/DeliveryPreviewPanel.tsx
   - osdu/gui/src/features/delivery/RecordPreviewView.tsx
   - osdu/gui/src/features/delivery/PartitionNotice.tsx
@@ -200,7 +201,8 @@ interface picker whose choice is in the address; a flow that names its partition
   25,000 records do. Rows tick; the selection bar offers
   **Select all N matching**, **Redeliver**, **Adopt** (when the selection holds a record held for an id OSDU holds; the
   others selected are left), **Sync timelines** and **Remove**.
-- **Issues**: two views a switch at its top picks, kept in the address (`?view=findings`), beside the interface picker.
+- **Issues**: three views a switch at its top picks, kept in the address (`?view=findings`, `?view=check`), beside the
+  interface picker.
   **Blocked**, the first, is the blocked records grouped by the issue that keeps them blocked, the most records first, in a
   grid that fits the window; its first line also says how many records the checks found something wrong with, and how many
   are restricted until complete, as the way to **Findings**, which shows even when nothing is blocked. **Findings** is what
@@ -210,7 +212,15 @@ interface picker whose choice is in the address; a flow that names its partition
   first, each headed by the property it is at with what its records share, its rule, its records and when it was last
   found, and a filter by words, rule or id. A finding opens in the bottom panel as an issue does (`?finding=`), with what
   is wrong, the rule, samples spread across its records each with **Check**, and **Records** (the Records tab narrowed to
-  it, or for a restricted group to what it misses); Up and Down step through them. In the Blocked view, each issue is
+  it, or for a restricted group to what it misses); Up and Down step through them. The panel also says **Where it comes
+  from**: what found it (the schema check every delivery makes, by its rule, or an assertion of the mapping) and what
+  writes the value (the mapping, at its attribute), with **Check it now**, which opens **Check** at that attribute and
+  checks it (`?check=osdu.data.X`). **Check** is the mapping's own check of the flow's rows, run from the tab and pinned
+  to the interface in view ([a dry run](dry-run.md)): the toolbar of the mapping's **Properties** (the scope's values,
+  how many rows, **Dry run**), the line saying what came of it, and the template's attributes, each with the rows that
+  fail it, why, the source values behind them and the queries that prove it ([why an attribute fails](value-proof.md));
+  nothing is sent. What it found is kept while the reader moves between the views, and the Findings toolbar's **Check the
+  rows** opens it and runs the dry run (`?check=all`). In the Blocked view, each issue is
   headed by the property its error names (`data.Curves[].CurveUnit`) over what it says,
   with whether it is a **Set error** or **Row errors**, its records, held or failed, and when they last changed; the
   filter finds one by its words or id. The error reads as its records share it, with a chip (`n`, `value`) only where

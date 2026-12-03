@@ -139,3 +139,36 @@ export function findingSamplesText(count: number, records: number, shape: "set" 
     ? `${count.toLocaleString("en-US")} records naming values of their own, the most recently found first`
     : `the same in all ${count.toLocaleString("en-US")}, the most recently found first`;
 }
+
+/** What the Check view's address asks to check when it names no one attribute: every attribute, as a dry run. */
+export const CHECK_ALL = "all";
+
+/** The attribute a finding is at, as the mapping's check names it (`osdu.data.X`); null for the document as a whole. */
+export function findingAttribute(property: string): string | null {
+  return property === "" ? null : `osdu.${property}`;
+}
+
+/** What a finding's panel says of where it comes from: what found it, and what writes the value it is about. */
+export interface FindingOrigin {
+  /** What found it: the schema check every delivery makes, or an assertion of the mapping. */
+  foundBy: string;
+  /** What writes the value: the mapping, at the attribute; or the document as a whole. */
+  writtenBy: string;
+}
+
+/**
+ * Where a finding comes from, in words a reader new to the flow follows: a schema finding was found by the check a delivery
+ * makes of each document it renders, against the schema of the kind it delivers, by the rule named; an assertion by the
+ * mapping's own `$assert` on the attribute. The value is the mapping's, at the attribute, or the document as a whole.
+ */
+export function findingOrigin(finding: { kind: "invalid" | "assertion"; property: string; rule: string }, mapping: string, kind: string | null): FindingOrigin {
+  const attribute = findingAttribute(finding.property);
+  const rule = finding.rule === "" ? "" : ` \`${finding.rule}\``;
+  const foundBy = finding.kind === "assertion"
+    ? `An assertion of mapping ${mapping}${rule}, judged on each record a delivery renders.`
+    : `The schema check every delivery makes of each record it renders, against the schema of ${kind ?? "the kind it delivers"}: rule${rule === "" ? " of that schema" : rule}.`;
+  const writtenBy = attribute === null
+    ? `The record's document as a whole, as mapping ${mapping} renders it.`
+    : `Mapping ${mapping}, at \`${attribute}\`: the entry filling it, from the columns it reads.`;
+  return { foundBy, writtenBy };
+}

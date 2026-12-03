@@ -830,14 +830,28 @@ export function TemplateVariableExplorer({ variables, mapping, fill = false }: {
   const fails = valueCheck?.fails;
   const checkedAny = (valueCheck?.checked.length ?? 0) > 0;
   const focus = valueCheck?.focus ?? null;
-  const [seenFocus, setSeenFocus] = useState<number | null>(focus?.nonce ?? null);
+  // An attribute named before the tree was drawn (a flow's finding opening its check) is shown once it is.
+  const [seenFocus, setSeenFocus] = useState<number | null>(null);
   if (focus !== null && focus.nonce !== seenFocus) {
     setSeenFocus(focus.nonce);
-    setSelectedId(focus.path);
+    // A place inside a value the template holds whole is shown at the attribute holding it.
+    const known = new Set(variables.map((variable) => variable.path));
+    let shown = focus.path;
+    while (!known.has(shown)) {
+      const holder = holderPath(shown);
+      if (holder === null) {
+        shown = focus.path;
+        break;
+      }
+
+      shown = holder;
+    }
+
+    setSelectedId(shown);
     setTab("data");
     setOpened((current) => {
       const next = new Set(current);
-      for (let holder = holderPath(focus.path); holder !== null; holder = holderPath(holder)) {
+      for (let holder = holderPath(shown); holder !== null; holder = holderPath(holder)) {
         next.add(holder);
       }
       return next;

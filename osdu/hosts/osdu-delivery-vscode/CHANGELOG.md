@@ -12,6 +12,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   which a delivery in the report mode sends anyway, with the property, the rule, how many records and samples, and the
   records restricted until complete by what they miss; **Records** opens the Records tab narrowed to one
   ([findings](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/record-lifecycle.md#findings)).
+- **A flow's Issues tab runs the mapping's check of its rows.** A **Check** view runs the dry run of the mapping's
+  **Properties** on the flow's own rows, attribute by attribute, and a finding's panel says where it comes from, with
+  **Check it now**, which opens the check at its attribute
+  ([the GUI](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/gui.md)).
 
 ### Mappings
 

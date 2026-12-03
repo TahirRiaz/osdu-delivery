@@ -163,6 +163,11 @@ export interface DeliveryInterface {
    * own. Null for a flow that names none. Listed without a partition, such a flow lists every interface in every partition.
    */
   partition?: string | null;
+  /**
+   * The synced mapping of the flow's repository that `mapping` names, which a check of the interface's rows reads; null
+   * while the repository's last sync holds no such mapping, absent from an older control plane.
+   */
+  mappingId?: string | null;
 }
 
 /** A parameter a flow declares: a value of it fills the record scope's predicate and the work location. */

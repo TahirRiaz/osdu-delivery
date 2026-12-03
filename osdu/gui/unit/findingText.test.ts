@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  findingMatches, findingRows, findingSamplesText, findingsHintText, findingsSummaryText, findingText,
+  findingAttribute, findingMatches, findingOrigin, findingRows, findingSamplesText, findingsHintText, findingsSummaryText, findingText,
 } from "../src/features/delivery/findingText.ts";
 import { issueHeadline, issueHolds } from "../src/features/delivery/issueText.ts";
 
@@ -88,5 +88,28 @@ describe("what the findings say of themselves", () => {
     assert.equal(findingSamplesText(1, 9, "rows"), "1 of its 9 records");
     assert.equal(findingSamplesText(3, 9, "rows"), "3 records naming values of their own, the most recently found first");
     assert.equal(findingSamplesText(3, 9, "set"), "the same in all 3, the most recently found first");
+  });
+});
+
+describe("where a finding comes from", () => {
+  it("names the attribute as the mapping's check names it, and none for the document as a whole", () => {
+    assert.equal(findingAttribute("data.Curves[].CurveUnit"), "osdu.data.Curves[].CurveUnit");
+    assert.equal(findingAttribute(""), null);
+  });
+
+  it("says a schema finding was found by the delivery's schema check, by its rule, at the mapping's attribute", () => {
+    const origin = findingOrigin(invalid, "WellLog@1.4.0", "osdu:wks:work-product-component--WellLog:1.4.0");
+    assert.equal(origin.foundBy, "The schema check every delivery makes of each record it renders, against the schema of osdu:wks:work-product-component--WellLog:1.4.0: rule `pattern`.");
+    assert.equal(origin.writtenBy, "Mapping WellLog@1.4.0, at `osdu.data.Curves[].CurveUnit`: the entry filling it, from the columns it reads.");
+  });
+
+  it("says an assertion was found by the mapping's own assertion, of the document as a whole when it names no property", () => {
+    const origin = findingOrigin(assertion, "WellLog@1.4.0", null);
+    assert.equal(origin.foundBy, "An assertion of mapping WellLog@1.4.0 `depth-ordered`, judged on each record a delivery renders.");
+    assert.equal(origin.writtenBy, "The record's document as a whole, as mapping WellLog@1.4.0 renders it.");
+  });
+
+  it("says the kind's schema without naming one the listing does not know", () => {
+    assert.match(findingOrigin({ ...invalid, rule: "" }, "WellLog@1.4.0", null).foundBy, /against the schema of the kind it delivers: rule of that schema\.$/);
   });
 });

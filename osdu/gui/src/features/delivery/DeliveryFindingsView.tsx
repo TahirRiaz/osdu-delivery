@@ -15,11 +15,15 @@ import { IconAction } from "@/components/IconAction";
 import { RichTooltip } from "@/components/RichTooltip";
 import { SearchInput } from "@/components/SearchInput";
 import { cn } from "@/lib/utils";
-import { deliveryApi, deliveryRecordRoute, type DeliveryFindingList, type DeliveryFindingSample, type DeliveryFlowScope } from "../../api/delivery";
+import { deliveryApi, deliveryRecordRoute, type DeliveryFinding, type DeliveryFindingList, type DeliveryFindingSample, type DeliveryFlowScope } from "../../api/delivery";
 import { DimensionGrid } from "./dimensions/DimensionGrid";
 import { ShapeMark } from "./DeliveryIssuePanel";
+import { CodeText } from "./FindingExplanation";
 import { findingsQuery } from "./findingsQuery";
-import { FINDING_KINDS, findingMatches, findingRows, findingSamplesText, findingsSummaryText, findingText, type FindingRow, type FindingRowKind } from "./findingText";
+import {
+  FINDING_KINDS, findingAttribute, findingMatches, findingOrigin, findingRows, findingSamplesText, findingsSummaryText, findingText,
+  type FindingRow, type FindingRowKind,
+} from "./findingText";
 import { IssueMessage, IssueSummary } from "./IssueMessage";
 import { issueHeadline, issueHolds, issueParts } from "./issueText";
 import { CompactTime, RecordIdentity } from "./RecordCells";
@@ -35,8 +39,30 @@ const PANEL = "delivery-finding:";
 /** The row of the finding open in the panel. */
 const OPEN_ROW: CSSProperties = { backgroundColor: "var(--accent)" };
 
-/** What the Issues tab shows: the records a delivery blocked, or what the last checks found wrong with the records. */
-export type IssuesView = "blocked" | "findings";
+/**
+ * What the Issues tab shows: the records a delivery blocked, what the deliveries' checks found wrong with the records, or a
+ * check of the flow's rows run now, attribute by attribute.
+ */
+export type IssuesView = "blocked" | "findings" | "check";
+
+/** Each view as the switch offers it: its word and what it shows. */
+const VIEWS: readonly { view: IssuesView; label: string; title: string }[] = [
+  {
+    view: "blocked",
+    label: "Blocked",
+    title: "The records a delivery holds or failed, grouped by the issue that keeps them blocked",
+  },
+  {
+    view: "findings",
+    label: "Findings",
+    title: "What each delivery's check found wrong with the record it sent, delivered or not: rules of its schema broken, assertions of its mapping failed, and values missing for full access",
+  },
+  {
+    view: "check",
+    label: "Check",
+    title: "Run the mapping's check on the flow's rows now, without sending anything: each attribute with the rows that fail it, why, and the source values behind them",
+  },
+];
 
 const switchClass = (selected: boolean) => cn(
   "inline-flex h-6 items-center rounded px-2 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50",
@@ -44,33 +70,27 @@ const switchClass = (selected: boolean) => cn(
 );
 
 /**
- * The switch between the Issues tab's two views: Blocked, the records a delivery holds or failed, grouped by the issue that
- * keeps them blocked; and Findings, what the last check of each record's document found wrong with it whether or not it held
- * the record, which is what a mapping's data check finds of the records it reads.
+ * The switch between the Issues tab's three views: Blocked, the records a delivery holds or failed, grouped by the issue that
+ * keeps them blocked; Findings, what the last check of each record's document found wrong with it whether or not it held
+ * the record; and Check, the mapping's own check of the flow's rows run from here, which explains each attribute's issues
+ * from the source values behind them.
  */
 export function IssuesViewSwitch({ view, onView }: { view: IssuesView; onView: (view: IssuesView) => void }) {
   return (
     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-muted p-0.5" role="group" aria-label="View" data-testid="issues-views">
-      <button
-        type="button"
-        className={switchClass(view === "blocked")}
-        aria-pressed={view === "blocked"}
-        onClick={() => onView("blocked")}
-        title="The records a delivery holds or failed, grouped by the issue that keeps them blocked"
-        data-testid="issues-view-blocked"
-      >
-        Blocked
-      </button>
-      <button
-        type="button"
-        className={switchClass(view === "findings")}
-        aria-pressed={view === "findings"}
-        onClick={() => onView("findings")}
-        title="What the last check of each record's document found wrong with it, delivered or not: rules of its schema broken, assertions of its mapping failed, and values missing for full access"
-        data-testid="issues-view-findings"
-      >
-        Findings
-      </button>
+      {VIEWS.map((option) => (
+        <button
+          key={option.view}
+          type="button"
+          className={switchClass(view === option.view)}
+          aria-pressed={view === option.view}
+          onClick={() => onView(option.view)}
+          title={option.title}
+          data-testid={`issues-view-${option.view}`}
+        >
+          {option.label}
+        </button>
+      ))}
     </span>
   );
 }
@@ -103,6 +123,71 @@ function KindMark({ kind }: { kind: FindingRowKind }) {
   );
 }
 
+/** What a flow's interface renders with: the mapping, its synced id (null while the estate holds none), and the kind it delivers. */
+export interface FindingSource {
+  mapping: string;
+  mappingId: string | null;
+  kind: string | null;
+}
+
+/** The way from the findings to the mapping's check of the flow's rows, run now over every attribute. */
+function CheckRowsButton({ onCheck }: { onCheck: (attribute: string | null) => void }) {
+  return (
+    <RichTooltip body="Run the mapping's check on the flow's rows now, every attribute: the rows that fail each, why, and the source values behind them. Nothing is sent." delayDuration={300}>
+      <span className="inline-flex">
+        <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => onCheck(null)} data-testid="findings-check-rows">
+          <ScanSearch />
+          Check the rows
+        </Button>
+      </span>
+    </RichTooltip>
+  );
+}
+
+/**
+ * Where a finding comes from, under what is wrong in a finding's panel: what found it (the schema check every delivery makes,
+ * by the rule named, or an assertion of the mapping) and what writes the value (the mapping, at its attribute).
+ */
+function FindingOriginView({ finding, source }: { finding: Pick<DeliveryFinding, "kind" | "property" | "rule">; source: FindingSource }) {
+  const origin = findingOrigin(finding, source.mapping, source.kind);
+  return (
+    <section className="flex flex-col gap-1 rounded-md border border-border bg-muted/30 px-2.5 py-2" aria-label="Where it comes from" data-testid="finding-origin">
+      <SectionHeading title="Where it comes from" />
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12.5px]">
+        <dt className="text-muted-foreground">Found by</dt>
+        <dd data-testid="finding-found-by"><CodeText text={origin.foundBy} /></dd>
+        <dt className="text-muted-foreground">Written by</dt>
+        <dd data-testid="finding-written-by"><CodeText text={origin.writtenBy} /></dd>
+      </dl>
+    </section>
+  );
+}
+
+/**
+ * Check it now, in a finding's panel bar: opens the mapping's check of the flow's rows at the finding's attribute and checks
+ * it (every attribute for a finding of the document as a whole): the rows that fail it now, why, the source values behind
+ * them, and what to do. Nothing is sent.
+ */
+function CheckItNowButton({ property, onCheck }: { property: string; onCheck: (attribute: string | null) => void }) {
+  const attribute = findingAttribute(property);
+  return (
+    <RichTooltip
+      title="Check it now"
+      body={attribute === null
+        ? "Runs the mapping's check of every attribute on the flow's rows as they are now: the rows that fail, why, and the source values behind them. Nothing is sent."
+        : `Runs the mapping's check of ${attribute} on the flow's rows as they are now: the rows that fail it, why, the source values behind them, and what to do. Nothing is sent.`}
+      delayDuration={300}
+    >
+      <span className="inline-flex">
+        <Button type="button" size="sm" className="h-7" onClick={() => onCheck(attribute)} data-testid="finding-check-now">
+          <ScanSearch />
+          Check it now
+        </Button>
+      </span>
+    </RichTooltip>
+  );
+}
+
 /** A heading of the panel's sections, with what it shows beside it in a quieter voice. */
 function SectionHeading({ title, note, testId }: { title: string; note?: string; testId?: string }) {
   return (
@@ -122,7 +207,15 @@ function SectionHeading({ title, note, testId }: { title: string; note?: string;
  * records are sampled and the Records tab is a click away; Up and Down step through the rows while it is open, and the row
  * open travels in the address (`finding`), so a link opens it.
  */
-export function FindingsGrid({ pipelineId, scope, ready }: { pipelineId: string; scope: DeliveryFlowScope; ready: boolean }) {
+export function FindingsGrid({ pipelineId, scope, ready, source, onCheck }: {
+  pipelineId: string;
+  scope: DeliveryFlowScope;
+  ready: boolean;
+  /** The mapping the interface renders with and the kind it delivers, which a finding's panel names as where it comes from. */
+  source: FindingSource | null;
+  /** Opens the Check view at an attribute, checking it, or checking every attribute when null. */
+  onCheck: (attribute: string | null) => void;
+}) {
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const [filter, setFilter] = useState("");
@@ -176,9 +269,11 @@ export function FindingsGrid({ pipelineId, scope, ready }: { pipelineId: string;
         canForward={canForward}
         onStep={step}
         recordsLink={recordsLink}
+        source={source}
+        onCheck={onCheck}
       />
     ));
-  }, [wanted, recordsLink, openRow, title, pipelineId, scope, placeAt, placeOf, canBack, canForward, show, close, isShowing, step]);
+  }, [wanted, recordsLink, openRow, title, pipelineId, scope, placeAt, placeOf, canBack, canForward, show, close, isShowing, step, source, onCheck]);
 
   const columns: Column<FindingRow>[] = [
     {
@@ -228,6 +323,7 @@ export function FindingsGrid({ pipelineId, scope, ready }: { pipelineId: string;
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border px-3 py-1.5" data-testid="findings-summary">
       {data === undefined ? <Skeleton className="h-4 w-56" /> : <FindingsSummary data={data} />}
       <span className="ml-auto flex items-center gap-1">
+        <CheckRowsButton onCheck={onCheck} />
         <SearchInput value={filter} onChange={setFilter} placeholder="Filter by words, rule or id" label="Filter the findings by their words, rule or id" className="h-8 sm:w-60" testId="findings-filter" />
         <IconAction
           label={listing.isFetching ? "Reading the findings" : "Read the findings again"}
@@ -267,6 +363,7 @@ export function FindingsGrid({ pipelineId, scope, ready }: { pipelineId: string;
           description={data.unsorted > 0
             ? `${data.unsorted.toLocaleString()} record${data.unsorted === 1 ? " was" : "s were"} checked before the ledger kept findings; the control plane reads what was found from their attempts, a page at a time.`
             : "Every record's last checked document met its schema and the assertions of its mapping, and none is restricted until complete. A record's findings show here once a run checks its document."}
+          action={<CheckRowsButton onCheck={onCheck} />}
           data-testid="findings-empty"
         />
       </Card>
@@ -322,7 +419,7 @@ function FindingsSummary({ data }: { data: DeliveryFindingList }) {
  * on the Records tab. Below, what is wrong as its records share it, and samples spread across them, each to check (rendered
  * as it would be now, which sends nothing). A group of records restricted until complete says what they miss.
  */
-function FindingPanel({ pipelineId, scope, findingId, row, place, canBack, canForward, onStep, recordsLink }: {
+function FindingPanel({ pipelineId, scope, findingId, row, place, canBack, canForward, onStep, recordsLink, source, onCheck }: {
   pipelineId: string;
   scope: DeliveryFlowScope;
   findingId: string;
@@ -334,6 +431,8 @@ function FindingPanel({ pipelineId, scope, findingId, row, place, canBack, canFo
   onStep: (by: -1 | 1) => void;
   /** The Records tab narrowed to the row's records. */
   recordsLink: string;
+  source: FindingSource | null;
+  onCheck: (attribute: string | null) => void;
 }) {
   const restricted = row?.kind === "restricted";
   const detail = useQuery({
@@ -395,6 +494,7 @@ function FindingPanel({ pipelineId, scope, findingId, row, place, canBack, canFo
           <IconAction label="The finding before (Up)" icon={<ChevronUp />} disabled={!canBack} onClick={() => onStep(-1)} className="size-7" data-testid="finding-panel-back" />
           <IconAction label="The finding after (Down)" icon={<ChevronDown />} disabled={!canForward} onClick={() => onStep(1)} className="size-7" data-testid="finding-panel-forward" />
           <span className="mx-1 h-4 w-px bg-border" aria-hidden />
+          {finding !== undefined && <CheckItNowButton property={finding.property} onCheck={onCheck} />}
           <Button asChild variant="ghost" size="sm" className="h-7" data-testid="finding-records-link">
             <RouterLink to={recordsLink} title={restricted ? "Every record restricted until complete for these missing values, on the Records tab" : "Every record this was found on, on the Records tab"}>
               <ListFilter />
@@ -410,6 +510,7 @@ function FindingPanel({ pipelineId, scope, findingId, row, place, canBack, canFo
             <div className="min-w-0 flex-1"><IssueMessage text={text} /></div>
             <CopyButton iconOnly label="Copy what is wrong as its records share it" text={text} testId="copy-finding-text" />
           </div>
+          {finding !== undefined && source !== null && <FindingOriginView finding={finding} source={source} />}
           <p className="text-[12px] text-muted-foreground" data-testid="finding-meaning">{FINDING_KINDS[kind].meaning}</p>
           <div className="mt-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-[11.5px] text-muted-foreground">
             <span
