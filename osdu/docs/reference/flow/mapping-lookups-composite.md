@@ -81,6 +81,9 @@ values together:
 2. **Ignoring case**, only when no record holds them all exactly.
 3. **Ignoring separators**, only with `$ignoreSeparators: true` and only when both steps above found nothing.
 
+With `$caseSensitive: true` the first step is the only one, for every value of the line
+([case-sensitive lookups](mapping-lookups-case.md)).
+
 One record at the first step that finds any wins. Several hold the record whatever `$required` says, naming them:
 `well 'C-3' and mnemonic 'GR' match 2 CurveMap records once case is ignored (4, 5) in <version>; make the incoming values
 exact with a replace modifier, or compare another field that tells them apart`. A record holding only some of the values

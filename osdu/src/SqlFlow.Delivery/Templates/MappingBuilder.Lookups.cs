@@ -72,7 +72,16 @@ public static partial class MappingBuilder
         {
             error($"{at}: modifiers change the dataset value a findBy line compares, and every line compares a fixed text; remove the modifiers.", target);
         }
+
+        if (lookup.IgnoreSeparators && lookup.CaseSensitive)
+        {
+            error($"{at}: {CaseAndSeparators}", target);
+        }
     }
+
+    /// <summary>Why a lookup or an entry may not both fold separators away and keep case, as the builder says it.</summary>
+    private const string CaseAndSeparators =
+        "case sensitivity matches a value as written, case included, and folding punctuation and spacing folds case away with them; keep one: case sensitivity for codes and keys whose case tells records apart, folding for names written several ways.";
 
     /// <summary>
     /// What a find all lacks: the cached field its rows are found by, exactly one value that field is compared with (a

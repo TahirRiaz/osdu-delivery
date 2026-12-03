@@ -50,6 +50,14 @@ public enum CacheUsageKind
     /// pipeline's cache step, a held record is planned again and built against it, and a delivered one is tagged.
     /// </summary>
     Missing,
+
+    /// <summary>
+    /// The value the source was matched against by a node that keeps case (<c>$caseSensitive: true</c>,
+    /// osdu/docs/reference/flow/mapping-lookups.md, How a value is matched): a <see cref="Match"/> that holds only while the
+    /// record holds the value as written, so a later version that changes no more than its case stops the record being the
+    /// one the node finds, as a version removing the value does.
+    /// </summary>
+    ExactMatch,
 }
 
 /// <summary>
@@ -115,6 +123,12 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
     /// <summary>Follows <see cref="CompositeMarker"/> in the key of a miss whose node also folded punctuation and spacing away.</summary>
     private const string FoldedMarker = "~";
 
+    /// <summary>
+    /// Follows <see cref="CompositeMarker"/> in the key of a miss whose node kept case (<c>$caseSensitive: true</c>), so a
+    /// later version is asked for the values as they were written. A node never both folds and keeps case.
+    /// </summary>
+    private const string ExactMarker = "=";
+
     /// <summary>What joins the fields of a composite miss in its path: field names hold no space, so the path splits back exactly.</summary>
     public const string CompositeFieldSeparator = " and ";
 
@@ -131,21 +145,28 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
     /// <para>
     /// A line of one comparison is noted so too when its node folds punctuation and spacing away
     /// (<paramref name="ignoreSeparators"/>): what a record finds by the folded value cannot be told from the value's own
-    /// key, so every such miss of a type is asked again whenever the type changes, as a composite miss is.
+    /// key, so every such miss of a type is asked again whenever the type changes, as a composite miss is. And when its node
+    /// keeps case (<paramref name="caseSensitive"/>): the value's key folds case away, and a record holding the value in
+    /// another case is no answer to it, so it is asked again as it was written rather than by its key.
     /// </para>
     /// </summary>
-    public static CacheUsage? CompositeMiss(string typeName, IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators)
+    public static CacheUsage? CompositeMiss(string typeName, IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators, bool caseSensitive = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(typeName);
         ArgumentNullException.ThrowIfNull(comparisons);
-        if (comparisons.Count == 0 || (comparisons.Count == 1 && !ignoreSeparators))
+        if (ignoreSeparators && caseSensitive)
+        {
+            throw new ArgumentException("A node that folds punctuation and spacing away folds case away with them, so it never keeps case.", nameof(caseSensitive));
+        }
+
+        if (comparisons.Count == 0 || (comparisons.Count == 1 && !ignoreSeparators && !caseSensitive))
         {
             throw new ArgumentException(
-                "A composite miss compares at least two fields, or one its node folds separators away for; one compared as written is noted as the field and value it compared.",
+                "A composite miss compares at least two fields, or one its node folds separators away for or keeps case for; one compared otherwise is noted as the field and value it compared.",
                 nameof(comparisons));
         }
 
-        var key = CompositeKey(comparisons.Select(c => c.Value).ToList(), ignoreSeparators);
+        var key = CompositeKey(comparisons.Select(c => c.Value).ToList(), ignoreSeparators, caseSensitive);
         var path = string.Join(CompositeFieldSeparator, comparisons.Select(c => ReferenceField.Normalize(c.Field)));
         if (key.Length > MaxItemIdLength || path.Length > MaxPathLength)
         {
@@ -157,13 +178,15 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
 
     /// <summary>
     /// The item a composite miss is kept under: <see cref="CompositeMarker"/>, <c>~</c> when the node folded punctuation and
-    /// spacing away, and the values as <see cref="ListingKey"/> folds them, as a JSON array, so two lines looking up the same
-    /// values in any case are one dependency.
+    /// spacing away or <c>=</c> when it kept case, and the values as <see cref="ListingKey"/> folds them, as a JSON array, so
+    /// two lines looking up the same values in any case are one dependency. What a node that kept case looked up is told
+    /// apart by the values themselves, which the usage keeps as written.
     /// </summary>
-    public static string CompositeKey(IReadOnlyList<string> values, bool ignoreSeparators)
+    public static string CompositeKey(IReadOnlyList<string> values, bool ignoreSeparators, bool caseSensitive = false)
     {
         ArgumentNullException.ThrowIfNull(values);
-        return CompositeMarker + (ignoreSeparators ? FoldedMarker : string.Empty) + JsonSerializer.Serialize(values.Select(ListingKey).ToArray(), CompositeJson);
+        var marker = caseSensitive ? ExactMarker : ignoreSeparators ? FoldedMarker : string.Empty;
+        return CompositeMarker + marker + JsonSerializer.Serialize(values.Select(ListingKey).ToArray(), CompositeJson);
     }
 
     /// <summary>True when <paramref name="itemId"/> is the item of a composite miss (<see cref="CompositeMiss"/>).</summary>
@@ -175,9 +198,10 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
 
     /// <summary>
     /// What a stored composite miss compared: each field with the value looked up, and whether the node folded punctuation
-    /// and spacing away. The values are read from <paramref name="valueText"/> when the ledger kept it whole, else from the
-    /// key, folded as it keeps them, which a version is asked for ignoring case just the same. Null for an item that is not
-    /// a composite miss, or one whose parts no longer agree (a key cut short).
+    /// and spacing away or kept case. The values are read from <paramref name="valueText"/> when the ledger kept it whole,
+    /// else from the key, folded as it keeps them, which a version is asked for ignoring case just the same: a node that kept
+    /// case is then asked ignoring it, which finds every record it could have found and more, never fewer. Null for an item
+    /// that is not a composite miss, or one whose parts no longer agree (a key cut short).
     /// </summary>
     public static CompositeLookup? Composite(string itemId, string path, string valueText)
     {
@@ -190,14 +214,21 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
 
         var keyed = itemId[CompositeMarker.Length..];
         var folds = keyed.StartsWith(FoldedMarker, StringComparison.Ordinal);
+        var exact = keyed.StartsWith(ExactMarker, StringComparison.Ordinal);
         var fields = path.Split(CompositeFieldSeparator);
-        var values = Values(valueText, fields.Length) ?? Values(folds ? keyed[FoldedMarker.Length..] : keyed, fields.Length);
-        if (values is null || fields.Any(string.IsNullOrWhiteSpace))
+        if (fields.Any(string.IsNullOrWhiteSpace))
         {
             return null;
         }
 
-        return new CompositeLookup(fields.Zip(values, (field, value) => (field, value)).ToList(), folds);
+        if (Values(valueText, fields.Length) is { } written)
+        {
+            return new CompositeLookup(fields.Zip(written, (field, value) => (field, value)).ToList(), folds, exact);
+        }
+
+        return Values(keyed[(folds ? FoldedMarker.Length : exact ? ExactMarker.Length : 0)..], fields.Length) is { } folded
+            ? new CompositeLookup(fields.Zip(folded, (field, value) => (field, value)).ToList(), folds)
+            : null;
     }
 
     /// <summary>
@@ -220,19 +251,24 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
 
     /// <summary>
     /// The items a composite miss of the fields <paramref name="path"/> joins and the values <paramref name="valueText"/>
-    /// holds is kept under, by a node that folds separators and by one that does not: what a change listing those values
-    /// answers. None when the two are not a composite miss's.
+    /// holds is kept under, by a node that folds separators, by one that keeps case and by one that does neither: what a
+    /// change listing those values answers. A miss of one field is one only a node that folds separators or keeps case notes,
+    /// and its values are a JSON list of one. None when the two are not a composite miss's.
     /// </summary>
     public static IReadOnlyList<string> CompositeKeys(string path, string? valueText)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!path.Contains(CompositeFieldSeparator, StringComparison.Ordinal)
-            || Values(valueText, path.Split(CompositeFieldSeparator).Length) is not { } values)
+        if (Values(valueText, path.Split(CompositeFieldSeparator).Length) is not { } values)
         {
             return [];
         }
 
-        return [CompositeKey(values, ignoreSeparators: false), CompositeKey(values, ignoreSeparators: true)];
+        return
+        [
+            CompositeKey(values, ignoreSeparators: false),
+            CompositeKey(values, ignoreSeparators: true),
+            CompositeKey(values, ignoreSeparators: false, caseSensitive: true),
+        ];
     }
 
     /// <summary>The values a JSON array of <paramref name="count"/> texts holds, or null when the text is not one.</summary>
@@ -257,5 +293,8 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
     }
 }
 
-/// <summary>What a composite miss compared (<see cref="CacheUsage.Composite"/>): each field with its value, and whether it folded separators.</summary>
-public sealed record CompositeLookup(IReadOnlyList<(string Field, string Value)> Comparisons, bool IgnoreSeparators);
+/// <summary>
+/// What a composite miss compared (<see cref="CacheUsage.Composite"/>): each field with its value, whether it folded
+/// separators, and whether it kept case.
+/// </summary>
+public sealed record CompositeLookup(IReadOnlyList<(string Field, string Value)> Comparisons, bool IgnoreSeparators, bool CaseSensitive = false);

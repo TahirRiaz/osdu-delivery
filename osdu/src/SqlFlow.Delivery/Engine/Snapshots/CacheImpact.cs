@@ -265,7 +265,7 @@ public sealed class CacheImpactAnalyzer
                 return null;
             }
 
-            var met = current.Find(composite.Comparisons, composite.IgnoreSeparators);
+            var met = current.Find(composite.Comparisons, composite.IgnoreSeparators, composite.CaseSensitive);
             if (met.Item is { } row)
             {
                 return ("listed", null, row.Id);
@@ -336,13 +336,15 @@ public sealed class CacheImpactAnalyzer
         var value = current.Value(item, use.Path);
         if (value is null)
         {
-            return (use.Kind == CacheUsageKind.Match ? "unmatched" : "removed", null, use.ItemId);
+            return (use.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch ? "unmatched" : "removed", null, use.ItemId);
         }
 
-        if (use.Kind == CacheUsageKind.Match)
+        if (use.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch)
         {
-            // A match still holds as long as the value the source resolved by is still one of this item's.
-            return value.Terms.Contains(use.ValueText, StringComparer.OrdinalIgnoreCase) ? null : ("unmatched", value.Text, use.ItemId);
+            // A match still holds as long as the value the source resolved by is still one of this item's: in any case, or,
+            // for a node that keeps case, as it was written, so a version changing no more than its case stops the match.
+            var comparer = use.Kind == CacheUsageKind.ExactMatch ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+            return value.Terms.Contains(use.ValueText, comparer) ? null : ("unmatched", value.Text, use.ItemId);
         }
 
         return Hashing.ContentHash.Of(value.Text) == use.ValueHash || string.Equals(value.Text, use.ValueText, StringComparison.Ordinal)
@@ -370,7 +372,7 @@ public sealed class CacheImpactAnalyzer
             return uses.MaxBy(u => u.SetId)!.ValueText;
         }
 
-        if (sample.Kind is CacheUsageKind.Match or CacheUsageKind.Unlisted or CacheUsageKind.Unverified or CacheUsageKind.Missing)
+        if (sample.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch or CacheUsageKind.Unlisted or CacheUsageKind.Unverified or CacheUsageKind.Missing)
         {
             return string.Join(", ", uses.Select(u => u.ValueText).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
         }
@@ -401,7 +403,7 @@ public sealed class CacheImpactAnalyzer
 
             case CacheUsageKind.Unlisted when CacheUsage.IsComposite(use.ItemId):
                 return CacheUsage.Composite(use.ItemId, use.Path, use.ValueText) is { } composite
-                    ? Met(type.Find(composite.Comparisons, composite.IgnoreSeparators))
+                    ? Met(type.Find(composite.Comparisons, composite.IgnoreSeparators, composite.CaseSensitive))
                     : default;
 
             case CacheUsageKind.Unlisted when !type.IsLookup:

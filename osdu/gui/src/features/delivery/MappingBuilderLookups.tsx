@@ -45,6 +45,7 @@ function LookupForm({
     : findLinesOf(original.findBy)));
   const [modifiers, setModifiers] = useState<MappingDraftModifier[]>(original?.modifiers ?? []);
   const [ignoreSeparators, setIgnoreSeparators] = useState(original?.ignoreSeparators ?? false);
+  const [caseSensitive, setCaseSensitive] = useState(original?.caseSensitive ?? false);
   const [description, setDescription] = useState(original?.description ?? "");
 
   // A lookup reads the dataset's own row wherever it is read, so the columns it offers are that row's.
@@ -74,6 +75,7 @@ function LookupForm({
       findBy: findsOf(findBy),
       modifiers: modifiers.map((modifier) => (modifier.kind === "date" && (modifier.text ?? "").trim() === "" ? { ...modifier, text: null } : modifier)),
       ignoreSeparators,
+      caseSensitive,
       description: description.trim() === "" ? null : description.trim(),
     });
   };
@@ -150,7 +152,29 @@ function LookupForm({
           testId="mapping-builder-lookup-findby"
         >
           <Label className="flex items-center gap-2 text-[13px] font-normal">
-            <Switch checked={ignoreSeparators} onCheckedChange={setIgnoreSeparators} data-testid="mapping-builder-lookup-ignore-separators" />
+            <Switch
+              checked={caseSensitive}
+              onCheckedChange={(on) => {
+                setCaseSensitive(on);
+                if (on) {
+                  setIgnoreSeparators(false);
+                }
+              }}
+              data-testid="mapping-builder-lookup-case-sensitive"
+            />
+            Match case: find only a record holding the value as written (for codes and keys whose case tells records apart)
+          </Label>
+          <Label className="flex items-center gap-2 text-[13px] font-normal">
+            <Switch
+              checked={ignoreSeparators}
+              onCheckedChange={(on) => {
+                setIgnoreSeparators(on);
+                if (on) {
+                  setCaseSensitive(false);
+                }
+              }}
+              data-testid="mapping-builder-lookup-ignore-separators"
+            />
             Also try with punctuation and spacing folded away (for names, never for codes)
           </Label>
         </FindByLinesEditor>
@@ -253,6 +277,7 @@ export function MappingBuilderLookups({
                     by {findText(lookup)}
                     {lookup.modifiers.length > 0 && ` | ${lookup.modifiers.map(modifierText).join(" | ")}`}
                     {lookup.ignoreSeparators && ", folding punctuation and spacing"}
+                    {lookup.caseSensitive === true && ", case sensitive"}
                   </span>
                   <span className="text-xs text-muted-foreground" data-testid={`mapping-builder-lookup-readers-${lookup.name}`}>
                     {readers.length === 0

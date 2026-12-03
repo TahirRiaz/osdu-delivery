@@ -69,4 +69,7 @@ public sealed record RenderMiss
 
     /// <summary>Whether the node also compared with punctuation and spacing folded away (<c>$ignoreSeparators</c>).</summary>
     public bool IgnoreSeparators { get; init; }
+
+    /// <summary>Whether the node compared values as written, case included, and never once case is ignored (<c>$caseSensitive</c>).</summary>
+    public bool CaseSensitive { get; init; }
 }

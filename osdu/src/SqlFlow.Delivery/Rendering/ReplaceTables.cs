@@ -33,9 +33,10 @@ internal readonly record struct ReplaceFields(string Match, string Field);
 
 /// <summary>
 /// The one way a replace looks a value up, whether its table is written in the mapping or read from the cache. A table is a
-/// <see cref="ReferenceType"/> and a value is matched by the cache's own rules (<see cref="ReferenceType.Find(string, string, bool)"/>): an exact
+/// <see cref="ReferenceType"/> and a value is matched by the cache's own rules (<see cref="ReferenceType.Find(string, string, bool, bool)"/>): an exact
 /// match wins, case is ignored only when that finds one row, and a value several rows answer to selects none of them,
-/// unless every one of those rows gives the same value, in which case which of them was meant makes no difference.
+/// unless every one of those rows gives the same value, in which case which of them was meant makes no difference. A replace
+/// written with <c>caseSensitive: true</c> takes the exact match alone.
 /// </summary>
 internal static class ReplaceTables
 {
@@ -58,15 +59,16 @@ internal static class ReplaceTables
 
     /// <summary>
     /// Looks <paramref name="value"/> up in <paramref name="table"/>: matched on <paramref name="matchField"/>, and replaced
-    /// by what the matched row holds at <paramref name="valueField"/>.
+    /// by what the matched row holds at <paramref name="valueField"/>. With <paramref name="caseSensitive"/> only a row
+    /// holding the value as written, case included, answers.
     /// </summary>
-    public static ReplaceLookup Find(ReferenceType table, string matchField, string valueField, string value)
+    public static ReplaceLookup Find(ReferenceType table, string matchField, string valueField, string value, bool caseSensitive = false)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentException.ThrowIfNullOrWhiteSpace(matchField);
         ArgumentException.ThrowIfNullOrWhiteSpace(valueField);
         ArgumentNullException.ThrowIfNull(value);
-        var found = table.Find(matchField, value);
+        var found = table.Find(matchField, value, caseSensitive: caseSensitive);
         if (found.Item is { } row)
         {
             return new ReplaceLookup(ReplaceLookupKind.Found, table.Value(row, valueField), [row]);

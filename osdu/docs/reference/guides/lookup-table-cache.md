@@ -255,7 +255,9 @@ record:
 ```
 
 - **`replace: $cache.UnitAlias`** matches the trimmed incoming value against the table's key, `source_unit`: an exact
-  key wins, and case is ignored only when that finds one row. It replaces the value with the one field the table holds
+  key wins, and case is ignored only when that finds one row (`caseSensitive: true` under the `replace` line keeps the
+  exact key alone, for keys that differ only by case, [case-sensitive lookups](../flow/mapping-lookups-case.md)). It
+  replaces the value with the one field the table holds
   beside the key, `osdu_unit`; a table with several fields names the one it wants (`field: osdu_unit`, written under
   the `replace` line), and `match:` names another column to match on. A value the table does not list passes on
   unchanged; `otherwise: ~` makes it no value, `otherwise: <text>` a fixed text.

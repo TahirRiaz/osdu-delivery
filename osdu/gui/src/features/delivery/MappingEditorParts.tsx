@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -288,9 +289,10 @@ function ReplaceEditor({
             </p>
           )}
           <p>
-            Each value is looked up in the version of the cache a render reads: an exact match first, then the one row that
-            matches ignoring case. A row with nothing in that field gives no value. The rows a record used are recorded, so a
-            later change to the table flags the records built from it.
+            Each value is looked up in the version of the cache a render reads: {modifier.caseSensitive === true
+              ? "an exact match only, case included."
+              : "an exact match first, then the one row that matches ignoring case."} A row with nothing in that field gives
+            no value. The rows a record used are recorded, so a later change to the table flags the records built from it.
           </p>
         </div>
       ) : (
@@ -353,8 +355,10 @@ function ReplaceEditor({
             Add a pair
           </Button>
           <p className="text-xs text-muted-foreground">
-            Values are matched trimmed: an exact key first, then the one key that matches ignoring case. A list kept in one
-            place for many mappings belongs in a dictionary, read here as a table in the cache.
+            Values are matched trimmed: {modifier.caseSensitive === true
+              ? "an exact key only, case included."
+              : "an exact key first, then the one key that matches ignoring case."} A list kept in one place for many
+            mappings belongs in a dictionary, read here as a table in the cache.
           </p>
         </div>
       )}
@@ -387,6 +391,15 @@ function ReplaceEditor({
           />
         )}
       </div>
+
+      <Label className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
+        <Switch
+          checked={modifier.caseSensitive === true}
+          onCheckedChange={(on) => onChange({ caseSensitive: on })}
+          data-testid={`${testId}-case-sensitive-${index}`}
+        />
+        Match case: {cached ? "a row" : "a pair"} replaces only a value written as its key is, so GR and gr are two keys
+      </Label>
     </div>
   );
 }

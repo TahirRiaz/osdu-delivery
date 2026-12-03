@@ -70,6 +70,8 @@ export interface MappingDraftModifier {
   match?: string | null;
   /** replace from the cache: the field that replaces a value; null for the one field a lookup table holds beside its key. */
   field?: string | null;
+  /** replace: its keys are matched as written, case included, and never once case is ignored (`caseSensitive: true`). */
+  caseSensitive?: boolean;
 }
 
 /** One entry as the builder edits it. */
@@ -108,6 +110,11 @@ export interface MappingDraftEntry {
    */
   restrictWhenMissing?: boolean;
   ignoreSeparators: boolean;
+  /**
+   * Cache or search, found by findBy lines (`$caseSensitive`): a value finds its record as written, case included, and never
+   * once case is ignored. Never beside ignoreSeparators. Absent from an older control plane, which reads as false.
+   */
+  caseSensitive?: boolean;
   /**
    * An entry that builds an id with id or ref ($unverified): the id is written even when the cache holds records of its
    * entity type and not this one, and recorded as an unverified reference.
@@ -221,8 +228,8 @@ export interface MappingDraftFindAllContains {
 
 /**
  * A record the mapping finds once for a row and reads wherever the record needs it (lookups.<name>): the cached type it is
- * found in, the findBy lines comparing columns of the dataset's own row, and the modifiers and separator fold a cache
- * entry takes.
+ * found in, the findBy lines comparing columns of the dataset's own row, and the modifiers, separator fold and case rule a
+ * cache entry takes.
  */
 export interface MappingDraftLookup {
   name: string;
@@ -230,6 +237,8 @@ export interface MappingDraftLookup {
   findBy: MappingDraftFind[];
   modifiers: MappingDraftModifier[];
   ignoreSeparators: boolean;
+  /** `$caseSensitive`: a value finds its record as written, case included. Absent from an older control plane, which reads as false. */
+  caseSensitive?: boolean;
   description: string | null;
 }
 

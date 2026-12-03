@@ -6,7 +6,8 @@ namespace SqlFlow.Delivery.Rendering;
 
 // A search source (osdu/docs/reference/flow/mapping-lookups.md, searches and $search): each findBy line in turn asks
 // the platform for the one record whose property is the line's value, and the first line that finds exactly one wins;
-// where the partition's indexer keeps a lowercased copy of text, the value is asked for regardless of case.
+// where the partition's indexer keeps a lowercased copy of text, the value is asked for regardless of case, unless the node
+// keeps case ($caseSensitive: true).
 internal static partial class EntryValues
 {
     /// <summary>
@@ -123,8 +124,9 @@ internal static partial class EntryValues
 
             // Nothing holds the value exactly. Where the partition's indexer keeps a lowercased copy of text, the same value
             // is asked for regardless of case, and taken only when that finds exactly one record, which is the rule a cache
-            // lookup keeps: codes that differ only by case are different records, so several answers select none of them.
-            if (Caseless(renderer, field!, value) is not { } loose)
+            // lookup keeps: codes that differ only by case are different records, so several answers select none of them. A
+            // node that keeps case asks the exact question alone, as a cache node that keeps case matches exactly alone.
+            if (entry.CaseSensitive || Caseless(renderer, field!, value) is not { } loose)
             {
                 outcomes.Add($"{find.Field} '{value}' {answer.Describe()}");
                 tries.Add(new RenderMissTry(find.Field, find.Column, value));
@@ -196,6 +198,7 @@ internal static partial class EntryValues
                 Types = [name],
                 EntityType = searchedKind,
                 Tries = tries,
+                CaseSensitive = entry.CaseSensitive,
             },
             holds,
             searched);

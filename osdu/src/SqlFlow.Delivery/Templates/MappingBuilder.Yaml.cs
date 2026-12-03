@@ -257,7 +257,9 @@ public static partial class MappingBuilder
         var findAll = entry.Input == MappingDraftInput.Cache ? entry.FindAll : null;
         var bare = entry.FindBy.Count == 0 && findAll is null && entry.Modifiers.Count == 0 && string.IsNullOrWhiteSpace(entry.When)
             && (entry.Required || entry.Input == MappingDraftInput.Child) && !entry.RestrictWhenMissing
-            && !(entry.Input == MappingDraftInput.Cache && entry.IgnoreSeparators) && !entry.Unverified && string.IsNullOrWhiteSpace(entry.Description)
+            && !(entry.Input == MappingDraftInput.Cache && entry.IgnoreSeparators)
+            && !(entry.Input is MappingDraftInput.Cache or MappingDraftInput.Search && entry.CaseSensitive)
+            && !entry.Unverified && string.IsNullOrWhiteSpace(entry.Description)
             && entry.Assertions.Count == 0;
         if (bare)
         {
@@ -282,7 +284,7 @@ public static partial class MappingBuilder
 
     /// <summary>
     /// A lookup under <c>lookups</c>: the cached type its record is found in, the findBy lines, read against the dataset's
-    /// own row, then the modifiers, the separator fold and the description.
+    /// own row, then the modifiers, the separator fold, the case rule and the description.
     /// </summary>
     private static void WriteLookup(MappingDraftLookup lookup, Action<string> line)
     {
@@ -294,6 +296,11 @@ public static partial class MappingBuilder
         if (lookup.IgnoreSeparators)
         {
             line(Inner + MappingMapper.IgnoreSeparatorsKey + ": true");
+        }
+
+        if (lookup.CaseSensitive)
+        {
+            line(Inner + MappingMapper.CaseSensitiveKey + ": true");
         }
 
         if (!string.IsNullOrWhiteSpace(lookup.Description))
@@ -444,6 +451,11 @@ public static partial class MappingBuilder
         if (entry.Input == MappingDraftInput.Cache && entry.IgnoreSeparators)
         {
             line(inner + MappingMapper.IgnoreSeparatorsKey + ": true");
+        }
+
+        if (entry.Input is MappingDraftInput.Cache or MappingDraftInput.Search && entry.CaseSensitive)
+        {
+            line(inner + MappingMapper.CaseSensitiveKey + ": true");
         }
 
         if (entry.Unverified)

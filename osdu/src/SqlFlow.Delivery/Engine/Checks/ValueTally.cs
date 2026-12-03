@@ -396,6 +396,7 @@ internal sealed partial class ValueTally
         EntityType = miss.EntityType,
         Fields = miss.Tries.Select(t => t.Field).Distinct(StringComparer.Ordinal).ToList(),
         IgnoreSeparators = miss.IgnoreSeparators,
+        CaseSensitive = miss.CaseSensitive,
         Together = miss.Tries.Any(t => t.And),
         Candidates = miss.Candidates,
     };

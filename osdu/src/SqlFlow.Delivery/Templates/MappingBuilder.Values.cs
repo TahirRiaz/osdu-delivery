@@ -32,9 +32,9 @@ public static partial class MappingBuilder
             error($"{name}: a row of {scope} has no parent; take the whole array from the parent with a parent input on the array itself.", target);
         }
 
-        if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.IgnoreSeparators || entry.Unverified)
+        if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.IgnoreSeparators || entry.CaseSensitive || entry.Unverified)
         {
-            error($"{name}: the parent is found by the record's own id, so a parent input takes no findBy lines, find all, folded separators or unverified ids.", target);
+            error($"{name}: the parent is found by the record's own id, so a parent input takes no findBy lines, find all, folded separators, case sensitivity or unverified ids.", target);
         }
     }
 
@@ -61,9 +61,9 @@ public static partial class MappingBuilder
             error($"{name}: a row of {scope} has no children of its own; link the child from an entry outside the repeated array.", target);
         }
 
-        if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.Modifiers.Count > 0 || entry.IgnoreSeparators || entry.Unverified)
+        if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.Modifiers.Count > 0 || entry.IgnoreSeparators || entry.CaseSensitive || entry.Unverified)
         {
-            error($"{name}: the child is found by the record's own id and linked by its own, so a child input takes no findBy lines, find all, modifiers, folded separators or unverified ids.", target);
+            error($"{name}: the child is found by the record's own id and linked by its own, so a child input takes no findBy lines, find all, modifiers, folded separators, case sensitivity or unverified ids.", target);
         }
 
         if (entry.Required)
@@ -109,6 +109,11 @@ public static partial class MappingBuilder
                         error($"{name}: folding punctuation and spacing loosens how one record is found by name, and find all matches each key ignoring case only; turn it off.", target);
                     }
 
+                    if (entry.CaseSensitive)
+                    {
+                        error($"{name}: case sensitivity says how a value finds one record with findBy lines, and find all matches each key ignoring case; turn it off, or find the one record with findBy lines.", target);
+                    }
+
                     FindAllIssues(draft, entry, findAll, name, target, scope, error);
                     break;
                 }
@@ -116,6 +121,11 @@ public static partial class MappingBuilder
                 if (entry.FindBy.Count == 0)
                 {
                     error($"{name}: say which cached record to read with at least one findBy line.", target);
+                }
+
+                if (entry.IgnoreSeparators && entry.CaseSensitive)
+                {
+                    error($"{name}: {CaseAndSeparators}", target);
                 }
 
                 foreach (var find in entry.FindBy.SelectMany(line => CompositeIssues(line, name, target, error)))
@@ -186,9 +196,9 @@ public static partial class MappingBuilder
                     error($"{name}: name the field of the lookup's record to read, such as id or GeoContexts.FieldID.", target);
                 }
 
-                if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.Modifiers.Count > 0 || entry.IgnoreSeparators)
+                if (entry.FindBy.Count > 0 || entry.FindAll is not null || entry.Modifiers.Count > 0 || entry.IgnoreSeparators || entry.CaseSensitive)
                 {
-                    error($"{name}: a lookup input reads the record its lookup finds, so how the record is found (findBy lines, modifiers, folding separators) is the lookup's to say.", target);
+                    error($"{name}: a lookup input reads the record its lookup finds, so how the record is found (findBy lines, modifiers, folding separators, case sensitivity) is the lookup's to say.", target);
                 }
 
                 break;

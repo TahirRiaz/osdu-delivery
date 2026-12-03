@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A lookup can match case.** `$caseSensitive: true` on a `$cache` node found by `$findBy`, on a `lookups` entry or on a
+  `$search` node finds a record only by the value as written, never again once case is ignored, so keys that differ only
+  by case (`GR` and `gr`) stay two records and a third spelling (`Gr`) finds neither; `caseSensitive: true` beside a
+  `replace` does the same for its table, written or read from the cache. It is off by default, so a mapping that does not
+  name it matches as before, and a record found so is tagged `unmatched` when a refresh changes no more than the case of
+  the value it was found by. The mapping builder has a **Match case** switch for each
+  ([case-sensitive lookups](osdu/docs/reference/flow/mapping-lookups-case.md)).
 - **VS Code marks what a run would refuse a document for, on the line it is about, as you type.** The loader that a run
   and `sqlflow validate` use reads each open file through the command line the extension carries, and its finding is
   underlined on the node it names: `$restrictWhenMissing` with no `restrictedAccess` on that setting, a rule broken

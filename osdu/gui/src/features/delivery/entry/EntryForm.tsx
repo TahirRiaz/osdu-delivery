@@ -101,6 +101,7 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
   const [parentPath, setParentPath] = useState(entry?.parentPath ?? "");
   const [childKind, setChildKind] = useState(entry?.childKind ?? childKinds[0] ?? "");
   const [ignoreSeparators, setIgnoreSeparators] = useState(entry?.ignoreSeparators ?? false);
+  const [caseSensitive, setCaseSensitive] = useState(entry?.caseSensitive ?? false);
   const [modifiers, setModifiers] = useState<MappingDraftModifier[]>(entry?.modifiers ?? []);
   const [expression, setExpression] = useState(entry?.expression ?? "");
   const [conditionOn, setConditionOn] = useState(entry !== null && entry.when !== null);
@@ -194,6 +195,8 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
       // whole, a child link, a repeat, an alternative (the coalesce decides for all of them) or an object item.
       restrictWhenMissing: restrictable(kind) && required && restrict,
       ignoreSeparators: kind === "Cache" && !all && ignoreSeparators,
+      // Matching case decides how a findBy line finds one record, in the cache or on the platform; a find all reads every row.
+      caseSensitive: ((kind === "Cache" && !all) || kind === "Search") && caseSensitive,
       unverified: (kind === "Dataset" || kind === "Expression") && buildsId && unverified,
       alternatives: kind === "Coalesce" ? alternatives.map((alternative) => ({ ...alternative, target: newTarget, restrictWhenMissing: false, assertions: [] })) : [],
       items: kind === "List" ? items.map((item) => ({ ...item, target: newTarget, assertions: [] })) : [],
@@ -416,6 +419,8 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
             columnPlaceholder={columnPlaceholder}
             ignoreSeparators={ignoreSeparators}
             onIgnoreSeparators={setIgnoreSeparators}
+            caseSensitive={caseSensitive}
+            onCaseSensitive={setCaseSensitive}
           />
         )}
 

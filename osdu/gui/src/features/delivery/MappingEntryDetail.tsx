@@ -126,6 +126,11 @@ export function EntryDetail({ row, target = true }: { row: PropertyRow; target?:
                 and once more with punctuation and spacing folded away
               </p>
             )}
+            {row.caseSensitive && (
+              <p className="mt-1 text-[11px] text-muted-foreground" data-testid="delivery-mapping-property-detail-case-sensitive">
+                each value as written, case included, and never once case is ignored
+              </p>
+            )}
             {row.modifiers.length > 0 && (
               <div className="mt-2" data-testid="delivery-mapping-property-detail-modifiers">
                 <p className="text-[11px] text-muted-foreground">on the value the lookup compares, first</p>

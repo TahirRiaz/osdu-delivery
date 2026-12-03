@@ -115,8 +115,8 @@ public static partial class MappingBuilder
 
     /// <summary>
     /// A modifier as the lines of its list item: the modifier itself, then the settings written beside it. Only a replace has
-    /// any: the fields of a cached table it names, and its <c>otherwise</c>, written beside the table so no incoming value is
-    /// ever read as a setting.
+    /// any: the fields of a cached table it names, its <c>otherwise</c>, and <c>caseSensitive</c>, written beside the table so
+    /// no incoming value is ever read as a setting.
     /// </summary>
     private static IReadOnlyList<string> ModifierLines(MappingDraftModifier modifier)
     {
@@ -147,6 +147,11 @@ public static partial class MappingBuilder
             case FallbackText when !string.IsNullOrWhiteSpace(modifier.OtherwiseText):
                 lines.Add("otherwise: " + Scalar(modifier.OtherwiseText));
                 break;
+        }
+
+        if (modifier.CaseSensitive)
+        {
+            lines.Add(MappingMapper.ReplaceCaseSensitive + ": true");
         }
 
         return lines;

@@ -47,6 +47,7 @@ internal static partial class MappingMapper
     internal const string WhereKey = "$where";
     internal const string RequiredKey = "$required";
     internal const string IgnoreSeparatorsKey = "$ignoreSeparators";
+    internal const string CaseSensitiveKey = "$caseSensitive";
     internal const string DescriptionKey = "$description";
     internal const string CoalesceKey = "$coalesce";
     internal const string UnverifiedKey = "$unverified";
@@ -78,7 +79,7 @@ internal static partial class MappingMapper
     internal static readonly IReadOnlyList<string> SourceKeys = [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey];
 
     /// <summary>The settings a value node takes beside the key it reads its value with.</summary>
-    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, UnverifiedKey, AssertKey, DescriptionKey];
+    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The settings a <c>$lookup</c> node takes beside it: the lookup says how its record is found.</summary>
     internal static readonly IReadOnlyList<string> LookupSettings = [WhenKey, RequiredKey, RestrictWhenMissingKey, AssertKey, DescriptionKey];
@@ -87,7 +88,7 @@ internal static partial class MappingMapper
     internal static readonly IReadOnlyList<string> LinkSettings = [WhenKey, DescriptionKey];
 
     /// <summary>The keys a lookup of the <c>lookups</c> block is written with.</summary>
-    internal static readonly IReadOnlyList<string> LookupKeys = [CacheKey, FindByKey, ModifiersKey, IgnoreSeparatorsKey, DescriptionKey];
+    internal static readonly IReadOnlyList<string> LookupKeys = [CacheKey, FindByKey, ModifiersKey, IgnoreSeparatorsKey, CaseSensitiveKey, DescriptionKey];
 
     /// <summary>The settings a <c>$coalesce</c> node takes beside its alternatives: those that decide for all of them.</summary>
     internal static readonly IReadOnlyList<string> CoalesceSettings = [WhenKey, RequiredKey, RestrictWhenMissingKey, AssertKey, DescriptionKey];
@@ -97,7 +98,7 @@ internal static partial class MappingMapper
 
     /// <summary>Every word of the mapping language a key of the record tree can be.</summary>
     internal static readonly IReadOnlyList<string> NodeKeys =
-        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, UnverifiedKey, AssertKey, DescriptionKey];
+        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The value keys, as a message lists them.</summary>
     private static string SourceList => string.Join(", ", SourceKeys.Take(SourceKeys.Count - 1)) + " or " + SourceKeys[^1];
@@ -211,13 +212,15 @@ internal static partial class MappingMapper
                     $"{at}: the {Word(builder)} modifier builds an id to write, and a lookup finds a record in the cache; the record's id is read with {LookupKey}: {name}.id.");
             }
 
+            var ignoreSeparators = Flag(map, IgnoreSeparatorsKey, at) ?? false;
             lookups[name] = new MappingLookup
             {
                 Name = name,
                 CacheType = type,
                 FindBy = findBy,
                 Modifiers = modifiers,
-                IgnoreSeparators = Flag(map, IgnoreSeparatorsKey, at) ?? false,
+                IgnoreSeparators = ignoreSeparators,
+                CaseSensitive = CaseSensitive(map, ignoreSeparators, at),
                 Description = Text(map, DescriptionKey, at),
             };
         }
@@ -601,10 +604,10 @@ internal static partial class MappingMapper
                     $"{at}: {AssertKey} judges the value a record is given, and a literal {ValueKey} gives every record the same one; remove {AssertKey}, or read the value from the row with {FromKey} or {ExprKey}.");
             }
 
-            if (new[] { FindByKey, FindAllKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, UnverifiedKey }.Any(key => Has(map, key)))
+            if (new[] { FindByKey, FindAllKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey }.Any(key => Has(map, key)))
             {
                 throw new FlowValidationException(
-                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
+                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey}, {CaseSensitiveKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
             }
 
             var literal = StaticValue(Get(map, ValueKey), at)
@@ -659,6 +662,12 @@ internal static partial class MappingMapper
             throw new FlowValidationException($"{at}: {IgnoreSeparatorsKey} loosens how a value is matched against the cache, so it only applies to a {CacheKey} node.");
         }
 
+        if (read.Kind is not (MappingSourceKind.Cache or MappingSourceKind.Search) && Has(map, CaseSensitiveKey))
+        {
+            throw new FlowValidationException(
+                $"{at}: {CaseSensitiveKey} says how a value finds its record, case included, so it applies to a {CacheKey} or a {SearchKey} node that finds one with {FindByKey}; this node reads {read}.");
+        }
+
         FindAllQuery? findAll = null;
         if (Has(map, FindAllKey))
         {
@@ -678,6 +687,12 @@ internal static partial class MappingMapper
             {
                 throw new FlowValidationException(
                     $"{at}: {IgnoreSeparatorsKey} loosens how one record is found by name, and {FindAllKey} reads every row whose key holds the value, ignoring case only; remove {IgnoreSeparatorsKey}.");
+            }
+
+            if (Has(map, CaseSensitiveKey))
+            {
+                throw new FlowValidationException(
+                    $"{at}: {CaseSensitiveKey} says how a value finds one record with {FindByKey}, and {FindAllKey} reads every row whose key holds the value, ignoring case; remove {CaseSensitiveKey}, or find the one record with {FindByKey}.");
             }
 
             findAll = FindAllLines(Get(map, FindAllKey), read, scope, at);
@@ -753,6 +768,7 @@ internal static partial class MappingMapper
 
         var required = Flag(map, RequiredKey, at) ?? read.Kind != MappingSourceKind.Child;
         var restrict = RestrictsWhenMissing(map, required, at);
+        var ignoreSeparators = Flag(map, IgnoreSeparatorsKey, at) ?? false;
         var notIncoming = read.ReadsRow
             ? null
             : read.Kind switch
@@ -775,11 +791,29 @@ internal static partial class MappingMapper
             AppliesWhen = condition,
             Required = required,
             RestrictWhenMissing = restrict,
-            IgnoreSeparators = Flag(map, IgnoreSeparatorsKey, at) ?? false,
+            IgnoreSeparators = ignoreSeparators,
+            CaseSensitive = CaseSensitive(map, ignoreSeparators, at),
             Unverified = unverified,
             Assertions = Assertions(map, notIncoming, scope, required, location, source),
             Description = description,
         };
+    }
+
+    /// <summary>
+    /// A node's or a lookup's <c>$caseSensitive</c>: true when a value finds its record as written, case included, only. The
+    /// separator fold (<c>$ignoreSeparators</c>) folds case away with punctuation and spacing, so the two together say both
+    /// that case tells records apart and that it does not, and are refused.
+    /// </summary>
+    private static bool CaseSensitive(IDictionary<object, object> map, bool ignoreSeparators, string at)
+    {
+        var caseSensitive = Flag(map, CaseSensitiveKey, at) ?? false;
+        if (caseSensitive && ignoreSeparators)
+        {
+            throw new FlowValidationException(
+                $"{at}: {CaseSensitiveKey} matches a value as written, case included, and {IgnoreSeparatorsKey} folds case away with punctuation and spacing; keep one: {CaseSensitiveKey} for codes and keys whose case tells records apart, {IgnoreSeparatorsKey} for names written several ways.");
+        }
+
+        return caseSensitive;
     }
 
     /// <summary>
@@ -847,7 +881,7 @@ internal static partial class MappingMapper
         var at = $"{source}: {location}";
         foreach (var key in map.Keys.Select(KeyText).Where(key => key != LookupKey && !LookupSettings.Contains(key)))
         {
-            throw new FlowValidationException(key is FindByKey or FindAllKey or ModifiersKey or IgnoreSeparatorsKey
+            throw new FlowValidationException(key is FindByKey or FindAllKey or ModifiersKey or IgnoreSeparatorsKey or CaseSensitiveKey
                 ? $"{at}: {key} says how a record is found, and a {LookupKey} node reads the record its lookup finds; write {key} on the lookup under lookups."
                 : $"{at}: a {LookupKey} node takes {SettingList(LookupSettings)} beside it, not '{key}'.");
         }
@@ -864,6 +898,7 @@ internal static partial class MappingMapper
             FindBy = lookup.FindBy,
             Modifiers = lookup.Modifiers,
             IgnoreSeparators = lookup.IgnoreSeparators,
+            CaseSensitive = lookup.CaseSensitive,
             AppliesWhen = condition,
             Required = required,
             RestrictWhenMissing = restrict,

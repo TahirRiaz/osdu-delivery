@@ -303,7 +303,7 @@ public sealed class ReferenceType
     }
 
     /// <summary>
-    /// The item whose <paramref name="field"/> holds <paramref name="value"/>, as <see cref="Find(string, string, bool)"/> matches it: null
+    /// The item whose <paramref name="field"/> holds <paramref name="value"/>, as <see cref="Find(string, string, bool, bool)"/> matches it: null
     /// when nothing matches, and when the value names several items.
     /// </summary>
     public ReferenceItem? Match(string field, string value, bool ignoreSeparators = false)
@@ -326,24 +326,44 @@ public sealed class ReferenceType
     /// exactly wrong for a unit code, and it keeps the same discipline as the case tier: several items under one folded
     /// key match none of them and are listed, rather than one being picked.
     /// </para>
+    /// <para>
+    /// With <paramref name="caseSensitive"/> the exact match is the only attempt: a value is never matched once case is
+    /// ignored, so <c>GR</c> finds only an item holding <c>GR</c>, also where an item holding <c>gr</c> is the only one
+    /// near it. It is opt-in per mapping entry, for codes and keys whose case tells records apart, and it cannot be
+    /// combined with <paramref name="ignoreSeparators"/>, whose fold ignores case too.
+    /// </para>
     /// </summary>
-    public ReferenceMatch Find(string field, string value, bool ignoreSeparators = false)
+    public ReferenceMatch Find(string field, string value, bool ignoreSeparators = false, bool caseSensitive = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(field);
-        return value is null ? ReferenceMatch.None : Index(field).Lookup(value.Trim(), ignoreSeparators);
+        CheckRules(ignoreSeparators, caseSensitive);
+        return value is null ? ReferenceMatch.None : Index(field).Lookup(value.Trim(), ignoreSeparators, caseSensitive);
+    }
+
+    /// <summary>
+    /// Refuses a match asked both to fold punctuation and spacing away, which folds case away with them, and to keep case:
+    /// the mapping refuses the two together, so a caller asking for both is a defect.
+    /// </summary>
+    private static void CheckRules(bool ignoreSeparators, bool caseSensitive)
+    {
+        if (ignoreSeparators && caseSensitive)
+        {
+            throw new ArgumentException("A match that folds punctuation and spacing away folds case away with them, so it cannot also keep case.", nameof(caseSensitive));
+        }
     }
 
     /// <summary>
     /// Matches several values at once, each against its own field: the item that holds every one of them, as a findBy line
     /// written with <c>and</c> asks (<c>Well = well_name and Mnemonic = curve_mnemonic</c>). One comparison is
-    /// <see cref="Find(string, string, bool)"/>.
+    /// <see cref="Find(string, string, bool, bool)"/>.
     /// <para>
     /// The tiers are a single field's, applied to the comparisons together: the items holding every value exactly, then,
     /// only when no item does, the items holding every value once case is ignored, then, only with
     /// <paramref name="ignoreSeparators"/> and only when that finds none either, the items holding every value once
     /// punctuation and spacing are folded away too. Exactly one item at the first tier that finds any is the match; several
     /// match none of them and are listed, as several answering one value are. A field holding a set meets a comparison when
-    /// any one of its values does.
+    /// any one of its values does. With <paramref name="caseSensitive"/> the items holding every value exactly are the only
+    /// tier, as for a single field.
     /// </para>
     /// <para>
     /// Each combination of fields a line compares is indexed the first time a line asks for it, as a single field is: every
@@ -354,7 +374,7 @@ public sealed class ReferenceType
     /// matched by reading the items the rarest of its values names instead, which finds the same items.
     /// </para>
     /// </summary>
-    public ReferenceMatch Find(IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators = false)
+    public ReferenceMatch Find(IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators = false, bool caseSensitive = false)
     {
         ArgumentNullException.ThrowIfNull(comparisons);
         if (comparisons.Count == 0)
@@ -362,9 +382,10 @@ public sealed class ReferenceType
             throw new ArgumentException("A match compares at least one field.", nameof(comparisons));
         }
 
+        CheckRules(ignoreSeparators, caseSensitive);
         if (comparisons.Count == 1)
         {
-            return Find(comparisons[0].Field, comparisons[0].Value, ignoreSeparators);
+            return Find(comparisons[0].Field, comparisons[0].Value, ignoreSeparators, caseSensitive);
         }
 
         var asked = new List<(string Field, string Value)>(comparisons.Count);
@@ -382,8 +403,8 @@ public sealed class ReferenceType
         var fields = asked.Select(a => a.Field).ToArray();
         var values = asked.Select(a => a.Value).ToArray();
         var index = _composites.GetOrAdd(string.Join('\n', fields), _ => BuildComposite(fields));
-        var tiers = ignoreSeparators
-            ? new[] { ReferenceMatchKind.Exact, ReferenceMatchKind.IgnoringCase, ReferenceMatchKind.IgnoringSeparators }
+        ReferenceMatchKind[] tiers = caseSensitive ? [ReferenceMatchKind.Exact]
+            : ignoreSeparators ? [ReferenceMatchKind.Exact, ReferenceMatchKind.IgnoringCase, ReferenceMatchKind.IgnoringSeparators]
             : [ReferenceMatchKind.Exact, ReferenceMatchKind.IgnoringCase];
         foreach (var tier in tiers)
         {
@@ -567,7 +588,7 @@ public sealed class ReferenceType
 
     /// <summary>
     /// Every item whose <paramref name="field"/> holds <paramref name="value"/> (trimmed) without regard to case, in
-    /// snapshot order: a field holding a set is held by an item when any one of its values is. Where <see cref="Find(string, string, bool)"/>
+    /// snapshot order: a field holding a set is held by an item when any one of its values is. Where <see cref="Find(string, string, bool, bool)"/>
     /// names the one record a value stands for, this reads every record keyed by it: the access groups a data office lists
     /// for a field, however many there are. None when nothing holds the value.
     /// </summary>
@@ -1035,7 +1056,7 @@ public sealed class ReferenceType
             }
         }
 
-        public ReferenceMatch Lookup(string term, bool ignoreSeparators)
+        public ReferenceMatch Lookup(string term, bool ignoreSeparators, bool caseSensitive)
         {
             if (_duplicates.TryGetValue(term, out var holders))
             {
@@ -1045,6 +1066,13 @@ public sealed class ReferenceType
             if (_exact.TryGetValue(term, out var item))
             {
                 return ReferenceMatch.Of(item, ReferenceMatchKind.Exact);
+            }
+
+            // A value whose case tells records apart is matched as written or not at all: an item that holds it only in
+            // another case is another record, even where it is the only one near it.
+            if (caseSensitive)
+            {
+                return ReferenceMatch.None;
             }
 
             if (Items(_folded, term) is { Count: > 0 } variants)

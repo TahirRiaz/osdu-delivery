@@ -526,7 +526,7 @@ public sealed class CompositeFindByTests
 
         Assert.Equal("well = 'A-12' and mnemonic = 'gr'", CacheUsage.CompositeText(miss.Path, miss.Value));
         Assert.Null(CacheUsage.CompositeText("mnemonic", "GR"));
-        Assert.Equal([" [\"A-12\",\"GR\"]", " ~[\"A-12\",\"GR\"]"], CacheUsage.CompositeKeys(miss.Path, miss.Value));
+        Assert.Equal([" [\"A-12\",\"GR\"]", " ~[\"A-12\",\"GR\"]", " =[\"A-12\",\"GR\"]"], CacheUsage.CompositeKeys(miss.Path, miss.Value));
         Assert.Empty(CacheUsage.CompositeKeys("mnemonic", "GR"));
     }
 

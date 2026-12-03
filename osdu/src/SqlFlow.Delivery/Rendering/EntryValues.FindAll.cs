@@ -205,6 +205,7 @@ internal static partial class EntryValues
             FindBy = lookup.FindBy,
             Modifiers = lookup.Modifiers,
             IgnoreSeparators = lookup.IgnoreSeparators,
+            CaseSensitive = lookup.CaseSensitive,
             Required = false,
         };
         var mistakes = new List<string>();

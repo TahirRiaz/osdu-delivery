@@ -607,6 +607,27 @@ public class SearchSourceTests
     }
 
     [Fact]
+    public async Task A_node_that_keeps_case_asks_the_exact_question_alone_where_the_partition_keeps_a_lowercased_copy()
+    {
+        const string KeepingCase = """
+              WellboreID:
+                $search: Wellbore
+                $findBy:
+                  - data.FacilityName = wb
+                  - data.NameAliases.AliasName = wb
+                $caseSensitive: true
+                $required: false
+            """;
+        var search = new QuerySearch(("data.FacilityName.keywordLower:\"wb-1\"", ["dev:master-data--Wellbore:abc"]));
+        var (result, _) = await Settle(Renderer(search, KeepingCase, KeywordLowerOn), search, Row("wb-1"));
+
+        // The record holding WB-1 is another record to a node keeping case: no lowercased question is asked, on any line.
+        Assert.False(result.IsHeld, string.Join("; ", result.Holds));
+        Assert.Null(result.Document["data"]?["WellboreID"]);
+        Assert.Equal(["data.FacilityName.keyword:\"wb-1\"", "nested(data.NameAliases, (AliasName.keyword:\"wb-1\"))"], search.Asked);
+    }
+
+    [Fact]
     public async Task A_value_found_exactly_is_never_asked_again_regardless_of_case()
     {
         var search = new QuerySearch(

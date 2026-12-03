@@ -124,7 +124,7 @@ public sealed record MappingDraftSearch(string Name, string Kind, string SchemaK
 
 /// <summary>
 /// One lookup: the name nodes read it by, the cached type its record is found in, the findBy lines that find it against the
-/// dataset's own row, and the modifiers and separator fold a cache entry takes.
+/// dataset's own row, and the modifiers, separator fold and case rule a cache entry takes.
 /// </summary>
 public sealed record MappingDraftLookup
 {
@@ -138,6 +138,9 @@ public sealed record MappingDraftLookup
     public IReadOnlyList<MappingDraftModifier> Modifiers { get; init; } = [];
 
     public bool IgnoreSeparators { get; init; }
+
+    /// <summary><c>$caseSensitive</c>: a value finds its record as written, case included, and never once case is ignored.</summary>
+    public bool CaseSensitive { get; init; }
 
     public string? Description { get; init; }
 }
@@ -224,6 +227,12 @@ public sealed record MappingDraftEntry
     public bool RestrictWhenMissing { get; init; }
 
     public bool IgnoreSeparators { get; init; }
+
+    /// <summary>
+    /// For a cache or search entry found by findBy lines (<c>$caseSensitive</c>): a value finds its record as written, case
+    /// included, and never once case is ignored.
+    /// </summary>
+    public bool CaseSensitive { get; init; }
 
     /// <summary>
     /// For an entry that builds an id with id or ref (<c>$unverified</c>): the id is written even when the cache holds
@@ -379,13 +388,14 @@ public sealed record MappingDraftFind(string Field, string? Column, string? Lite
 /// One modifier: trim, upper, lower, split, replace, equals, date, number or id, with its settings; an id carries its template
 /// in <see cref="Text"/>. A replace carries its pairs,
 /// or the cached type it reads its table from in <see cref="Table"/> with the fields it matches on (<see cref="Match"/>)
-/// and replaces by (<see cref="Field"/>), either left out for the table to settle; and what an unlisted value becomes:
-/// <see cref="OtherwiseKind"/> is keep (the default), empty (no value) or text, with the text in <see cref="OtherwiseText"/>.
+/// and replaces by (<see cref="Field"/>), either left out for the table to settle; what an unlisted value becomes:
+/// <see cref="OtherwiseKind"/> is keep (the default), empty (no value) or text, with the text in <see cref="OtherwiseText"/>;
+/// and whether its keys are matched as written, case included (<see cref="CaseSensitive"/>).
 /// </summary>
 public sealed record MappingDraftModifier(
     string Kind, string? Separator = null, int? Part = null, IReadOnlyList<MappingDraftReplacement>? Replacements = null, string? Text = null,
     string? DecimalSeparator = null, string? GroupSeparator = null, string? OtherwiseKind = null, string? OtherwiseText = null,
-    string? Table = null, string? Match = null, string? Field = null);
+    string? Table = null, string? Match = null, string? Field = null, bool CaseSensitive = false);
 
 /// <summary>One pair of a replace: the incoming value, and what it becomes; a null <see cref="To"/> is no value.</summary>
 public sealed record MappingDraftReplacement(string From, string? To);

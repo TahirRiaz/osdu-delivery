@@ -226,6 +226,8 @@ export interface DeliveryValueCheckCause {
   /** The fields the value was compared with, in the order tried. */
   fields: string[];
   ignoreSeparators: boolean;
+  /** Whether values were compared as written, case included, and never once case is ignored (`$caseSensitive`). */
+  caseSensitive?: boolean;
   /** Whether values were compared together, on a findBy line written with `and`: a record had to hold every one. */
   together?: boolean;
   /** For several records answering to a value, or a record found holding nothing at the field read, their ids. */

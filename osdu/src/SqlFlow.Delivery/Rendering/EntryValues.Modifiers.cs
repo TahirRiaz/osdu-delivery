@@ -147,15 +147,16 @@ internal static partial class EntryValues
             return TryReplaceFromCache(modifier, cached, value, path, renderer, holds, usages, searched, out result);
         }
 
-        var lookup = ReplaceTables.Find(ReplaceTables.Of(modifier.Replacements), ReplaceTables.KeyField, ReplaceTables.ValueField, value);
+        var lookup = ReplaceTables.Find(ReplaceTables.Of(modifier.Replacements), ReplaceTables.KeyField, ReplaceTables.ValueField, value, modifier.CaseSensitive);
         switch (lookup.Kind)
         {
             case ReplaceLookupKind.Found:
                 result = lookup.Value?.Text;
                 return true;
             case ReplaceLookupKind.Ambiguous:
+                // A written table's keys are distinct once trimmed, so only a comparison that ignores case finds several.
                 var keys = string.Join(", ", lookup.Rows.Select(row => $"'{row.Id}'"));
-                holds.Add($"{path}: '{value}' matches the replace keys {keys} only once case is ignored, and they replace it with different values; make the incoming value exact");
+                holds.Add($"{path}: '{value}' matches the replace keys {keys} only once case is ignored, and they replace it with different values; make the incoming value exact, or write caseSensitive: true beside the replace");
                 return false;
             default:
                 result = Otherwise(modifier.Otherwise, value);
@@ -197,12 +198,14 @@ internal static partial class EntryValues
             return false;
         }
 
-        var lookup = ReplaceTables.Find(type, fields.Match, fields.Field, value);
+        var lookup = ReplaceTables.Find(type, fields.Match, fields.Field, value, modifier.CaseSensitive);
         if (lookup.Kind == ReplaceLookupKind.Ambiguous)
         {
+            // Only a type of OSDU records can hold one value under several records exactly, at a field that is not its key.
             var rows = string.Join(", ", lookup.Rows.Select(row => $"'{row.Id}'"));
-            var ambiguous =
-                $"{path}: '{value}' matches the {type.Name} rows {rows} by {fields.Match} only once case is ignored in {version}, and they replace it with different values; make the incoming value exact";
+            var ambiguous = modifier.CaseSensitive
+                ? $"{path}: '{value}' matches the {type.Name} rows {rows} by {fields.Match} exactly in {version}, and they replace it with different values; match on a field that tells them apart"
+                : $"{path}: '{value}' matches the {type.Name} rows {rows} by {fields.Match} only once case is ignored in {version}, and they replace it with different values; make the incoming value exact, or write caseSensitive: true beside the replace";
             searched.Miss(new RenderMiss
             {
                 Kind = RenderMissKind.Ambiguous,
@@ -210,6 +213,7 @@ internal static partial class EntryValues
                 Types = [type.Name],
                 Tries = [new RenderMissTry(fields.Match, null, value)],
                 Candidates = lookup.Rows.Select(row => row.Id).ToList(),
+                CaseSensitive = modifier.CaseSensitive,
             });
             holds.Add(ambiguous);
             return false;
@@ -220,8 +224,18 @@ internal static partial class EntryValues
             // Only a key can be told apart from every other value a row might come to hold, so it is a key a lookup table
             // does not list that is recorded; a key longer than any the table can hold never will be listed. A type of OSDU
             // records notes the value and the field it was looked for under, as a findBy line that found none does, so a
-            // version holding a record by it (a code arriving as reference data) reaches the record.
-            if (type.IsLookup && fields.Match.Equals(type.Key, StringComparison.OrdinalIgnoreCase) && value.Length <= LookupKeys.MaxLength)
+            // version holding a record by it (a code arriving as reference data) reaches the record. A replace that keeps
+            // case notes the value as a findBy line that keeps case does, so a version is asked for it as it was written,
+            // and a row holding it in another case reaches nothing.
+            if (modifier.CaseSensitive)
+            {
+                if ((!type.IsLookup || value.Length <= LookupKeys.MaxLength)
+                    && CacheUsage.CompositeMiss(type.Name, [(fields.Match, value)], ignoreSeparators: false, caseSensitive: true) is { } noted)
+                {
+                    usages.Add(noted);
+                }
+            }
+            else if (type.IsLookup && fields.Match.Equals(type.Key, StringComparison.OrdinalIgnoreCase) && value.Length <= LookupKeys.MaxLength)
             {
                 usages.Add(new CacheUsage(type.Name, CacheUsage.ListingKey(value), fields.Field, value, CacheUsageKind.Unlisted));
             }
@@ -234,9 +248,10 @@ internal static partial class EntryValues
             return true;
         }
 
+        var matched = modifier.CaseSensitive ? CacheUsageKind.ExactMatch : CacheUsageKind.Match;
         foreach (var row in lookup.Rows)
         {
-            usages.Add(new CacheUsage(type.Name, row.Id, fields.Match, value, CacheUsageKind.Match));
+            usages.Add(new CacheUsage(type.Name, row.Id, fields.Match, value, matched));
         }
 
         if (lookup.Value is not { } given || given.Node is JsonArray { Count: 0 })

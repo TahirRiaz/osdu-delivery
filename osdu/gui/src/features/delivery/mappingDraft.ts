@@ -82,6 +82,7 @@ export function emptyEntry(target: string, input: MappingDraftInput): MappingDra
     where: null,
     required: true,
     ignoreSeparators: false,
+    caseSensitive: false,
     unverified: false,
     alternatives: [],
     items: [],
@@ -464,6 +465,8 @@ export interface PropertyRow {
   unverified: boolean;
   /** A cache lookup tries once more with punctuation and spacing folded away ($ignoreSeparators). */
   ignoreSeparators: boolean;
+  /** A cache lookup or a search matches a value as written, case included, and only so ($caseSensitive). */
+  caseSensitive: boolean;
   /** The modifiers in order, one line each; empty for a value taken as it stands. */
   modifiers: string[];
   /** The modifier kinds in order, which is what a row has room for: `split, replace`. */
@@ -514,6 +517,7 @@ export function propertyRow(entry: MappingDraftEntry): PropertyRow {
     objects: isObjectList(entry),
     unverified: entry.unverified,
     ignoreSeparators: entry.input === "Cache" && entry.ignoreSeparators,
+    caseSensitive: (entry.input === "Cache" || entry.input === "Search") && entry.caseSensitive === true,
     modifiers,
     modifierKinds: entry.modifiers.map((modifier) => (isCachedReplace(modifier) ? "replace from cache" : modifier.kind)).join(", "),
     condition,
@@ -560,6 +564,11 @@ export function cachedReplaceFields(
 }
 
 /** One modifier in one short line, with the settings its kind carries: `split on ',', part 1`, `replace M to m`. */
+/** How a replace matches case, as its text ends: nothing for the default, which ignores case where one key answers. */
+function caseText(modifier: MappingDraftModifier): string {
+  return modifier.caseSensitive === true ? ", case sensitive" : "";
+}
+
 export function modifierText(modifier: MappingDraftModifier): string {
   switch (modifier.kind) {
     case "split":
@@ -569,11 +578,11 @@ export function modifierText(modifier: MappingDraftModifier): string {
         const match = (modifier.match ?? "").trim();
         const field = (modifier.field ?? "").trim();
         const fields = match === "" && field === "" ? "" : ` (${match === "" ? "its key" : match} to ${field === "" ? "its value" : field})`;
-        return `replace from $cache.${(modifier.table ?? "").trim()}${fields}${otherwiseText(modifier)}`;
+        return `replace from $cache.${(modifier.table ?? "").trim()}${fields}${otherwiseText(modifier)}${caseText(modifier)}`;
       }
 
       const pairs = (modifier.replacements ?? []).map((pair) => `${pair.from} to ${pair.to === null ? "no value" : pair.to}`).join(", ");
-      return `replace ${pairs}${otherwiseText(modifier)}`;
+      return `replace ${pairs}${otherwiseText(modifier)}${caseText(modifier)}`;
     }
     case "equals":
       return `equals ${modifier.text ?? ""}`;
