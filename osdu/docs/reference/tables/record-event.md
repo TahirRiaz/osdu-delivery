@@ -68,6 +68,7 @@ Self-clearing: the table holds in-flight work only. Its primary key grows at its
 | `ValidationProblems` | `bigint` | yes | How many problems that check found. |
 | `ValidatedUtc` | `datetime2` | yes | When that check was made. |
 | `AssertionFailures` | `bigint` | yes | How many judgements of the mapping's assertions failed on the document that check read; null when its mapping states none. |
+| `FindingsJson` | `nvarchar(max)` | yes | A completion of a try that checked its document: what that check found, one entry per issue (`hash`, `kind`, `property`, `rule`, `message`), which replace the record's [`osdu.RecordFinding`](record-finding.md) rows when the event is applied; null leaves them as they were, and beside an outcome (a completion an older build appended) leaves the record none, to be read from its attempt by the backfill. Added by migration `RecordFindings`. |
 | `TargetId` | `nvarchar(500)` | yes | The OSDU id the try delivered under. |
 | `TargetVersion` | `bigint` | yes | The OSDU version the try returned. |
 | `TargetStateJson` | `nvarchar(max)` | yes | The target state the record holds after the try, when the try changed it. |

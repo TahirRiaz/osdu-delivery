@@ -75,7 +75,8 @@ Which tool:
 - One record ('was X delivered', 'why did it fail', 'which file is it from', 'who deleted it'): delivery_find_records,
   then delivery_record.
 - One flow ('how is it doing', 'what failed', 'where does it deliver'): list_pipelines(kind=\"delivery\"), then
-  delivery_flow, delivery_flow_issues for what keeps its records blocked, then delivery_flow_records(status=...).
+  delivery_flow, delivery_flow_issues for what keeps its records blocked (findings=true for what is wrong with records
+  it delivered anyway), then delivery_flow_records(status=...).
 - One run ('what did last night's run do'): list_runs and get_run for the run, delivery_submissions for what it planned
   and delivered, delivery_flow_records(runId=...) for its records. From an id in a platform's log: delivery_run, which
   takes a run id or a whole correlation-id and gives every run of a split delivery.

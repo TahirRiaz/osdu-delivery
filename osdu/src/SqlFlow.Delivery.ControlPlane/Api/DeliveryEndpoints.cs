@@ -91,6 +91,9 @@ public static partial class DeliveryEndpoints
         // What keeps a flow's records blocked, grouped by issue, and one issue with the files its records came from.
         DeliveryIssueEndpoints.MapReads(delivery);
 
+        // What the last checks of a flow's records found wrong with them, whether or not it held them, grouped by issue.
+        DeliveryFindingEndpoints.MapReads(delivery);
+
         // The reversals of runs and submissions, each with its records by outcome.
         DeliveryReversalEndpoints.MapReads(delivery);
 
@@ -623,6 +626,19 @@ public static partial class DeliveryEndpoints
             missing = parsed;
         }
 
+        long? finding = null;
+        if (!string.IsNullOrWhiteSpace(filter.Finding))
+        {
+            if (!ProblemSignature.TryParse(filter.Finding.Trim().ToLowerInvariant(), out var parsed))
+            {
+                return (null, TypedResults.Problem(
+                    detail: $"finding '{filter.Finding}' is not an issue of the flow's findings: it is the {ProblemSignature.TextLength} characters the flow's findings listing gives it.",
+                    statusCode: StatusCodes.Status400BadRequest, title: "Invalid request"));
+            }
+
+            finding = parsed;
+        }
+
         Planning.TriggerKinds? deliveredFor = null;
         if (!string.IsNullOrWhiteSpace(filter.Trigger))
         {
@@ -660,6 +676,7 @@ public static partial class DeliveryEndpoints
             Incomplete = filter.Incomplete || missing is not null,
             Missing = missing,
             AccessRestricted = filter.AccessRestricted,
+            Finding = finding,
         }, null);
     }
 

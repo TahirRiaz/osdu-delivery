@@ -315,6 +315,14 @@ public sealed class DeliveryRecord
     public long? AssertionFailures { get; set; }
 
     /// <summary>
+    /// How many findings of that check the ledger keeps of the record (<see cref="DeliveryRecordFinding"/>): one per issue
+    /// a broken rule of its schema or a failed assertion of its mapping names. Null until a check has reached the record, and
+    /// for a check made before the ledger kept findings, whose findings the control plane reads from the attempt that made
+    /// it, in the background (osdu/docs/reference/concepts/record-lifecycle.md, Findings).
+    /// </summary>
+    public int? FindingCount { get; set; }
+
+    /// <summary>
     /// The metadata hash of the pending document an operator's release accepted as it is: the gate sends that document
     /// whatever its verdict says. A document rendered differently has another hash and is judged again.
     /// </summary>
@@ -428,6 +436,55 @@ public sealed class DeliveryRecordIdentity
 
     /// <summary>Where the token came from: identity, key, label, osdu, file or added, as the ledger's identity kinds name them.</summary>
     public string Kind { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// One thing the last check of a record's document found wrong with it (osdu/docs/reference/concepts/record-lifecycle.md,
+/// Findings): a rule of its schema the document breaks, or an assertion of its mapping a value fails, whether or not it held
+/// the record. A delivery in the <c>report</c> mode sends a document that breaks its schema, so this is where the ledger
+/// says what is wrong with a record it delivered. The finding is named by its issue (<see cref="FindingHash"/>), made from
+/// what it says as a blocked record's issue is made from its error, so records wrong in the same way share it and a flow
+/// lists the handful of issues its records share. A record keeps one row per issue; the rows are replaced whenever a check
+/// of the record's document is applied, and deleted with the record.
+/// </summary>
+public sealed class DeliveryRecordFinding
+{
+    /// <summary>The longest property path a finding keeps.</summary>
+    public const int MaxPropertyLength = 1000;
+
+    /// <summary>The longest rule or assertion name a finding keeps.</summary>
+    public const int MaxRuleLength = 200;
+
+    /// <summary>The longest message a finding keeps, as a record's error is kept.</summary>
+    public const int MaxMessageLength = 2000;
+
+    /// <summary>The partition the row belongs to, as the ledger directory numbers it (<see cref="DeliveryLedgerPartition"/>): the first column of the key.</summary>
+    public short PartitionId { get; set; }
+
+    /// <summary>The row's number within its partition, ever increasing: rows are appended at the end of the partition's range.</summary>
+    public long FindingId { get; set; }
+
+    public Guid FlowId { get; set; }
+
+    public Guid DeliveryKey { get; set; }
+
+    /// <summary>The issue the finding names: the first eight bytes of the SHA-256 of what it says with every part that names the record replaced.</summary>
+    public long FindingHash { get; set; }
+
+    /// <summary>What found it: <c>invalid</c> for a rule of the schema, <c>assertion</c> for an assertion of the mapping.</summary>
+    public string Kind { get; set; } = string.Empty;
+
+    /// <summary>The property every record shares (<c>data.Curves[].CurveUnit</c>), or empty for the document as a whole.</summary>
+    public string Property { get; set; } = string.Empty;
+
+    /// <summary>The rule broken (a JSON Schema keyword, <c>reference</c>, <c>relationship</c>) or the assertion failed.</summary>
+    public string Rule { get; set; } = string.Empty;
+
+    /// <summary>What is wrong, as this record says it, redacted as a stored error is.</summary>
+    public string Message { get; set; } = string.Empty;
+
+    /// <summary>When the check that first found it on this record was made.</summary>
+    public DateTime FoundUtc { get; set; }
 }
 
 /// <summary>

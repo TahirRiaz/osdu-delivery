@@ -3744,6 +3744,9 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("FindingCount")
+                        .HasColumnType("int");
+
                     b.Property<long?>("HeldCacheSetId")
                         .HasColumnType("bigint");
 
@@ -4062,6 +4065,11 @@ namespace SqlFlow.Delivery.Data.Migrations
 
                     SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("PartitionId", "FlowId", "LastSubmissionId", "Status", "NextAttemptUtc"), new[] { "UpdatedUtc" });
 
+                    b.HasIndex(new[] { "PartitionId", "FlowId" }, "IX_Record_FindingsUnsorted")
+                        .HasFilter("[FindingCount] IS NULL AND [ValidationOutcome] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "PartitionId", "FlowId" }, "IX_Record_FindingsUnsorted"), new[] { "ValidationOutcome", "ValidatedUtc", "AssertionFailures" });
+
                     b.HasIndex(new[] { "PartitionId", "FlowId", "Blocked", "Status" }, "IX_Record_Parked")
                         .HasFilter("[Status] IN (N'held', N'failed', N'deleted', N'reverted')");
 
@@ -4165,6 +4173,9 @@ namespace SqlFlow.Delivery.Data.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
 
+                    b.Property<string>("FindingsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid>("FlowId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4249,6 +4260,59 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.HasIndex("LeaseToken", "FlowId", "DeliveryKey", "EventId");
 
                     b.ToTable("RecordEvent", "osdu");
+                });
+
+            modelBuilder.Entity("SqlFlow.Delivery.Data.DeliveryRecordFinding", b =>
+                {
+                    b.Property<short>("PartitionId")
+                        .HasColumnType("smallint");
+
+                    b.Property<long>("FindingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("FindingId"));
+
+                    b.Property<Guid>("DeliveryKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("FindingHash")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FlowId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("FoundUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Property")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Rule")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("PartitionId", "FindingId");
+
+                    b.HasIndex(new[] { "PartitionId", "FlowId", "FindingHash", "FoundUtc", "DeliveryKey" }, "IX_RecordFinding_Issue");
+
+                    b.HasIndex(new[] { "PartitionId", "FlowId", "DeliveryKey", "FindingHash" }, "IX_RecordFinding_Record")
+                        .IsUnique();
+
+                    b.ToTable("RecordFinding", "osdu");
                 });
 
             modelBuilder.Entity("SqlFlow.Delivery.Data.DeliveryRecordIdentity", b =>

@@ -83,12 +83,13 @@ command shares (`--db`, `--json`, `-v`, the `.sqlflow/env` file) are described i
 ## Synopsis
 
 ```bash
-sqlflow records list      <flow.yaml> [--search <term>] [--contains] [--status <status>] [--issue <id>]
+sqlflow records list      <flow.yaml> [--search <term>] [--contains] [--status <status>] [--issue <id>] [--finding <id>]
                           [--access-restricted] [--restricted] [--incomplete] [--missing <group>] [--max <n>]
 sqlflow records export    <flow.yaml> --out <file.xlsx> [--search <term>] [--contains] [--status <status>] [--issue <id>]
-                          [--access-restricted] [--restricted] [--incomplete] [--missing <group>]
+                          [--finding <id>] [--access-restricted] [--restricted] [--incomplete] [--missing <group>]
 sqlflow records show      <flow.yaml> --key <delivery key | source key> [--attempts <n>]
 sqlflow records issues    <flow.yaml> [--issue <id>] [--max <n>]
+sqlflow records findings  <flow.yaml> [--finding <id>] [--max <n>]
 sqlflow records release   <flow.yaml> (--key <delivery key>... | --issue <id> | --all)
 sqlflow records adopt     <flow.yaml> [--key <delivery key>... | --issue <id>] [--confirm <partition>]
 sqlflow records reverse   <flow.yaml> (--run <id> | --submission <id>) [--preview]
@@ -106,7 +107,7 @@ every form: [--interface <name>] [--partition <id>] [--db <conn-ref>] [--json] [
 
 | Argument or option | Description |
 | --- | --- |
-| subcommand | `list`, `export`, `show`, `issues`, `release`, `adopt`, `reverse`, `reversals`, `artifacts`, `enrichments`, `undos`, `removed` or `lift-removal`. Anything else prints `ERROR  say what to do with the records: list, export, show, issues, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal.` and the usage, exit 1. |
+| subcommand | `list`, `export`, `show`, `issues`, `findings`, `release`, `adopt`, `reverse`, `reversals`, `artifacts`, `enrichments`, `undos`, `removed` or `lift-removal`. Anything else prints `ERROR  say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal.` and the usage, exit 1. |
 | `<flow.yaml>` | The delivery flow whose ledger is read. Without it: `ERROR  name the flow document whose records these are.` |
 | `--interface <name>` | The interface whose ledger is read. A source with several interfaces has to name one: `Flow '<name>' delivers <n> interfaces (<names>); name the one this operation is for.` |
 | `--partition <id>` | The partition whose ledger is read, for a flow that works in partitions (each partition keeps a ledger of its own). A partition named here is read as it is, even one taken out of the registry, since its records stay readable. Without it, the partition a run would take. |
@@ -128,6 +129,7 @@ The interface's records, the most recently changed first, 50 unless `--max` says
 | `--contains` | Match `--search` anywhere in the source key, the label, the OSDU id or the ingestion file instead. It has no index, so it is refused when the rest of the filter leaves more than 100,000 records: `A contains search reads every record the rest of the filter leaves, and this filter leaves more than 100000. Use a prefix search, which is indexed, or narrow by status, submission or run first.` |
 | `--status <status>` | One status, any case: `pending`, `delivering`, `delivered`, `held`, `failed`, `deleted`, `reverted` or `waiting` ([Record lifecycle](../concepts/record-lifecycle.md)). Anything else fails naming them. |
 | `--issue <id>` | Only the records one issue keeps blocked: the 16 characters `records issues` prints for it. |
+| `--finding <id>` | Only the records the last check of whose documents found one issue of the findings, whatever their state: the 16 characters `records findings` prints for it. A value that is not one is refused (`--finding '<value>' is not an issue of the findings; ...`). |
 | `--access-restricted` | Only the records whose access in OSDU is restricted either way, restricted until complete or by an operator, each once: what a flow's card counts as **Restricted**. |
 | `--restricted` | Only the records restricted by an operator: an operator restricted their access in OSDU ([Restricting access](../concepts/access-restriction.md)). |
 | `--incomplete` | Only the records OSDU holds restricted until complete: delivered under their mapping's restricted access while values it marks `$restrictWhenMissing` are missing ([restricted until complete](../flow/mapping-restricted-access.md)). |
@@ -276,6 +278,36 @@ blocked record under fails with `<flow> has no record blocked by issue <id>; 're
 `set`), `values`, `pattern`, `shared` (the error as the records share it), `records`, `held`, `failed`, `oldestUtc`,
 `newestUtc` and `example`. With `--issue`:
 `flow`, `flowId` and `issue`, which adds `files` (`fileName`, `records`) and `samples` (each record with its `values`).
+
+## records findings
+
+What the last check of the interface's records found wrong with them, whether or not it held them, by issue, the most
+records first (50 unless `--max` says otherwise, at most 1,000): a rule of their schema broken (`invalid`) or an assertion
+of their mapping failed (`assertion`), which a delivery in the `report` mode sends anyway ([Findings](../concepts/record-lifecycle.md#findings)).
+After them, the records restricted until complete, grouped by what they miss (the first 20 groups).
+
+```text
+welldb-welllog-03-delivery: <n> issue(s) found on <n> record(s)
+  <finding id>  invalid at data.Curves[].CurveUnit, pattern; <row errors | set error>, <n> record(s); found <time> to <time>
+      <what is wrong as the records share it>
+      for example <delivery key>  <status>  <source key>
+        <that record's own words, when they say more than what they share>
+<n> record(s) restricted until complete, by what is missing (records list --missing <group> lists them):
+  <group>  <n> record(s): <what the example misses>
+```
+
+Records checked before the ledger kept findings are counted on an `and <n> record(s) checked before the ledger kept
+findings, ...` line; the control plane reads their findings a page at a time. With none, it says `none. A record's findings
+are what the last check of its document found: a rule of its schema it breaks, or an assertion of its mapping it fails.`
+
+`--finding <id>` shows one issue and five records spread across it, each with its status and the values its words name.
+`records list --finding <id>` lists all its records. An id no record was last found with fails with `<flow> has no record
+last found with issue <id>; 'records findings' lists the issues it has.`
+
+`--json`: `flow`, `flowId`, `totalFindings`, `totalRecords`, `unsorted`, `findings` (each with `finding`, `kind`, `property`,
+`rule`, `shape`, `values`, `pattern`, `shared`, `records`, `firstFoundUtc`, `lastFoundUtc`, `example` and
+`exampleMessage`), `totalRestricted` and `restricted` (each with `missing`, `records` and `example`). With `--finding`:
+`flow`, `flowId` and `finding`, which adds `samples` (each record with its `message` and `values`).
 
 ## records release
 

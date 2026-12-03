@@ -205,6 +205,31 @@ public static partial class DeliveryModel
             // listed. The filter leaves out the records that met every assertion, or whose mapping states none.
             e.HasIndex(r => new { r.PartitionId, r.FlowId, r.AssertionFailures, r.UpdatedUtc })
                 .HasFilter("[AssertionFailures]>(0)");
+
+            // The records checked before the ledger kept findings: the control plane's backfill reads their findings from the
+            // attempt that made the check, so the index is empty but for that backlog. A query reaches it only by repeating
+            // the filter, which the backfill names.
+            e.HasIndex(r => new { r.PartitionId, r.FlowId }, UnsortedFindingsIndex)
+                .IncludeProperties(r => new { r.ValidationOutcome, r.ValidatedUtc, r.AssertionFailures })
+                .HasFilter("[FindingCount] IS NULL AND [ValidationOutcome] IS NOT NULL");
+        });
+
+        modelBuilder.Entity<DeliveryRecordFinding>(e =>
+        {
+            e.ToTable("RecordFinding", SchemaName);
+            // Clustered on an ever-increasing id within each partition, as the record's events are: a check only appends
+            // the findings the record does not hold already.
+            e.HasKey(f => new { f.PartitionId, f.FindingId });
+            e.Property(f => f.FindingId).ValueGeneratedOnAdd();
+            e.Property(f => f.Kind).HasMaxLength(16).IsRequired();
+            e.Property(f => f.Property).HasMaxLength(DeliveryRecordFinding.MaxPropertyLength).IsRequired();
+            e.Property(f => f.Rule).HasMaxLength(DeliveryRecordFinding.MaxRuleLength).IsRequired();
+            e.Property(f => f.Message).HasMaxLength(DeliveryRecordFinding.MaxMessageLength).IsRequired();
+            // A record's findings, each issue once: what a check replaces them by, and what deleting the record deletes.
+            e.HasIndex(f => new { f.PartitionId, f.FlowId, f.DeliveryKey, f.FindingHash }, RecordFindingKey).IsUnique();
+            // A flow's findings by issue: a listing counts each issue's records with the first and the last found, and an
+            // issue's records are read in the order they were found.
+            e.HasIndex(f => new { f.PartitionId, f.FlowId, f.FindingHash, f.FoundUtc, f.DeliveryKey }, RecordFindingIssueIndex);
         });
 
         modelBuilder.Entity<DeliveryRecordIdentity>(e =>

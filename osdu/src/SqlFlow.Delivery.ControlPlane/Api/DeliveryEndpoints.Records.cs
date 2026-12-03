@@ -121,11 +121,14 @@ public sealed record DeliveryAttemptDto(
 /// restricted for one set of missing values: the sixteen characters a record's <c>incompleteGroup</c> gives it.
 /// <c>AccessRestricted</c> keeps the records whose access in OSDU is restricted either way, by an operator or until complete:
 /// the records a flow's Restricted figure counts. <c>Trigger</c>, with <c>DeliveredBy</c> or <c>RunId</c>, keeps the records it
-/// delivered for one kind of trigger (osdu/docs/reference/concepts/delivery-reasons.md).
+/// delivered for one kind of trigger (osdu/docs/reference/concepts/delivery-reasons.md). <c>Finding</c> keeps the records the last
+/// check of whose documents found one issue, whatever state they are in: the sixteen characters the flow's findings listing
+/// gives it (osdu/docs/reference/concepts/record-lifecycle.md, Findings).
 /// </summary>
 public sealed record DeliveryRecordFilterDto(
     string? Status, string? Search, string? Mode, Guid? SubmissionId, Guid? RunId, bool Drifted = false, Guid? DeliveredBy = null, string? Issue = null,
-    bool StepHeld = false, bool Restricted = false, bool Incomplete = false, string? Missing = null, bool AccessRestricted = false, string? Trigger = null);
+    bool StepHeld = false, bool Restricted = false, bool Incomplete = false, string? Missing = null, bool AccessRestricted = false, string? Trigger = null,
+    string? Finding = null);
 
 /// <summary>
 /// What the ledger keeps of a record deleted from it after it was removed from OSDU. <c>PlanRequestedUtc</c> is set while the
@@ -156,7 +159,7 @@ public static partial class DeliveryEndpoints
     private const int MaxAttempts = 500;
 
     private static async Task<Results<Ok<PagedResult<DeliveryRecordDto>>, ProblemHttpResult>> ListRecordsAsync(
-        Guid pipelineId, string? search, string? mode, string? status, Guid? submissionId, Guid? runId, bool? drifted, Guid? deliveredBy, string? issue, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, string? trigger, int? page, int? pageSize,
+        Guid pipelineId, string? search, string? mode, string? status, Guid? submissionId, Guid? runId, bool? drifted, Guid? deliveredBy, string? issue, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, string? trigger, string? finding, int? page, int? pageSize,
         [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedger ledger, CancellationToken ct)
     {
         var (flow, unresolved) = await ResolveKeptAsync(db, documents, partitions, ledger, pipelineId, interfaceName, partition, ct).ConfigureAwait(false);
@@ -165,7 +168,7 @@ public static partial class DeliveryEndpoints
             return unresolved!;
         }
 
-        var (query, invalid) = await BuildQueryAsync(db, new DeliveryRecordFilterDto(status, search, mode, submissionId, runId, drifted == true, deliveredBy, issue, stepHeld == true, restricted == true, incomplete == true, missing, accessRestricted == true, trigger), ct).ConfigureAwait(false);
+        var (query, invalid) = await BuildQueryAsync(db, new DeliveryRecordFilterDto(status, search, mode, submissionId, runId, drifted == true, deliveredBy, issue, stepHeld == true, restricted == true, incomplete == true, missing, accessRestricted == true, trigger, finding), ct).ConfigureAwait(false);
         if (query is null)
         {
             return invalid!;
@@ -255,7 +258,7 @@ public static partial class DeliveryEndpoints
     /// starts, so a refusal or a failure is answered as a problem, never as half a file.
     /// </summary>
     private static async Task<Results<PushStreamHttpResult, ProblemHttpResult>> ExportRecordsAsync(
-        Guid pipelineId, string? search, string? mode, string? status, Guid? submissionId, Guid? runId, bool? drifted, Guid? deliveredBy, string? issue, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, string? trigger,
+        Guid pipelineId, string? search, string? mode, string? status, Guid? submissionId, Guid? runId, bool? drifted, Guid? deliveredBy, string? issue, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, string? trigger, string? finding,
         [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db, DeliveryDocumentLoader documents,
         IPartitionRegistry partitions, ILedger ledger, TimeProvider clock, HttpResponse response, CancellationToken ct)
     {
@@ -265,7 +268,7 @@ public static partial class DeliveryEndpoints
             return unresolved!;
         }
 
-        var (query, invalid) = await BuildQueryAsync(db, new DeliveryRecordFilterDto(status, search, mode, submissionId, runId, drifted == true, deliveredBy, issue, stepHeld == true, restricted == true, incomplete == true, missing, accessRestricted == true, trigger), ct).ConfigureAwait(false);
+        var (query, invalid) = await BuildQueryAsync(db, new DeliveryRecordFilterDto(status, search, mode, submissionId, runId, drifted == true, deliveredBy, issue, stepHeld == true, restricted == true, incomplete == true, missing, accessRestricted == true, trigger, finding), ct).ConfigureAwait(false);
         if (query is null)
         {
             return invalid!;

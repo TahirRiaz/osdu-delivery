@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using SqlFlow.Delivery.Engine;
 using SqlFlow.Delivery.Engine.Worker;
 using SqlFlow.Delivery.Ledger;
@@ -175,6 +176,89 @@ public sealed class ValidationLedgerTests : IDisposable
             Assert.Contains("0 held for it", line, StringComparison.Ordinal);
             Assert.Contains("Most broken: data.ValidationTestMarker required", line, StringComparison.Ordinal);
             Assert.Contains("validated", trace.DeliveryProgress(_clock.GetUtcNow()), StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>The flow's findings rows, and the counts its records keep of them, read from the tables.</summary>
+    private async Task<(int Rows, IReadOnlyList<int?> Counts)> FindingRowsAsync(Guid flowId)
+    {
+        await using var db = _db.CreateDbContext();
+        var rows = await db.DeliveryRecordFindings.CountAsync(f => f.FlowId == flowId);
+        var counts = await db.DeliveryRecords.Where(r => r.FlowId == flowId).Select(r => r.FindingCount).ToListAsync();
+        return (rows, counts);
+    }
+
+    [Fact]
+    public async Task Under_report_what_a_check_finds_is_kept_by_issue_beside_the_blocked_ones_read_back_by_the_backfill_and_replaced_by_the_next_check()
+    {
+        var (runtime, protocol, ledger) = await RuntimeAsync();
+        using (runtime)
+        {
+            var flowId = runtime.Flow.Id;
+            var submission = await IntakeAsync(runtime);
+            await Worker(runtime, protocol, ledger, Gate(runtime, ledger, ValidationMode.Report, schema: Stricter(runtime.Mapping.Schema))).DrainAsync(submission);
+
+            // Every record was sent, so nothing is blocked; what the check found is kept as one issue of the findings.
+            Assert.Equal(0L, (await ledger.ListProblemsAsync(flowId, 10)).TotalRecords);
+            var listing = await ledger.ListFindingsAsync(flowId, 10);
+            var finding = Assert.Single(listing.Findings);
+            Assert.Equal((VerdictFindings.Invalid, "data.ValidationTestMarker", "required"), (finding.Kind, finding.Property, finding.Rule));
+            Assert.Equal((1L, (long)LogCount, 0L, (long)LogCount), (listing.TotalFindings, listing.TotalRecords, listing.Unsorted, finding.Records));
+            Assert.Equal(ProblemShape.Set, finding.Shape);
+            Assert.Equal(RecordStatus.Delivered, finding.Example!.Status);
+            Assert.Contains("ValidationTestMarker", finding.Shared, StringComparison.Ordinal);
+            Assert.Equal(finding.Finding, (await ledger.GetFindingAsync(flowId, finding.Finding))!.Finding);
+            Assert.Equal(LogCount, (await ledger.ListAsync(flowId, new RecordQuery { Finding = finding.Finding })).Count);
+            Assert.Empty(await ledger.ListAsync(flowId, new RecordQuery { Finding = finding.Finding + 1 }));
+            Assert.Equal(Math.Min(3, LogCount), (await ledger.ListFindingSamplesAsync(flowId, finding.Finding, 3)).Count);
+            var (rows, counts) = await FindingRowsAsync(flowId);
+            Assert.Equal(LogCount, rows);
+            Assert.All(counts, count => Assert.Equal(1, count));
+
+            // As a ledger that checked its records before it kept findings: none kept, and the count unknown. The backfill
+            // reads each record's findings from the attempt that made its check, and the second pass finds nothing left.
+            await using (var db = _db.CreateDbContext())
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM [osdu].[RecordFinding] WHERE [FlowId] = {flowId}");
+                await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE [osdu].[Record] SET [FindingCount] = NULL WHERE [FlowId] = {flowId}");
+            }
+
+            var unread = await ledger.ListFindingsAsync(flowId, 10);
+            Assert.Equal((0L, (long)LogCount), (unread.TotalFindings, unread.Unsorted));
+            Assert.Equal((LogCount, LogCount), await ledger.SortFindingsAsync(100));
+            Assert.Equal((0, 0), await ledger.SortFindingsAsync(100));
+            var read = await ledger.ListFindingsAsync(flowId, 10);
+            Assert.Equal((finding.Finding, (long)LogCount, 0L), (Assert.Single(read.Findings).Finding, read.TotalRecords, read.Unsorted));
+
+            // The next check of every record finds nothing wrong: its findings go, and each record keeps that it has none.
+            _clock.Advance(TimeSpan.FromMinutes(1));
+            Assert.Equal(LogCount, await runtime.RedeliverAsync(null, RedeliverScope.All));
+            var again = await runtime.Intake.IntakeAsync(runtime.Flow, runtime.Mapping, runtime.Parameters, runtime.Request, force: false);
+            var resent = await Worker(runtime, protocol, ledger, Gate(runtime, ledger, ValidationMode.Report)).DrainAsync(again.Submission.SubmissionId);
+            Assert.Equal(LogCount, resent.Delivered);
+            var cleared = await ledger.ListFindingsAsync(flowId, 10);
+            Assert.Equal((0L, 0L, 0L), (cleared.TotalFindings, cleared.TotalRecords, cleared.Unsorted));
+            Assert.Null(await ledger.GetFindingAsync(flowId, finding.Finding));
+            (rows, counts) = await FindingRowsAsync(flowId);
+            Assert.Equal(0, rows);
+            Assert.All(counts, count => Assert.Equal(0, count));
+        }
+    }
+
+    [Fact]
+    public async Task Deleting_a_ledger_deletes_the_findings_of_its_records()
+    {
+        var (runtime, protocol, ledger) = await RuntimeAsync();
+        using (runtime)
+        {
+            var submission = await IntakeAsync(runtime);
+            await Worker(runtime, protocol, ledger, Gate(runtime, ledger, ValidationMode.Report, schema: Stricter(runtime.Mapping.Schema))).DrainAsync(submission);
+            Assert.Equal(LogCount, (await FindingRowsAsync(runtime.Flow.Id)).Rows);
+
+            await ledger.DeleteLedgerAsync(runtime.Flow.Id, "test", null, Now);
+
+            Assert.Equal(0, (await FindingRowsAsync(runtime.Flow.Id)).Rows);
+            Assert.Empty((await ledger.ListFindingsAsync(runtime.Flow.Id, 10)).Findings);
         }
     }
 

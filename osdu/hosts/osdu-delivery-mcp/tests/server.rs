@@ -1677,6 +1677,57 @@ async fn a_flows_issues_answer_the_cause_without_the_values_it_names() {
     assert_eq!(answer["links"]["page"], json!(format!("https://delivery.example.com/pipelines/{PIPELINE}?tab=issues")));
 }
 
+/// What the last checks found wrong with records a delivery sent anyway reads from the flow's findings, as causes too: the
+/// property, the rule and the counts, with the example, its words and the values they name left out, and the link opens
+/// the Issues tab on the findings, at the issue asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_flows_findings_answer_the_cause_without_the_values_it_names() {
+    let base = format!("/api/v1/delivery/flows/{PIPELINE}/findings");
+    let estate = Estate::start(vec![
+        (
+            route(format!("GET {base}")),
+            200,
+            json!({
+                "findings": [{
+                    "finding": "00000000000000ab",
+                    "kind": "invalid",
+                    "property": "data.Curves[].CurveUnit",
+                    "rule": "pattern",
+                    "pattern": "'<value>' does not match the pattern",
+                    "records": 7,
+                    "values": ["SECRET-UNIT"],
+                    "example": { "sourceKey": "SECRET-WELL" },
+                    "exampleMessage": "'SECRET-UNIT' does not match the pattern",
+                }],
+                "totalFindings": 1,
+                "restricted": [{ "missing": "00000000000000cd", "records": 2, "example": { "sourceKey": "SECRET-WELL" } }],
+            }),
+        ),
+        (route(format!("GET {base}/00000000000000ab")), 200, json!({ "finding": { "finding": "00000000000000ab", "records": 7 }, "samples": [] })),
+    ])
+    .await;
+    let mut session = Session::open(&estate).await;
+
+    let listing = session.json("delivery_flow_issues", json!({ "pipelineId": PIPELINE, "findings": true })).await;
+    let one = session
+        .json("delivery_flow_issues", json!({ "pipelineId": PIPELINE, "findings": true, "issue": "00000000000000ab" }))
+        .await;
+
+    assert_eq!(listing["findings"][0]["property"], json!("data.Curves[].CurveUnit"));
+    assert_eq!(listing["findings"][0]["records"], json!(7));
+    assert_eq!(listing["restricted"][0]["records"], json!(2));
+    assert!(!listing.to_string().contains("SECRET"), "{listing}");
+    assert_eq!(
+        listing["links"]["page"],
+        json!(format!("https://delivery.example.com/pipelines/{PIPELINE}?tab=issues&view=findings"))
+    );
+    assert_eq!(one["finding"]["records"], json!(7));
+    assert_eq!(
+        one["links"]["page"],
+        json!(format!("https://delivery.example.com/pipelines/{PIPELINE}?tab=issues&view=findings&finding=00000000000000ab"))
+    );
+}
+
 /// A removal flow's page reads with its runs, and its id is what narrows it; an inventory reads through its flow.
 #[tokio::test(flavor = "multi_thread")]
 async fn removals_and_inventories_read_their_flows() {

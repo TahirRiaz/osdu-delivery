@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, CirclePlay, FileDiff, Inbox, PackageCheck, ShieldAlert, X, type LucideIcon } from "lucide-react";
+import { CircleAlert, CirclePlay, FileDiff, Inbox, OctagonAlert, PackageCheck, ShieldAlert, X, type LucideIcon } from "lucide-react";
 import { runApi } from "@/api/endpoints";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RunStatusBadge } from "@/components/StatusBadge";
@@ -10,7 +10,7 @@ import { shortId } from "./idTail";
 import { triggerLabel } from "./deliveryReason";
 
 /** The address parameters a link narrows a flow's Records tab by, in the order the strip says them. */
-const NARROWING_KEYS = ["run", "submission", "delivered", "trigger", "issue", "missing"] as const;
+const NARROWING_KEYS = ["run", "submission", "delivered", "trigger", "issue", "finding", "missing"] as const;
 
 export type NarrowingKey = (typeof NARROWING_KEYS)[number];
 
@@ -27,6 +27,8 @@ interface RecordsNarrowingProps {
   view: { many: boolean; interfaceName: string | null; partitions: readonly string[]; partition: string | null };
   /** The address of the Issues tab with one issue open, keeping the rest of the address. */
   issueLink: (issue: string) => string;
+  /** The address of the Issues tab's Findings view with one finding open, keeping the rest of the address. */
+  findingLink: (finding: string) => string;
   onDrop: (keys: readonly NarrowingKey[]) => void;
   /** Narrows to another run: the whole run a part was split from. */
   onRun: (runId: string) => void;
@@ -40,7 +42,7 @@ interface RecordsNarrowingProps {
  * the filters above the list. The run's chip says what the run was and when it ended, leads from a part to the whole run,
  * and says when the run worked in another interface or partition than the one in view, with the way there.
  */
-export function RecordsNarrowing({ narrowed, view, issueLink, onDrop, onRun, onShowLedger }: RecordsNarrowingProps) {
+export function RecordsNarrowing({ narrowed, view, issueLink, findingLink, onDrop, onRun, onShowLedger }: RecordsNarrowingProps) {
   const keys = NARROWING_KEYS.filter((key) => narrowed[key] !== undefined);
   if (keys.length === 0) {
     return null;
@@ -77,6 +79,13 @@ export function RecordsNarrowing({ narrowed, view, issueLink, onDrop, onRun, onS
           explain="The blocked records this issue keeps blocked: held or failed for the same reason.">
           <Caption>Kept blocked by issue</Caption>
           <IdLink id={narrowed.issue} to={issueLink(narrowed.issue)} text={narrowed.issue} />
+        </Chip>
+      )}
+      {narrowed.finding !== undefined && (
+        <Chip icon={OctagonAlert} kind="finding" dropLabel="Stop narrowing to this finding's records" onDrop={() => onDrop(["finding"])}
+          explain="The records whose last checked document this was found on, delivered or not: the same rule of their schema broken, or the same assertion of their mapping failed.">
+          <Caption>Found with</Caption>
+          <IdLink id={narrowed.finding} to={findingLink(narrowed.finding)} text={narrowed.finding} />
         </Chip>
       )}
       {narrowed.missing !== undefined && (

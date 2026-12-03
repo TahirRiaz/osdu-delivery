@@ -243,6 +243,14 @@ public sealed class DeliveryRecordEvent
     /// <summary>How many judgements of the mapping's assertions failed on the document that check read; null when its mapping states none.</summary>
     public long? AssertionFailures { get; set; }
 
+    /// <summary>
+    /// A completion of a try that checked its document: what that check found, one entry per issue (a JSON array of
+    /// <c>{hash, kind, property, rule, message}</c>), which replaces the record's findings (<see cref="DeliveryRecordFinding"/>)
+    /// when the event is applied. Null leaves them as they were, and on a completion that carries an outcome (appended by a
+    /// build that kept no findings) leaves the record's findings to be read from its attempt.
+    /// </summary>
+    public string? FindingsJson { get; set; }
+
     public string? TargetId { get; set; }
 
     public long? TargetVersion { get; set; }

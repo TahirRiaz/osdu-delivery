@@ -178,6 +178,93 @@ public sealed record ProblemListing(IReadOnlyList<ProblemGroup> Problems, long T
 /// <summary>An ingestion file some records of one problem were left at, and how many; a null name for the records that name none.</summary>
 public sealed record ProblemFile(string? FileName, long Records);
 
+/// <summary>
+/// One issue the last checks of a ledger's records found (<see cref="VerdictFindings"/>), whether or not it held them: a rule
+/// of their schema they break, or an assertion of their mapping a value of them fails, and how many records it was found on.
+/// </summary>
+public sealed record FindingGroup
+{
+    public required long Finding { get; init; }
+
+    /// <summary><see cref="VerdictFindings.Invalid"/> or <see cref="VerdictFindings.Assertion"/>.</summary>
+    public required string Kind { get; init; }
+
+    /// <summary>The property every record of it shares (<c>data.Curves[].CurveUnit</c>); empty for the document as a whole.</summary>
+    public required string Property { get; init; }
+
+    /// <summary>The rule broken or the assertion failed.</summary>
+    public required string Rule { get; init; }
+
+    /// <summary>What is wrong with every part that names a record replaced: what its records have in common.</summary>
+    public required string Pattern { get; init; }
+
+    /// <summary>The records it was found on.</summary>
+    public required long Records { get; init; }
+
+    /// <summary>When the check that found it on the record it was found on longest ago was made.</summary>
+    public DateTime FirstFoundUtc { get; init; }
+
+    /// <summary>When the check that found it on its most recently found record was made.</summary>
+    public DateTime LastFoundUtc { get; init; }
+
+    /// <summary>Its most recently found record.</summary>
+    public RecordState? Example { get; init; }
+
+    /// <summary>What is wrong as the example says it.</summary>
+    public string? ExampleMessage { get; init; }
+
+    /// <summary>A set error when its records looked at name the same values (or the pattern names none), row errors when they name different ones.</summary>
+    public ProblemShape Shape { get; init; }
+
+    /// <summary>The values the example names (<see cref="ProblemSignature.Values"/>).</summary>
+    public IReadOnlyList<string> Values { get; init; } = [];
+
+    /// <summary>What is wrong as its records looked at say it (<see cref="ProblemSignature.Shared"/>), from the newest and the oldest.</summary>
+    public required string Shared { get; init; }
+
+    /// <summary>The issue as <paramref name="samples"/> spread across it tell it: its shape and what its records share.</summary>
+    public FindingGroup Sampled(IReadOnlyCollection<FindingSample> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        if (samples.Count == 0)
+        {
+            return this;
+        }
+
+        var messages = samples.Select(s => (string?)s.Message).Append(ExampleMessage).ToList();
+        return this with { Shape = ProblemSignature.ShapeOf(messages), Shared = ProblemSignature.Shared(Pattern, messages) };
+    }
+}
+
+/// <summary>A record an issue was found on, and what is wrong as that record says it.</summary>
+public sealed record FindingSample(RecordState Record, string Message);
+
+/// <summary>
+/// Records delivered under their mapping's restricted access because the same values are missing
+/// (osdu/docs/reference/flow/mapping-restricted-access.md): how many, and one of them, which says what is missing.
+/// </summary>
+/// <param name="Missing">The issue signature of what is missing (<see cref="RecordState.IncompleteHash"/>), which a Records listing narrows to.</param>
+/// <param name="Records">The records restricted for it.</param>
+/// <param name="Example">One of them.</param>
+public sealed record RestrictedGroup(long Missing, long Records, RecordState Example);
+
+/// <summary>
+/// What the last checks of a ledger's records found wrong with them, whatever state the records are in, beside the problems
+/// that keep some blocked: the issues they share, the most records first, and the records delivered under restricted access
+/// until values are found.
+/// </summary>
+/// <param name="Findings">The issues listed.</param>
+/// <param name="TotalFindings">How many issues the checks found, listed or not.</param>
+/// <param name="TotalRecords">How many records they were found on, each record once.</param>
+/// <param name="Unsorted">
+/// Records checked before the ledger kept findings whose check found something: the control plane's backfill reads their
+/// findings from the attempt that made the check, a page at a time.
+/// </param>
+/// <param name="Restricted">The groups of records restricted until complete, the most records first.</param>
+/// <param name="TotalRestricted">How many records are restricted until complete, listed or not.</param>
+public sealed record FindingListing(
+    IReadOnlyList<FindingGroup> Findings, long TotalFindings, long TotalRecords, long Unsorted, IReadOnlyList<RestrictedGroup> Restricted, long TotalRestricted);
+
 /// <summary>A count that stops at a limit: the number of matching records when <see cref="Exact"/>, otherwise a floor.</summary>
 public readonly record struct BoundedCount(int Count, bool Exact);
 
@@ -308,4 +395,22 @@ public interface ILedgerQueries
     /// error from row errors. Each sample is a seek of its own after one pass over the problem's range of the index.
     /// </summary>
     Task<IReadOnlyList<RecordState>> ListProblemSamplesAsync(Guid flowId, long problem, int count, CancellationToken ct = default);
+
+    /// <summary>
+    /// What the last checks of the flow's records found wrong with them (osdu/docs/reference/concepts/record-lifecycle.md,
+    /// Findings): the issues, the most records first and at most <paramref name="max"/>, each with when it was first and last
+    /// found and its most recently found record as the example; how many issues and records there are in all; how many
+    /// records checked before the ledger kept findings are still to be read; and the records restricted until complete,
+    /// grouped by what is missing. Counted from the findings' and the records' indexes alone.
+    /// </summary>
+    Task<FindingListing> ListFindingsAsync(Guid flowId, int max, CancellationToken ct = default);
+
+    /// <summary>One issue the checks of the flow's records found, counted as <see cref="ListFindingsAsync"/> counts it; null when no record has it.</summary>
+    Task<FindingGroup?> GetFindingAsync(Guid flowId, long finding, CancellationToken ct = default);
+
+    /// <summary>
+    /// Records one issue was found on, spread evenly across it, at most <paramref name="count"/>: the most recently found, the
+    /// one found longest ago and the ones between at even steps, each with what is wrong as it says it.
+    /// </summary>
+    Task<IReadOnlyList<FindingSample>> ListFindingSamplesAsync(Guid flowId, long finding, int count, CancellationToken ct = default);
 }

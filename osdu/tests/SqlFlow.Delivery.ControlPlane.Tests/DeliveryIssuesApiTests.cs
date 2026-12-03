@@ -351,6 +351,96 @@ public sealed class DeliveryIssuesApiTests
         return (repoId, pipelineId, FlowId.Of(flowName), flowName);
     }
 
+    [Fact]
+    public async Task What_the_checks_found_is_listed_by_issue_opened_and_narrowed_to_beside_the_blocked_records()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var (repoId, pipelineId, flowId, flowName) = await SeedFlowAsync(cs, suffix);
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        await ledger.RegisterAsync(flowId, TestLedgers.Partition, flowName);
+
+        // Three records a delivery sent anyway, in the report mode: each with a unit its schema does not accept, the first
+        // also failing an assertion of its mapping that only reports. Nothing keeps them blocked.
+        var records = Enumerable.Range(1, 3).Select(i => Held(flowId, $"F-{suffix}-{i}", EmptyTag, "wells.csv")).ToList();
+        await ledger.MarkHeldAsync(flowId, records);
+        var now = DateTime.UtcNow;
+        var asserted = VerdictFindings.Make(VerdictFindings.Assertion, "data.Curves[].Mnemonic", "known-mnemonic", "'XX' is not a known mnemonic");
+        var completions = records.Select((record, i) =>
+        {
+            IReadOnlyList<VerdictFinding> found = [VerdictFindings.Make(VerdictFindings.Invalid, "data.Curves[].CurveUnit", "pattern", $"'u{i}' does not match ^[A-Z]+$"), .. i == 0 ? [asserted] : Array.Empty<VerdictFinding>()];
+            return new RecordCompletion
+            {
+                DeliveryKey = record.DeliveryKey,
+                Status = RecordStatus.Delivered,
+                Promote = true,
+                TargetVersion = 1,
+                Validation = new RecordValidation("invalid", 1, now, i == 0 ? 1 : null, found),
+                Attempt = new AttemptRecord
+                {
+                    DeliveryKey = record.DeliveryKey,
+                    Worker = "w",
+                    StartedUtc = now,
+                    CompletedUtc = now,
+                    Outcome = AttemptOutcome.Delivered,
+                    Phase = "metadata",
+                },
+            };
+        }).ToList();
+        var token = "tests/" + Guid.NewGuid().ToString("N");
+        await ledger.AppendAsync(flowId, token, new LeaseAppend([], completions));
+        await ledger.CheckpointLeaseAsync(token, now);
+        var unit = ProblemSignature.Format(VerdictFindings.Make(VerdictFindings.Invalid, "data.Curves[].CurveUnit", "pattern", "'any' does not match ^[A-Z]+$").Hash);
+
+        try
+        {
+            await using var factory = new ControlPlaneAppFactory()
+                .WithCatalog(cs)
+                .WithModules(new DeliveryControlPlaneModule())
+                .WithSetting("ControlPlane:Worker:Enabled", "false")
+                .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
+            using var client = factory.CreateClient();
+            var token2 = await TokenAsync(client);
+
+            // Nothing is blocked; the findings list both issues, the most records first, each with what found it and where.
+            Assert.Equal(0L, (await JsonAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/issues")).GetProperty("totalRecords").GetInt64());
+            var listing = await JsonAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/findings");
+            Assert.Equal((2L, 3L, 0L), (listing.GetProperty("totalFindings").GetInt64(), listing.GetProperty("totalRecords").GetInt64(), listing.GetProperty("unsorted").GetInt64()));
+            var first = listing.GetProperty("findings")[0];
+            Assert.Equal(unit, first.GetProperty("finding").GetString());
+            Assert.Equal(("invalid", "data.Curves[].CurveUnit", "pattern", 3L), (first.GetProperty("kind").GetString(), first.GetProperty("property").GetString(), first.GetProperty("rule").GetString(), first.GetProperty("records").GetInt64()));
+            Assert.Equal("'<value>' does not match ^[A-Z]+$", first.GetProperty("pattern").GetString());
+            Assert.Equal("rows", first.GetProperty("shape").GetString());
+            Assert.Equal("delivered", first.GetProperty("example").GetProperty("status").GetString());
+            var second = listing.GetProperty("findings")[1];
+            Assert.Equal(("assertion", "known-mnemonic", 1L), (second.GetProperty("kind").GetString(), second.GetProperty("rule").GetString(), second.GetProperty("records").GetInt64()));
+            Assert.Equal(0, listing.GetProperty("restricted").GetArrayLength());
+
+            // One issue, with samples spread across its records, each saying it in its own words.
+            var detail = await JsonAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/findings/{unit}");
+            var samples = detail.GetProperty("samples").EnumerateArray().ToList();
+            Assert.Equal(3, samples.Count);
+            Assert.Equal(["u0", "u1", "u2"], samples.Select(x => Assert.Single(x.GetProperty("values").EnumerateArray().ToList()).GetString()).Order(StringComparer.Ordinal).ToList());
+            Assert.All(samples, x => Assert.EndsWith("does not match ^[A-Z]+$", x.GetProperty("message").GetString(), StringComparison.Ordinal));
+            await StatusAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/findings/not-a-finding", HttpStatusCode.BadRequest);
+            await StatusAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/findings/{new string('0', 16)}", HttpStatusCode.NotFound);
+
+            // The records listing narrowed to an issue of the findings lists its records alone, whatever their state.
+            var narrowed = await JsonAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/records?finding={second.GetProperty("finding").GetString()}&pageSize=50");
+            Assert.Equal(1, narrowed.GetProperty("total").GetInt64());
+            Assert.Equal(records[0].DeliveryKey.Value, narrowed.GetProperty("items")[0].GetProperty("deliveryKey").GetGuid());
+            Assert.Equal(3, (await JsonAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/records?finding={unit}&pageSize=50")).GetProperty("total").GetInt64());
+            await StatusAsync(client, token2, HttpMethod.Get, $"/api/v1/delivery/flows/{pipelineId:D}/records?finding=xyz", HttpStatusCode.BadRequest);
+        }
+        finally
+        {
+            await CleanAsync(cs, repoId, flowId);
+        }
+    }
+
     /// <summary>Removes what a test of this class left: the flow's ledger rows, and the repository's catalog rows.</summary>
     private static async Task CleanAsync(string cs, Guid repoId, Guid flowId)
     {
@@ -360,6 +450,7 @@ public sealed class DeliveryIssuesApiTests
             await osdu.DeliveryActivities.Where(a => a.FlowId == flowId).ExecuteDeleteAsync();
             await osdu.DeliveryAttempts.Where(a => a.FlowId == flowId).ExecuteDeleteAsync();
             await osdu.DeliveryRecordIdentities.Where(i => i.FlowId == flowId).ExecuteDeleteAsync();
+            await osdu.DeliveryRecordFindings.Where(f => f.FlowId == flowId).ExecuteDeleteAsync();
             await osdu.DeliveryRecords.Where(r => r.FlowId == flowId).ExecuteDeleteAsync();
             await osdu.DeliveryInterfaces.Where(i => i.RepoId == repoId).ExecuteDeleteAsync();
         }

@@ -64,6 +64,8 @@ export interface DeliveryRecordListQuery extends PageQuery {
   drifted?: boolean;
   /** Only the blocked records one issue keeps blocked, by its id. */
   issue?: string;
+  /** Only the records the last check of whose documents found one issue of the flow's findings, by its id, whatever their state. */
+  finding?: string;
   /** Only records whose last render set an enrichment aside on its hold. */
   stepHeld?: boolean;
   /** Only records an operator restricted in OSDU, or asked to: restricted by an operator. */

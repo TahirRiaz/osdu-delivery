@@ -11247,6 +11247,40 @@
       ]
     },
     {
+      "id": "delivery-table-record-finding",
+      "corpus": "reference",
+      "path": "tables/record-finding.md",
+      "title": "osdu.RecordFinding: what the last check of a record's document found wrong with it, one row per issue",
+      "type": "table",
+      "summary": "One row per issue the last check of a record's document found: a schema rule broken or a mapping assertion failed, held or not. A flow's Findings.",
+      "keywords": [
+        "osdu.RecordFinding",
+        "record finding table",
+        "findings",
+        "delivered with an invalid value",
+        "validation report mode",
+        "assertion reported",
+        "issues tab findings"
+      ],
+      "related": [
+        "delivery-concept-database",
+        "delivery-concept-ledger",
+        "delivery-concept-record-lifecycle",
+        "delivery-table-record",
+        "delivery-table-record-event"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.cs",
+        "osdu/src/SqlFlow.Delivery.Data/DeliveryModel.Ledger.cs",
+        "osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.Records.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/VerdictFindings.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Findings.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Findings.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Background/RecordFindingBackfillService.cs"
+      ]
+    },
+    {
       "id": "delivery-table-record-identity",
       "corpus": "reference",
       "path": "tables/record-identity.md",

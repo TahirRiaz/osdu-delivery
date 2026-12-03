@@ -98,7 +98,12 @@ public sealed record RecordCompletion
 /// How many judgements of the mapping's assertions failed on the document (osdu/docs/reference/flow/mapping-assertions.md),
 /// or null when its mapping states none.
 /// </param>
-public sealed record RecordValidation(string Outcome, long Problems, DateTime CheckedUtc, long? AssertionFailures = null);
+/// <param name="Findings">
+/// What it found wrong, one finding per issue (<see cref="VerdictFindings"/>), which replace the record's; null leaves the
+/// record's findings to be read from the try's attempt.
+/// </param>
+public sealed record RecordValidation(
+    string Outcome, long Problems, DateTime CheckedUtc, long? AssertionFailures = null, IReadOnlyList<VerdictFinding>? Findings = null);
 
 /// <summary>
 /// What a claimed record's pending work was: the submission and document reference that identify it (a reference is

@@ -533,6 +533,38 @@ another partition, nothing is asked (400). The activity records the issue and it
 page a quarter of a second apart, looking again every ten minutes; until then a flow's issues say how many blocked records
 are not sorted yet.
 
+## Findings
+
+A record can be delivered with something wrong in it. The gate before a record is sent checks every document against its
+schema and the mapping's assertions ([Validation before a record is sent](preflight.md#validation-before-a-record-is-sent));
+in the default `validation.mode: report` it sends a document that breaks the schema, and an assertion whose `onFail` is
+`report` or `omit` lets its record through, so none of that blocks the record or reaches **Issues** above. The ledger keeps
+what the last check of each record's document found as the record's **findings** ([`osdu.RecordFinding`](../tables/record-finding.md)):
+one per issue, a rule of the schema broken (a type, format, pattern, allowed value, length or range, or a record it
+refers to that is not found: kind `invalid`) or an assertion of the mapping failed (kind `assertion`), with the property
+it is at, the rule or the assertion's name, and what is wrong as the record says it. A held record keeps its findings too.
+
+A finding's issue is made as a blocked record's is: what it says, `<property> <rule>: <message>`, with every part that names
+the record replaced and hashed, so records wrong in the same way share it whatever values they hold, and an issue is
+written as 16 hexadecimal characters. A record keeps one row per issue, up to 200; its validation outcome and problem count
+stay exact. Each check that is applied replaces the record's findings: an issue found again keeps its row and when it was
+first found, one no longer found goes, a new one is added. A check that finds nothing wrong leaves the record none. The
+findings go with the record when it is deleted, and move with its ledger.
+
+**Reading findings.** `GET /flows/{pipelineId}/findings` and `sqlflow records findings` list a flow's findings by issue,
+the most records first: each with what found it, its property and rule, how many records it was found on, when it was
+first and last found, what its records share and an example. Beside them are the records restricted until complete,
+grouped by what they miss ([restricted until complete](../flow/mapping-restricted-access.md)), so the list holds
+everything a mapping's data check would flag of the records the ledger holds but what a delivery never judges: an
+attribute left out on a row. `GET /flows/{pipelineId}/findings/{finding}` and `--finding` add samples spread across the
+issue's records; `sqlflow records list --finding <id>` and the Records tab's `?finding=` list its records.
+
+**Records checked before the ledger kept findings** have none, and their count is unknown (`FindingCount` null). The
+control plane reads what their check found from the attempt that made it, in the background, 500 records a page a quarter
+of a second apart, looking again every ten minutes: a record whose check found nothing is marked so without reading
+further. Until then a flow's findings say how many records are still to be read. A record whose attempts were removed
+keeps none.
+
 ## Waiting records
 
 A record whose rendered document refers, through a relationship its template declares, to an OSDU id another record of the

@@ -48,6 +48,8 @@ public sealed class OsduDbContext : DbContext
 
     public DbSet<DeliveryRecordIdentity> DeliveryRecordIdentities => Set<DeliveryRecordIdentity>();
 
+    public DbSet<DeliveryRecordFinding> DeliveryRecordFindings => Set<DeliveryRecordFinding>();
+
     public DbSet<DeliveryRecordEvent> DeliveryRecordEvents => Set<DeliveryRecordEvent>();
 
     public DbSet<DeliverySourceWatermark> DeliverySourceWatermarks => Set<DeliverySourceWatermark>();

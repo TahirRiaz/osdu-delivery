@@ -939,6 +939,7 @@ public sealed partial class OsduLedger
             ValidationProblems = completion.Validation?.Problems,
             ValidatedUtc = completion.Validation?.CheckedUtc,
             AssertionFailures = completion.Validation?.AssertionFailures,
+            FindingsJson = completion.Validation?.Findings is { } findings ? VerdictFindings.ToJson(findings) : null,
             TargetId = completion.TargetId,
             TargetVersion = completion.TargetVersion,
             TargetStateJson = completion.TargetStateJson,

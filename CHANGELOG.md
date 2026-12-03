@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A flow's Issues tab lists what a check finds wrong with records it delivered anyway.** In the default
+  `validation.mode: report` a delivery sends a record that breaks its schema, and an assertion that reports lets its record
+  through, so the Issues tab, which listed only blocked records, missed what a mapping's data check finds. The ledger now
+  keeps what the last check of each record's document found, by issue (`osdu.RecordFinding`), and the tab has a
+  **Findings** view beside **Blocked**: each rule of the schema broken and each assertion failed, with the property, the
+  rule, how many records and samples, beside the records restricted until complete by what they miss; the Records tab
+  narrows to one (`?finding=`). Records checked before are read from their attempts in the background.
+  `GET /flows/{pipelineId}/findings`, `sqlflow records findings`, `records list --finding` and the MCP server's
+  `delivery_flow_issues` with `findings=true` answer it ([findings](osdu/docs/reference/concepts/record-lifecycle.md#findings)).
 - **A lookup can match case.** `$caseSensitive: true` on a `$cache` node found by `$findBy`, on a `lookups` entry or on a
   `$search` node finds a record only by the value as written, never again once case is ignored, so keys that differ only
   by case (`GR` and `gr`) stay two records and a third spelling (`Gr`) finds neither; `caseSensitive: true` beside a

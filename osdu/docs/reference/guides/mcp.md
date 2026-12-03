@@ -146,6 +146,7 @@ Every `delivery_*` tool calls a route under `/api/v1/delivery` and nothing else 
 | Why did it fail? Why was it delivered again? Who deleted it? Which file and row is it from? | `delivery_record` (state, attempts with each delivery's `reason`, chain, activities) |
 | How is this flow doing? Where does it deliver? What does a run need? | `delivery_flow` |
 | What keeps this flow's records blocked, by cause? | `delivery_flow_issues` (each issue's pattern and counts, without the values an error names) |
+| What is wrong with records this flow delivered anyway (invalid values, failed assertions, restricted until complete)? | `delivery_flow_issues` with `findings=true` (each issue's property, rule, pattern and counts, without the values it names) |
 | Which records of this flow failed, are held, drifted or came from that run? | `delivery_flow_records` |
 | Which run is this id in the platform's logs? What did each part of a split delivery do? | `delivery_run` (a run id or a whole correlation-id) |
 | What did the last run plan and deliver? Which batch is stuck? | `delivery_submissions` |

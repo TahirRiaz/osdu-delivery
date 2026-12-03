@@ -36,6 +36,9 @@ internal static class DeliveryRecordVerbs
     /// <summary>Records of one issue shown side by side, spread across it.</summary>
     private const int IssueSamples = 5;
 
+    /// <summary>Groups of records restricted until complete named under the findings.</summary>
+    private const int RestrictedShown = 20;
+
     public static async Task<int> RecordsAsync(CliVerbContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -63,6 +66,7 @@ internal static class DeliveryRecordVerbs
             "export" => await ExportAsync(context, ledger, engine, flow, label, ct).ConfigureAwait(false),
             "show" => await ShowAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "issues" => await IssuesAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
+            "findings" => await FindingsAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "release" => await ReleaseAsync(ModuleCommand.Of(context), engine, flow, label, ct).ConfigureAwait(false),
             "adopt" => await AdoptAsync(ModuleCommand.Of(context), engine, flow, label, ct).ConfigureAwait(false),
             "reverse" => await DeliveryReversalVerbs.ReverseAsync(context, ledger, engine, flow, label, ct).ConfigureAwait(false),
@@ -72,7 +76,7 @@ internal static class DeliveryRecordVerbs
             "undos" => await DeliveryArtifactVerbs.UndosAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "removed" => await DeliveryRemovalVerbs.RemovedAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "lift-removal" => await DeliveryRemovalVerbs.LiftAsync(context, engine, flow, label, ct).ConfigureAwait(false),
-            _ => context.UsageError("say what to do with the records: list, export, show, issues, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal."),
+            _ => context.UsageError("say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal."),
         };
     }
 
@@ -406,6 +410,133 @@ internal static class DeliveryRecordVerbs
     }
 
     /// <summary>
+    /// What the last check of the interface's records found wrong with them, whether or not it held them
+    /// (osdu/docs/reference/concepts/record-lifecycle.md, Findings): the issues, the most records first, each with what found
+    /// it, the property it is at, its records, when it was first and last found, what is wrong as its records share it and an
+    /// example; then the records restricted until complete, grouped by what is missing. With <c>--finding</c>, that one issue
+    /// and samples spread across it.
+    /// </summary>
+    private static async Task<int> FindingsAsync(CliVerbContext context, ILedgerQueries ledger, Guid flowId, string label, CancellationToken ct)
+    {
+        if (FindingOption(context.Arguments.GetOption("--finding")) is { } named)
+        {
+            var finding = await ledger.GetFindingAsync(flowId, named, ct).ConfigureAwait(false)
+                ?? throw new FlowValidationException(
+                    $"{label} has no record last found with issue {ProblemSignature.Format(named)}; 'records findings' lists the issues it has.");
+            var samples = await ledger.ListFindingSamplesAsync(flowId, named, IssueSamples, ct).ConfigureAwait(false);
+
+            // The samples know more of where the issue lies, and of what its records share, than the newest and oldest record.
+            finding = finding.Sampled(samples);
+            if (context.Json)
+            {
+                var described = Described(finding);
+                described["samples"] = new JsonArray(samples.Select(s =>
+                {
+                    var sample = Described(s.Record);
+                    sample["message"] = s.Message;
+                    sample["values"] = new JsonArray(ProblemSignature.Values(s.Message).Select(v => (JsonNode)JsonValue.Create(v)!).ToArray());
+                    return (JsonNode)sample;
+                }).ToArray());
+                context.Out.WriteLine(CanonicalJson.Pretty(new JsonObject
+                {
+                    ["flow"] = label,
+                    ["flowId"] = flowId.ToString(),
+                    ["finding"] = described,
+                }));
+                return 0;
+            }
+
+            WriteFinding(context, finding);
+            context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"      {samples.Count} sample(s) spread across it, the most recently found first:"));
+            foreach (var sample in samples)
+            {
+                var values = ProblemSignature.Values(sample.Message);
+                context.Out.WriteLine(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"        {sample.Record.DeliveryKey.Value:N}  {sample.Record.Status,-10}  {sample.Record.SourceKey}{(values.Count > 0 ? "  " + string.Join(", ", values.Select(v => $"'{v}'")) : string.Empty)}"));
+            }
+
+            return 0;
+        }
+
+        var listing = await ledger.ListFindingsAsync(flowId, Count(context.Arguments.GetOption("--max"), DefaultIssues, "--max"), ct).ConfigureAwait(false);
+        if (context.Json)
+        {
+            context.Out.WriteLine(CanonicalJson.Pretty(new JsonObject
+            {
+                ["flow"] = label,
+                ["flowId"] = flowId.ToString(),
+                ["totalFindings"] = listing.TotalFindings,
+                ["totalRecords"] = listing.TotalRecords,
+                ["unsorted"] = listing.Unsorted,
+                ["findings"] = new JsonArray(listing.Findings.Select(f => (JsonNode)Described(f)).ToArray()),
+                ["totalRestricted"] = listing.TotalRestricted,
+                ["restricted"] = new JsonArray(listing.Restricted.Select(g => (JsonNode)new JsonObject
+                {
+                    ["missing"] = ProblemSignature.Format(g.Missing),
+                    ["records"] = g.Records,
+                    ["example"] = Described(g.Example),
+                }).ToArray()),
+            }));
+            return 0;
+        }
+
+        context.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"{label}: {listing.TotalFindings} issue(s) found on {listing.TotalRecords} record(s){(listing.Findings.Count < listing.TotalFindings ? $", the {listing.Findings.Count} largest shown" : string.Empty)}"));
+        if (listing.Unsorted > 0)
+        {
+            context.Out.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"  and {listing.Unsorted} record(s) checked before the ledger kept findings, whose findings the control plane reads a page at a time."));
+        }
+
+        if (listing.TotalFindings == 0 && listing.Unsorted == 0)
+        {
+            context.Out.WriteLine("  none. A record's findings are what the last check of its document found: a rule of its schema it breaks, or an assertion of its mapping it fails.");
+        }
+
+        foreach (var finding in listing.Findings)
+        {
+            WriteFinding(context, finding);
+        }
+
+        if (listing.TotalRestricted > 0)
+        {
+            context.Out.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{listing.TotalRestricted} record(s) restricted until complete, by what is missing (records list --missing <group> lists them):"));
+            foreach (var group in listing.Restricted.Take(RestrictedShown))
+            {
+                context.Out.WriteLine(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"  {ProblemSignature.Format(group.Missing)}  {group.Records} record(s): {One(group.Example.IncompleteMissing ?? "(nothing recorded)")}"));
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>One issue of the findings as the terminal shows it: its id, what found it, where, its counts, what its records share, and the example.</summary>
+    private static void WriteFinding(CliVerbContext context, FindingGroup finding)
+    {
+        context.Out.WriteLine(string.Create(
+            CultureInfo.InvariantCulture,
+            $"  {ProblemSignature.Format(finding.Finding)}  {finding.Kind} at {(finding.Property.Length > 0 ? finding.Property : "the record")}, {finding.Rule}; {Shape(finding.Shape)}, {finding.Records} record(s); found {finding.FirstFoundUtc:u} to {finding.LastFoundUtc:u}"));
+        context.Out.WriteLine("      " + One(finding.Shared));
+        if (finding.Example is { } example)
+        {
+            context.Out.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"      for example {example.DeliveryKey.Value:N}  {example.Status}  {example.SourceKey}"));
+            if (finding.ExampleMessage is { Length: > 0 } message && One(message) != One(finding.Shared))
+            {
+                context.Out.WriteLine("        " + One(message));
+            }
+        }
+    }
+
+    /// <summary>
     /// One issue as the terminal shows it: its id, where it lies and its counts, the error as its records share it, and the
     /// example, with its own error where that says more than what they share.
     /// </summary>
@@ -704,6 +835,23 @@ internal static class DeliveryRecordVerbs
         ["example"] = problem.Example is { } example ? Described(example) : null,
     };
 
+    private static JsonObject Described(FindingGroup finding) => new()
+    {
+        ["finding"] = ProblemSignature.Format(finding.Finding),
+        ["kind"] = finding.Kind,
+        ["property"] = finding.Property,
+        ["rule"] = finding.Rule,
+        ["shape"] = finding.Shape == ProblemShape.Rows ? "rows" : "set",
+        ["values"] = new JsonArray(finding.Values.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray()),
+        ["pattern"] = finding.Pattern,
+        ["shared"] = finding.Shared,
+        ["records"] = finding.Records,
+        ["firstFoundUtc"] = finding.FirstFoundUtc,
+        ["lastFoundUtc"] = finding.LastFoundUtc,
+        ["example"] = finding.Example is { } example ? Described(example) : null,
+        ["exampleMessage"] = finding.ExampleMessage,
+    };
+
     private static JsonObject Described(AttemptRecord attempt) => new()
     {
         ["attemptId"] = attempt.AttemptId,
@@ -756,6 +904,7 @@ internal static class DeliveryRecordVerbs
             Mode = context.Arguments.HasFlag("--contains") ? SearchMode.Contains : SearchMode.Prefix,
             Status = Status(context.Arguments.GetOption("--status")),
             Problem = Issue(context.Arguments.GetOption("--issue")),
+            Finding = FindingOption(context.Arguments.GetOption("--finding")),
             Restricted = context.Arguments.HasFlag("--restricted"),
             Incomplete = context.Arguments.HasFlag("--incomplete") || missing is not null,
             Missing = missing,
@@ -801,6 +950,20 @@ internal static class DeliveryRecordVerbs
             ? problem
             : throw new FlowValidationException(
                 $"--issue '{value}' is not an issue; it is the {ProblemSignature.TextLength} characters 'records issues' prints for one.");
+    }
+
+    /// <summary>An issue of the findings as <c>--finding</c> names it: the sixteen characters 'records findings' prints.</summary>
+    private static long? FindingOption(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return ProblemSignature.TryParse(value.Trim().ToLowerInvariant(), out var finding)
+            ? finding
+            : throw new FlowValidationException(
+                $"--finding '{value}' is not an issue of the findings; it is the {ProblemSignature.TextLength} characters 'records findings' prints for one.");
     }
 
     private static int Count(string? value, int fallback, string option)

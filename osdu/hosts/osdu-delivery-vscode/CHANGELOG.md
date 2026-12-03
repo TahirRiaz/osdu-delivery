@@ -5,6 +5,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [Unreleased]
 
+### A flow's pages
+
+- **A flow's Issues tab lists what a check finds wrong with records it delivered anyway.** A **Findings** view beside
+  **Blocked** shows each rule of the schema the records' documents break and each assertion of the mapping they fail,
+  which a delivery in the report mode sends anyway, with the property, the rule, how many records and samples, and the
+  records restricted until complete by what they miss; **Records** opens the Records tab narrowed to one
+  ([findings](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/record-lifecycle.md#findings)).
+
 ### Mappings
 
 - **A lookup can match case.** `$caseSensitive: true` on a `$cache` node, a lookup or a `$search` node, and
