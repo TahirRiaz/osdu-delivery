@@ -169,7 +169,7 @@ it, and a column, a field or a table in it opens its own panel on a click.
 | --- | --- |
 | **Input** | The columns the value starts from, each with its table, the flow's parameters it reads, or the literal it writes. A column a condition only tests is not an input. |
 | **Changed** | The modifiers that change the value, each as the document writes it and what it does; **Computed** for an expression. |
-| **Compared in** a table | For a lookup: the table it looks in, and each line it finds the record by, the table's field beside the column or text it has to equal (`FacilityName = wellbore_uwi`), numbered in the order they are tried. Under them, how the lines decide: in turn until one finds exactly one record, as written and then ignoring case (and punctuation and spacing with `$ignoreSeparators`), and what several records or none do ([mapping lookups](../flow/mapping-lookups.md)). A value a step changed first is compared as that step leaves it. |
+| **Compared in** a table | For a lookup: the table it looks in, and each line it finds the record by, the table's field beside the column or text it has to equal (`FacilityName = wellbore_uwi`), numbered in the order they are tried. Under them, how the lines decide: in turn until one finds exactly one record, as written and then ignoring case (and punctuation and spacing with `$ignoreSeparators`), or as written alone with `$caseSensitive`, and what several records or none do ([mapping lookups](../flow/mapping-lookups.md)). A value a step changed first is compared as that step leaves it. |
 | **Fetched** | The field read from what the lookup found: `id` of `Wellbore`. |
 | **Written to** | The property. |
 

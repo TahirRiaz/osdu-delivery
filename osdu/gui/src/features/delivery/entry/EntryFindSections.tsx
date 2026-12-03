@@ -13,9 +13,13 @@ import type { FindLine } from "../mappingDraft";
 import { fieldOptionsOf, lookupFieldsOf, lookupOptionsOf, typeFieldsOf, type FindAllMode } from "./entryFormModel";
 import type { FindAllState } from "./useFindAll";
 
-/** The lines a cache entry or a search finds its one record by, and for a cache entry whether names are also compared folded. */
+/**
+ * The lines a cache entry or a search finds its one record by, whether a value matches only as written, case included, and
+ * for a cache entry whether names are also compared folded. The two exclude each other, since folding ignores case.
+ */
 export function EntryFindBySection({
   choice, draft, repoTypes, cacheType, findBy, onFindBy, columnsList, columnPlaceholder, ignoreSeparators, onIgnoreSeparators,
+  caseSensitive, onCaseSensitive,
 }: {
   choice: "Cache" | "Search";
   draft: MappingDraft;
@@ -28,6 +32,8 @@ export function EntryFindBySection({
   columnPlaceholder: string;
   ignoreSeparators: boolean;
   onIgnoreSeparators: (on: boolean) => void;
+  caseSensitive: boolean;
+  onCaseSensitive: (on: boolean) => void;
 }) {
   const typeFields = typeFieldsOf(repoTypes, cacheType);
   // The properties other entries already compare in the same search, which is where a new line most often looks.
@@ -54,9 +60,33 @@ export function EntryFindBySection({
       allowAnd={choice === "Cache"}
       testId="mapping-builder-entry-findby"
     >
+      <Label className="flex items-center gap-2 text-[13px] font-normal">
+        <Switch
+          checked={caseSensitive}
+          onCheckedChange={(on) => {
+            onCaseSensitive(on);
+            if (on) {
+              onIgnoreSeparators(false);
+            }
+          }}
+          data-testid="mapping-builder-entry-case-sensitive"
+        />
+        {choice === "Search"
+          ? "Match case: ask only for the value as written, never again ignoring case"
+          : "Match case: find only a record holding the value as written (for codes and keys whose case tells records apart)"}
+      </Label>
       {choice === "Cache" && (
         <Label className="flex items-center gap-2 text-[13px] font-normal">
-          <Switch checked={ignoreSeparators} onCheckedChange={onIgnoreSeparators} data-testid="mapping-builder-entry-ignore-separators" />
+          <Switch
+            checked={ignoreSeparators}
+            onCheckedChange={(on) => {
+              onIgnoreSeparators(on);
+              if (on) {
+                onCaseSensitive(false);
+              }
+            }}
+            data-testid="mapping-builder-entry-ignore-separators"
+          />
           Also try with punctuation and spacing folded away (for names, never for codes)
         </Label>
       )}

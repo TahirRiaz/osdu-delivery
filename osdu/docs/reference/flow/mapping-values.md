@@ -147,6 +147,7 @@ and takes its settings beside it:
 | `$findBy` | Which record to read: one line or a list, tried in order. | `$cache`, `$search` |
 | `$findAll` | Every cached row that matches, read as a list. | `$cache` |
 | `$ignoreSeparators` | A last attempt at matching with punctuation and spacing folded away. | `$cache` |
+| `$caseSensitive` | `true` matches each value as written, case included, and never once case is ignored. See [case-sensitive lookups](mapping-lookups-case.md). | `$cache` with `$findBy`, `$search` |
 | `$unverified` | Write an id an `id` or `ref` modifier builds even when the cache does not hold its record. See [mapping modifiers](mapping-modifiers.md). | `$from`, `$expr`, `$parent` and `$base` with `id` or `ref` |
 | `$assert` | Business rules the value must meet, each holding, reporting or leaving out a record that breaks it. See [mapping assertions](mapping-assertions.md). | every node but `$value`, `$link`, an alternative of `$coalesce` and an item of a list of values |
 
@@ -154,7 +155,7 @@ A `$value` takes only `$when` and `$description`; a `$lookup` takes only `$when`
 `$assert` and `$description`; a `$coalesce` takes `$when`, `$required`, `$restrictWhenMissing`, `$assert` and
 `$description` beside its list; a `$forEach` takes `$item`, `$where`, `$when`, `$required`, `$assert` and
 `$description`. Anything else is refused by name, such as
-`record.data.Description: a literal $value takes only $when and $description beside it; $findBy, $findAll, $modifiers, $required, $restrictWhenMissing, $ignoreSeparators and $unverified belong to a node that reads the dataset, the cache or a search.`
+`record.data.Description: a literal $value takes only $when and $description beside it; $findBy, $findAll, $modifiers, $required, $restrictWhenMissing, $ignoreSeparators, $caseSensitive and $unverified belong to a node that reads the dataset, the cache or a search.`
 
 ## Reading a column: $from
 

@@ -901,8 +901,8 @@ public sealed record MappingOutline(
                 {
                     order += " A line of several comparisons finds the record that meets them all, and is skipped when any of its values is empty.";
                 }
-                var loose = searched
-                    ? ", then ignoring case where the platform's index allows"
+                var loose = node.CaseSensitive ? ", case included, and only so"
+                    : searched ? ", then ignoring case where the platform's index allows"
                     : node.IgnoreSeparators ? ", then ignoring case, then ignoring punctuation and spacing" : ", then ignoring case";
                 var where = searched ? $" Searches {search?.Kind ?? type} on the platform." : string.Empty;
                 var none = !node.Required ? "; finding none gives no value"

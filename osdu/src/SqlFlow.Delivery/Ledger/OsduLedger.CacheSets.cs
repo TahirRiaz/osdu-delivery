@@ -477,6 +477,7 @@ public sealed partial class OsduLedger
         Snapshots.CacheUsageKind.Unverified => "unverified",
         Snapshots.CacheUsageKind.Listed => "listed",
         Snapshots.CacheUsageKind.Missing => "missing",
+        Snapshots.CacheUsageKind.ExactMatch => "exactmatch",
         _ => "value",
     };
 
@@ -487,5 +488,6 @@ public sealed partial class OsduLedger
             : kind.Equals("unverified", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Unverified
             : kind.Equals("listed", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Listed
             : kind.Equals("missing", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Missing
+            : kind.Equals("exactmatch", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.ExactMatch
             : Snapshots.CacheUsageKind.Value;
 }

@@ -629,6 +629,12 @@ public sealed record MappingLookup
     /// <summary>A last matching attempt with punctuation and spacing folded away, for names.</summary>
     public bool IgnoreSeparators { get; init; }
 
+    /// <summary>
+    /// <c>$caseSensitive: true</c>: a value is matched as written, case included, and never again once case is ignored, for
+    /// codes and keys whose case tells records apart. Never set beside <see cref="IgnoreSeparators"/>.
+    /// </summary>
+    public bool CaseSensitive { get; init; }
+
     public string? Description { get; init; }
 
     /// <summary>Every dataset column the lookup's lines and modifiers read.</summary>
@@ -731,6 +737,13 @@ public sealed record Modifier
     /// </summary>
     public CachedReplaceTable? Table { get; init; }
 
+    /// <summary>
+    /// For replace (<c>caseSensitive: true</c> beside it): a value is matched against the table's keys as written, case
+    /// included, and never again once case is ignored, so <c>GR</c> and <c>gr</c> are two entries and a value written in a
+    /// third way is not listed.
+    /// </summary>
+    public bool CaseSensitive { get; init; }
+
     /// <summary>For equals: the text the value is compared with; for date: the .NET format the value is written in, or null for an ISO 8601 date or date-time.</summary>
     public string? Text { get; init; }
 
@@ -760,9 +773,11 @@ public sealed record Modifier
         ModifierKind.Ref => EntityType is null ? "ref" : $"ref({EntityType})",
         ModifierKind.Split => $"split(separator '{Separator}', part {Part})",
         ModifierKind.Replace when Table is { } table => $"replace from {table}"
-            + (Otherwise.Kind == ReplaceFallbackKind.Keep ? string.Empty : $", otherwise {Otherwise}"),
+            + (Otherwise.Kind == ReplaceFallbackKind.Keep ? string.Empty : $", otherwise {Otherwise}")
+            + (CaseSensitive ? ", case sensitive" : string.Empty),
         ModifierKind.Replace => "replace(" + string.Join(", ", Replacements.Select(kv => kv.Key + ": " + (kv.Value ?? "~")))
-            + (Otherwise.Kind == ReplaceFallbackKind.Keep ? string.Empty : $"; otherwise {Otherwise}") + ")",
+            + (Otherwise.Kind == ReplaceFallbackKind.Keep ? string.Empty : $"; otherwise {Otherwise}")
+            + (CaseSensitive ? "; case sensitive" : string.Empty) + ")",
         ModifierKind.Equals => $"equals({Text})",
         ModifierKind.Date => Text is null ? "date" : $"date({Text})",
         ModifierKind.Number when GroupSeparator is null && DecimalSeparator is null or "." => "number",
@@ -882,6 +897,14 @@ public sealed partial record MappingEntry
 
     /// <summary>For a cache source: a last matching attempt with punctuation and spacing folded away, for names.</summary>
     public bool IgnoreSeparators { get; init; }
+
+    /// <summary>
+    /// For a cache source found by <c>$findBy</c>, or a search (<c>$caseSensitive: true</c>,
+    /// osdu/docs/reference/flow/mapping-lookups.md, How a value is matched): a value is matched as written, case included,
+    /// and never again once case is ignored, for codes and keys whose case tells records apart. A search then asks the
+    /// platform the exact question alone. Never set beside <see cref="IgnoreSeparators"/>.
+    /// </summary>
+    public bool CaseSensitive { get; init; }
 
     /// <summary>
     /// For a node that builds an id with id or ref (<c>$unverified: true</c>): the id is written even when the cache the

@@ -169,7 +169,9 @@ CurveUnit:
 
 A written table lists incoming values and what each becomes. A value is matched trimmed, by the cache's own rules: an
 exact key wins, case is ignored only when that finds one key, and a value several keys answer to only once case is
-ignored holds the record, naming them, unless they all give the same value.
+ignored holds the record, naming them, unless they all give the same value. `caseSensitive: true` beside the replace
+keeps the exact key alone, so `GR` and `gr` are two entries and `Gr` is neither
+([case-sensitive lookups](mapping-lookups-case.md)).
 
 | Written as | Result |
 | --- | --- |
@@ -209,6 +211,7 @@ never a cache, so every flow delivering to a partition reads the same table.
 | `match` | the table's key | The cached field the incoming value is compared with. A type of OSDU records has no key, so it names one. |
 | `field` | the one field a lookup table keeps beside its key (`value` for a dictionary of pairs) | The cached field whose value replaces the incoming one. A lookup table keeping several fields, and a type of OSDU records, name one. |
 | `otherwise` | the value passes on unchanged | What a value no row holds becomes, as for a written table. |
+| `caseSensitive` | `false` | `true` matches the value on `match` as written alone, as for a written table. |
 
 ```yaml
 CurveDescription:

@@ -65,7 +65,7 @@ internal static partial class EntryValues
             tried.Add(values);
             if (values.Count > 1)
             {
-                var met = type.Find(values.Select(v => (v.Find.Field, v.Value)).ToList(), entry.IgnoreSeparators);
+                var met = type.Find(values.Select(v => (v.Find.Field, v.Value)).ToList(), entry.IgnoreSeparators, entry.CaseSensitive);
                 if (met.Item is { } row)
                 {
                     NoteEarlierLines();
@@ -74,7 +74,7 @@ internal static partial class EntryValues
                     // which it no longer holds any one of them stops it being the record the line finds.
                     foreach (var (find, value) in values)
                     {
-                        usages.Add(new CacheUsage(typeName, row.Id, ReferenceField.Normalize(find.Field), value, CacheUsageKind.Match));
+                        usages.Add(new CacheUsage(typeName, row.Id, ReferenceField.Normalize(find.Field), value, MatchKind(entry)));
                     }
 
                     return new Located(row, null);
@@ -127,11 +127,11 @@ internal static partial class EntryValues
                 return Located.Nothing;
             }
 
-            var found = type.Find(one.Field, oneValue, entry.IgnoreSeparators);
+            var found = type.Find(one.Field, oneValue, entry.IgnoreSeparators, entry.CaseSensitive);
             if (found.Item is { } hit)
             {
                 NoteEarlierLines();
-                usages.Add(new CacheUsage(typeName, hit.Id, ReferenceField.Normalize(one.Field), oneValue, CacheUsageKind.Match));
+                usages.Add(new CacheUsage(typeName, hit.Id, ReferenceField.Normalize(one.Field), oneValue, MatchKind(entry)));
                 return new Located(hit, null);
             }
 
@@ -161,6 +161,7 @@ internal static partial class EntryValues
                 Tries = MissTries(choice.Line).ToList(),
                 Candidates = choice.Found.CaseVariants.Select(c => c.Id).ToList(),
                 IgnoreSeparators = entry.IgnoreSeparators,
+                CaseSensitive = entry.CaseSensitive,
             });
             holds.Add(several);
             return Located.Nothing;
@@ -188,7 +189,7 @@ internal static partial class EntryValues
 
         NoteMisses(tried);
 
-        var fold = entry.IgnoreSeparators ? ", even with punctuation and spacing ignored" : string.Empty;
+        var fold = entry.IgnoreSeparators ? ", even with punctuation and spacing ignored" : entry.CaseSensitive ? ", case included," : string.Empty;
         var described = tried.All(values => values.Count == 1) && tried.Select(values => values[0].Value).Distinct(StringComparer.Ordinal).Count() == 1
             ? $"'{tried[0][0].Value}' by {string.Join("/", tried.Select(values => ReferenceField.Normalize(values[0].Find.Field)))}"
             : string.Join(" or ", tried.Select(Compared));
@@ -203,6 +204,7 @@ internal static partial class EntryValues
                 EntityType = type.IsLookup ? null : type.EntityType,
                 Tries = tried.SelectMany(MissTries).ToList(),
                 IgnoreSeparators = entry.IgnoreSeparators,
+                CaseSensitive = entry.CaseSensitive,
             },
             holds,
             searched);
@@ -219,7 +221,7 @@ internal static partial class EntryValues
                 {
                     foreach (var (find, value) in line)
                     {
-                        usages.Add(new CacheUsage(typeName, candidate.Id, ReferenceField.Normalize(find.Field), value, CacheUsageKind.Match));
+                        usages.Add(new CacheUsage(typeName, candidate.Id, ReferenceField.Normalize(find.Field), value, MatchKind(entry)));
                     }
                 }
             }
@@ -236,19 +238,21 @@ internal static partial class EntryValues
                     // The values no row met together are noted together, of a lookup table as of a type of OSDU records, so a
                     // later version holding a row that meets them all reaches the record, and one holding a row that shares
                     // only some of them does not.
-                    if (CacheUsage.CompositeMiss(typeName, values.Select(v => (v.Find.Field, v.Value)).ToList(), entry.IgnoreSeparators) is { } miss)
+                    if (CacheUsage.CompositeMiss(typeName, values.Select(v => (v.Find.Field, v.Value)).ToList(), entry.IgnoreSeparators, entry.CaseSensitive) is { } miss)
                     {
                         usages.Add(miss);
                     }
                 }
-                else if (entry.IgnoreSeparators)
+                else if (entry.IgnoreSeparators || entry.CaseSensitive)
                 {
                     // A value the node folds punctuation and spacing away for may be found by a record holding it written
-                    // another way (WB_A_12 for WB A-12), which no key of the value tells; it is noted as a composite miss,
-                    // which every version of the type is asked again, of a lookup table as of a type of OSDU records.
-                    if (CacheUsage.CompositeMiss(typeName, [(values[0].Find.Field, values[0].Value)], ignoreSeparators: true) is { } folded)
+                    // another way (WB_A_12 for WB A-12), which no key of the value tells; and one the node keeps case for is
+                    // found only by a record holding it as written, which the value's key, folded without case, does not
+                    // tell either. Either is noted as a composite miss, which every version of the type is asked again as
+                    // the node asked it, of a lookup table as of a type of OSDU records.
+                    if (CacheUsage.CompositeMiss(typeName, [(values[0].Find.Field, values[0].Value)], entry.IgnoreSeparators, entry.CaseSensitive) is { } noted)
                     {
-                        usages.Add(folded);
+                        usages.Add(noted);
                     }
                 }
                 else if (!type.IsLookup)
@@ -261,6 +265,13 @@ internal static partial class EntryValues
             }
         }
     }
+
+    /// <summary>
+    /// How a record a node's findBy line found is noted: as the value it was matched against, or, for a node that keeps case
+    /// (<c>$caseSensitive: true</c>), as the value it was matched against as written, which a later version changing its
+    /// case alone no longer answers.
+    /// </summary>
+    private static CacheUsageKind MatchKind(MappingEntry entry) => entry.CaseSensitive ? CacheUsageKind.ExactMatch : CacheUsageKind.Match;
 
     /// <summary>The values one findBy line compared, as a miss keeps them: each comparison after the first marked as joining it.</summary>
     private static IEnumerable<RenderMissTry> MissTries(IReadOnlyList<(FindBy Find, string Value)> values)

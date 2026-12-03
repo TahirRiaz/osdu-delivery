@@ -107,6 +107,7 @@ is delivered again when it does.
 | a line joined by `and` | `... joins conditions with and; a $findAll takes each condition as a line of its own, ...` |
 | an empty line | `$findAll has an empty line; write each line as a condition, ...` |
 | with `$ignoreSeparators` | `... remove $ignoreSeparators.` |
+| with `$caseSensitive` | `... remove $caseSensitive, or find the one record with $findBy.` |
 | `GroupName contains 'Norway'` or `GroupName contains $lookup.country.Name` | `... a contains line compares two fields of the same row, such as GroupName contains CountryName, ...` |
 | `GroupName contains GroupName` | `... compares GroupName with itself, which every row holding a value meets; name two fields of the row.` |
 | a field asked to be empty and read by a contains line | `... asks for CountryName to be empty and reads it in 'GroupName contains CountryName', ...; no row holds both.` |

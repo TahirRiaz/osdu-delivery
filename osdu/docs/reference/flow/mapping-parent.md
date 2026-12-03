@@ -162,8 +162,8 @@ TechnicalAssurances: { $parent: data.TechnicalAssurances, $required: false }
 LogSource: { $parent: data.LogSource, $modifiers: [upper] }
 ```
 
-- `$findBy`, `$findAll` and `$ignoreSeparators` select or match a record, and the parent is found by the record's id,
-  so they are refused on it.
+- `$findBy`, `$findAll`, `$ignoreSeparators` and `$caseSensitive` select or match a record, and the parent is found by
+  the record's id, so they are refused on it.
 
 ## What a $parent node gives
 

@@ -120,8 +120,8 @@ the folders on the mapping's path hold and that names the mapping's own kind as 
   children of its own.
 - It takes `$when`, `$assert` and `$description` beside it. It never holds its record ([what a $child node
   gives](#what-a-child-node-gives)), so `$required: true` is refused and `$required: false` says what it does anyway.
-- It writes OSDU's own id of the child, so `$modifiers` are refused, and so are `$findBy`, `$findAll`, `$ignoreSeparators`
-  and `$unverified`, which find, match or build a value.
+- It writes OSDU's own id of the child, so `$modifiers` are refused, and so are `$findBy`, `$findAll`, `$ignoreSeparators`,
+  `$caseSensitive` and `$unverified`, which find, match or build a value.
 - It is never an alternative of `$coalesce`: a child not there gives nothing, and no other value stands in for a link.
   Several children are linked as the items of a list of values, each a `$child` node, and the list holds the links of the
   children OSDU holds:

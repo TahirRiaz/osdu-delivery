@@ -12,6 +12,7 @@ keywords:
   - lookups
   - searches
   - "$ignoreSeparators"
+  - "$caseSensitive"
   - reference data lookup
   - find record by code
   - wellbore id by name
@@ -27,6 +28,7 @@ related:
   - delivery-concept-preflight
   - delivery-flow-mapping-lookups-composite
   - delivery-flow-mapping-lookups-find-all
+  - delivery-flow-mapping-lookups-case
   - delivery-wiki-pattern-catalog
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/MappingMapper.cs
@@ -139,6 +141,10 @@ value: `well = wellbore_name and mnemonic = curve_mnemonic`. How such a line is 
    record answers to even so is recorded with the render, and every version of the type is asked for it again, so one
    holding a record written another way (`WB_A_12` for `WB A-12`) reaches the record.
 
+A node or lookup written with `$caseSensitive: true` takes the first comparison alone, for codes and keys whose case tells
+records apart (`GR` and `gr`): a value no record holds as written finds none
+([case-sensitive lookups](mapping-lookups-case.md)).
+
 A value several records answer to, at whichever step, holds the record **whatever `$required` says**, naming the
 candidates: `'<value>' matches 2 UnitOfMeasure records by Code once case is ignored (...) in <version>; make the incoming
 value exact with a replace modifier`. A later line that finds exactly one record still wins over an earlier ambiguous one.
@@ -239,11 +245,12 @@ record:
 | `$findBy` | Required. How the row finds its record, as on a `$cache` node. The columns read the dataset's own row, wherever the lookup is read. |
 | `$modifiers` | Changes to the incoming value each line compares. `id` and `ref` are refused: the record's id is read with `$lookup: <name>.id`. |
 | `$ignoreSeparators` | The separator fold, as on a `$cache` node. |
+| `$caseSensitive` | `true` matches each value as written alone, as on a `$cache` node ([case-sensitive lookups](mapping-lookups-case.md)). |
 | `$description` | Free text. |
 
 `$lookup: <name>.<field>` reads a field of the found record, or its `id` in the reference form, anywhere in the tree,
 inside a `$forEach` item included. It takes only `$when`, `$required`, `$assert` and `$description` beside it; how the record is
-found is the lookup's to say, so `$findBy`, `$findAll`, `$modifiers` and `$ignoreSeparators` on the node are refused
+found is the lookup's to say, so `$findBy`, `$findAll`, `$modifiers`, `$ignoreSeparators` and `$caseSensitive` on the node are refused
 (`... a $lookup node reads the record its lookup finds; write $findBy on the lookup under lookups.`). A `$lookup` node
 renders exactly as the `$cache` node it stands for, with the same holds and dependencies. Every lookup must be read by a
 node (`lookups.<name> is read by no node; ...`), and `$required` on the lookup itself is refused, since it decides for
@@ -343,7 +350,7 @@ written with the version separator added unless it names a version; one of anoth
 the platform) gets a second question when no record holds the value exactly: the same value on the lowercased copy,
 taken only when it finds one record. Several hold the record (make the value exact with a `replace` modifier). A
 partition whose setting is off or unknown is asked exact questions alone, and so is a keyword property, which has no
-lowercased copy. `sqlflow check` shows which rule applies on its `searches` line.
+lowercased copy, and a node written with `$caseSensitive: true` ([case-sensitive lookups](mapping-lookups-case.md)). `sqlflow check` shows which rule applies on its `searches` line.
 
 ### How a run asks
 

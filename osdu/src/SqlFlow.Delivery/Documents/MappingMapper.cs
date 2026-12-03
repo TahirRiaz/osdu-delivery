@@ -655,8 +655,14 @@ internal static partial class MappingMapper
     /// <summary>The modifiers a mapping entry takes, by the name it writes them with.</summary>
     internal static readonly IReadOnlyList<string> ModifierNames = ["trim", "upper", "lower", "split", "replace", "equals", "date", "number", "id", "ref"];
 
-    /// <summary>The settings a replace takes beside its table: what an unlisted value becomes, and a cached table's fields.</summary>
-    internal static readonly IReadOnlyList<string> ReplaceSettings = ["otherwise", "match", "field"];
+    /// <summary>
+    /// The settings a replace takes beside its table: what an unlisted value becomes, a cached table's fields, and whether a
+    /// value is matched with its case.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ReplaceSettings = ["otherwise", "match", "field", ReplaceCaseSensitive];
+
+    /// <summary>A replace's <c>caseSensitive: true</c>: its keys are matched as written, case included, and never once case is ignored.</summary>
+    internal const string ReplaceCaseSensitive = "caseSensitive";
 
     /// <summary>The settings of split.</summary>
     internal static readonly IReadOnlyList<string> SplitSettings = ["separator", "part"];
@@ -888,8 +894,9 @@ internal static partial class MappingMapper
 
     /// <summary>
     /// A replace: its table (<c>replace: { M: m, NONE: ~ }</c>) and, beside it, what a value the table does not list becomes
-    /// (<c>otherwise: ~</c>, or a text). A key is matched trimmed, so two keys that are the same once trimmed, or a key that
-    /// is empty once trimmed, are refused here rather than leaving a render to choose between them.
+    /// (<c>otherwise: ~</c>, or a text), and whether a value is matched with its case (<c>caseSensitive: true</c>). A key is
+    /// matched trimmed, so two keys that are the same once trimmed, or a key that is empty once trimmed, are refused here
+    /// rather than leaving a render to choose between them.
     /// </summary>
     private static Modifier Replace(IDictionary<object, object> item, string where)
     {
@@ -897,6 +904,7 @@ internal static partial class MappingMapper
         var fallback = ReplaceFallback.Keep;
         string? match = null;
         string? field = null;
+        var caseSensitive = false;
         foreach (var (key, value) in item)
         {
             switch (KeyText(key))
@@ -919,6 +927,9 @@ internal static partial class MappingMapper
                 case "field":
                     field = ReplaceField(value, "field", where);
                     break;
+                case ReplaceCaseSensitive:
+                    caseSensitive = value as bool? ?? throw new FlowValidationException($"{where}: replace's {ReplaceCaseSensitive} is true or false.");
+                    break;
                 case var other:
                     throw new FlowValidationException($"{where}: replace takes {SettingList(ReplaceSettings)} beside it, not '{other}'.");
             }
@@ -927,7 +938,7 @@ internal static partial class MappingMapper
         // A table read from the cache is named, not written: replace: $cache.<Type>.
         if (table is string named)
         {
-            return new Modifier { Kind = ModifierKind.Replace, Table = CachedTable(named, match, field, where), Otherwise = fallback };
+            return new Modifier { Kind = ModifierKind.Replace, Table = CachedTable(named, match, field, where), Otherwise = fallback, CaseSensitive = caseSensitive };
         }
 
         if (match is not null || field is not null)
@@ -967,7 +978,7 @@ internal static partial class MappingMapper
             };
         }
 
-        return new Modifier { Kind = ModifierKind.Replace, Replacements = replacements, Otherwise = fallback };
+        return new Modifier { Kind = ModifierKind.Replace, Replacements = replacements, Otherwise = fallback, CaseSensitive = caseSensitive };
     }
 
     /// <summary>The cached table a replace names: <c>$cache.&lt;Type&gt;</c>, with the fields it matches on and replaces by.</summary>

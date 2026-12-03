@@ -195,7 +195,7 @@ assertion does: `hold`, `report` or `omit`), `message`, `count`, `rows`, `values
 `samples` (`sourceKey`, `label`, `deliveryKey`, `file`, `row`, `item`, `value`, `message`, and `columns`, the source
 columns to fix: the ones the reason names, else the ones holding the value, else the property's only column, else those it
 reads that are empty), `samplesFrom`, `causes` (each `kind`, `columns`, `types`, `entityType`, `fields`,
-`ignoreSeparators`, `candidates` and `rule`: what the finding comes from, [why an attribute fails](../concepts/value-proof.md)),
+`ignoreSeparators`, `caseSensitive`, `candidates` and `rule`: what the finding comes from, [why an attribute fails](../concepts/value-proof.md)),
 `explanation` (`headline`, `effect`, `detail`, `fixes`, code set in backticks), `sourceValues` (`column`, `value`, `count`)
 and `otherSourceValues`. A source checked one interface at a time gives an array of these.
 

@@ -1156,7 +1156,7 @@ public static partial class Preflight
             }
 
             var resolves = (!target.IsLookup && RecordId().Match(value) is { Success: true } id && target.Match("id", id.Groups["id"].Value) is not null)
-                || lines.Any(find => target.Find(find.Field, value, entry.IgnoreSeparators).Item is not null);
+                || lines.Any(find => target.Find(find.Field, value, entry.IgnoreSeparators, entry.CaseSensitive).Item is not null);
             if (!resolves)
             {
                 unresolved.Add(value);

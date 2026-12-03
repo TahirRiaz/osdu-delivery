@@ -385,6 +385,9 @@ public sealed record ValueCheckCause
     /// <summary>Whether punctuation and spacing were also folded away when comparing.</summary>
     public bool IgnoreSeparators { get; init; }
 
+    /// <summary>Whether values were compared as written, case included, and never once case is ignored (<c>$caseSensitive</c>).</summary>
+    public bool CaseSensitive { get; init; }
+
     /// <summary>
     /// Whether values were compared together, on a findBy line written with <c>and</c>: a record had to hold every one of them,
     /// so the finding is about the values together, never about one of them alone.

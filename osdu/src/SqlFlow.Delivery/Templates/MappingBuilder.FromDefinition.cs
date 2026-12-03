@@ -61,6 +61,7 @@ public static partial class MappingBuilder
                     FindBy = l.FindBy.Select(DraftFind).ToList(),
                     Modifiers = l.Modifiers.Select(DraftModifier).ToList(),
                     IgnoreSeparators = l.IgnoreSeparators,
+                    CaseSensitive = l.CaseSensitive,
                     Description = l.Description,
                 })
                 .ToList(),
@@ -173,6 +174,7 @@ public static partial class MappingBuilder
             Required = entry.Required,
             RestrictWhenMissing = entry.RestrictWhenMissing,
             IgnoreSeparators = entry.IgnoreSeparators,
+            CaseSensitive = entry.CaseSensitive,
             Unverified = entry.Unverified,
             Static = entry.Static?.ToJsonString(),
             Description = entry.Description,
@@ -272,7 +274,8 @@ public static partial class MappingBuilder
         modifier.Kind == ModifierKind.Replace && modifier.Otherwise.Kind == ReplaceFallbackKind.Text ? modifier.Otherwise.Text : null,
         modifier.Table?.CacheType,
         modifier.Table?.Match,
-        modifier.Table?.Field);
+        modifier.Table?.Field,
+        modifier.Kind == ModifierKind.Replace && modifier.CaseSensitive);
 
     private static string ColumnText(DatasetColumn column) => column.Child is null ? column.Column : column.Child + "." + column.Column;
 }

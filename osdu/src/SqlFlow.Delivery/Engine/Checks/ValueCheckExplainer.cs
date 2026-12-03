@@ -79,14 +79,14 @@ public static class ValueCheckExplainer
                 return $"The cache holds no {Code(cause.EntityType ?? Joined(cause.Types, "or"))} record {Named(values.Select(IdCode).ToList(), others)}";
             case ValueCheckCause.NoMatch when cause.Together:
                 return $"No {Code(First(cause.Types, "record"))} in the cache holds {Joined(cause.Fields.Select(Code).ToList(), "and")} together as {Named(values, others)}"
-                    + (cause.IgnoreSeparators ? ", even with punctuation and spacing ignored" : string.Empty);
+                    + Compared(cause);
             case ValueCheckCause.Ambiguous when cause.Together:
                 return $"{Named(values, others)} at {Joined(cause.Fields.Select(Code).ToList(), "and")} together matches {cause.Candidates.Count.ToString(CultureInfo.InvariantCulture)} {Code(First(cause.Types, "cached"))} records ({string.Join(", ", cause.Candidates.Select(Code))}), so none is taken";
             case ValueCheckCause.NoMatch:
                 return $"No {Code(First(cause.Types, "record"))} in the cache has {Fields(cause)} equal to {Named(values, others)}"
-                    + (cause.IgnoreSeparators ? ", even with punctuation and spacing ignored" : string.Empty);
+                    + Compared(cause);
             case ValueCheckCause.Ambiguous:
-                return $"{Named(values, others)} matches {cause.Candidates.Count.ToString(CultureInfo.InvariantCulture)} {Code(First(cause.Types, "cached"))} records once case is ignored ({string.Join(", ", cause.Candidates.Select(Code))}), so none is taken";
+                return $"{Named(values, others)} matches {cause.Candidates.Count.ToString(CultureInfo.InvariantCulture)} {Code(First(cause.Types, "cached"))} records {(cause.CaseSensitive ? "exactly" : "once case is ignored")} ({string.Join(", ", cause.Candidates.Select(Code))}), so none is taken";
             case ValueCheckCause.NoType:
                 return $"The cache holds no type {Code(First(cause.Types, "?"))}";
             case ValueCheckCause.FieldEmpty:
@@ -230,6 +230,12 @@ public static class ValueCheckExplainer
 
     private static string Fields(ValueCheckCause cause)
         => cause.Fields.Count == 0 ? "a value" : Joined(cause.Fields.Select(Code).ToList(), "or");
+
+    /// <summary>How the values of a miss were compared, beyond as written and then ignoring case, as a headline ends.</summary>
+    private static string Compared(ValueCheckCause cause)
+        => cause.IgnoreSeparators ? ", even with punctuation and spacing ignored"
+            : cause.CaseSensitive ? ", case included"
+            : string.Empty;
 
     private static string Joined(IReadOnlyList<string> items, string word)
         => items.Count switch
