@@ -398,7 +398,9 @@ function ReplaceEditor({
           onCheckedChange={(on) => onChange({ caseSensitive: on })}
           data-testid={`${testId}-case-sensitive-${index}`}
         />
-        Match case: {cached ? "a row" : "a pair"} replaces only a value written as its key is, so GR and gr are two keys
+        {cached
+          ? "Match case: a row replaces only a value written as the field it is matched on holds it, so GR and gr are two values"
+          : "Match case: a pair replaces only a value written as its key is, so GR and gr are two keys"}
       </Label>
     </div>
   );
