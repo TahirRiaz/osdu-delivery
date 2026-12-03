@@ -170,6 +170,11 @@ public sealed class DeliveryControlPlaneModule : IControlPlaneModule
         // are blocked.
         services.AddHostedService<RecordProblemBackfillService>();
 
+        // The findings of the records checked before the ledger kept findings are read from their attempts in the background,
+        // so a flow's Issues lists what was wrong with every record it checked, not only those checked since. A check applied
+        // from now on writes its own.
+        services.AddHostedService<RecordFindingBackfillService>();
+
         // The duplicate checks of every partition are settled and retired on a clock, so a check's table in the module's database
         // goes when its week is up even in a partition where nobody asks for another check.
         services.AddHostedService<InventoryDuplicateSweepService>();

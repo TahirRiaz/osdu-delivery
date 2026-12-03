@@ -1379,7 +1379,7 @@ public sealed class DeliveryWorker
             // record was delivered).
             var (completion, evt, summary) = Settle(
                 record, batch, started, RecordStatus.Delivered, AttemptOutcome.Delivered, phase, outcome.TargetVersion, detail, null,
-                AttemptResult.WithReason(replaced, work.Reason), targetState, promote: true, access: sent);
+                AttemptResult.WithReason(replaced, work.Reason), targetState, promote: true, access: sent, verdict: verdict);
             return (completion with
             {
                 Attempt = completion.Attempt with { Triggers = work.Reason?.Kinds },
@@ -1392,15 +1392,15 @@ public sealed class DeliveryWorker
         switch (failure)
         {
             case RecordHeldException held:
-                return Settle(record, batch, started, RecordStatus.Held, AttemptOutcome.Held, "none", null, null, held.Message, resultJson, null, keepSteps: true);
+                return Settle(record, batch, started, RecordStatus.Held, AttemptOutcome.Held, "none", null, null, held.Message, resultJson, null, keepSteps: true, verdict: verdict);
             case OsduStatusException http when IsTerminal(http.StatusCode):
-                return Settle(record, batch, started, RecordStatus.Held, AttemptOutcome.Held, "none", null, null, $"HTTP {http.StatusCode} is not retryable: {http.Message}", resultJson, null, keepSteps: true);
+                return Settle(record, batch, started, RecordStatus.Held, AttemptOutcome.Held, "none", null, null, $"HTTP {http.StatusCode} is not retryable: {http.Message}", resultJson, null, keepSteps: true, verdict: verdict);
             case SqlFlowException or HttpRequestException or IOException or TimeoutException or JsonException or InvalidOperationException:
                 {
                     var attempts = record.AttemptCount;
                     if (attempts >= _flow.Reliability.Retry.Attempts)
                     {
-                        return Settle(record, batch, started, RecordStatus.Failed, AttemptOutcome.Failed, "none", null, null, $"failed after {attempts} attempt(s): {failure.Message}", resultJson, null, keepSteps: true);
+                        return Settle(record, batch, started, RecordStatus.Failed, AttemptOutcome.Failed, "none", null, null, $"failed after {attempts} attempt(s): {failure.Message}", resultJson, null, keepSteps: true, verdict: verdict);
                     }
 
                     var backoff = RetryPolicy.RecordBackoff(_flow.Reliability.Retry, attempts);
@@ -1413,11 +1413,11 @@ public sealed class DeliveryWorker
                     }
 
                     var next = _time.GetUtcNow().UtcDateTime + backoff;
-                    return Settle(record, batch, started, RecordStatus.Pending, AttemptOutcome.Failed, "none", null, null, failure.Message, resultJson, null, keepSteps: true, nextAttempt: next);
+                    return Settle(record, batch, started, RecordStatus.Pending, AttemptOutcome.Failed, "none", null, null, failure.Message, resultJson, null, keepSteps: true, nextAttempt: next, verdict: verdict);
                 }
 
             default:
-                return Settle(record, batch, started, RecordStatus.Failed, AttemptOutcome.Failed, "none", null, null, $"unexpected failure: {failure.GetType().Name}: {failure.Message}", resultJson, null, keepSteps: true);
+                return Settle(record, batch, started, RecordStatus.Failed, AttemptOutcome.Failed, "none", null, null, $"unexpected failure: {failure.GetType().Name}: {failure.Message}", resultJson, null, keepSteps: true, verdict: verdict);
         }
     }
 
@@ -1525,17 +1525,21 @@ public sealed class DeliveryWorker
         bool keepSteps = false,
         DateTime? nextAttempt = null,
         bool nothingSent = false,
-        DocumentAccess? access = null)
+        DocumentAccess? access = null,
+        ValidationVerdict? verdict = null)
     {
         var completed = _time.GetUtcNow().UtcDateTime;
         var redacted = error is null ? null : HeaderRedaction.RedactMessage(error);
 
-        // The record keeps what the check of the try's document came to; a try that checked none leaves its last as it was.
-        var verdict = AttemptResult.Validation(resultJson);
+        // The record keeps what the check of the try's document came to, and what it found wrong; a try that checked none
+        // leaves its last as it was. The findings are read from the verdict as the gate reached it: the attempt's result
+        // shortens a long one's listings.
+        verdict ??= AttemptResult.Validation(resultJson);
         var completion = new RecordCompletion
         {
             Validation = verdict is { Outcome: not ValidationOutcome.NotValidated }
-                ? new RecordValidation(ValidationOutcomes.Name(verdict.Outcome), verdict.ProblemCount, verdict.CheckedUtc, verdict.Assertions?.Failed)
+                ? new RecordValidation(
+                    ValidationOutcomes.Name(verdict.Outcome), verdict.ProblemCount, verdict.CheckedUtc, verdict.Assertions?.Failed, VerdictFindings.Of(verdict))
                 : null,
             DeliveryKey = record.DeliveryKey,
             Status = status,

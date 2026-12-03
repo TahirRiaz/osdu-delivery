@@ -188,6 +188,7 @@ public sealed partial class OsduLedger
 
         await SqlServerLedgerBulk.StartMoveAsync(db, partition, activityId, from, to, ct).ConfigureAwait(false);
         await RepeatAsync(() => SqlServerLedgerBulk.SupersedeIdentitiesAsync(db, partition, activityId, from, to, WriteSlice, ct), ct).ConfigureAwait(false);
+        await RepeatAsync(() => SqlServerLedgerBulk.SupersedeFindingsAsync(db, partition, activityId, from, to, WriteSlice, ct), ct).ConfigureAwait(false);
         await RepeatAsync(() => SqlServerLedgerBulk.SupersedeRecordsAsync(db, partition, activityId, from, to, WriteSlice, ct), ct).ConfigureAwait(false);
         await RepeatAsync(() => SqlServerLedgerBulk.SupersedeRemovedKeysAsync(db, partition, activityId, from, to, WriteSlice, ct), ct).ConfigureAwait(false);
         await RetryDeadlockAsync(async () => { await SqlServerLedgerBulk.SupersedeWatermarksAsync(db, partition, activityId, from, to, ct).ConfigureAwait(false); return 0; }, ct).ConfigureAwait(false);

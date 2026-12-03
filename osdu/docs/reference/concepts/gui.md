@@ -186,7 +186,7 @@ interface picker whose choice is in the address; a flow that names its partition
   split its delivery into, [Many nodes](submissions.md#many-nodes)), what a submission last planned (`?submission=`) or
   delivered (`?delivered=`), what either delivered for one cause (`?trigger=` beside `?delivered=` or `?run=`, chip
   **Delivered for**, [delivery reasons](delivery-reasons.md)), one issue (`?issue=`), or one group of missing values
-  (`?missing=`). Each is a chip at the
+  (`?missing=`), or one finding (`?finding=`, chip **Found with**). Each is a chip at the
   top of the list, read as a sentence (**Touched by run …1a2b3c**, **Last planned by submission …**, **Kept blocked by
   issue …**) whose id opens what it names and whose cross drops it, with what it means on hover and **Clear all** when
   there are several. The run's chip says its operation, how it ended and when; a part of a split delivery says which part
@@ -200,8 +200,18 @@ interface picker whose choice is in the address; a flow that names its partition
   25,000 records do. Rows tick; the selection bar offers
   **Select all N matching**, **Redeliver**, **Adopt** (when the selection holds a record held for an id OSDU holds; the
   others selected are left), **Sync timelines** and **Remove**.
-- **Issues**: the blocked records grouped by the issue that keeps them blocked, the most records first, in a grid that
-  fits the window. Each issue is headed by the property its error names (`data.Curves[].CurveUnit`) over what it says,
+- **Issues**: two views a switch at its top picks, kept in the address (`?view=findings`), beside the interface picker.
+  **Blocked**, the first, is the blocked records grouped by the issue that keeps them blocked, the most records first, in a
+  grid that fits the window; its first line also says how many records the checks found something wrong with, and how many
+  are restricted until complete, as the way to **Findings**, which shows even when nothing is blocked. **Findings** is what
+  the last check of each record's document found wrong with it whether or not it held the record
+  ([Findings](record-lifecycle.md#findings)): the issues found (**Invalid**, a rule of the schema broken; **Assertion**, an
+  assertion of the mapping failed) and the groups of records **Restricted** until complete, in one grid, the most records
+  first, each headed by the property it is at with what its records share, its rule, its records and when it was last
+  found, and a filter by words, rule or id. A finding opens in the bottom panel as an issue does (`?finding=`), with what
+  is wrong, the rule, samples spread across its records each with **Check**, and **Records** (the Records tab narrowed to
+  it, or for a restricted group to what it misses); Up and Down step through them. In the Blocked view, each issue is
+  headed by the property its error names (`data.Curves[].CurveUnit`) over what it says,
   with whether it is a **Set error** or **Row errors**, its records, held or failed, and when they last changed; the
   filter finds one by its words or id. The error reads as its records share it, with a chip (`n`, `value`) only where
   each says something of its own ([issues](record-lifecycle.md#issues)). A click on an issue, or Enter on it, opens it in

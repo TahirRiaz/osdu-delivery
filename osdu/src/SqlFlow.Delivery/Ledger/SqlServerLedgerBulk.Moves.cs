@@ -63,6 +63,15 @@ internal static partial class SqlServerLedgerBulk
               WHERE o.[PartitionId] = @partition AND o.[FlowId] = @from AND o.[DeliveryKey] = n.[DeliveryKey]);
         """;
 
+    // Their findings go with them: the old record's own move in place of theirs, saying what its last check found.
+    private const string SupersedeFindingsSql = """
+        DELETE TOP (@slice) n FROM [osdu].[RecordFinding] AS n
+        WHERE n.[PartitionId] = @partition AND n.[FlowId] = @to
+          AND EXISTS (
+              SELECT 1 FROM [osdu].[Record] AS o
+              WHERE o.[PartitionId] = @partition AND o.[FlowId] = @from AND o.[DeliveryKey] = n.[DeliveryKey]);
+        """;
+
     private const string SupersedeRecordsSql = """
         SET NOCOUNT ON;
         DELETE TOP (@slice) n FROM [osdu].[Record] AS n
@@ -183,6 +192,10 @@ internal static partial class SqlServerLedgerBulk
     /// <summary>Removes a slice of the search entries of the new identity's records that give way; returns how many it removed.</summary>
     public static Task<int> SupersedeIdentitiesAsync(OsduDbContext db, short partition, long activity, Guid from, Guid to, int slice, CancellationToken ct)
         => SliceAsync(db, SupersedeIdentitiesSql, partition, activity, from, to, slice, ct);
+
+    /// <summary>Removes a slice of the findings of the new identity's records that give way; returns how many it removed.</summary>
+    public static Task<int> SupersedeFindingsAsync(OsduDbContext db, short partition, long activity, Guid from, Guid to, int slice, CancellationToken ct)
+        => SliceAsync(db, SupersedeFindingsSql, partition, activity, from, to, slice, ct);
 
     /// <summary>Removes a slice of the new identity's records that give way, counting them on the move; returns how many.</summary>
     public static async Task<int> SupersedeRecordsAsync(OsduDbContext db, short partition, long activity, Guid from, Guid to, int slice, CancellationToken ct)

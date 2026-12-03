@@ -129,6 +129,26 @@ sqlflow records list   flows/welldb-wellbore-03-delivery.yaml --partition dev --
 A held record is skipped by every run as `blocked` until its row changes or it is released, so re-running the flow does not
 retry it. See [Record lifecycle](../concepts/record-lifecycle.md#issues).
 
+## Records were delivered with values their schema does not accept
+
+**You see** a mapping's data check (its **Properties** tab and **Dry run**) find invalid values or failed assertions that
+the Issues tab's **Blocked** view does not list: in the default `validation.mode: report` a delivery sends a record that
+breaks its schema, and an assertion that reports lets its record through, so neither blocks it.
+
+**Look** at the Issues tab's **Findings** view, or `sqlflow records findings`. Each finding is one issue the last check of
+the records' documents found, with the property it is at, the rule broken or the assertion failed, how many records it was
+found on, and samples; the records restricted until complete are listed beside them, by what they miss
+([Findings](../concepts/record-lifecycle.md#findings)).
+
+```bash
+sqlflow records findings flows/welldb-welllog-03-delivery.yaml --partition dev
+sqlflow records list     flows/welldb-welllog-03-delivery.yaml --partition dev --finding 9b1f0c2d3e4a5b6c
+```
+
+**Do:** fix the rows in the source, or the mapping, and let the next run deliver them again: a record whose document
+renders differently is sent and checked again, and its findings are replaced by what that check finds. To keep such
+records out of OSDU until they are fixed, set `target.validation.mode: enforce`, which holds them instead.
+
 ## Records are failed
 
 **You see** status `failed`: the record was retried `reliability.retry.attempts` times (4 by default) and every try failed

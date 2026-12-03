@@ -37,6 +37,9 @@ internal static partial class SqlServerLedgerBulk
     /// <summary>The event table's key: an application reads and deletes exactly its slice through it, never a range of the table.</summary>
     private const string EventKey = "PK_RecordEvent";
 
+    /// <summary>A record's findings by issue: replacing them when a check is applied seeks exactly the record's rows through it.</summary>
+    private const string FindingKey = DeliveryModel.RecordFindingKey;
+
     /// <summary>How many times one slice of staging is tried when a concurrent writer got there first.</summary>
     private const int ContentionAttempts = 5;
 
@@ -249,8 +252,12 @@ internal static partial class SqlServerLedgerBulk
             INNER JOIN [osdu].[RecordEvent] AS e WITH (FORCESEEK ({{EventKey}} ([PartitionId], [EventId]))) ON e.[PartitionId] = n.[PartitionId] AND e.[EventId] = n.[EventId]) AS l
         WHERE l.[Rank] = 1;
 
+        CREATE TABLE #Applied ([PartitionId] smallint NOT NULL, [FlowId] uniqueidentifier NOT NULL, [DeliveryKey] uniqueidentifier NOT NULL,
+            PRIMARY KEY ([PartitionId], [FlowId], [DeliveryKey]));
         {{CompletionUpdateSql}}
         DECLARE @applied int = @@ROWCOUNT;
+
+        {{FindingsUpdateSql}}
 
         -- The ids of the records a completion just promoted: what they delivered is in OSDU now, and the records waiting
         -- for those ids go back to pending once this transaction commits. A record another lease holds was not applied.
@@ -272,6 +279,8 @@ internal static partial class SqlServerLedgerBulk
 
         DELETE e FROM [osdu].[RecordEvent] AS e WITH (FORCESEEK ({{EventKey}} ([PartitionId], [EventId])))
         INNER JOIN #Events AS n ON n.[PartitionId] = e.[PartitionId] AND n.[EventId] = e.[EventId];
+        DROP TABLE #Found;
+        DROP TABLE #Applied;
         DROP TABLE #Latest;
         DROP TABLE #Events;
         SELECT @events, @applied, @partition;
@@ -308,6 +317,9 @@ internal static partial class SqlServerLedgerBulk
             [ValidationProblems] = CASE WHEN s.[ValidationOutcome] IS NULL THEN r.[ValidationProblems] ELSE s.[ValidationProblems] END,
             [ValidatedUtc] = CASE WHEN s.[ValidationOutcome] IS NULL THEN r.[ValidatedUtc] ELSE s.[ValidatedUtc] END,
             [AssertionFailures] = CASE WHEN s.[ValidationOutcome] IS NULL THEN r.[AssertionFailures] ELSE s.[AssertionFailures] END,
+            [FindingCount] = CASE WHEN s.[ValidationOutcome] IS NULL THEN r.[FindingCount]
+                WHEN s.[FindingsJson] IS NULL THEN NULL
+                ELSE (SELECT COUNT(*) FROM OPENJSON(s.[FindingsJson])) END,
             [LeaseOwner] = NULL, [UpdatedUtc] = @now,
             [NextAttemptUtc] = CASE WHEN x.[Superseded] = 1 THEN NULL ELSE s.[NextAttemptUtc] END,
             [LastError] = CASE WHEN x.[Superseded] = 1 THEN NULL ELSE s.[Error] END,
@@ -372,6 +384,7 @@ internal static partial class SqlServerLedgerBulk
             [AttemptCount] = CASE WHEN s.[Promote] = 1 OR x.[Superseded] = 1 THEN 0
                 WHEN s.[NothingSent] = 1 AND r.[AttemptCount] > 0 THEN r.[AttemptCount] - 1
                 ELSE r.[AttemptCount] END
+        OUTPUT inserted.[PartitionId], inserted.[FlowId], inserted.[DeliveryKey] INTO #Applied ([PartitionId], [FlowId], [DeliveryKey])
         FROM [osdu].[Record] AS r WITH (FORCESEEK ({{RecordKey}} ([PartitionId], [FlowId], [DeliveryKey])))
         INNER JOIN #Latest AS s ON r.[PartitionId] = s.[PartitionId] AND r.[FlowId] = s.[FlowId] AND r.[DeliveryKey] = s.[DeliveryKey]
         CROSS APPLY (SELECT CASE
@@ -384,6 +397,56 @@ internal static partial class SqlServerLedgerBulk
         WHERE s.[Kind] = N'completion'
           AND (r.[LeaseOwner] = @token OR (r.[LeaseOwner] IS NULL AND (s.[ClaimAttemptCount] IS NULL
                 OR (r.[AttemptCount] = s.[ClaimAttemptCount] AND r.[Status] IN (N'pending', N'failed')))));
+        """;
+
+    // What the checks of the tries just applied found (osdu/docs/reference/concepts/record-lifecycle.md, Findings): each
+    // record's findings are replaced by the ones its completion carries, issue by issue, so an issue found again keeps its row
+    // and when it was first found (its message taking this check's words), one no longer found goes, and one new is added. A
+    // completion that checked no document leaves the record's findings as they were; one that checked a document and carries
+    // none (appended by a build that kept no findings) leaves the record none, and its count unknown, for the backfill to read
+    // from the attempt. Every statement seeks the records' own rows through their key, in the transaction that settles them.
+    private const string FindingsUpdateSql = $$"""
+        CREATE TABLE #Found (
+            [PartitionId] smallint NOT NULL, [FlowId] uniqueidentifier NOT NULL, [DeliveryKey] uniqueidentifier NOT NULL, [FindingHash] bigint NOT NULL,
+            [Kind] nvarchar(16) NOT NULL, [Property] nvarchar(1000) NOT NULL, [Rule] nvarchar(200) NOT NULL, [Message] nvarchar(2000) NOT NULL,
+            [FoundUtc] datetime2 NOT NULL,
+            PRIMARY KEY ([PartitionId], [FlowId], [DeliveryKey], [FindingHash]));
+        INSERT INTO #Found ([PartitionId], [FlowId], [DeliveryKey], [FindingHash], [Kind], [Property], [Rule], [Message], [FoundUtc])
+        SELECT f.[PartitionId], f.[FlowId], f.[DeliveryKey], f.[FindingHash], f.[Kind], f.[Property], f.[Rule], f.[Message], f.[FoundUtc]
+        FROM (
+            SELECT s.[PartitionId], s.[FlowId], s.[DeliveryKey], j.[FindingHash], j.[Kind], j.[Property], j.[Rule], j.[Message],
+                COALESCE(s.[ValidatedUtc], s.[AtUtc]) AS [FoundUtc],
+                ROW_NUMBER() OVER (PARTITION BY s.[PartitionId], s.[FlowId], s.[DeliveryKey], j.[FindingHash] ORDER BY (SELECT NULL)) AS [Rank]
+            FROM #Latest AS s
+            INNER JOIN #Applied AS a ON a.[PartitionId] = s.[PartitionId] AND a.[FlowId] = s.[FlowId] AND a.[DeliveryKey] = s.[DeliveryKey]
+            CROSS APPLY OPENJSON(s.[FindingsJson]) WITH (
+                [FindingHash] bigint '$.hash', [Kind] nvarchar(16) '$.kind', [Property] nvarchar(1000) '$.property',
+                [Rule] nvarchar(200) '$.rule', [Message] nvarchar(2000) '$.message') AS j
+            WHERE s.[Kind] = N'completion' AND s.[ValidationOutcome] IS NOT NULL AND s.[FindingsJson] IS NOT NULL) AS f
+        WHERE f.[Rank] = 1;
+
+        DELETE f
+        FROM #Latest AS s
+        INNER JOIN #Applied AS a ON a.[PartitionId] = s.[PartitionId] AND a.[FlowId] = s.[FlowId] AND a.[DeliveryKey] = s.[DeliveryKey]
+        INNER JOIN [osdu].[RecordFinding] AS f WITH (FORCESEEK ({{FindingKey}} ([PartitionId], [FlowId], [DeliveryKey])))
+            ON f.[PartitionId] = s.[PartitionId] AND f.[FlowId] = s.[FlowId] AND f.[DeliveryKey] = s.[DeliveryKey]
+        WHERE s.[Kind] = N'completion' AND s.[ValidationOutcome] IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM #Found AS n
+              WHERE n.[PartitionId] = f.[PartitionId] AND n.[FlowId] = f.[FlowId] AND n.[DeliveryKey] = f.[DeliveryKey] AND n.[FindingHash] = f.[FindingHash]);
+
+        UPDATE f SET [Message] = n.[Message]
+        FROM #Found AS n
+        INNER JOIN [osdu].[RecordFinding] AS f WITH (FORCESEEK ({{FindingKey}} ([PartitionId], [FlowId], [DeliveryKey], [FindingHash])))
+            ON f.[PartitionId] = n.[PartitionId] AND f.[FlowId] = n.[FlowId] AND f.[DeliveryKey] = n.[DeliveryKey] AND f.[FindingHash] = n.[FindingHash]
+        WHERE f.[Message] <> n.[Message] COLLATE Latin1_General_100_BIN2;
+
+        INSERT INTO [osdu].[RecordFinding] ([PartitionId], [FlowId], [DeliveryKey], [FindingHash], [Kind], [Property], [Rule], [Message], [FoundUtc])
+        SELECT n.[PartitionId], n.[FlowId], n.[DeliveryKey], n.[FindingHash], n.[Kind], n.[Property], n.[Rule], n.[Message], n.[FoundUtc]
+        FROM #Found AS n
+        WHERE NOT EXISTS (
+            SELECT 1 FROM [osdu].[RecordFinding] AS f WITH (UPDLOCK, HOLDLOCK, FORCESEEK ({{FindingKey}} ([PartitionId], [FlowId], [DeliveryKey], [FindingHash])))
+            WHERE f.[PartitionId] = n.[PartitionId] AND f.[FlowId] = n.[FlowId] AND f.[DeliveryKey] = n.[DeliveryKey] AND f.[FindingHash] = n.[FindingHash]);
         """;
 
     /// <summary>
@@ -1000,6 +1063,7 @@ internal static partial class SqlServerLedgerBulk
         table.Columns.Add("ValidationProblems", typeof(long));
         table.Columns.Add("ValidatedUtc", typeof(DateTime));
         table.Columns.Add("AssertionFailures", typeof(long));
+        table.Columns.Add("FindingsJson", typeof(string));
         table.Columns.Add("TargetId", typeof(string));
         table.Columns.Add("TargetVersion", typeof(long));
         table.Columns.Add("TargetStateJson", typeof(string));
@@ -1030,7 +1094,7 @@ internal static partial class SqlServerLedgerBulk
             table.Rows.Add(
                 e.PartitionId, e.LeaseToken, e.FlowId, e.DeliveryKey, e.Kind, e.AtUtc, Value(e.StepJson),
                 Value(e.Status), e.Promote, e.NothingSent, e.Replan, Value(e.NextAttemptUtc), Value(e.Error), Value(e.ProblemHash),
-                Value(e.ValidationOutcome), Value(e.ValidationProblems), Value(e.ValidatedUtc), Value(e.AssertionFailures),
+                Value(e.ValidationOutcome), Value(e.ValidationProblems), Value(e.ValidatedUtc), Value(e.AssertionFailures), Value(e.FindingsJson),
                 Value(e.TargetId), Value(e.TargetVersion), Value(e.TargetStateJson), Value(e.PendingStepJson),
                 Value(e.ClaimSubmissionId), Value(e.ClaimDocumentRef), Value(e.ClaimAttemptCount), Value(e.ClaimRenderContext), Value(e.ClaimSourceFingerprint),
                 Value(e.ClaimSourceModifiedUtc), Value(e.ClaimSourceFileName), Value(e.ClaimSourceRowNumber), Value(e.ClaimSourceUpdatedUtc),

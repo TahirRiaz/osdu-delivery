@@ -79,6 +79,11 @@ internal static partial class SqlServerLedgerBulk
         FROM [osdu].[RecordIdentity] AS i
         INNER JOIN @purged AS p ON i.[PartitionId] = @partitionId AND i.[FlowId] = @flowId AND i.[DeliveryKey] = p.[DeliveryKey];
 
+        DELETE f
+        FROM @purged AS p
+        INNER JOIN [osdu].[RecordFinding] AS f WITH (FORCESEEK ([{{DeliveryModel.RecordFindingKey}}] ([PartitionId], [FlowId], [DeliveryKey])))
+            ON f.[PartitionId] = @partitionId AND f.[FlowId] = @flowId AND f.[DeliveryKey] = p.[DeliveryKey];
+
         DELETE r
         FROM [osdu].[Record] AS r
         INNER JOIN @purged AS p ON r.[PartitionId] = @partitionId AND r.[FlowId] = @flowId AND r.[DeliveryKey] = p.[DeliveryKey];

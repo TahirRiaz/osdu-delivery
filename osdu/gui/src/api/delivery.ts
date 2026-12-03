@@ -37,7 +37,7 @@ import type {
   DeliveryProbeResult,
 } from "./delivery/flows";
 import type {
-  DeliveryAdoptRequest, DeliveryAdoptResult, DeliveryFlowRedeliverRequest, DeliveryIssueAdoptResult,
+  DeliveryAdoptRequest, DeliveryAdoptResult, DeliveryFindingDetail, DeliveryFindingList, DeliveryFlowRedeliverRequest, DeliveryIssueAdoptResult,
   DeliveryIssueDetail, DeliveryIssueList, DeliveryIssueReleaseResult, DeliveryManyRecords, DeliveryRedeliverResult,
   DeliveryReleaseResult, DeliveryRerenderPreview, DeliveryRerenderResult, DeliveryRunAccepted, DeliverySyncRequest,
 } from "./delivery/interventions";
@@ -482,6 +482,12 @@ export const deliveryApi = {
   /** One issue of a ledger, with the files its records came from. */
   issue: (pipelineId: string, issue: string, scope?: DeliveryFlowScope) =>
     get<DeliveryIssueDetail>(`/api/v1/delivery/flows/${pipelineId}/issues/${encodeURIComponent(issue)}`, scopeQuery(scope)),
+  /** What the last checks of one ledger's records found wrong with them, by issue, the most records first, and its records restricted until complete. */
+  findings: (pipelineId: string, scope?: DeliveryFlowScope, max?: number) =>
+    get<DeliveryFindingList>(`/api/v1/delivery/flows/${pipelineId}/findings`, { ...scopeQuery(scope), ...(max === undefined ? {} : { max }) }),
+  /** One issue of a ledger's findings, with records spread across it. */
+  finding: (pipelineId: string, finding: string, scope?: DeliveryFlowScope) =>
+    get<DeliveryFindingDetail>(`/api/v1/delivery/flows/${pipelineId}/findings/${encodeURIComponent(finding)}`, scopeQuery(scope)),
   /** Releases every record an issue keeps blocked; with `run`, also queues a deliver run of the flow. */
   releaseIssue: (pipelineId: string, issue: string, run: boolean, scope?: DeliveryFlowScope) =>
     post<DeliveryIssueReleaseResult>(flowPath(pipelineId, `/issues/${encodeURIComponent(issue)}/release`, scope), { run }),

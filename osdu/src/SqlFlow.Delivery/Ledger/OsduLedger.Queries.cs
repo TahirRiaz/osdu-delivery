@@ -196,6 +196,15 @@ public sealed partial class OsduLedger
             rows = rows.Where(r => r.ProblemHash != null && r.ProblemHash == problem);
         }
 
+        if (query.Finding is { } finding)
+        {
+            // The records one issue was found on, from the issue's range of the findings' index.
+            var found = db.DeliveryRecordFindings.AsNoTracking()
+                .Where(f => f.PartitionId == partition && f.FlowId == flowId && f.FindingHash == finding)
+                .Select(f => f.DeliveryKey);
+            rows = rows.Where(r => found.Contains(r.DeliveryKey));
+        }
+
         if (query.EverDelivered is { } everDelivered)
         {
             rows = everDelivered ? rows.Where(r => r.LastDeliveredUtc != null) : rows.Where(r => r.LastDeliveredUtc == null);
@@ -208,7 +217,7 @@ public sealed partial class OsduLedger
     private static bool Narrows(RecordQuery query)
         => query.Status is not null || query.SubmissionId is not null || query.DeliveredBySubmissionId is not null || query.RunId is not null
             || query.Drifted || query.StepHeld || query.Restricted || query.Incomplete || query.Missing is not null || query.AccessRestricted
-            || query.EverDelivered is not null;
+            || query.Finding is not null || query.EverDelivered is not null;
 
     /// <summary>The listing's search term when it is a prefix search: not empty, not a delivery key, not a contains search.</summary>
     private static string? PrefixTerm(RecordQuery query)

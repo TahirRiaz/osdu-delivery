@@ -77,8 +77,11 @@ pub struct FlowIssuesInput {
     /// The delivery flow's pipeline id: `id` in list_pipelines(kind="delivery").
     #[serde(rename = "pipelineId")]
     pub pipeline_id: String,
-    /// Read ONE issue with the files its records came from: the `issue` a listing names.
+    /// Read ONE issue with the files its records came from: the `issue` (with findings, the `finding`) a listing names.
     pub issue: Option<String>,
+    /// true: what the last check of the records found wrong whether or not it held them (schema rules broken,
+    /// assertions failed), by issue, and the records restricted until complete.
+    pub findings: Option<bool>,
     /// Required for a source with several interfaces: issues are kept per interface.
     pub interface: Option<String>,
     /// Required for a flow that names several partitions.
@@ -154,10 +157,11 @@ pub struct ActivitiesInput {
 #[tool_router(router = flows_router, vis = "pub(crate)")]
 impl DeliveryTools {
     #[tool(
-        description = "What keeps a delivery flow's records blocked, grouped by cause: each issue's error pattern, how many \
-records it holds and fails and whether it lies in the set or in rows of their own, the most records first; with issue, \
-also the files they came from. Use it for 'why are records failing', 'what do I fix first'. The values an error names \
-are left out. Follow with delivery_flow_records for the records behind a count."
+        description = "What keeps a delivery flow's records blocked, grouped by cause: each issue's error pattern, its held and failed \
+counts and whether it is a set or a row error, largest first; with issue, also the files they came from. \
+findings=true: what checks found wrong in records sent anyway (schema rules, assertions). Use it for \
+'why are records failing', 'what do I fix first'. Error values are left out. delivery_flow_records lists \
+the records behind a count."
     )]
     async fn delivery_flow_issues(&self, Parameters(i): Parameters<FlowIssuesInput>) -> String {
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
@@ -165,7 +169,8 @@ are left out. Follow with delivery_flow_records for the records behind a count."
             Err(refused) => return refused,
         };
         let (interface, partition, issue) = (text(i.interface), text(i.partition), text(i.issue));
-        let base = format!("/api/v1/delivery/flows/{pipeline}/issues");
+        let findings = i.findings == Some(true);
+        let base = format!("/api/v1/delivery/flows/{pipeline}/{}", if findings { "findings" } else { "issues" });
         let scope = Query::new().text("interface", interface.clone()).text("partition", partition.clone());
         let read = match issue {
             Some(ref issue) => {
@@ -182,10 +187,13 @@ are left out. Follow with delivery_flow_records for the records behind a count."
             Ok(answer) => answer,
             Err(error) => return refuse(format!("{error:#}")),
         };
-        drop_fields(&mut answer, &["values", "samples", "example"]);
+        drop_fields(&mut answer, &["values", "samples", "example", "exampleMessage"]);
         let mut narrowed = vec![("tab", "issues")];
+        if findings {
+            narrowed.push(("view", "findings"));
+        }
         if let Some(ref issue) = issue {
-            narrowed.push(("issue", issue.as_str()));
+            narrowed.push((if findings { "finding" } else { "issue" }, issue.as_str()));
         }
         let mut links = Map::new();
         links.insert(

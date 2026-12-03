@@ -50,7 +50,7 @@ public static class LedgerMoves
     /// </summary>
     public static IReadOnlyList<string> KeyedTables { get; } =
     [
-        "Record", "RecordIdentity", "Attempt", "Submission", "WorkBatch", "Lease", "RecordEvent", "SourceWatermark",
+        "Record", "RecordIdentity", "RecordFinding", "Attempt", "Submission", "WorkBatch", "Lease", "RecordEvent", "SourceWatermark",
         "Activity", "ActivityRecord", "PurgedRecord", "Artifact", "Reversal", "RemovedKey",
     ];
 

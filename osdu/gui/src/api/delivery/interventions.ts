@@ -81,6 +81,73 @@ export interface DeliveryIssueDetail {
   samples: DeliveryIssueSample[];
 }
 
+/** What found an issue of a flow's findings: a rule of the record's schema (or a record it refers to not found), or an assertion of its mapping. */
+export type DeliveryFindingKind = "invalid" | "assertion";
+
+/**
+ * One issue the last checks of a flow's records found (osdu/docs/reference/concepts/record-lifecycle.md, Findings), whether
+ * or not it held them: what found it, the property every record of it shares, the rule broken or the assertion failed, how
+ * many records it was found on and when, and its most recently found record, with what is wrong as that record says it.
+ */
+export interface DeliveryFinding {
+  /** The issue's id: sixteen hexadecimal characters, what the records listing's `finding` filter takes. */
+  finding: string;
+  kind: DeliveryFindingKind;
+  /** The property every record of it shares (`data.Curves[].CurveUnit`); empty for the document as a whole. */
+  property: string;
+  /** The rule broken (a JSON Schema keyword, `reference`, `relationship`) or the assertion failed. */
+  rule: string;
+  pattern: string;
+  records: number;
+  /** When the check that found it on the record it was found on longest ago was made. */
+  firstFoundUtc: string;
+  /** When the check that found it on its most recently found record was made. */
+  lastFoundUtc: string;
+  example: DeliveryRecord | null;
+  /** What is wrong as the example says it. */
+  exampleMessage: string | null;
+  shape: DeliveryIssueShape;
+  values: string[];
+  /** What is wrong as the records looked at say it: the pattern with what they all name written in. */
+  shared: string;
+}
+
+/**
+ * Records delivered under their mapping's restricted access because the same values are missing: what is missing, as the
+ * records listing's `missing` filter takes it, how many records, and one of them, whose `incompleteMissing` says what.
+ */
+export interface DeliveryRestrictedGroup {
+  missing: string;
+  records: number;
+  example: DeliveryRecord;
+}
+
+/** What the last checks of a flow's records found wrong with them, the most records first, and its records restricted until complete. */
+export interface DeliveryFindingList {
+  findings: DeliveryFinding[];
+  totalFindings: number;
+  /** The records the findings were found on, each once. */
+  totalRecords: number;
+  /** Records checked before the ledger kept findings, whose findings the control plane reads a page at a time. */
+  unsorted: number;
+  restricted: DeliveryRestrictedGroup[];
+  totalRestricted: number;
+}
+
+/** A record an issue was found on, looked at closely: what is wrong as it says it, and the values that names. */
+export interface DeliveryFindingSample {
+  record: DeliveryRecord;
+  message: string;
+  values: string[];
+}
+
+export interface DeliveryFindingDetail {
+  /** The issue, its shape as its samples tell it. */
+  finding: DeliveryFinding;
+  /** Records spread evenly across it: the most recently found, the one found longest ago and the ones between. */
+  samples: DeliveryFindingSample[];
+}
+
 /** What a release of an issue's records did, and the deliver run it queued when asked to. */
 export interface DeliveryIssueReleaseResult {
   issue: string;
@@ -131,6 +198,8 @@ export interface DeliveryRecordFilter {
   drifted?: boolean;
   /** The blocked records one issue keeps blocked, by its id. */
   issue?: string;
+  /** The records the last check of whose documents found one issue of the flow's findings, by its id. */
+  finding?: string;
   /** The records whose last render set an enrichment aside on its hold. */
   stepHeld?: boolean;
   /** The records an operator restricted in OSDU, or asked to: restricted by an operator. */

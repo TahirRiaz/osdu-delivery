@@ -62,7 +62,7 @@ const EMPTY_ID = "00000000-0000-0000-0000-000000000000";
  * The URL filters that name records of one ledger, which the view of another interface drops. A run is not one of them:
  * a run of a source works through its interfaces, each in its own ledger, so its records are read interface by interface.
  */
-const SCOPED_TO_LEDGER = ["submission", "delivered", "issue", "missing"] as const;
+const SCOPED_TO_LEDGER = ["submission", "delivered", "issue", "finding", "missing"] as const;
 
 /** The file and row a record's newest version came from: the queued version's while work waits, as the lookup names it. */
 function originOf(row: DeliveryRecord): RecordOrigin {
@@ -130,6 +130,8 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
   const runFilter = searchParams.get("run");
   // The Issues tab links here to the records one issue keeps blocked.
   const issueFilter = searchParams.get("issue");
+  // The Issues tab's Findings view links here to the records one finding was found on.
+  const findingFilter = searchParams.get("finding");
   // A record restricted until complete links here to every record missing the same values.
   const missingFilter = searchParams.get("missing");
   // A submission's or a run's count of one cause links here to the records it delivered for it; it narrows only what one of
@@ -142,6 +144,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
     delivered: deliveredFilter ?? undefined,
     trigger: triggerFilter ?? undefined,
     issue: issueFilter ?? undefined,
+    finding: findingFilter ?? undefined,
     missing: missingFilter ?? undefined,
   };
   // The chips point at records of the ledger that was showing; another interface's or partition's records are not those.
@@ -191,7 +194,8 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
     runId: runFilter ?? undefined,
     trigger: (triggerFilter ?? undefined) as DeliveryRecordFilter["trigger"],
     issue: issueFilter ?? undefined,
-  }), [search, contains, status, access, drifted, stepHeld, missingFilter, submissionFilter, deliveredFilter, runFilter, triggerFilter, issueFilter]);
+    finding: findingFilter ?? undefined,
+  }), [search, contains, status, access, drifted, stepHeld, missingFilter, submissionFilter, deliveredFilter, runFilter, triggerFilter, issueFilter, findingFilter]);
 
   const clearSelection = useCallback(() => {
     setSelected(new Set());
@@ -535,7 +539,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
           {/* A flow that works in partitions has no records until the partition in view is known. */}
           {!ready ? <Skeleton className="h-40 w-full rounded-lg" /> : (
           <PagedTable
-            queryKey={["delivery", "records", pipelineId, interfaceName, partition, search, status, access, drifted, stepHeld, missingFilter, contains, submissionFilter, deliveredFilter, runFilter, issueFilter]}
+            queryKey={["delivery", "records", pipelineId, interfaceName, partition, search, status, access, drifted, stepHeld, missingFilter, contains, submissionFilter, deliveredFilter, runFilter, issueFilter, findingFilter]}
             fetchPage={(page, pageSize) => deliveryApi.records(pipelineId, {
               page, pageSize, interface: interfaceName ?? undefined, partition: partition ?? undefined, ...filter,
             })}
@@ -555,6 +559,13 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                   const params = new URLSearchParams(searchParams);
                   params.set("tab", "issues");
                   params.set("issue", issue);
+                  return `?${params.toString()}`;
+                }}
+                findingLink={(finding) => {
+                  const params = new URLSearchParams(searchParams);
+                  params.set("tab", "issues");
+                  params.set("view", "findings");
+                  params.set("finding", finding);
                   return `?${params.toString()}`;
                 }}
                 onDrop={(keys) => setSearchParams((current) => {

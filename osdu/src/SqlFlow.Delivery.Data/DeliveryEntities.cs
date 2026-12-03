@@ -167,6 +167,18 @@ public static partial class DeliveryModel
     /// </summary>
     public const string ParkedIndex = "IX_Record_Parked";
 
+    /// <summary>
+    /// The filtered index of the records whose last check was made before the ledger kept findings, named because a statement
+    /// reaches it by name and repeats its filter: the findings backfill's.
+    /// </summary>
+    public const string UnsortedFindingsIndex = "IX_Record_FindingsUnsorted";
+
+    /// <summary>A record's findings, one per issue: what replacing them when a check is applied, and deleting them with the record, seek.</summary>
+    public const string RecordFindingKey = "IX_RecordFinding_Record";
+
+    /// <summary>A flow's findings by issue, the oldest first within each: what a listing counts, and what an issue's records are read from.</summary>
+    public const string RecordFindingIssueIndex = "IX_RecordFinding_Issue";
+
     /// <param name="modelBuilder">The model being built.</param>
     public static void Configure(ModelBuilder modelBuilder)
     {

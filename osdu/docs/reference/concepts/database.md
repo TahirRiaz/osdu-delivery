@@ -88,6 +88,7 @@ What each table holds as the Maintenance page shows it, what may be removed and 
 | [`osdu.Submission`](../tables/submission.md) | A plan of a delivery flow over its ingestion tables: its window, work batches, status and counts |
 | [`osdu.Record`](../tables/record.md) | A record a flow delivers: what OSDU holds of it, where it came from, the work queued and its status |
 | [`osdu.RecordIdentity`](../tables/record-identity.md) | A value a record can be found by, folded to upper case for prefix lookups |
+| [`osdu.RecordFinding`](../tables/record-finding.md) | What the last check of a record's document found wrong with it, one row per issue |
 | [`osdu.Attempt`](../tables/attempt.md) | A try of a record, or a decision about it written as one, append-only |
 | [`osdu.WorkBatch`](../tables/work-batch.md) | A file of rendered documents of a submission, claimed and drained as one unit |
 | [`osdu.Lease`](../tables/lease.md) | A worker's claim on a work batch or on records due for a retry |

@@ -954,6 +954,12 @@ public sealed record RecordQuery
     public long? Problem { get; init; }
 
     /// <summary>
+    /// Only the records whose last check found one issue (<see cref="VerdictFindings"/>), whatever state they are in, read
+    /// from the findings' issue index.
+    /// </summary>
+    public long? Finding { get; init; }
+
+    /// <summary>
     /// Filters on whether the ledger has ever recorded a delivery for the record. A record is given its OSDU id
     /// when it is planned, not when it lands, so an id is no evidence that OSDU holds anything: this is what
     /// separates the records a removal will really take from the ones it will find were never there.
