@@ -61,13 +61,16 @@ public sealed record DeliveryFlowProblemDto(int Status, string Title, string? De
 /// <para><c>Partition</c> is the partition the interface is described in, for a flow that names its partitions: each
 /// partition keeps a ledger of its own (osdu/docs/reference/concepts/partitions.md, A ledger per partition). Null for a
 /// flow that names none.</para>
+/// <para><c>MappingId</c> is the synced mapping of the flow's repository that <c>Mapping</c> names, which a check of the
+/// interface's rows reads (<c>GET /mappings/{mappingId}</c>); null while the repository's last sync holds no such
+/// mapping.</para>
 /// </summary>
 public sealed record DeliveryInterfaceDto(
     string? Interface, Guid FlowId, string Ledger, string Route, string? RouteReason, string Mapping, string? Kind, string RecordObject,
     IReadOnlyList<string> After, DeliveryFlowStatsDto Stats,
     int Wave = 1, IReadOnlyList<DeliveryInterfaceWaitDto>? WaitsFor = null, IReadOnlyList<DeliveryInterfaceWaitDto>? NotWaitedFor = null,
     string? OrderProblem = null, IReadOnlyList<DeliveryParameterDto>? Parameters = null, IReadOnlyList<string>? KeyColumns = null,
-    string? Partition = null);
+    string? Partition = null, Guid? MappingId = null);
 
 /// <summary>
 /// A parameter the flow declares, whose value fills its record scope: its name, whether a value is required, its default,
@@ -304,6 +307,16 @@ public static partial class DeliveryEndpoints
         var (order, orderProblem) = await OrderAsync(osdu, documents, engine, source, ct).ConfigureAwait(false);
         var now = clock.GetUtcNow().UtcDateTime;
         var listed = whole ? source.Source.EveryLedger(registry).ToList() : source.Source.Interfaces;
+
+        // The synced mapping each interface renders with, which a check of its rows reads. A reference is unique in its
+        // repository, compared as the catalog's collation compares it.
+        var references = listed.Select(f => f.Render.Mapping).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var mappings = await osdu.DeliveryMappings.AsNoTracking()
+            .Where(m => m.RepoId == source.Pipeline.RepoId && references.Contains(m.Reference))
+            .Select(m => new { m.Reference, m.Id })
+            .ToListAsync(ct).ConfigureAwait(false);
+        var mappingIds = mappings.ToDictionary(m => m.Reference, m => m.Id, StringComparer.OrdinalIgnoreCase);
+
         var result = new List<DeliveryInterfaceDto>(listed.Count);
         foreach (var flow in listed)
         {
@@ -322,7 +335,8 @@ public static partial class DeliveryEndpoints
                     p.Key, p.Value.Required, p.Value.Default, p.Value.Description,
                     flow.Source.Record.Scope.FirstOrDefault(s => string.Equals(s.Value, p.Key, StringComparison.Ordinal)).Key)).ToList(),
                 flow.Source.Record.Key,
-                flow.Partition));
+                flow.Partition,
+                mappingIds.TryGetValue(flow.Render.Mapping, out var mappingId) ? mappingId : null));
         }
 
         return TypedResults.Ok<IReadOnlyList<DeliveryInterfaceDto>>(result);

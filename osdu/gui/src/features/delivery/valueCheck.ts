@@ -254,7 +254,7 @@ export function findingLabel(finding: Pick<DeliveryValueCheckFinding, "outcome" 
 }
 
 /** A flow interface told apart from every other, in every partition. */
-export function flowKey(flow: DeliveryMappingFlow): string {
+export function flowKey(flow: Pick<DeliveryMappingFlow, "pipelineId" | "interface" | "partition">): string {
   return `${flow.pipelineId}\u001f${flow.interface ?? ""}\u001f${flow.partition ?? ""}`;
 }
 

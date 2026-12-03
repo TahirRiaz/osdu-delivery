@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   narrows to one (`?finding=`). Records checked before are read from their attempts in the background.
   `GET /flows/{pipelineId}/findings`, `sqlflow records findings`, `records list --finding` and the MCP server's
   `delivery_flow_issues` with `findings=true` answer it ([findings](osdu/docs/reference/concepts/record-lifecycle.md#findings)).
+- **A flow's Issues tab runs the mapping's check of its rows.** A **Check** view beside **Blocked** and **Findings** runs the
+  dry run of the mapping's **Properties** on the flow's own rows, each attribute with the rows that fail it, why and the
+  source values behind them, and a finding's panel says where it comes from, with **Check it now**, which opens the check
+  at its attribute ([the GUI](osdu/docs/reference/concepts/gui.md)). `GET /flows/{pipelineId}/interfaces` names each
+  interface's synced mapping (`mappingId`).
 - **A lookup can match case.** `$caseSensitive: true` on a `$cache` node found by `$findBy`, on a `lookups` entry or on a
   `$search` node finds a record only by the value as written, never again once case is ignored, so keys that differ only
   by case (`GR` and `gr`) stay two records and a third spelling (`Gr`) finds neither; `caseSensitive: true` beside a

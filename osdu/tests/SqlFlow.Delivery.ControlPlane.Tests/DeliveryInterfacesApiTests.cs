@@ -144,6 +144,9 @@ public sealed class DeliveryInterfacesApiTests
                 Assert.All(items, i => Assert.Equal(1, i.GetProperty("wave").GetInt32()));
                 Assert.Empty(items[1].GetProperty("waitsFor").EnumerateArray());
                 Assert.Contains("Mapping Wellbore@1.0.0 of interface 'wellbores' is not among the repository's valid mappings", items[0].GetProperty("orderProblem").GetString(), StringComparison.Ordinal);
+
+                // Nor does an interface name a mapping a check of its rows can read.
+                Assert.All(items, i => Assert.Equal(JsonValueKind.Null, i.GetProperty("mappingId").ValueKind));
             }
 
             // Once the mappings are synced with the template folder holding their templates, the well logs wait for the
@@ -185,6 +188,11 @@ public sealed class DeliveryInterfacesApiTests
                 Assert.Equal(("wellbores", "schema"), (wait.GetProperty("interface").GetString(), wait.GetProperty("origin").GetString()));
                 Assert.StartsWith("osdu.data.WellboreID refers to master-data--Wellbore, which wellbores delivers", wait.GetProperty("why").GetString(), StringComparison.Ordinal);
                 Assert.All(items, i => Assert.Equal(JsonValueKind.Null, i.GetProperty("orderProblem").ValueKind));
+
+                // Each interface names the synced mapping it renders with, which a check of its rows reads.
+                Assert.Equal(
+                    [FlowIdentity.FromName($"delivery-mapping/{repoId:N}/Wellbore@1.0.0"), FlowIdentity.FromName($"delivery-mapping/{repoId:N}/WellLog@1.4.0")],
+                    items.Select(i => i.GetProperty("mappingId").GetGuid()));
             }
 
             // The source as a whole adds its interfaces up; one interface is asked for by name.

@@ -559,6 +559,15 @@ everything a mapping's data check would flag of the records the ledger holds but
 attribute left out on a row. `GET /flows/{pipelineId}/findings/{finding}` and `--finding` add samples spread across the
 issue's records; `sqlflow records list --finding <id>` and the Records tab's `?finding=` list its records.
 
+**Where a finding comes from.** A finding of kind `invalid` was found by the schema check a delivery makes of each
+document it renders, against the schema of the kind it delivers, by the rule named; one of kind `assertion` by an
+assertion the mapping states on the attribute. Either way the value is the mapping's, at the property named (`osdu.` and
+the property, as a mapping writes it). On a flow's Issues tab, a finding's panel says so, and **Check it now** runs the
+mapping's own check of the flow's rows at that attribute ([a dry run](dry-run.md)): the rows that fail it now, why, the
+source values behind them and the queries that prove it ([why an attribute fails](value-proof.md)), with nothing sent.
+That check reads the rows as they are, so it also says whether a fix to the source or the mapping has taken; the
+finding goes once a delivery checks the record again.
+
 **Records checked before the ledger kept findings** have none, and their count is unknown (`FindingCount` null). The
 control plane reads what their check found from the attempt that made it, in the background, 500 records a page a quarter
 of a second apart, looking again every ten minutes: a record whose check found nothing is marked so without reading

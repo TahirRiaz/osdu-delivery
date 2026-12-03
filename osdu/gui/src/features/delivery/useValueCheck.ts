@@ -239,6 +239,11 @@ export interface ValueCheckSession {
   ready: boolean;
   /** Why they cannot, when the reason is one to read; null while the values are still being settled. */
   blocked: string | null;
+  /**
+   * Whether nothing is still being read that `ready` and `blocked` wait for (the flows rendering with the mapping, the
+   * flow's key and parameters, the scope's values): until then a reason in `blocked` may be one that passes.
+   */
+  settled: boolean;
   /** Queues a check of the variables named, or of every variable when null. */
   check: (targets: string[] | null) => void;
   /** Queues the next page of examples of a finding of a variable. */
@@ -296,9 +301,10 @@ export function useValueCheckContext(): ValueCheckSession | null {
  * flow's rows), the scope's values and the row budget, the checks queued on nodes and polled to their end, and what they
  * found, merged variable by variable so a check of one variable refines what a check of every variable found. Choosing
  * another flow starts afresh, since its rows are others. A mapping the estate has not seen (`mappingId` null) has no flow
- * rendering with it, and the session says so rather than looking for one.
+ * rendering with it, and the session says so rather than looking for one. A session `pinned` to one flow interface (its
+ * `flowKey`), as a flow's own Issues tab opens one, reads that interface's rows alone and offers no other.
  */
-export function useValueCheckSession(mappingId: string | null, reference: string): ValueCheckSession {
+export function useValueCheckSession(mappingId: string | null, reference: string, pinned: string | null = null): ValueCheckSession {
   const { hasScope } = useAuth();
   const canOperate = hasScope("operate");
   const [active] = useActivePartition();
@@ -311,8 +317,9 @@ export function useValueCheckSession(mappingId: string | null, reference: string
   // A query that is never asked stays pending; the flows of a mapping the estate has not seen are known: there are none.
   const flowsLoading = mappingId !== null && flowsQuery.isPending;
   const flows = useMemo(
-    () => (flowsQuery.data ?? []).filter((flow) => flow.partition === null || flow.partition === active),
-    [flowsQuery.data, active]);
+    () => (flowsQuery.data ?? []).filter((flow) => (flow.partition === null || flow.partition === active)
+      && (pinned === null || flowKey(flow) === pinned)),
+    [flowsQuery.data, active, pinned]);
   const otherPartitions = useMemo(
     () => [...new Set((flowsQuery.data ?? []).map((flow) => flow.partition).filter((p): p is string => p !== null && p !== active))],
     [flowsQuery.data, active]);
@@ -436,6 +443,8 @@ export function useValueCheckSession(mappingId: string | null, reference: string
     blocked = "The estate has not seen this mapping yet, so no flow renders with it: push it and sync the repository to check its rows.";
   } else if (flowsLoading) {
     blocked = "Finding the flows that render with this mapping.";
+  } else if (flow === null && pinned !== null) {
+    blocked = `The repository's last sync does not list this interface among the flows rendering with ${reference}, so there are no rows to check yet: sync the repository.`;
   } else if (flow === null) {
     blocked = otherPartitions.length > 0
       ? `The flows rendering with this mapping deliver to partition ${otherPartitions.join(", ")}; pick it in the title bar to check their rows.`
@@ -543,6 +552,7 @@ export function useValueCheckSession(mappingId: string | null, reference: string
     canOperate,
     ready,
     blocked,
+    settled: !flowsLoading && !settling,
     check,
     more,
     isChecking,

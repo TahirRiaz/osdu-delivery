@@ -50,7 +50,8 @@ Properties reads it attribute by attribute, and Staged records record by record.
 the ledger, not the work location.
 
 A record of any kind is taken the same way, whatever its route: the rows are a flow's, and a mapping used by several flows
-picks which on the page's toolbar.
+picks which on the page's toolbar. A flow's own **Issues** tab runs the same check from its **Check** view, pinned to the
+interface in view, and a finding there opens it at the finding's attribute ([the GUI](gui.md)).
 
 ## The list of staged rows
 
