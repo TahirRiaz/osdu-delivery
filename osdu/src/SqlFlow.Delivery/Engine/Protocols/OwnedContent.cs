@@ -54,6 +54,15 @@ internal static class OwnedContent
 
     /// <summary>The hash of what a client writes of <paramref name="record"/>, the data keys in <paramref name="excluded"/> left out.</summary>
     public static string Hash(JsonObject record, IReadOnlyList<string> excluded)
+        => ContentHash.Of(CanonicalJson.ToString(Projection(record, excluded)));
+
+    /// <summary>
+    /// What a client writes of <paramref name="record"/>, normalized as the ledger's canonical form is (the envelope a client
+    /// sends, the legal tags and countries without the status Storage adds, an empty optional block left out), with the data
+    /// keys in <paramref name="excluded"/> left out: what <see cref="Hash"/> hashes, and what a content check reads a record
+    /// OSDU holds as (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public static JsonObject Projection(JsonObject record, IReadOnlyList<string> excluded)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(excluded);
@@ -104,7 +113,7 @@ internal static class OwnedContent
                 break;
         }
 
-        return ContentHash.Of(CanonicalJson.ToString(CanonicalJson.Normalize(projection)));
+        return CanonicalJson.Normalize(projection) as JsonObject ?? new JsonObject();
     }
 
     /// <summary>
@@ -191,6 +200,18 @@ internal static class OwnedContent
         return Recorded(state) is { } recorded
             ? string.Equals(Hash(stored, recorded.Excluded), recorded.Hash, StringComparison.Ordinal)
             : null;
+    }
+
+    /// <summary>
+    /// The record paths of the data keys a delivery carried forward from the version OSDU held, which another system writes
+    /// (<c>data.Key</c>, or <c>data['a.b']</c>): those its delivery recorded in <paramref name="state"/>, or, for a delivery
+    /// that recorded none, <paramref name="fallback"/>. A content check leaves them out of the document it compares.
+    /// </summary>
+    public static IReadOnlyList<string> WrittenPaths(IReadOnlyDictionary<string, string>? state, IReadOnlyList<string> fallback)
+    {
+        ArgumentNullException.ThrowIfNull(fallback);
+        var keys = Recorded(state)?.Excluded ?? fallback;
+        return keys.Select(k => RecordPathNotation.Append("data", k)).ToList();
     }
 
     /// <summary>The target state a verify needs of a record, parsed only when it records a hash.</summary>

@@ -164,7 +164,7 @@ public sealed class RunPayloadPerKindTests
             Assert.Throws<SqlFlowException>(() => new DownloadFlowKind(Loader).ValidateParameters(
                 new RunParameters { Operation = DeliveryOperations.Plan, Payload = Payloads[DeliveryRunPayload.ForceProperty] })).Message);
         Assert.Equal(
-            "payload entries does not apply to a delivery flow: only a removal flow's runs select removals; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter and purgeLedger.",
+            "payload entries does not apply to a delivery flow: only a removal flow's runs select removals; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter and purgeLedger.",
             Refusal(new DeliveryFlowKind(Loader), Payloads[DeliveryRunPayload.EntriesProperty]));
     }
 
@@ -493,5 +493,27 @@ public sealed class RunPayloadPerKindTests
         // never sends anyone to put them back.
         Assert.DoesNotContain("system", reason, StringComparison.Ordinal);
         Assert.DoesNotContain("and key", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_verify_reads_content_back_when_asked_and_no_other_run_takes_content()
+    {
+        static string Refusal(string payload, string operation)
+            => Assert.Throws<SqlFlowException>(() => DeliveryRunPayload.Parse(payload).Validate(operation)).Message;
+
+        var verify = DeliveryRunPayload.Parse("""{"content":true,"recordKeys":["0d1e6f3c-9a4b-4c1e-8e7a-2b3c4d5e6f72"],"force":true}""");
+        verify.Validate(DeliveryOperations.Verify);
+        Assert.True(verify.Content);
+        Assert.Contains(DeliveryRunPayload.ContentProperty, verify.Named());
+        Assert.True(DeliveryRunPayload.Parse(verify.ToJson()!).Content);
+        Assert.False(DeliveryRunPayload.Parse("{}").Content);
+        Assert.DoesNotContain("content", DeliveryRunPayload.Parse("""{"content":false}""").ToJson() ?? string.Empty, StringComparison.Ordinal);
+
+        foreach (var operation in new[] { DeliveryOperations.Deliver, DeliveryOperations.Plan, DeliveryOperations.Intake, DeliveryOperations.Drain, DeliveryOperations.Undo })
+        {
+            Assert.Equal(
+                $"payload content does not apply to the {operation} operation: only a verify reads content back; every other run sends or reads records, not what OSDU holds of them.",
+                Refusal("""{"content":true}""", operation));
+        }
     }
 }

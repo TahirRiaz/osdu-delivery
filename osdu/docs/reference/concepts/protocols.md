@@ -84,6 +84,7 @@ pass, the record pages and a removal ask of it are these:
 | Read back | Returns the record as the target holds it. |
 | Remove | Takes the record out of OSDU at one of three scopes: `record` (reversible), `history` (earlier versions purged) or `everything` (the record and every version purged). What each scope calls differs by route; see [Routes](../flow/routes.md#what-a-removal-does). |
 | Probe | Asks the services the route reaches whether they answer, with the flow's credentials. |
+| Check content | Reads back what the target holds of a record at the version the ledger knows, its document and the bulk data, objects, files or tables beside it, and compares it with what was sent; a route that cannot says so ([content verification](content-verification.md)). |
 | Undo | Takes back what an unfinished delivery left in OSDU ([below](#when-a-delivery-does-not-complete)). The `storage` route makes one atomic write and has nothing to undo. |
 | Restore | Writes a record back as OSDU held it at an earlier version, for a reversal. Only the `storage` route, and the `ddms` route for Wellbore DDMS records under a platform endpoint, can; the others refuse, naming why ([Removal and reversal](removal-and-reversal.md)). |
 

@@ -10,16 +10,22 @@ namespace SqlFlow.Delivery.Engine.Verify;
 
 /// <summary>
 /// What a verify pass found: of the delivered records, how many OSDU holds as the ledger does, drifted or missing; of the
-/// records removed from OSDU, how many are gone from it and how many it still holds; and how many could not be read.
+/// records removed from OSDU, how many are gone from it and how many it still holds; and how many could not be read. A pass
+/// that read content back (osdu/docs/reference/concepts/content-verification.md) also counts the records whose content it
+/// compared, those of them whose content differs from what was sent (counted among the drifted), and those it could not
+/// compare.
 /// </summary>
-public sealed record VerifySummary(int Checked, int Matched, int Drifted, int Missing, int Errors, int Gone = 0, int Served = 0)
+public sealed record VerifySummary(
+    int Checked, int Matched, int Drifted, int Missing, int Errors, int Gone = 0, int Served = 0, int ContentCompared = 0, int ContentDiffers = 0, int ContentNotCompared = 0)
 {
     /// <summary>Whether the pass changed nothing: it found no record to check.</summary>
     public bool Idle => Checked == 0;
 
     public override string ToString()
         => $"{Checked} checked: {Matched} match, {Drifted} drifted, {Missing} missing, {Errors} errors"
-            + (Gone + Served == 0 ? string.Empty : $"; of those removed from OSDU, {Gone} gone and {Served} still in OSDU");
+            + (Gone + Served == 0 ? string.Empty : $"; of those removed from OSDU, {Gone} gone and {Served} still in OSDU")
+            + (ContentCompared + ContentNotCompared == 0 ? string.Empty
+                : $"; content read back of {ContentCompared}: {ContentDiffers} differ from what was sent, and {ContentNotCompared} could not be compared");
 }
 
 /// <summary>
@@ -63,18 +69,21 @@ public sealed class Verifier
     /// The target state a verify of <paramref name="record"/> takes: all of it for a protocol that finds records by it, and
     /// otherwise only what a hash of the owned content needs, which spares parsing it for every record of a large pass.
     /// </summary>
-    private IReadOnlyDictionary<string, string>? StateFor(RecordState record)
-        => _protocol.VerifiesWithTargetState ? JsonMerge.ToValues(record.TargetStateJson) : Protocols.OwnedContent.StateOf(record.TargetStateJson);
+    private IReadOnlyDictionary<string, string>? StateFor(RecordState record, bool content)
+        => content || _protocol.VerifiesWithTargetState ? JsonMerge.ToValues(record.TargetStateJson) : Protocols.OwnedContent.StateOf(record.TargetStateJson);
 
     /// <summary>
     /// Verifies up to <paramref name="max"/> delivered or removed records (those not verified within
     /// <paramref name="notVerifiedWithin"/>, or the named <paramref name="keys"/>); with <paramref name="reconcile"/> each
     /// delivered one found drifted or missing is marked for redelivery and named under <paramref name="activityId"/>, the
     /// activity that records the pass, when given. A removed record is only checked: one OSDU still holds is reported, never
-    /// written to.
+    /// written to. With <paramref name="content"/>, each delivered record OSDU holds at the version the ledger knows has its
+    /// content read back and compared with what was sent (<see cref="IDeliveryProtocol.CheckContentAsync"/>): one whose
+    /// content differs is drifted, and the ledger keeps what was compared and what differs as the record's verify detail.
     /// </summary>
     public async Task<VerifySummary> RunAsync(
-        int max, TimeSpan? notVerifiedWithin, bool reconcile, IReadOnlyList<DeliveryKey>? keys = null, long? activityId = null, CancellationToken ct = default)
+        int max, TimeSpan? notVerifiedWithin, bool reconcile, IReadOnlyList<DeliveryKey>? keys = null, long? activityId = null, bool content = false,
+        CancellationToken ct = default)
     {
         var now = _time.GetUtcNow().UtcDateTime;
         var before = notVerifiedWithin is { } window ? now - window : (DateTime?)null;
@@ -92,6 +101,9 @@ public sealed class Verifier
         var errors = 0;
         var gone = 0;
         var served = 0;
+        var contentCompared = 0;
+        var contentDiffers = 0;
+        var contentNotCompared = 0;
         var removedCount = records.Count(r => r.Status == RecordStatus.Deleted);
         var settled = 0;
         var progressGate = new Lock();
@@ -104,9 +116,10 @@ public sealed class Verifier
         // that cannot batch reports one and this chunks to one, which is the same walk as before.
         var chunks = records.Chunk(Math.Max(1, _protocol.MaxVerifyBatch)).ToList();
         _logger.LogInformation(
-            "Verifying {Count} record(s) against OSDU, {Removed} of them removed from it, in {Reads} read(s) of up to {Batch}, {Concurrency} at a time{Reconcile}.",
+            "Verifying {Count} record(s) against OSDU, {Removed} of them removed from it, in {Reads} read(s) of up to {Batch}, {Concurrency} at a time{Reconcile}{Content}.",
             records.Count, removedCount, chunks.Count, Math.Max(1, _protocol.MaxVerifyBatch), Math.Max(1, _flow.Parallelism.RecordsAtOnce),
-            reconcile ? ", reconciling what drifted" : string.Empty);
+            reconcile ? ", reconciling what drifted" : string.Empty,
+            content ? ", reading back the content of each record OSDU holds at the version the ledger knows" : string.Empty);
         var tasks = chunks.Select(async chunk =>
         {
             // The gate covers the read and the ledger writes that follow it, so concurrency bounds what this pass
@@ -118,7 +131,7 @@ public sealed class Verifier
                 try
                 {
                     results = await _protocol.VerifyBatchAsync(
-                        chunk.Select(r => new VerifyRequest(r.TargetId!, r.TargetVersion, StateFor(r))).ToList(), ct).ConfigureAwait(false);
+                        chunk.Select(r => new VerifyRequest(r.TargetId!, r.TargetVersion, StateFor(r, content))).ToList(), ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is SqlFlowException or HttpRequestException)
                 {
@@ -131,7 +144,10 @@ public sealed class Verifier
 
                 for (var i = 0; i < chunk.Length; i++)
                 {
-                    await SettleAsync(chunk[i], results[i], reconcile).ConfigureAwait(false);
+                    var (result, detail) = content && chunk[i].Status == RecordStatus.Delivered && results[i].Outcome == VerifyOutcome.Match
+                        ? await ReadContentAsync(chunk[i], results[i]).ConfigureAwait(false)
+                        : (results[i], results[i].Detail);
+                    await SettleAsync(chunk[i], result, reconcile, detail).ConfigureAwait(false);
                 }
 
                 ReportProgress(Interlocked.Add(ref settled, chunk.Length));
@@ -143,7 +159,7 @@ public sealed class Verifier
         });
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        var summary = new VerifySummary(records.Count, matched, drifted, missing, errors, gone, served);
+        var summary = new VerifySummary(records.Count, matched, drifted, missing, errors, gone, served, contentCompared, contentDiffers, contentNotCompared);
         _logger.LogInformation("Verify: {Summary}.", summary);
         await _listener.OnEventAsync(new DeliveryEvent
         {
@@ -188,10 +204,46 @@ public sealed class Verifier
                 done, records.Count, Volatile.Read(ref matched), Volatile.Read(ref drifted), Volatile.Read(ref missing), Volatile.Read(ref errors));
         }
 
+        // The content of a record OSDU holds at the version the ledger knows, read back and compared with what was sent: the
+        // record is drifted when it differs, and the check's line is its detail either way. A read that fails leaves the
+        // version's match standing and says the content could not be compared, never that it matched.
+        async Task<(VerifyResult Result, string? Detail)> ReadContentAsync(RecordState record, VerifyResult matched)
+        {
+            ContentCheck check;
+            try
+            {
+                var delivered = record.RenderPaths is { } text ? SqlFlow.Delivery.Planning.RenderPaths.DecodeText(text, out _) : null;
+                check = await _protocol.CheckContentAsync(
+                    new ContentCheckRequest(record.TargetId!, record.TargetVersion, StateFor(record, content: true), delivered), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is SqlFlowException or HttpRequestException or IOException or InvalidDataException)
+            {
+                var message = HeaderRedaction.RedactMessage(ex.Message);
+                _logger.LogWarning("The content of {SourceKey} ({TargetId}) could not be read back: {Message}", record.SourceKey, record.TargetId, message);
+                check = ContentCheck.NotCheckedBecause($"it could not be read back ({message})");
+            }
+
+            switch (check.Outcome)
+            {
+                case ContentCheckOutcome.Differs:
+                    Interlocked.Increment(ref contentCompared);
+                    Interlocked.Increment(ref contentDiffers);
+                    // Logged as the drift it is, with the line, when the record settles.
+                    var line = check.Describe();
+                    return (matched with { Outcome = VerifyOutcome.Drifted, Detail = line }, line);
+                case ContentCheckOutcome.Same:
+                    Interlocked.Increment(ref contentCompared);
+                    return (matched, check.Describe());
+                default:
+                    Interlocked.Increment(ref contentNotCompared);
+                    return (matched, check.Describe());
+            }
+        }
+
         // What one record's result means for the counters, the ledger and the listener. A removed record is expected to be
         // gone: OSDU holding nothing at its id is the removal standing, and OSDU holding a record there is the drift; it is
         // never reconciled, which would write to OSDU what the ledger says is out of it.
-        async Task SettleAsync(RecordState record, VerifyResult answer, bool reconciling)
+        async Task SettleAsync(RecordState record, VerifyResult answer, bool reconciling, string? detail)
         {
             var removed = record.Status == RecordStatus.Deleted;
             var result = !removed ? answer : answer.Outcome switch
@@ -231,7 +283,8 @@ public sealed class Verifier
             if (result.Outcome != VerifyOutcome.Error)
             {
                 await _ledger.RecordVerifyAsync(
-                    _flow.Id, record.DeliveryKey, result.Outcome, result.ObservedVersion, _time.GetUtcNow().UtcDateTime, reconciling, activityId, CancellationToken.None).ConfigureAwait(false);
+                    _flow.Id, record.DeliveryKey, result.Outcome, result.ObservedVersion, _time.GetUtcNow().UtcDateTime, reconciling, activityId, detail, CancellationToken.None)
+                    .ConfigureAwait(false);
             }
 
             if (result.Outcome is VerifyOutcome.Drifted or VerifyOutcome.Missing or VerifyOutcome.Served)

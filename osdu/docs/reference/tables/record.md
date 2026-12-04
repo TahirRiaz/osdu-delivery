@@ -92,6 +92,7 @@ this table through its status indexes on every call; nothing keeps a running tot
 | `LastDeliveredUtc` | `datetime2` | yes | When a try last delivered the record. |
 | `LastVerifiedUtc` | `datetime2` | yes | When a verify run last compared the record with what OSDU holds, or checked a removed record to be gone from it. |
 | `LastVerifyOutcome` | `nvarchar(16)` | yes | That comparison's outcome: `match`, `drifted`, `missing` or `error`; for a record removed from OSDU, `gone` (OSDU holds no record at its id) or `served` (it still holds one), or `error`. |
+| `LastVerifyDetail` | `nvarchar(2000)` | yes | What that comparison found beyond its outcome, at most 2,000 characters: the version OSDU holds when it drifted, or, for a verify that read the content back, what it compared and each path of the document or part of the content that differs from what was sent, never a value ([Content verification](../concepts/content-verification.md)); null when it found nothing to say. Added by migration `RecordVerifyDetail`. |
 | `LeaseOwner` | `nvarchar(200)` | yes | The token of the lease the record is being delivered under ([`osdu.Lease`](lease.md)), set when a worker claims it and cleared when the lease applies its outcome or hands it back. The lease holds the expiry. |
 | `LastSubmissionId` | `uniqueidentifier` | yes | The submission that last staged work for the record ([`osdu.Submission`](submission.md)). |
 | `AttemptCount` | `int` | no | The tries made for the pending work; reset when new work is queued. |

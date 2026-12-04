@@ -374,6 +374,7 @@ internal static partial class SqlServerLedgerBulk
             [LastDeliveredUtc] = CASE WHEN s.[Promote] = 1 AND s.[NothingSent] = 0 THEN s.[AtUtc] ELSE r.[LastDeliveredUtc] END,
             [LastVerifiedUtc] = CASE WHEN s.[Promote] = 1 AND s.[NothingSent] = 0 THEN NULL ELSE r.[LastVerifiedUtc] END,
             [LastVerifyOutcome] = CASE WHEN s.[Promote] = 1 AND s.[NothingSent] = 0 THEN NULL ELSE r.[LastVerifyOutcome] END,
+            [LastVerifyDetail] = CASE WHEN s.[Promote] = 1 AND s.[NothingSent] = 0 THEN NULL ELSE r.[LastVerifyDetail] END,
             [PendingDocumentRef] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN NULL ELSE r.[PendingDocumentRef] END,
             [WorkBatch] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN NULL ELSE r.[WorkBatch] END,
             [PendingMetadata] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN CAST(0 AS bit) ELSE r.[PendingMetadata] END,

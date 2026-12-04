@@ -298,6 +298,7 @@ public sealed partial class OsduLedger
                 entity.PendingSourceFingerprint = null;
                 entity.LastVerifiedUtc = nowUtc;
                 entity.LastVerifyOutcome = null;
+                entity.LastVerifyDetail = null;
                 entity.PlanRequestedUtc = nowUtc;
                 entity.LastError = note.Length <= 2000 ? note : note[..2000];
                 entity.UpdatedUtc = nowUtc;

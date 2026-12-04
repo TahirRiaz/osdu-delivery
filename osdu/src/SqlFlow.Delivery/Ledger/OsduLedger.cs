@@ -224,6 +224,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         entity.LastVerifiedUtc = null;
         entity.HeldSteps = null;
         entity.LastVerifyOutcome = null;
+        entity.LastVerifyDetail = null;
         entity.LeaseOwner = null;
         entity.NextAttemptUtc = null;
         entity.AttemptCount = 0;
@@ -362,6 +363,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         LastDeliveredUtc = r.LastDeliveredUtc,
         LastVerifiedUtc = r.LastVerifiedUtc,
         LastVerifyOutcome = StatusText.ToVerifyOutcome(r.LastVerifyOutcome),
+        LastVerifyDetail = r.LastVerifyDetail,
         LeaseOwner = r.LeaseOwner,
         LastSubmissionId = r.LastSubmissionId,
         AttemptCount = r.AttemptCount,

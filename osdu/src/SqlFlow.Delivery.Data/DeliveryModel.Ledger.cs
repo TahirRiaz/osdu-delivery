@@ -87,6 +87,7 @@ public static partial class DeliveryModel
             e.Property(r => r.IncompleteMissing).HasMaxLength(MaxIncompleteMissingLength);
             e.Property(r => r.Status).HasMaxLength(16).IsRequired();
             e.Property(r => r.LastVerifyOutcome).HasMaxLength(16);
+            e.Property(r => r.LastVerifyDetail).HasMaxLength(DeliveryRecord.MaxLastVerifyDetailLength);
             e.Property(r => r.LeaseOwner).HasMaxLength(200);
             e.Property(r => r.LastError).HasMaxLength(2000);
             e.Property(r => r.PendingSourceFingerprint).HasMaxLength(200);

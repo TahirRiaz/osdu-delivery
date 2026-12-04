@@ -40,6 +40,8 @@ export interface DeliveryRecord {
   lastDeliveredUtc: string | null;
   lastVerifiedUtc: string | null;
   lastVerifyOutcome: DeliveryVerifyOutcome | null;
+  /** What the last verify found beyond its outcome: what a content check compared and what differs, never a value. */
+  lastVerifyDetail?: string | null;
   leaseOwner: string | null;
   leaseExpiresUtc: string | null;
   lastSubmissionId: string | null;

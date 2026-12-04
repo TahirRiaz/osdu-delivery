@@ -83,6 +83,54 @@ public sealed class VerifyReconcileTests : IDisposable
     }
 
     [Fact]
+    public async Task A_verify_that_reads_content_back_finds_a_record_whose_version_matched_drifted_keeps_what_differs_and_reconciles_it()
+    {
+        var tables = await SampleEstate.BuildAsync(_root, Now.AddMinutes(-5), time: _clock);
+        var ledger = _db.Ledger(_clock);
+        var protocol = new FakeProtocol();
+        var engine = Samples.Engine(ledger, _clock, sources: tables) with { Protocols = new FakeProtocolFactory(protocol) };
+        using var runtime = await FlowRuntime.CreateAsync(engine, Samples.LocalFlow(_root), SampleEstate.Values);
+        await ledger.RegisterAsync(runtime.Flow);
+        runtime.RunId = Guid.CreateVersion7();
+        await runtime.RunAsync(force: false);
+        var changed = (await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(0)))!.TargetId!;
+        var unread = (await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(1)))!.TargetId!;
+
+        // Every version matches; one record's content differs, one cannot be compared, the rest hold as sent.
+        protocol.CheckContentWith = request => request.TargetId == changed
+            ? ContentCheck.Differs(["bulk: column GR: its 10 value(s) differ from those sent"], ["document", "bulk"])
+            : request.TargetId == unread
+                ? ContentCheck.NotCheckedBecause("it could not be read back (HTTP 503)")
+                : ContentCheck.Same(["document", "bulk"]);
+        var summary = await runtime.VerifyAsync(100, null, reconcile: true, content: true);
+
+        Assert.Equal((LogCount, 1, LogCount - 1), (summary.Checked, summary.Drifted, summary.Matched));
+        Assert.Equal((LogCount - 1, 1, 1), (summary.ContentCompared, summary.ContentDiffers, summary.ContentNotCompared));
+        Assert.Equal(LogCount, protocol.ContentChecks.Count);
+        Assert.All(protocol.ContentChecks, request => Assert.NotNull(request.Delivered));
+        Assert.Contains("content read back of", summary.ToString(), StringComparison.Ordinal);
+
+        var differs = (await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(0)))!;
+        Assert.Equal(VerifyOutcome.Drifted, differs.LastVerifyOutcome);
+        Assert.Equal("content differs from what was sent: bulk: column GR: its 10 value(s) differ from those sent", differs.LastVerifyDetail);
+        Assert.NotNull(differs.PlanRequestedUtc);
+
+        var notCompared = (await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(1)))!;
+        Assert.Equal(VerifyOutcome.Match, notCompared.LastVerifyOutcome);
+        Assert.Equal("content not checked: it could not be read back (HTTP 503)", notCompared.LastVerifyDetail);
+        Assert.Null(notCompared.PlanRequestedUtc);
+
+        var same = (await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(2)))!;
+        Assert.Equal((VerifyOutcome.Match, "content as sent (document, bulk)"), (same.LastVerifyOutcome!.Value, same.LastVerifyDetail));
+
+        // A verify of versions alone reads nothing back and clears what the last content check said.
+        protocol.ContentChecks.Clear();
+        await runtime.VerifyAsync(100, null, reconcile: false);
+        Assert.Empty(protocol.ContentChecks);
+        Assert.Null((await ledger.GetRecordAsync(runtime.Flow.Id, SampleEstate.Key(2)))!.LastVerifyDetail);
+    }
+
+    [Fact]
     public async Task A_verify_without_reconcile_records_the_drift_and_asks_for_nothing()
     {
         var tables = await SampleEstate.BuildAsync(_root, Now.AddMinutes(-5), time: _clock);

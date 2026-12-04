@@ -395,6 +395,18 @@ public sealed class OsduRecordProtocol : IDeliveryProtocol
     public Task<JsonObject?> ReadAsync(string targetId, CancellationToken ct = default)
         => RecordWriter.ReadAsync(_client, _options.VerifyPath ?? DefaultVerifyPath, targetId, ct);
 
+    /// <summary>
+    /// The storage route writes a record and nothing beside it, so its content is its document: the record OSDU holds,
+    /// compared path by path with the one delivered, the data keys a delivery carries forward from what OSDU held left out
+    /// (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var held = await ReadAsync(request.TargetId, ct).ConfigureAwait(false);
+        return ContentCheck.Of([HeldDocument.Compare(held, request.Delivered, OwnedContent.WrittenPaths(request.TargetState, _options.PreserveDataKeys))]);
+    }
+
     public Task<IReadOnlyList<long>?> VersionsAsync(string targetId, CancellationToken ct = default)
         => RecordWriter.VersionsAsync(_client, _options.VerifyPath ?? DefaultVerifyPath, targetId, ct);
 

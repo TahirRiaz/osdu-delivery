@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -315,7 +316,7 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
 
         if (path.StartsWith(DdmsRoot + "/", StringComparison.Ordinal))
         {
-            return Ddms(method, path[DdmsRoot.Length..], bytes, body);
+            return Ddms(method, path[DdmsRoot.Length..], bytes, body, uri);
         }
 
         if (path.StartsWith(WellDeliveryRoot + "/", StringComparison.Ordinal))
@@ -863,7 +864,7 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
     /// The Wellbore DDMS v3 calls the routes make: records written and read through a collection, bulk data written in one
     /// request (which sets the record's bulk link and gives it a new version), its description read back, and deletes.
     /// </summary>
-    private HttpResponseMessage Ddms(string method, string path, byte[] bytes, string? body)
+    private HttpResponseMessage Ddms(string method, string path, byte[] bytes, string? body, Uri uri)
     {
         if (path == "/about" && method == "GET")
         {
@@ -943,9 +944,22 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
 
             if (method == "GET")
             {
-                return Bulk.ContainsKey(recordId)
-                    ? Json(HttpStatusCode.OK, new JsonObject { ["numberOfRows"] = 1, ["columns"] = new JsonArray("MD", "GR") })
-                    : Error(HttpStatusCode.NotFound, "no bulk data");
+                if (!Bulk.TryGetValue(recordId, out var stored))
+                {
+                    return Error(HttpStatusCode.NotFound, "no bulk data");
+                }
+
+                // describe=true answers what the bulk holds; a plain read answers the bulk itself, as the service returns it
+                // (osdu/specs/wellbore-ddms/INTEGRATION.md, GET /{record_id}/data), in the form it was written in.
+                if (HttpUtility.ParseQueryString(uri.Query)["describe"] == "true")
+                {
+                    return Json(HttpStatusCode.OK, new JsonObject { ["numberOfRows"] = 1, ["columns"] = new JsonArray("MD", "GR") });
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(stored) { Headers = { ContentType = new MediaTypeHeaderValue(stored is [(byte)'{', ..] or [(byte)'[', ..] ? "application/json" : "application/x-parquet") } },
+                };
             }
         }
 
@@ -1260,6 +1274,14 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
         if (parts.Length == (typed ? 4 : 3) && parts[2] == "data" && method == "POST")
         {
             return RafsContentWrite(collection, recordId, typed ? parts[3] : collection, query["content_schema_version"], bytes, request);
+        }
+
+        // A content read answers the table as it was written, parquet or JSON (osdu/specs/rafs-ddms/INTEGRATION.md section 5.2).
+        if (parts.Length == (typed ? 4 : 3) && parts[2] == "data" && method == "GET")
+        {
+            return RafsContent.TryGetValue(recordId + "|" + (typed ? parts[3] : collection), out var content)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content.Bytes) { Headers = { ContentType = new MediaTypeHeaderValue(content.MediaType) } } }
+                : RafsError(HttpStatusCode.NotFound, "No content found");
         }
 
         return RafsError(HttpStatusCode.NotFound, "Not Found");

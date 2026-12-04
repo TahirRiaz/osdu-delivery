@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A verify reads a record's content back and names what differs from what was sent.** A verify compared versions only,
+  so a record OSDU held at the version a delivery made but not as it was sent passed. With `content` in its payload
+  (`sqlflow run <flow> --operation verify --payload '{"content":true}'`), and always from a record's **Verify** in the GUI,
+  it reads back each record's document, compared path by path with what was delivered, and what its route delivered
+  beside it: a Wellbore DDMS log's bulk data, RAFS's content tables, a Seismic Store dataset's objects (downloaded with
+  the service's read credential) and an ETP object with its arrays, each compared with a digest its delivery recorded. A
+  record whose content differs is `drifted`; the ledger keeps what was compared and what differs, never a value
+  (`osdu.Record.LastVerifyDetail`), shown by `sqlflow records show`, the API's `lastVerifyDetail` and the GUI's verify
+  badge ([content verification](osdu/docs/reference/concepts/content-verification.md)).
 - **A flow's Issues tab lists what a check finds wrong with records it delivered anyway.** In the default
   `validation.mode: report` a delivery sends a record that breaks its schema, and an assertion that reports lets its record
   through, so the Issues tab, which listed only blocked records, missed what a mapping's data check finds. The ledger now

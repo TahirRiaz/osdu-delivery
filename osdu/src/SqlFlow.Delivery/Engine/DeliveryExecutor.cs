@@ -485,9 +485,12 @@ public sealed class DeliveryExecutor : IFlowDocumentExecutor
 
             case DeliveryOperations.Verify:
                 var reconcile = flow.Verify.Reconcile;
-                var summary = await runtime.VerifyAsync(VerifyBatch, payload.Force ? null : VerifyInterval, reconcile, keys.Count == 0 ? null : keys, ct).ConfigureAwait(false);
+                var summary = await runtime.VerifyAsync(VerifyBatch, payload.Force ? null : VerifyInterval, reconcile, keys.Count == 0 ? null : keys, payload.Content, ct)
+                    .ConfigureAwait(false);
                 LogOutcome(log, $"verify: {summary}");
-                return new VerifyRunOutcome(operation, summary.Checked, summary.Matched, summary.Drifted, summary.Missing, summary.Errors, reconcile);
+                return new VerifyRunOutcome(
+                    operation, summary.Checked, summary.Matched, summary.Drifted, summary.Missing, summary.Errors, reconcile, summary.Gone, summary.Served,
+                    payload.Content, summary.ContentCompared, summary.ContentDiffers, summary.ContentNotCompared);
 
             default:
                 throw new SqlFlowException($"'{operation}' is not an operation of a delivery flow.");
@@ -1174,8 +1177,14 @@ public sealed record UndoRunOutcome(string Operation, int Records, int Removed, 
     public UndoSummary ToSummary() => new(Records, Removed, Restored, Gone, Kept, Superseded, Failed);
 }
 
-/// <summary>The <c>result</c> of a verify run.</summary>
-public sealed record VerifyRunOutcome(string Operation, int Checked, int Matched, int Drifted, int Missing, int Errors, bool Reconcile);
+/// <summary>
+/// The <c>result</c> of a verify run: what it compared and found, of the records removed from OSDU how many are gone and how
+/// many it still holds, and, when it read content back (<c>content</c>), of how many records it compared the content, how
+/// many of those differ from what was sent and how many it could not compare.
+/// </summary>
+public sealed record VerifyRunOutcome(
+    string Operation, int Checked, int Matched, int Drifted, int Missing, int Errors, bool Reconcile, int Gone = 0, int Served = 0, bool Content = false,
+    int ContentCompared = 0, int ContentDiffers = 0, int ContentNotCompared = 0);
 
 /// <summary>
 /// The <c>result</c> of a sync run: what it compared, what it consolidated, and the first source keys of the rows it did not

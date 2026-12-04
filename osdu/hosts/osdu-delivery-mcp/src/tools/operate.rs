@@ -159,10 +159,7 @@ It reads no records and writes nothing to OSDU; the probe is recorded in the aud
     }
 
     #[tool(
-        description = "Queue a verify run for one record (operator action): a node compares what OSDU holds with what the \
-ledger delivered and records the outcome on the record; a difference is drift. Returns the run id: poll get_run, \
-then read delivery_record (lastVerifiedUtc, lastVerifyOutcome). Use it when asked whether OSDU still holds what was \
-delivered. To verify a whole flow, use trigger_run with operation=\"verify\"."
+        description = "Queue a verify run for one record (operator action): a node reads back the record and its content, \ncompares them with what was sent and records the outcome; a difference is drift. Returns the run id: poll get_run, then \nread delivery_record (lastVerifyOutcome, lastVerifyDetail). Use it when asked whether OSDU still holds what was \ndelivered. For a whole flow, use trigger_run with operation=\"verify\"."
     )]
     async fn delivery_verify_record(&self, Parameters(i): Parameters<RecordRefInput>) -> String {
         use routes::delivery_verify_record as route;

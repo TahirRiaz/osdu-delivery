@@ -294,6 +294,121 @@ internal sealed class SeismicStoreShape(DdmsShapeContext context) : IDdmsShape
         => RecordWriter.ReadAsync(_client, RouteOf(paths).RecordPath, targetId, ct);
 
     /// <summary>
+    /// The record's document, compared path by path with the one delivered, the file locations the route and Seismic Store
+    /// write (<c>FileCollectionPath</c>, <c>FileSourceInfos</c>) left out; the dataset, as Seismic Store describes it, against
+    /// the size, object count and MD5 the delivery uploaded; and the dataset's objects, downloaded with the service's read
+    /// credential and compared by size and, for a dataset of one file, by the MD5 of every byte
+    /// (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public async Task<ContentCheck> CheckContentAsync(DdmsRecordPaths paths, ContentCheckRequest request, JsonObject? held, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(request);
+        var written = new List<string> { "data.DatasetProperties.FileCollectionPath", "data.DatasetProperties.FileSourceInfos" };
+        written.AddRange(OwnedContent.WrittenPaths(request.TargetState, _options.PreserveDataKeys));
+        var parts = new List<ContentPart> { HeldDocument.Compare(held, request.Delivered, written) };
+        if (held is null)
+        {
+            return ContentCheck.Of(parts);
+        }
+
+        var route = RouteOf(paths);
+        var state = request.TargetState ?? new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!state.TryGetValue(SizeKey, out var sentSizeText) || !long.TryParse(sentSizeText, NumberStyles.None, CultureInfo.InvariantCulture, out var sentSize))
+        {
+            parts.Add(ContentPart.NotCompared("files", "its delivery recorded no upload of the dataset's files"));
+            return ContentCheck.Of(parts);
+        }
+
+        var dataset = DatasetOf(route, request.TargetId);
+        var found = await GetDatasetAsync(route, dataset, ct).ConfigureAwait(false);
+        var described = new List<string>();
+        if (DatasetProblem(dataset, found, request.TargetId) is { } problem)
+        {
+            described.Add(problem);
+        }
+        else if (found is { } stored && stored.TryGetProperty("filemetadata", out var meta) && meta.ValueKind == JsonValueKind.Object)
+        {
+            if (meta.TryGetProperty("size", out var size) && size.TryGetInt64(out var heldSize) && heldSize != sentSize)
+            {
+                described.Add($"Seismic Store describes {heldSize.ToString(CultureInfo.InvariantCulture)} byte(s), {sentSize.ToString(CultureInfo.InvariantCulture)} were sent");
+            }
+
+            if (state.TryGetValue(Md5Key, out var sentMd5) && meta.TryGetProperty("md5Checksum", out var md5) && md5.GetString() is { Length: > 0 } heldMd5
+                && !string.Equals(heldMd5, sentMd5, StringComparison.OrdinalIgnoreCase))
+            {
+                described.Add("Seismic Store keeps another MD5 than that of the file sent");
+            }
+        }
+
+        parts.Add(ContentPart.Compared("dataset", described));
+        if (described.Count > 0)
+        {
+            return ContentCheck.Of(parts);
+        }
+
+        parts.AddRange(await FilePartsAsync(route, dataset, state, sentSize, ct).ConfigureAwait(false));
+        return ContentCheck.Of(parts);
+    }
+
+    /// <summary>
+    /// The dataset's objects as the store holds them: each downloaded with the service's read credential, their sizes summed
+    /// against the bytes sent and, for a dataset of one file (whose MD5 the delivery recorded), their bytes hashed in order.
+    /// </summary>
+    private async Task<IReadOnlyList<ContentPart>> FilePartsAsync(
+        DdmsRoute route, SeismicDataset dataset, IReadOnlyDictionary<string, string> state, long sentSize, CancellationToken ct)
+    {
+        var keys = state.GetValueOrDefault(LayoutKey) switch
+        {
+            ChunkLayout when int.TryParse(state.GetValueOrDefault(ObjectsKey), NumberStyles.None, CultureInfo.InvariantCulture, out var count)
+                => Enumerable.Range(0, count).Select(i => i.ToString(CultureInfo.InvariantCulture)).ToList(),
+            FileLayout when state.GetValueOrDefault(NamesKey) is { Length: > 0 } names => names.Split('/').ToList(),
+            _ => null,
+        };
+        if (keys is null || state.GetValueOrDefault(LocationKey) is not { Length: > 0 } location)
+        {
+            return [ContentPart.NotCompared("files", "its delivery recorded no object layout or location for the dataset (its names were too many to record)")];
+        }
+
+        var settings = Settings(route);
+        var provider = settings.Provider ?? ProviderOf(state.GetValueOrDefault(ProviderKey)) ?? await ServiceProviderAsync(route, ct).ConfigureAwait(false);
+        var store = await StoreAsync(route, settings, dataset, provider, location, read: true, ct).ConfigureAwait(false);
+        using var md5 = IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        long bytes = 0;
+        var missing = new List<string>();
+        foreach (var key in keys)
+        {
+            if (await store.GetAsync(key, ct).ConfigureAwait(false) is not { } body)
+            {
+                missing.Add(key);
+                continue;
+            }
+
+            bytes += body.Length;
+            md5.AppendData(body);
+        }
+
+        var differences = new List<string>();
+        if (missing.Count > 0)
+        {
+            differences.Add($"the store holds no object {string.Join(", ", missing.Take(10))}{(missing.Count > 10 ? $" and {missing.Count - 10} more" : string.Empty)}");
+        }
+        else if (bytes != sentSize)
+        {
+            differences.Add($"the store holds {bytes.ToString(CultureInfo.InvariantCulture)} byte(s), {sentSize.ToString(CultureInfo.InvariantCulture)} were sent");
+        }
+        else if (state.TryGetValue(Md5Key, out var sentMd5) && !string.Equals(Convert.ToHexStringLower(md5.GetHashAndReset()), sentMd5, StringComparison.OrdinalIgnoreCase))
+        {
+            differences.Add($"the bytes the store holds differ from the file sent (another MD5 over the same {bytes.ToString(CultureInfo.InvariantCulture)} byte(s))");
+        }
+
+        var files = ContentPart.Compared("files", differences);
+        return state.ContainsKey(Md5Key) || differences.Count > 0
+            ? [files]
+            : [files, ContentPart.NotCompared("file bytes", "a dataset of several files is compared by its objects and sizes; its delivery records an MD5 for a dataset of one file only")];
+    }
+
+    /// <summary>
     /// The reversible scope soft-deletes the record in Storage and leaves the dataset, which Seismic Store cannot delete
     /// reversibly; the history scope purges the record's earlier versions. Everything deletes the dataset and its files
     /// (<c>DELETE /dataset/...</c>), then purges the record, which the dataset's delete leaves (section 6.3); it is refused on
@@ -1181,10 +1296,14 @@ internal sealed class SeismicStoreShape(DdmsShapeContext context) : IDdmsShape
         }
     }
 
-    /// <summary>Upload credentials for the dataset (<c>GET /utility/upload-connection-string?sdpath=</c>).</summary>
-    private async Task<SeismicCredential> CredentialAsync(DdmsRoute route, SeismicDataset dataset, CancellationToken ct)
+    /// <summary>
+    /// Credentials for the dataset's objects: to write them (<c>GET /utility/upload-connection-string?sdpath=</c>), or, with
+    /// <paramref name="read"/>, to read them (<c>download-connection-string</c>, authorized against the subproject's viewers).
+    /// </summary>
+    private async Task<SeismicCredential> CredentialAsync(DdmsRoute route, SeismicDataset dataset, CancellationToken ct, bool read = false)
     {
-        var url = OsduHttpClient.WithQuery(_client.Url(route.Service.Root + "/utility/upload-connection-string"), "sdpath", dataset.SdPath);
+        var use = read ? "download" : "upload";
+        var url = OsduHttpClient.WithQuery(_client.Url(route.Service.Root + $"/utility/{use}-connection-string"), "sdpath", dataset.SdPath);
         var result = await _client.SendJsonAsync(HttpMethod.Get, url, null, null, ct).ConfigureAwait(false);
         JsonElement answered;
         try
@@ -1194,22 +1313,25 @@ internal sealed class SeismicStoreShape(DdmsShapeContext context) : IDdmsShape
         }
         catch (JsonException ex)
         {
-            throw new DeliveryException($"{DdmsRouting.Describe(route.Service)} answered the upload credentials of {dataset.SdPath} with a body that is not JSON.", ex);
+            throw new DeliveryException($"{DdmsRouting.Describe(route.Service)} answered the {use} credentials of {dataset.SdPath} with a body that is not JSON.", ex);
         }
 
         var type = Text(answered, "token_type");
         var token = Text(answered, "access_token");
         return type is null || token is null
-            ? throw new DeliveryException($"{DdmsRouting.Describe(route.Service)} answered the upload credentials of {dataset.SdPath} without a token and its type.")
+            ? throw new DeliveryException($"{DdmsRouting.Describe(route.Service)} answered the {use} credentials of {dataset.SdPath} without a token and its type.")
             : new SeismicCredential(type, token);
     }
 
-    private async Task<SeismicObjectStore> StoreAsync(Attempt attempt, DdmsProvider provider, string location, CancellationToken ct)
+    private Task<SeismicObjectStore> StoreAsync(Attempt attempt, DdmsProvider provider, string location, CancellationToken ct)
+        => StoreAsync(attempt.Route, attempt.Settings, attempt.Dataset, provider, location, read: false, ct);
+
+    /// <summary>The object store of <paramref name="dataset"/>'s objects at <paramref name="location"/>, with credentials to write them, or with <paramref name="read"/> to read them.</summary>
+    private async Task<SeismicObjectStore> StoreAsync(
+        DdmsRoute route, SeismicStoreSettings settings, SeismicDataset dataset, DdmsProvider provider, string location, bool read, CancellationToken ct)
     {
-        var route = attempt.Route;
-        var dataset = attempt.Dataset;
-        var credential = await CredentialAsync(route, dataset, ct).ConfigureAwait(false);
-        Task<SeismicCredential> Renew(CancellationToken token) => CredentialAsync(route, dataset, token);
+        var credential = await CredentialAsync(route, dataset, ct, read).ConfigureAwait(false);
+        Task<SeismicCredential> Renew(CancellationToken token) => CredentialAsync(route, dataset, token, read);
         if (string.Equals(credential.TokenType, "SasUrl", StringComparison.OrdinalIgnoreCase))
         {
             return provider == DdmsProvider.Azure
@@ -1227,16 +1349,16 @@ internal sealed class SeismicStoreShape(DdmsShapeContext context) : IDdmsShape
             case DdmsProvider.Gc:
                 {
                     var (bucket, prefix) = Split(location, "/");
-                    var endpoint = attempt.Settings.ObjectStore is { } google ? new Uri(google) : new Uri(GoogleStore.DefaultEndpoint);
+                    var endpoint = settings.ObjectStore is { } google ? new Uri(google) : new Uri(GoogleStore.DefaultEndpoint);
                     return new GoogleStore(_client, endpoint, bucket, prefix, credential, Renew);
                 }
 
             case DdmsProvider.Anthos or DdmsProvider.Ibm:
                 {
-                    var endpoint = attempt.Settings.ObjectStore
-                        ?? throw new InvalidOperationException("The object store of an S3 deployment is checked before its credentials are asked for.");
+                    var endpoint = settings.ObjectStore
+                        ?? throw new RecordHeldException($"{DdmsRouting.Describe(route.Service)} runs on {ProviderLabel(provider)}, an S3 store the DDMS does not name; declare objectStore (the store's endpoint) on the DDMS");
                     var (bucket, prefix) = location.Contains("$$", StringComparison.Ordinal) ? Split(location, "$$") : Split(location, "/");
-                    return new S3Store(_client, new Uri(endpoint), bucket, prefix, credential, attempt.Settings.Region, _time, Renew);
+                    return new S3Store(_client, new Uri(endpoint), bucket, prefix, credential, settings.Region, _time, Renew);
                 }
 
             default:

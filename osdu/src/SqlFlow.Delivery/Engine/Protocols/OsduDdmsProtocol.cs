@@ -103,6 +103,18 @@ public sealed class OsduDdmsProtocol : IDeliveryProtocol
         return ShapeOf(paths).VerifyAsync(paths, targetId, expectedVersion, ct);
     }
 
+    /// <summary>
+    /// Reads the record back as <see cref="ReadAsync(string, CancellationToken)"/> does, and has the shape of the DDMS
+    /// serving it compare it, and the data it keeps beside it, with what the record's last delivery sent.
+    /// </summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var paths = _routing.ForRecord(request.TargetId);
+        var held = await ReadAsync(request.TargetId, ct).ConfigureAwait(false);
+        return await ShapeOf(paths).CheckContentAsync(paths, request, held, ct).ConfigureAwait(false);
+    }
+
     public Task<JsonObject?> ReadAsync(string targetId, CancellationToken ct = default)
     {
         if (_routing.StorageReadPath(targetId) is { } storage)

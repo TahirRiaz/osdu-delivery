@@ -119,6 +119,18 @@ public sealed class DeliveryRecord
     public string? LastVerifyOutcome { get; set; }
 
     /// <summary>
+    /// What the last verify found beyond its outcome, at most <see cref="MaxLastVerifyDetailLength"/> characters: the version
+    /// OSDU holds when it drifted, or, for a verify that read the content back, what was compared and each path of the
+    /// document or part of the content that differs from what was sent, never a value
+    /// (osdu/docs/reference/concepts/content-verification.md). Null when it found nothing to say. Added by migration
+    /// <c>RecordVerifyDetail</c>.
+    /// </summary>
+    public string? LastVerifyDetail { get; set; }
+
+    /// <summary>The most characters <see cref="LastVerifyDetail"/> holds.</summary>
+    public const int MaxLastVerifyDetailLength = 2000;
+
+    /// <summary>
     /// The token of the lease the record is being delivered under (<see cref="DeliveryLease"/>), set once when a worker
     /// claims it and cleared when the lease applies its outcome or hands it back. The lease holds the expiry.
     /// </summary>

@@ -38,7 +38,8 @@ public sealed record DeliveryRecordDto(
     string? Partition = null, string? Issue = null, string? ParentId = null, long? ParentVersion = null, long? PendingParentVersion = null,
     string? OccupiedTargetId = null, long? OccupiedTargetVersion = null, bool Adoptable = false, DateTime? AdoptRequestedUtc = null,
     bool Claimed = false, int? RestrictionId = null, DateTime? RestrictedUtc = null,
-    int? IncompleteRestrictionId = null, DateTime? IncompleteSinceUtc = null, IReadOnlyList<string>? IncompleteMissing = null, string? IncompleteGroup = null);
+    int? IncompleteRestrictionId = null, DateTime? IncompleteSinceUtc = null, IReadOnlyList<string>? IncompleteMissing = null, string? IncompleteGroup = null,
+    string? LastVerifyDetail = null);
 
 /// <summary>
 /// The access restriction a record carries (osdu/docs/reference/concepts/access-restriction.md): the registered restriction,
@@ -628,7 +629,9 @@ public static partial class DeliveryEndpoints
         // While OSDU holds it restricted until complete: the restriction its mapping named, since when, what the document OSDU
         // holds goes without (one value to a line, as the ledger keeps it), and the group every record missing the same shares.
         r.IncompleteRestrictionId, r.IncompleteSinceUtc, MissingLines(r.IncompleteMissing),
-        r.IncompleteHash is { } missing ? ProblemSignature.Format(missing) : null);
+        r.IncompleteHash is { } missing ? ProblemSignature.Format(missing) : null,
+        // What the last verify found beyond its outcome: what a content check compared and what differs, never a value.
+        r.LastVerifyDetail);
 
     /// <summary>What a record restricted until complete goes without, one value to a line as the ledger keeps it; null for one that goes without nothing.</summary>
     internal static IReadOnlyList<string>? MissingLines(string? missing)

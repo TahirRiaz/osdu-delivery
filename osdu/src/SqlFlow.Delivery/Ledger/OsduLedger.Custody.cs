@@ -249,6 +249,7 @@ public sealed partial class OsduLedger
                 entity.TargetStateJson = r.TargetStateJson;
                 entity.LastVerifiedUtc = null;
                 entity.LastVerifyOutcome = null;
+                entity.LastVerifyDetail = null;
                 entity.NextAttemptUtc = null;
                 entity.AttemptCount = 0;
                 entity.PendingDocumentRef = null;

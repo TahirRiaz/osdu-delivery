@@ -255,6 +255,61 @@ public class EtpRouteTests : IDisposable
     }
 
     [Fact]
+    public async Task A_content_check_reads_the_object_and_its_array_back_and_names_a_value_or_a_word_changed_in_the_store()
+    {
+        await using var server = new FakeEtpServer();
+        var route = Route(server);
+        var uuid = Guid.NewGuid();
+        var outcome = await route.DeliverAsync(Work(uuid, "Surface", arrayPath: "RESQML/points", arrays: new JsonArray
+        {
+            new JsonObject { ["Path"] = "RESQML/points", ["Type"] = "arrayOfDouble", ["Dimensions"] = new JsonArray { 2, 3 }, ["Values"] = new JsonArray { 1.0, 2.0, 3.0, 4.0, 5.0, 6.0 } },
+        }));
+        Assert.True(outcome.Succeeded, outcome.Failure?.Message);
+        var request = new ContentCheckRequest("dev:etp:1", null, outcome.Returned, null);
+
+        var same = await route.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Same, same.Outcome);
+        Assert.Equal(["object", "arrays"], same.Checked);
+
+        var space = Assert.Single(server.Spaces.Values);
+        var array = space.Arrays["RESQML/points"];
+        space.Arrays["RESQML/points"] = array with { Data = AnyArray.Of(new[] { 1.0, 2.0, 3.0, 4.0, 5.0, 6.5 }) };
+        var (held, stored) = Assert.Single(space.Objects);
+        space.Objects[held] = stored with { Xml = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(stored.Xml).Replace("Surface", "Surfaced", StringComparison.Ordinal)) };
+        var differs = await route.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Differs, differs.Outcome);
+        Assert.Equal(["object: its XML says other than the XML sent", "arrays: array RESQML/points (2 x 3): its 6 value(s) differ from those sent"], differs.Differences);
+
+        space.Arrays.Remove("RESQML/points");
+        var gone = await route.CheckContentAsync(request);
+        Assert.Contains("arrays: array RESQML/points (2 x 3): sent, not held", gone.Differences);
+    }
+
+    [Fact]
+    public async Task A_content_check_reads_an_array_too_large_for_one_message_back_in_slices()
+    {
+        await using var server = new FakeEtpServer { MaxMessageBytes = 70_000 };
+        var route = Route(server);
+        var values = new JsonArray();
+        for (var i = 0; i < 20_000; i++)
+        {
+            values.Add(i * 1.5);
+        }
+
+        var outcome = await route.DeliverAsync(Work(Guid.NewGuid(), "Deep surface", arrayPath: "RESQML/deep", arrays: new JsonArray
+        {
+            new JsonObject { ["Path"] = "RESQML/deep", ["Type"] = "arrayOfDouble", ["Dimensions"] = new JsonArray { 10_000, 2 }, ["Values"] = values },
+        }));
+        Assert.True(outcome.Succeeded, outcome.Failure?.Message);
+
+        var check = await route.CheckContentAsync(new ContentCheckRequest("dev:etp:1", null, outcome.Returned, null));
+
+        Assert.Equal(ContentCheckOutcome.Same, check.Outcome);
+        Assert.True(server.Received.Count(f => f.Body is GetDataSubarrays) > 1, "a 160 kB array is read back in more than one slice of a 70 kB session");
+        Assert.DoesNotContain(server.Received, f => f.Body is GetDataArrays);
+    }
+
+    [Fact]
     public async Task A_delivered_object_verifies_reads_back_and_is_removed_by_the_everything_scope()
     {
         await using var server = new FakeEtpServer();

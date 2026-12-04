@@ -49,7 +49,7 @@ const VERIFY_OUTCOME_TITLES: Record<DeliveryVerifyOutcome, string> = {
   served: "OSDU still holds a record at this id, though the ledger says it was removed.",
 };
 
-export function VerifyOutcomeBadge({ outcome }: { outcome: DeliveryVerifyOutcome | null }) {
+export function VerifyOutcomeBadge({ outcome, detail }: { outcome: DeliveryVerifyOutcome | null; detail?: string | null }) {
   if (outcome === null) {
     return <span className="text-muted-foreground">-</span>;
   }
@@ -60,7 +60,14 @@ export function VerifyOutcomeBadge({ outcome }: { outcome: DeliveryVerifyOutcome
       ? "bg-muted text-muted-foreground"
       : "bg-warning/15 text-warning";
   return (
-    <Badge variant="secondary" className={className} title={VERIFY_OUTCOME_TITLES[outcome]} data-testid="verify-outcome" data-outcome={outcome}>
+    <Badge
+      variant="secondary"
+      className={className}
+      title={detail ? `${VERIFY_OUTCOME_TITLES[outcome]}
+${detail}` : VERIFY_OUTCOME_TITLES[outcome]}
+      data-testid="verify-outcome"
+      data-outcome={outcome}
+    >
       {!verifyOutcomeAgrees(outcome) && outcome !== "error" && <AlertTriangle className="size-3" />}
       {verifyOutcomeLabel(outcome)}
     </Badge>

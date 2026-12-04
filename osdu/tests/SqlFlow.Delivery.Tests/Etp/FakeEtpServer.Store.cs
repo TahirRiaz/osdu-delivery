@@ -80,6 +80,12 @@ internal sealed partial class FakeEtpServer
             case GetDataArrayMetadata metadata:
                 await ArrayMetadataAsync(metadata, frame, peer, ct).ConfigureAwait(false);
                 return true;
+            case GetDataArrays arrays:
+                await GetArraysAsync(arrays, frame, peer, ct).ConfigureAwait(false);
+                return true;
+            case GetDataSubarrays slices:
+                await GetSubarraysAsync(slices, frame, peer, ct).ConfigureAwait(false);
+                return true;
             case GetResources resources:
                 await ResourcesAsync(resources, frame, peer, ct).ConfigureAwait(false);
                 return true;
@@ -629,6 +635,83 @@ internal sealed partial class FakeEtpServer
         }
 
         await peer.SendAsync(new GetDataArrayMetadataResponse { ArrayMetadata = found }, frame.Header.MessageId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The values of each array asked for, as stored; an array never filled, or not held, is an error for its key.</summary>
+    private async Task GetArraysAsync(GetDataArrays request, EtpFrame frame, Peer peer, CancellationToken ct)
+    {
+        var found = new Dictionary<string, DataArray>(StringComparer.Ordinal);
+        var errors = new Dictionary<string, ErrorInfo>(StringComparer.Ordinal);
+        foreach (var (key, uid) in request.DataArrays)
+        {
+            if (Held(uid, errors, key) is { } array)
+            {
+                found[key] = new DataArray { Dimensions = array.Dimensions.ToArray(), Data = array.Data! };
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            await peer.PartlyFailedAsync(frame, errors, ct).ConfigureAwait(false);
+        }
+
+        await peer.SendAsync(new GetDataArraysResponse { DataArrays = found }, frame.Header.MessageId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A slice of each array asked for, along its first dimension: every other dimension is read whole, as a reader that
+    /// splits an array too large for one message asks for it.
+    /// </summary>
+    private async Task GetSubarraysAsync(GetDataSubarrays request, EtpFrame frame, Peer peer, CancellationToken ct)
+    {
+        var found = new Dictionary<string, DataArray>(StringComparer.Ordinal);
+        var errors = new Dictionary<string, ErrorInfo>(StringComparer.Ordinal);
+        foreach (var (key, slice) in request.DataSubarrays)
+        {
+            if (Held(slice.Uid, errors, key) is not { } array)
+            {
+                continue;
+            }
+
+            var starts = slice.Starts.ToArray();
+            var counts = slice.Counts.ToArray();
+            if (starts.Length != array.Dimensions.Count || counts.Length != array.Dimensions.Count
+                || Enumerable.Range(1, array.Dimensions.Count - 1).Any(i => starts[i] != 0 || counts[i] != array.Dimensions[i]))
+            {
+                errors[key] = new ErrorInfo { Code = EtpErrorCodes.NotSupported, Message = "The fake reads slices along the first dimension only." };
+                continue;
+            }
+
+            var row = array.Dimensions.Skip(1).Aggregate(1L, (a, d) => a * d);
+            var dimensions = array.Dimensions.ToArray();
+            dimensions[0] = counts[0];
+            found[key] = new DataArray { Dimensions = dimensions, Data = array.Data!.Slice((int)(starts[0] * row), (int)(counts[0] * row)) };
+        }
+
+        if (errors.Count > 0)
+        {
+            await peer.PartlyFailedAsync(frame, errors, ct).ConfigureAwait(false);
+        }
+
+        await peer.SendAsync(new GetDataSubarraysResponse { DataSubarrays = found }, frame.Header.MessageId, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The array <paramref name="uid"/> names with its values, or null with the error for <paramref name="key"/>.</summary>
+    private StoredArray? Held(DataArrayIdentifier uid, Dictionary<string, ErrorInfo> errors, string key)
+    {
+        if (Space(uid, errors, key) is not { } space)
+        {
+            return null;
+        }
+
+        if (!space.Arrays.TryGetValue(Path(uid), out var array) || (array.Data is null && array.Slices.Count == 0))
+        {
+            errors[key] = new ErrorInfo { Code = EtpErrorCodes.NotFound, Message = $"Array not found: {Path(uid)}" };
+            return null;
+        }
+
+        // An array declared and filled slice by slice holds its values in its slices, in the order of their first index.
+        return array.Data is not null ? array : array with { Data = AnyArray.Of(array.Slices.OrderBy(s => s.Starts[0]).SelectMany(s => s.Data.Doubles.ToArray()).ToArray()) };
     }
 
     private async Task ResourcesAsync(GetResources request, EtpFrame frame, Peer peer, CancellationToken ct)
