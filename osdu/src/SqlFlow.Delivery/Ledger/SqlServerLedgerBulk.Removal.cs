@@ -70,12 +70,12 @@ internal static partial class SqlServerLedgerBulk
         var create = new StringBuilder("CREATE TABLE #RemovalRaw ([Seq] int NOT NULL PRIMARY KEY");
         for (var i = 0; i < columns; i++)
         {
-            create.Append(", [").Append(RawColumn(i)).Append("] nvarchar(max) NULL");
+            create.Append(", [").Append(RawColumn(i)).Append("] nvarchar(max) COLLATE DATABASE_DEFAULT NULL");
         }
 
         if (conversion.Moment is not null)
         {
-            create.Append(", [M] nvarchar(max) NULL");
+            create.Append(", [M] nvarchar(max) COLLATE DATABASE_DEFAULT NULL");
         }
 
         create.Append(");");
@@ -155,10 +155,10 @@ internal static partial class SqlServerLedgerBulk
         const string create = """
             CREATE TABLE #RemovalStage (
                 [DeliveryKey] uniqueidentifier NOT NULL,
-                [SourceKeyJson] nvarchar(2000) NULL,
+                [SourceKeyJson] nvarchar(2000) COLLATE DATABASE_DEFAULT NULL,
                 [UpdatedUtc] datetime2 NULL,
                 [RemovedUtc] datetime2 NULL,
-                [FileName] nvarchar(800) NULL,
+                [FileName] nvarchar(800) COLLATE DATABASE_DEFAULT NULL,
                 [RowNumber] bigint NULL);
             """;
         const string merge = """
@@ -210,8 +210,8 @@ internal static partial class SqlServerLedgerBulk
             SET NOCOUNT ON;
             CREATE TABLE #RemovalLedger (
                 [DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY,
-                [Status] nvarchar(16) NOT NULL,
-                [SourceKeyJson] nvarchar(2000) NULL,
+                [Status] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+                [SourceKeyJson] nvarchar(2000) COLLATE DATABASE_DEFAULT NULL,
                 [Moved] datetime2 NULL);
 
             INSERT INTO #RemovalLedger ([DeliveryKey], [Status], [SourceKeyJson], [Moved])
@@ -249,7 +249,7 @@ internal static partial class SqlServerLedgerBulk
 
             CREATE TABLE #RemovalKnown (
                 [DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY,
-                [SourceKeyJson] nvarchar(2000) NULL,
+                [SourceKeyJson] nvarchar(2000) COLLATE DATABASE_DEFAULT NULL,
                 [Moved] datetime2 NULL);
 
             INSERT INTO #RemovalKnown ([DeliveryKey], [SourceKeyJson], [Moved])
@@ -267,11 +267,11 @@ internal static partial class SqlServerLedgerBulk
 
             CREATE TABLE #RemovalFound (
                 [DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY,
-                [Reason] nvarchar(16) NOT NULL,
+                [Reason] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
                 [RemovedUtc] datetime2 NOT NULL,
-                [FileName] nvarchar(800) NULL,
+                [FileName] nvarchar(800) COLLATE DATABASE_DEFAULT NULL,
                 [RowNumber] bigint NULL,
-                [SourceKeyJson] nvarchar(2000) NULL,
+                [SourceKeyJson] nvarchar(2000) COLLATE DATABASE_DEFAULT NULL,
                 [Moved] datetime2 NULL);
 
             -- A key is found removed when the source's current keys lack it, when the source lists it, or when the record table
@@ -305,7 +305,7 @@ internal static partial class SqlServerLedgerBulk
                OR ([Reason] IN (N'listed', N'marked') AND [Moved] > [RemovedUtc]);
             DECLARE @cameBack bigint = @@ROWCOUNT;
 
-            CREATE TABLE #RemovalLifted ([DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY, [State] nvarchar(24) NOT NULL);
+            CREATE TABLE #RemovalLifted ([DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY, [State] nvarchar(24) COLLATE DATABASE_DEFAULT NOT NULL);
             IF @readsSource = 1
                 INSERT INTO #RemovalLifted ([DeliveryKey], [State])
                 SELECT t.[DeliveryKey], t.[State]

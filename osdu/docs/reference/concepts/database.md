@@ -72,6 +72,20 @@ fails it, and so does one a page names that the model does not.
 What each table holds as the Maintenance page shows it, what may be removed and what never is:
 [What the osdu schema stores](storage-and-retention.md).
 
+## The database's collation
+
+The catalog's database may have any collation. Its text columns take it, except those the model names one for: the
+binary collation of OSDU ids and of the text a dimension compares exactly, and a case-insensitive one for download file
+names. The deployment templates create the database with `SQL_Latin1_General_CP1_CI_AS`, but a database restored from
+another server, or created to a company's standard, can have another.
+
+`tempdb`'s collation is the server's default, and a temporary table's text column takes `tempdb`'s unless it names one,
+so on a database of another collation every comparison of such a column with one of the database's would fail ("Cannot
+resolve the collation conflict"). Every temporary table the module stages through therefore names the collation of each
+of its text columns: `COLLATE DATABASE_DEFAULT` for a column that meets one the database keeps in its default, and
+`Latin1_General_100_BIN2` for one that meets an OSDU id or a dimension's exact text. Table variables, `OPENJSON` and
+`SELECT ... INTO` take their collation from the database or the column they copy, and need none.
+
 ## The tables
 
 ### The ledger directory

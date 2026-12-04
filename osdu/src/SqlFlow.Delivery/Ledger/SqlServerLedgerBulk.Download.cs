@@ -79,7 +79,7 @@ internal static partial class SqlServerLedgerBulk
             [Version] bigint NULL,
             [Bytes] bigint NULL,
             [Sha256] binary(32) NULL,
-            [Problem] nvarchar(1000) NULL);
+            [Problem] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL);
         """;
 
     // What each write came to: a file written holds the version storage returned, and clears an earlier problem; a write that

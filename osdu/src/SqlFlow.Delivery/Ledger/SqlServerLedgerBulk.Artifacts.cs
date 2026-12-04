@@ -36,14 +36,14 @@ internal static partial class SqlServerLedgerBulk
             [DeliveryKey] uniqueidentifier NOT NULL,
             [UnitId] uniqueidentifier NOT NULL,
             [UnitStartedUtc] datetime2 NOT NULL,
-            [Slot] nvarchar(200) NOT NULL,
-            [Role] nvarchar(16) NOT NULL,
+            [Slot] nvarchar(200) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Role] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
             [TargetId] nvarchar(500) COLLATE Latin1_General_100_BIN2 NULL,
-            [Locator] nvarchar(1000) NULL,
+            [Locator] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL,
             [Version] bigint NULL,
             [PriorVersion] bigint NULL,
-            [State] nvarchar(16) NOT NULL,
-            [Note] nvarchar(1000) NULL,
+            [State] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Note] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL,
             [SubmissionId] uniqueidentifier NULL,
             [RunId] uniqueidentifier NULL,
             [AtUtc] datetime2 NOT NULL);
@@ -141,11 +141,11 @@ internal static partial class SqlServerLedgerBulk
     private const string ArtifactSettleStageSql = """
         CREATE TABLE #ArtifactSettle (
             [ArtifactId] bigint NOT NULL PRIMARY KEY,
-            [State] nvarchar(16) NOT NULL,
-            [Note] nvarchar(1000) NULL,
+            [State] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Note] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL,
             [NextUndoUtc] datetime2 NULL,
             [RunId] uniqueidentifier NULL,
-            [SettledBy] nvarchar(200) NOT NULL,
+            [SettledBy] nvarchar(200) COLLATE DATABASE_DEFAULT NOT NULL,
             [Minted] bit NOT NULL);
         """;
 

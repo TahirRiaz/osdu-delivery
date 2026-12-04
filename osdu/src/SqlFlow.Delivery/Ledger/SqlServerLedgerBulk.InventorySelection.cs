@@ -13,7 +13,7 @@ internal static partial class SqlServerLedgerBulk
         CREATE TABLE #Hits (
             [TargetId] nvarchar(500) COLLATE Latin1_General_100_BIN2 NOT NULL,
             [Version] bigint NULL,
-            [ValuesJson] nvarchar(4000) NULL);
+            [ValuesJson] nvarchar(4000) COLLATE DATABASE_DEFAULT NULL);
         """;
 
     // The records the search found that the inventory serves a row of, each once (the highest version a repeat names), kept
