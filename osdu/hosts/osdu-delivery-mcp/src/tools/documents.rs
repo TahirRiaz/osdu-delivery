@@ -11,94 +11,95 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::{encode, json_str};
 
 use super::{DeliveryTools, PIPELINE_HINT};
+use crate::api::{routes, Calls, Get, Post};
 use crate::links::{explorer_kind, template_page};
 use crate::support::{composed, guid, optional_guid, put_links, refuse, section, text, Query};
 
 /// The most characters a string of a value profile's task carries back; the counts are short.
 const PROFILE_TEXT_LIMIT: usize = 4_000;
 
-impl DeliveryTools {
-    /// Profiles the values of each advised column in the raw table its pre-ingestion flow lands it in: one
-    /// `inferColumnTypes` task per table, on a node, for the columns of it the answer advises. Each column gains
-    /// `valueProfile` (the type inference would choose, the rows profiled and the counts behind it, or why there is none)
-    /// and, where its advice names the count that must cover every value, `valuesFit`. Counts and types only.
-    async fn profile_columns(&self, answer: &mut Value) {
-        let Some(columns) = answer.get_mut("columns").and_then(Value::as_array_mut) else {
-            return;
+/// Profiles the values of each advised column in the raw table its pre-ingestion flow lands it in: one
+/// `inferColumnTypes` task per table, on a node, for the columns of it the answer advises, queued at `queue` and
+/// followed at `follow`. Each column gains `valueProfile` (the type inference would choose, the rows profiled and the
+/// counts behind it, or why there is none) and, where its advice names the count that must cover every value,
+/// `valuesFit`. Counts and types only. In an assistant run SQLFlow queues a task only over the columns an approved AI
+/// context opens, so a column outside them carries its refusal as its profile.
+async fn profile_columns(api: &Calls<'_>, queue: &Post<0>, follow: &Get<1>, answer: &mut Value) {
+    let Some(columns) = answer.get_mut("columns").and_then(Value::as_array_mut) else {
+        return;
+    };
+
+    // The columns of each raw table, so one task profiles all of a table's columns.
+    let mut tables: Vec<(Value, Vec<usize>)> = Vec::new();
+    for (index, column) in columns.iter().enumerate() {
+        let target = &column["profile"];
+        if target.is_null() {
+            continue;
+        }
+        let table = json!([target["reference"], target["database"], target["schema"], target["table"]]);
+        match tables.iter_mut().find(|(key, _)| *key == table) {
+            Some((_, indexes)) => indexes.push(index),
+            None => tables.push((table, vec![index])),
+        }
+    }
+
+    let mut profiles: Vec<(usize, Value)> = Vec::new();
+    for (table, indexes) in &tables {
+        let names: Vec<Value> = indexes.iter().map(|&i| columns[i]["profile"]["column"].clone()).collect();
+        let mut body = json!({
+            "operation": "inferColumnTypes",
+            "reference": table[0],
+            "schema": table[2],
+            "objectName": table[3],
+            "columns": names,
+        });
+        if !table[1].is_null() {
+            body["database"] = table[1].clone();
+        }
+        let outcome = match api.send(queue, [], &[], body).await {
+            Ok(accepted) => api.follow_task(follow, "inferColumnTypes", &accepted, Some(PROFILE_TEXT_LIMIT)).await,
+            Err(error) => Err(error),
         };
-
-        // The columns of each raw table, so one task profiles all of a table's columns.
-        let mut tables: Vec<(Value, Vec<usize>)> = Vec::new();
-        for (index, column) in columns.iter().enumerate() {
-            let target = &column["profile"];
-            if target.is_null() {
-                continue;
-            }
-            let table = json!([target["reference"], target["database"], target["schema"], target["table"]]);
-            match tables.iter_mut().find(|(key, _)| *key == table) {
-                Some((_, indexes)) => indexes.push(index),
-                None => tables.push((table, vec![index])),
-            }
-        }
-
-        let mut profiles: Vec<(usize, Value)> = Vec::new();
-        for (table, indexes) in &tables {
-            let names: Vec<Value> = indexes.iter().map(|&i| columns[i]["profile"]["column"].clone()).collect();
-            let mut body = json!({
-                "operation": "inferColumnTypes",
-                "reference": table[0],
-                "schema": table[2],
-                "objectName": table[3],
-                "columns": names,
-            });
-            if !table[1].is_null() {
-                body["database"] = table[1].clone();
-            }
-            let task = match self.ctx.send("/api/v1/datasources/tasks", body).await {
-                Ok(accepted) => self.ctx.follow_task("inferColumnTypes", &accepted, Some(PROFILE_TEXT_LIMIT)).await,
-                Err(error) => Err(error),
-            };
-            for &index in indexes {
-                let profile = match &task {
-                    Ok(task) if task["status"] == json!("succeeded") => {
-                        let name = columns[index]["profile"]["column"].as_str().unwrap_or_default().to_lowercase();
-                        task["result"]["columns"]
-                            .as_array()
-                            .and_then(|rows| rows.iter().find(|row| row["columnName"].as_str().is_some_and(|c| c.to_lowercase() == name)))
-                            .map(|row| {
-                                json!({
-                                    "inferredType": row["inferredType"],
-                                    "profiled": row["profiled"],
-                                    "rows": row["rows"],
-                                    "evidence": row["evidence"],
-                                })
+        for &index in indexes {
+            let profile = match &outcome {
+                Ok(task) if task["status"] == json!("succeeded") => {
+                    let name = columns[index]["profile"]["column"].as_str().unwrap_or_default().to_lowercase();
+                    task["result"]["columns"]
+                        .as_array()
+                        .and_then(|rows| rows.iter().find(|row| row["columnName"].as_str().is_some_and(|c| c.to_lowercase() == name)))
+                        .map(|row| {
+                            json!({
+                                "inferredType": row["inferredType"],
+                                "profiled": row["profiled"],
+                                "rows": row["rows"],
+                                "evidence": row["evidence"],
                             })
-                            .unwrap_or_else(|| json!({ "error": "the profile of the raw table holds no such column" }))
-                    }
-                    Ok(task) => json!({ "error": task["error"].clone(), "status": task["status"].clone() }),
-                    Err(error) => json!({ "error": format!("{error:#}") }),
-                };
-                profiles.push((index, profile));
-            }
-        }
-
-        for (index, column) in columns.iter_mut().enumerate() {
-            let profile = profiles
-                .iter()
-                .find(|(i, _)| *i == index)
-                .map(|(_, p)| p.clone())
-                .unwrap_or_else(|| json!({ "error": "lineage reaches no raw table this column is landed in, so its values cannot be profiled" }));
-            let fit = match (column["profileCount"].as_str(), profile.get("evidence")) {
-                (Some(count), Some(evidence)) if evidence.is_object() => {
-                    Some(evidence[count].as_i64().is_some() && evidence[count] == evidence["nonNull"])
+                        })
+                        .unwrap_or_else(|| json!({ "error": "the profile of the raw table holds no such column" }))
                 }
-                _ => None,
+                Ok(task) => json!({ "error": task["error"].clone(), "status": task["status"].clone() }),
+                Err(error) => json!({ "error": format!("{error:#}") }),
             };
-            if let Some(map) = column.as_object_mut() {
-                map.insert("valueProfile".to_string(), profile);
-                if let Some(fit) = fit {
-                    map.insert("valuesFit".to_string(), json!(fit));
-                }
+            profiles.push((index, profile));
+        }
+    }
+
+    for (index, column) in columns.iter_mut().enumerate() {
+        let profile = profiles
+            .iter()
+            .find(|(i, _)| *i == index)
+            .map(|(_, p)| p.clone())
+            .unwrap_or_else(|| json!({ "error": "lineage reaches no raw table this column is landed in, so its values cannot be profiled" }));
+        let fit = match (column["profileCount"].as_str(), profile.get("evidence")) {
+            (Some(count), Some(evidence)) if evidence.is_object() => {
+                Some(evidence[count].as_i64().is_some() && evidence[count] == evidence["nonNull"])
+            }
+            _ => None,
+        };
+        if let Some(map) = column.as_object_mut() {
+            map.insert("valueProfile".to_string(), profile);
+            if let Some(fit) = fit {
+                map.insert("valuesFit".to_string(), json!(fit));
             }
         }
     }
@@ -220,6 +221,8 @@ mapping affect', 'why is this mapping invalid'. The mapping language is in the d
 proposing a changed mapping, run delivery_check_mapping on it."
     )]
     async fn delivery_mappings(&self, Parameters(i): Parameters<MappingsInput>) -> String {
+        use routes::delivery_mappings as route;
+        let api = self.calls(route::TOOL);
         let ids = (
             optional_guid("mappingId", i.mapping_id.as_deref(), "A mapping id is the `id` of a listed mapping."),
             optional_guid("repoId", i.repo_id.as_deref(), "A repository id is the `id` of a repo in list_repos."),
@@ -231,19 +234,18 @@ proposing a changed mapping, run delivery_check_mapping on it."
 
         let Some(mapping) = mapping else {
             let query = Query::new().text("repoId", repo).text("status", i.status);
-            return self.ctx.get("/api/v1/delivery/mappings", query.pairs()).await;
+            return api.get(&route::LIST_DELIVERY_MAPPINGS, [], query.pairs()).await;
         };
 
-        let base = format!("/api/v1/delivery/mappings/{mapping}");
-        let detail = match self.ctx.read(&base, &[]).await {
+        let detail = match api.read(&route::GET_DELIVERY_MAPPING, [&mapping], &[]).await {
             Ok(detail) => detail,
             Err(error) => return refuse(format!("{error:#}")),
         };
-        let flows = self.ctx.read(&format!("{base}/flows"), &[]).await;
+        let flows = api.read(&route::LIST_DELIVERY_MAPPING_FLOWS, [&mapping], &[]).await;
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(self.ctx.links().route(&format!("/delivery/mappings/build?mappingId={mapping}"))),
+            json!(self.links().route(&format!("/delivery/mappings/build?mappingId={mapping}"))),
         );
         composed(
             vec![("mapping", detail), ("flows", section(flows))],
@@ -262,13 +264,15 @@ of a synced repository: its template folders settle the template, as its runs do
 structure with placeholders for row and cache values. Reads no row, renders nothing."
     )]
     async fn delivery_check_mapping(&self, Parameters(i): Parameters<CheckMappingInput>) -> String {
+        use routes::delivery_check_mapping as route;
+        let api = self.calls(route::TOOL);
         if i.yaml.trim().is_empty() {
             return refuse("Give the mapping document's YAML text.");
         }
         let path = text(i.path);
         let repo_id = text(i.repo_id);
         let request = json!({ "yaml": i.yaml, "path": path, "repoId": repo_id });
-        let coverage = match self.ctx.send("/api/v1/delivery/mapping-builder/coverage", request).await {
+        let coverage = match api.send(&route::COVER_DELIVERY_MAPPING, [], &[], request).await {
             Ok(coverage) => coverage,
             Err(error) => return refuse(format!("{error:#}")),
         };
@@ -295,8 +299,8 @@ structure with placeholders for row and cache values. Reads no row, renders noth
         let mut template = json!({ "kind": coverage["kind"], "version": coverage["version"] });
         if let (Some(kind), Some(version)) = (coverage["kind"].as_str(), coverage["version"].as_str()) {
             let mut links = Map::new();
-            links.insert("template".to_string(), json!(template_page(self.ctx.links(), kind, version)));
-            links.insert("osduKind".to_string(), json!(explorer_kind(self.ctx.links(), kind, None)));
+            links.insert("template".to_string(), json!(template_page(self.links(), kind, version)));
+            links.insert("osduKind".to_string(), json!(explorer_kind(self.links(), kind, None)));
             put_links(&mut template, links);
         }
         let mut answer = Map::new();
@@ -311,7 +315,7 @@ structure with placeholders for row and cache values. Reads no row, renders noth
 
         if i.shape.unwrap_or(false) {
             let request = json!({ "yaml": i.yaml, "path": path, "parameters": i.parameters.unwrap_or_default(), "repoId": repo_id });
-            let shape = self.ctx.send("/api/v1/delivery/mapping-builder/shape", request).await;
+            let shape = api.send(&route::SHAPE_DELIVERY_MAPPING, [], &[], request).await;
             answer.insert("shape".to_string(), section(shape));
         }
         answer.insert(
@@ -335,6 +339,8 @@ the ACL and legal lists, finish the lookups, run delivery_check_mapping with the
 with propose_pipelines into the mappings folder beside the template's folder. Writes nothing."
     )]
     async fn delivery_scaffold_mapping(&self, Parameters(i): Parameters<ScaffoldMappingInput>) -> String {
+        use routes::delivery_scaffold_mapping as route;
+        let api = self.calls(route::TOOL);
         let required = [
             ("templatePath", &i.template_path),
             ("name", &i.name),
@@ -351,12 +357,12 @@ with propose_pipelines into the mappings folder beside the template's folder. Wr
         };
         let template_path = i.template_path.trim().to_string();
         let partition = text(i.partition);
-        // The draft goes back to the control plane exactly as the builder returned it, so both calls are made on
-        // the client itself: nothing of this server's (a link on a row) may end up inside a draft.
-        let builder = self.ctx.control_plane();
-        let draft = builder
-            .post(
-                "/api/v1/delivery/mapping-builder/draft",
+        // The draft goes back to the control plane exactly as the builder returned it, so both calls take the answer as
+        // it is: nothing of this server's (a link on a row) may end up inside a draft.
+        let draft = api
+            .send_as_is(
+                &route::DRAFT_DELIVERY_MAPPING,
+                [],
                 json!({
                     "scope": partition,
                     "repoId": repo_id,
@@ -378,11 +384,8 @@ with propose_pipelines into the mappings folder beside the template's folder. Wr
             "repoId": repo_id,
             "path": template_path,
         });
-        let composed = builder
-            .post(
-                "/api/v1/delivery/mapping-builder/compose",
-                json!({ "scope": partition, "draft": draft, "parameters": {} }),
-            )
+        let composed = api
+            .send_as_is(&route::COMPOSE_DELIVERY_MAPPING, [], json!({ "scope": partition, "draft": draft, "parameters": {} }))
             .await;
         match composed {
             Ok(result) => json_str(&json!({
@@ -411,17 +414,16 @@ the template cannot be filled. Narrow with search or requiredOnly. A kind no rep
 delivery_osdu_schemas."
     )]
     async fn delivery_templates(&self, Parameters(i): Parameters<TemplatesInput>) -> String {
+        use routes::delivery_templates as route;
+        let api = self.calls(route::TOOL);
         let repo = match optional_guid("repoId", i.repo_id.as_deref(), "A repository id is the `repoId` of a listed template file.") {
             Ok(repo) => repo,
             Err(refused) => return refused,
         };
         let (repo, path) = match (repo, text(i.path)) {
             (None, None) => {
-                let links = json!({ "page": self.ctx.links().route("/delivery/templates") });
-                return self
-                    .ctx
-                    .get_about("/api/v1/delivery/templates", &[], ("listing", "templates"), links)
-                    .await;
+                let links = json!({ "page": self.links().route("/delivery/templates") });
+                return api.get_about(&route::LIST_DELIVERY_TEMPLATES, [], &[], ("listing", "templates"), links).await;
             }
             (Some(repo), Some(path)) => (repo, path),
             _ => return refuse("Give both repoId and path to read one template file, or neither to list them."),
@@ -431,7 +433,7 @@ delivery_osdu_schemas."
             .text("repoId", Some(repo.clone()))
             .text("path", Some(path.clone()))
             .text("scope", i.partition);
-        let mut detail = match self.ctx.read("/api/v1/delivery/templates/detail", query.pairs()).await {
+        let mut detail = match api.read(&route::GET_DELIVERY_TEMPLATE, [], query.pairs()).await {
             Ok(detail) => detail,
             Err(error) => return refuse(format!("{error:#}")),
         };
@@ -455,7 +457,7 @@ delivery_osdu_schemas."
         let mut page = Map::new();
         page.insert(
             "page".to_string(),
-            json!(self.ctx.links().route(&format!("/delivery/templates?repoId={}&path={}", encode(&repo), encode(&path)))),
+            json!(self.links().route(&format!("/delivery/templates?repoId={}&path={}", encode(&repo), encode(&path)))),
         );
         put_links(&mut detail, page);
         json_str(&detail)
@@ -470,21 +472,23 @@ declare, a verdict (fits, parsed, approximate, refused when the render holds eve
 counts from the raw table the pre flow lands it in."
     )]
     async fn delivery_column_types(&self, Parameters(i): Parameters<ColumnTypesInput>) -> String {
+        use routes::delivery_column_types as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
         };
         let query = Query::new().text("interface", i.interface).text("partition", i.partition).text("column", i.column);
-        let mut answer = match self.ctx.read(&format!("/api/v1/delivery/flows/{pipeline}/column-types"), query.pairs()).await {
+        let mut answer = match api.read(&route::LIST_DELIVERY_FLOW_COLUMN_TYPES, [&pipeline], query.pairs()).await {
             Ok(answer) => answer,
             Err(error) => return refuse(format!("{error:#}")),
         };
         if i.profile.unwrap_or(false) {
-            self.profile_columns(&mut answer).await;
+            profile_columns(&api, &route::TRIGGER_COMPUTE_TASK, &route::GET_COMPUTE_TASK, &mut answer).await;
         }
 
         let mut links = Map::new();
-        links.insert("page".to_string(), json!(self.ctx.links().pipeline(&pipeline)));
+        links.insert("page".to_string(), json!(self.links().pipeline(&pipeline)));
         put_links(&mut answer, links);
         if let Some(map) = answer.as_object_mut() {
             map.insert(
@@ -510,17 +514,19 @@ release publish', 'is there a newer version than the template our repository hol
 versions use delivery_osdu_schema_compare. Reading writes nothing."
     )]
     async fn delivery_osdu_schemas(&self, Parameters(i): Parameters<OsduSchemasInput>) -> String {
+        use routes::delivery_osdu_schemas as route;
+        let api = self.calls(route::TOOL);
         let (release, kind) = (text(i.release), text(i.kind));
         match (release, kind) {
             (None, Some(_)) => refuse("Name the release to read the kind's schema from; call this with no argument to list the releases."),
-            (None, None) => self.ctx.get("/api/v1/delivery/templates/osdu/releases", &[]).await,
+            (None, None) => api.get(&route::LIST_DELIVERY_OSDU_RELEASES, [], &[]).await,
             (Some(release), Some(kind)) => {
                 let query = Query::new().text("release", Some(release)).text("kind", Some(kind));
-                self.ctx.get("/api/v1/delivery/templates/osdu/schema", query.pairs()).await
+                api.get(&route::GET_DELIVERY_OSDU_SCHEMA, [], query.pairs()).await
             }
             (Some(release), None) => {
                 let query = Query::new().text("release", Some(release));
-                let mut index = match self.ctx.read("/api/v1/delivery/templates/osdu/schemas", query.pairs()).await {
+                let mut index = match api.read(&route::LIST_DELIVERY_OSDU_SCHEMAS, [], query.pairs()).await {
                     Ok(index) => index,
                     Err(error) => return refuse(format!("{error:#}")),
                 };
@@ -549,6 +555,7 @@ differs, with its weight and the mappings using it. Use it for 'what impact does
 have', 'which changes are significant'. Kinds per release come from delivery_osdu_schemas(release)."
     )]
     async fn delivery_osdu_schema_compare(&self, Parameters(i): Parameters<OsduCompareInput>) -> String {
+        use routes::delivery_osdu_schema_compare as route;
         let query = Query::new()
             .text("fromRelease", Some(i.from_release))
             .text("fromKind", Some(i.from_kind))
@@ -562,6 +569,6 @@ have', 'which changes are significant'. Kinds per release come from delivery_osd
         // mapping, and every synced mapping of the kind set against the newer version. It carries no file's text, which is
         // the diff a person reads in the GUI and would only crowd the changes out here.
         let query = query.text("format", Some("json".to_string()));
-        self.ctx.get("/api/v1/delivery/templates/osdu/compare/report", query.pairs()).await
+        self.calls(route::TOOL).get(&route::REPORT_DELIVERY_OSDU_COMPARISON, [], query.pairs()).await
     }
 }

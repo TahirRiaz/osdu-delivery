@@ -2,7 +2,7 @@
 //! how the fields that carry data are kept out of an answer.
 
 use serde_json::{json, Map, Value};
-use sqlflow_mcp::{encode, json_str};
+use sqlflow_mcp::json_str;
 
 /// The page size a listing tool asks for when the caller names none. The control plane's own default is twice this;
 /// a tool result is read by a model, and a first page that answers the question is worth more than a long one.
@@ -82,19 +82,6 @@ impl Query {
 
     pub(crate) fn pairs(&self) -> &[(&'static str, String)] {
         &self.0
-    }
-
-    /// `path` with this query appended, for a POST whose route reads query values beside its body.
-    pub(crate) fn onto(&self, path: &str) -> String {
-        if self.0.is_empty() {
-            return path.to_string();
-        }
-        let query: Vec<String> = self
-            .0
-            .iter()
-            .map(|(name, value)| format!("{name}={}", encode(value)))
-            .collect();
-        format!("{path}?{}", query.join("&"))
     }
 }
 
@@ -249,15 +236,6 @@ mod tests {
                 ("pageSize", "25".to_string()),
             ]
         );
-    }
-
-    #[test]
-    fn a_query_on_a_path_is_encoded() {
-        let query = Query::new()
-            .text("interface", Some("well logs".to_string()))
-            .text("partition", Some("dev&x=1".to_string()));
-        assert_eq!(query.onto("/api/v1/x"), "/api/v1/x?interface=well%20logs&partition=dev%26x%3D1");
-        assert_eq!(Query::new().onto("/api/v1/x"), "/api/v1/x");
     }
 
     #[test]

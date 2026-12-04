@@ -16,10 +16,12 @@ using Xunit;
 namespace SqlFlow.ControlPlane.Tests;
 
 /// <summary>
-/// The fence around an AI assistant run, as the delivery module draws it (<see cref="DeliveryAssistantAccess"/>): the
-/// endpoints the assistant's delivery tools call are open to the run's delegated token, and no other delivery endpoint
-/// is. The routes each tool calls are read out of the MCP server's Rust sources, so a tool that starts reading a new route
-/// fails here until the route is opened, and a route opened that no allowed tool calls fails here too.
+/// The fence around an AI assistant run, as the delivery module draws it (<see cref="DeliveryAssistantAccess"/>), on the
+/// control plane as it is built: every route in the MCP server's route table (<see cref="DeliveryToolRoutes"/>) is the
+/// endpoint the control plane maps under its name, for that method at that path; the module's endpoints the reader tools
+/// call are open to the run's delegated token, and no other delivery endpoint is; nothing an operator action posts to is;
+/// and SQLFlow's endpoints the readers call are open by SQLFlow's own fence. <c>DeliveryAssistantAccessRoutesTests</c>
+/// holds the lists to the table without a host, in the unit tier.
 /// </summary>
 [Collection(SqlServerSuite.Name)]
 [Trait("Category", "Integration")]
@@ -27,52 +29,57 @@ public sealed class DeliveryAssistantAccessTests
 {
     private const string SomeGuid = "3f1c1b0e-8a53-4c1e-9d5e-6f0b7a2c9e41";
 
-    private static readonly Regex ToolFunction = new(@"async\s+fn\s+(delivery_\w+)\s*\(", RegexOptions.CultureInvariant);
-    private static readonly Regex BaseRoute = new(@"let\s+base\s*=\s*format!\(\s*""([^""]+)""", RegexOptions.CultureInvariant);
-    private static readonly Regex RouteLiteral = new(@"""((?:/api/v1|\{base\})[^""]*)""", RegexOptions.CultureInvariant);
-    private static readonly Regex PostsIt = new(@"\.(send|post)\(\s*(?:&format!\(\s*)?$", RegexOptions.CultureInvariant);
-    private static readonly Regex ReadsBase = new(@"\.(get|read|get_about)\(\s*&base\b", RegexOptions.CultureInvariant);
-    private static readonly Regex Parameter = new(@"\{[^}]*\}", RegexOptions.CultureInvariant);
-
-    /// <summary>One control-plane call a delivery tool makes: its method, its route with every parameter as <c>{}</c>.</summary>
-    private sealed record ToolCall(string Tool, string Method, string Route);
+    /// <summary>A route pattern's parameter: its name, and any constraint, default or optional mark after it.</summary>
+    private static readonly Regex Parameter = new(@"\{([^}:=?]+)[^}]*\}", RegexOptions.CultureInvariant);
 
     [Fact]
-    public async Task EveryRouteAnAllowedTool_Calls_IsOpenToAnAssistantRun_ForTheMethodItCallsWith()
+    public async Task EveryRouteOfTheToolsTable_IsTheEndpointTheControlPlaneMapsUnderItsName()
     {
         await using var factory = Host();
         using var client = factory.CreateClient();
-        var endpoints = DeliveryEndpoints(factory);
+        var endpoints = Endpoints(factory);
 
-        var allowed = DeliveryAssistantAccess.ReaderTools.ToHashSet(StringComparer.Ordinal);
-        var calls = ToolCalls().Where(call => allowed.Contains(call.Tool)).ToList();
-        Assert.True(calls.Count >= 40, $"Only found {calls.Count} calls the allowed delivery tools make; the parse is probably wrong.");
-
-        foreach (var call in calls)
+        var routes = DeliveryToolRoutes.Tools.Values.SelectMany(routes => routes).Distinct().ToList();
+        Assert.True(routes.Count >= 60, $"Only {routes.Count} routes in {DeliveryToolRoutes.File}; the reading is probably wrong.");
+        foreach (var route in routes)
         {
-            var endpoint = Resolve(endpoints, call);
-            var access = endpoint.Metadata.GetMetadata<AssistantAccess>();
-            Assert.True(access is not null, $"{call.Tool} calls {call.Method} {call.Route}, which is closed to an assistant run.");
-            if (call.Method != HttpMethods.Get)
+            Resolve(endpoints, route);
+        }
+    }
+
+    [Fact]
+    public async Task EveryRouteAReaderCalls_OfTheModules_IsOpenToAnAssistantRun_ForTheMethodItCallsWith()
+    {
+        await using var factory = Host();
+        using var client = factory.CreateClient();
+        var endpoints = Endpoints(factory);
+
+        foreach (var route in DeliveryToolRoutes.Of(DeliveryAssistantAccess.ReaderTools).Where(route => route.IsTheModules))
+        {
+            var access = Resolve(endpoints, route).Metadata.GetMetadata<AssistantAccess>();
+            Assert.True(access is not null, $"A reader tool calls {route.Method} {route.Path} ({route.Name}), which is closed to an assistant run.");
+            if (!route.Reads)
             {
-                Assert.True(access.AllowsUnsafeMethods, $"{call.Tool} posts to {call.Route}, which an assistant run may only read.");
+                Assert.True(access.AllowsUnsafeMethods, $"A reader tool posts to {route.Path} ({route.Name}), which an assistant run may only read.");
             }
         }
     }
 
     [Fact]
-    public async Task NoDeliveryEndpoint_IsOpenToAnAssistantRun_ThatNoAllowedToolCalls()
+    public async Task NoDeliveryEndpoint_IsOpenToAnAssistantRun_ThatNoReaderCalls()
     {
         await using var factory = Host();
         using var client = factory.CreateClient();
-        var endpoints = DeliveryEndpoints(factory);
+        var endpoints = Endpoints(factory);
 
-        var allowed = DeliveryAssistantAccess.ReaderTools.ToHashSet(StringComparer.Ordinal);
-        var needed = ToolCalls().Where(call => allowed.Contains(call.Tool)).Select(call => Resolve(endpoints, call)).ToHashSet();
-        var open = endpoints.Where(e => e.Metadata.GetMetadata<AssistantAccess>() is not null).ToList();
+        var needed = DeliveryToolRoutes.Of(DeliveryAssistantAccess.ReaderTools)
+            .Where(route => route.IsTheModules)
+            .Select(route => Resolve(endpoints, route))
+            .ToHashSet();
+        var open = DeliveryEndpoints(endpoints).Where(e => e.Metadata.GetMetadata<AssistantAccess>() is not null).ToList();
 
         var unneeded = open.Where(e => !needed.Contains(e)).Select(Describe).ToList();
-        Assert.True(unneeded.Count == 0, "Open to an assistant run though no allowed delivery tool calls them: " + string.Join(", ", unneeded));
+        Assert.True(unneeded.Count == 0, "Open to an assistant run though no reader tool calls them: " + string.Join(", ", unneeded));
 
         // A write the assistant may make is one of the previews, and nothing else.
         var writable = open.Where(e => e.Metadata.GetMetadata<AssistantAccess>()!.AllowsUnsafeMethods).Select(Name).Order(StringComparer.Ordinal);
@@ -84,7 +91,7 @@ public sealed class DeliveryAssistantAccessTests
     {
         await using var factory = Host();
         using var client = factory.CreateClient();
-        var names = DeliveryEndpoints(factory).Select(Name).ToHashSet(StringComparer.Ordinal);
+        var names = DeliveryEndpoints(Endpoints(factory)).Select(Name).ToHashSet(StringComparer.Ordinal);
 
         var phantom = DeliveryAssistantAccess.Reads.Concat(DeliveryAssistantAccess.Previews).Where(name => !names.Contains(name)).ToList();
         Assert.True(phantom.Count == 0, "Named as open to an assistant run but no delivery endpoint has the name: " + string.Join(", ", phantom));
@@ -92,21 +99,38 @@ public sealed class DeliveryAssistantAccessTests
     }
 
     [Fact]
-    public async Task TheToolsKeptFromTheAssistant_CallNothingItMayWriteTo()
+    public async Task NothingAnOperatorActionPostsTo_IsOpenToAnAssistantRun()
     {
         await using var factory = Host();
         using var client = factory.CreateClient();
-        var endpoints = DeliveryEndpoints(factory);
+        var endpoints = Endpoints(factory);
 
-        var excluded = DeliveryAssistantAccess.ActionTools.ToHashSet(StringComparer.Ordinal);
-        var calls = ToolCalls().Where(call => excluded.Contains(call.Tool)).ToList();
-        Assert.True(calls.Count >= excluded.Count, "Every excluded tool calls the control plane at least once; the parse is probably wrong.");
-
-        // What an operator action posts is its action; reading what it reports on may be shared with an allowed tool.
-        foreach (var call in calls.Where(call => call.Method != HttpMethods.Get))
+        // What an operator action posts is its action; reading what it reports on may be shared with a reader.
+        var posts = DeliveryToolRoutes.Of(DeliveryAssistantAccess.ActionTools).Where(route => !route.Reads).ToList();
+        Assert.True(posts.Count >= DeliveryAssistantAccess.ActionTools.Count, "Every operator action posts its action; the table says fewer posts.");
+        foreach (var route in posts)
         {
-            var access = Resolve(endpoints, call).Metadata.GetMetadata<AssistantAccess>();
-            Assert.True(access is null, $"{call.Tool} is an operator action, and {call.Method} {call.Route} is open to an assistant run.");
+            var access = Resolve(endpoints, route).Metadata.GetMetadata<AssistantAccess>();
+            Assert.True(access is null, $"An operator action posts to {route.Path} ({route.Name}), which is open to an assistant run.");
+        }
+    }
+
+    [Fact]
+    public async Task WhatTheReadersCallOfSqlFlows_IsOpenToAnAssistantRun_BySqlFlowsOwnFence()
+    {
+        await using var factory = Host();
+        using var client = factory.CreateClient();
+        var endpoints = Endpoints(factory);
+
+        // DeliveryAssistantAccess.SqlFlowRoutes says SQLFlow opens these; were it to close one, the tool's answer in the chat
+        // would change, and its documentation with it.
+        var routes = DeliveryToolRoutes.Of(DeliveryAssistantAccess.ReaderTools).Where(route => !route.IsTheModules).ToList();
+        Assert.NotEmpty(routes);
+        foreach (var route in routes)
+        {
+            var access = Resolve(endpoints, route).Metadata.GetMetadata<AssistantAccess>();
+            Assert.True(access is not null, $"A reader tool calls SQLFlow's {route.Method} {route.Path} ({route.Name}), which SQLFlow keeps from an assistant run.");
+            Assert.True(route.Reads || access.AllowsUnsafeMethods, $"A reader tool posts to SQLFlow's {route.Path} ({route.Name}), which SQLFlow lets an assistant run only read.");
         }
     }
 
@@ -182,80 +206,41 @@ public sealed class DeliveryAssistantAccessTests
         Assert.Equal(AssistantDelegation.ClaimValue, jwt.GetClaim(AssistantDelegation.ClaimType).Value);
     }
 
-    /// <summary>The calls every delivery tool makes, read out of the MCP server's sources.</summary>
-    private static List<ToolCall> ToolCalls()
+    /// <summary>A route pattern as the route table writes it: a leading slash, no trailing one, and each parameter written
+    /// <c>{name}</c> with no constraint.</summary>
+    private static string Plain(string pattern)
     {
-        var folder = RepositoryRoot.Combine("osdu", "hosts", "osdu-delivery-mcp", "src", "tools");
-        Assert.True(Directory.Exists(folder), $"Expected the delivery tools' sources at {folder}.");
-        var calls = new List<ToolCall>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*.rs").Order(StringComparer.Ordinal))
-        {
-            var source = File.ReadAllText(file);
-            var starts = ToolFunction.Matches(source).ToList();
-            for (var i = 0; i < starts.Count; i++)
-            {
-                var end = i + 1 < starts.Count ? starts[i + 1].Index : source.Length;
-                calls.AddRange(CallsOf(starts[i].Groups[1].Value, source[starts[i].Index..end]));
-            }
-        }
-
-        return calls.Distinct().ToList();
+        var path = pattern.TrimEnd('/');
+        return Parameter.Replace(path.StartsWith('/') ? path : "/" + path, "{$1}");
     }
 
-    /// <summary>
-    /// The calls one tool's body makes. Every route literal in a tool's body is a route it calls, by GET unless the
-    /// literal is what it posts; a <c>base</c> route counts as a call only when the body reads it itself, and the routes
-    /// composed on it are read from it.
-    /// </summary>
-    private static IEnumerable<ToolCall> CallsOf(string tool, string body)
+    /// <summary>Every endpoint the built control plane routes: SQLFlow's and the module's.</summary>
+    private static List<RouteEndpoint> Endpoints(ControlPlaneAppFactory factory)
     {
-        var baseRoute = BaseRoute.Match(body);
-        foreach (Match literal in RouteLiteral.Matches(body))
-        {
-            if (baseRoute.Success && literal.Groups[1].Index == baseRoute.Groups[1].Index)
-            {
-                continue;
-            }
-
-            var route = baseRoute.Success ? literal.Groups[1].Value.Replace("{base}", baseRoute.Groups[1].Value, StringComparison.Ordinal) : literal.Groups[1].Value;
-            var before = body[Math.Max(0, literal.Index - 40)..literal.Index];
-            var method = PostsIt.IsMatch(before) ? HttpMethods.Post : HttpMethods.Get;
-            yield return new ToolCall(tool, method, Normalize(route));
-        }
-
-        if (baseRoute.Success && ReadsBase.IsMatch(body))
-        {
-            yield return new ToolCall(tool, HttpMethods.Get, Normalize(baseRoute.Groups[1].Value));
-        }
-    }
-
-    /// <summary>A route with its query dropped and every parameter written <c>{}</c>, whatever it is named or constrained to.</summary>
-    private static string Normalize(string route)
-    {
-        var path = route.Split('?')[0].TrimEnd('/');
-        return Parameter.Replace(path.StartsWith('/') ? path : "/" + path, "{}");
-    }
-
-    /// <summary>The delivery module's endpoints, as the built control plane routes them.</summary>
-    private static List<RouteEndpoint> DeliveryEndpoints(ControlPlaneAppFactory factory)
-    {
-        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-            .OfType<RouteEndpoint>()
-            .Where(e => Normalize(e.RoutePattern.RawText ?? string.Empty).StartsWith("/api/v1/delivery/", StringComparison.Ordinal))
-            .ToList();
-        Assert.True(endpoints.Count > 100, $"Only {endpoints.Count} delivery endpoints were mapped; the module is probably not composed.");
+        var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
+        Assert.True(DeliveryEndpoints(endpoints).Count > 100, "Fewer than 100 delivery endpoints were mapped; the module is probably not composed.");
         return endpoints;
     }
 
-    /// <summary>The one endpoint that answers <paramref name="call"/>.</summary>
-    private static RouteEndpoint Resolve(IReadOnlyList<RouteEndpoint> endpoints, ToolCall call)
+    /// <summary>The delivery module's endpoints among <paramref name="endpoints"/>.</summary>
+    private static List<RouteEndpoint> DeliveryEndpoints(IEnumerable<RouteEndpoint> endpoints)
+        => endpoints.Where(e => Plain(e.RoutePattern.RawText ?? string.Empty).StartsWith("/api/v1/delivery/", StringComparison.Ordinal)).ToList();
+
+    /// <summary>The one endpoint the control plane maps under <paramref name="route"/>'s name, which answers its method at its
+    /// path.</summary>
+    private static RouteEndpoint Resolve(IReadOnlyList<RouteEndpoint> endpoints, DeliveryToolRoutes.Route route)
     {
-        var matches = endpoints
-            .Where(e => Normalize(e.RoutePattern.RawText ?? string.Empty) == call.Route)
-            .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains(call.Method, StringComparer.OrdinalIgnoreCase) == true)
-            .ToList();
-        Assert.True(matches.Count == 1, $"{call.Tool} calls {call.Method} {call.Route}, which {matches.Count} delivery endpoints answer.");
-        return matches[0];
+        var named = endpoints.Where(e => string.Equals(Name(e), route.Name, StringComparison.Ordinal)).ToList();
+        Assert.True(named.Count == 1, $"The route table names {route.Name}, which {named.Count} endpoints are named.");
+        var endpoint = named[0];
+        var methods = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods ?? [];
+        Assert.True(
+            methods.Contains(route.Method, StringComparer.OrdinalIgnoreCase),
+            $"The route table calls {route.Name} with {route.Method}; the control plane maps it for {string.Join("|", methods)}.");
+        Assert.True(
+            string.Equals(Plain(endpoint.RoutePattern.RawText ?? string.Empty), route.Path, StringComparison.Ordinal),
+            $"The route table calls {route.Name} at {route.Path}; the control plane maps it at {endpoint.RoutePattern.RawText}.");
+        return endpoint;
     }
 
     private static string Name(RouteEndpoint endpoint)

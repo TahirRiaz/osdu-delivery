@@ -8,6 +8,7 @@ use sqlflow_mcp::rmcp::handler::server::wrapper::Parameters;
 use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 
 use super::{DeliveryTools, PIPELINE_HINT};
+use crate::api::routes;
 use crate::links::flow_page;
 use crate::support::{composed, optional_guid, section, text, Query};
 
@@ -41,17 +42,16 @@ reconcile, the count per finding and its newest run, never the ids. Use it for '
 orphans did it find'. pipelineId narrows it to one flow. A removal of what one found is made in the GUI."
     )]
     async fn delivery_inventories(&self, Parameters(i): Parameters<InventoriesInput>) -> String {
+        use routes::delivery_inventories as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match optional_guid("pipelineId", i.pipeline_id.as_deref(), PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
         };
         let query = Query::new().text("partition", text(i.partition));
         match pipeline {
-            Some(pipeline) => {
-                let path = format!("/api/v1/delivery/flows/{pipeline}/inventories");
-                self.ctx.get(&path, query.pairs()).await
-            }
-            None => self.ctx.get("/api/v1/delivery/inventories", query.pairs()).await,
+            Some(pipeline) => api.get(&route::GET_DELIVERY_INVENTORY_FLOW, [&pipeline], query.pairs()).await,
+            None => api.get(&route::LIST_DELIVERY_INVENTORIES, [], query.pairs()).await,
         }
     }
 
@@ -61,6 +61,8 @@ awaiting approval. With pipelineId, also its recent runs with their tallies and 
 removal take out', 'why did the guard hold it'. It returns no key; approving and removing are made in the GUI."
     )]
     async fn delivery_removals(&self, Parameters(i): Parameters<RemovalsInput>) -> String {
+        use routes::delivery_removals as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match optional_guid("pipelineId", i.pipeline_id.as_deref(), PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
@@ -68,21 +70,20 @@ removal take out', 'why did the guard hold it'. It returns no key; approving and
         let partition = text(i.partition);
         let query = Query::new().text("partition", partition.clone());
         let Some(pipeline) = pipeline else {
-            return self.ctx.get("/api/v1/delivery/removals", query.pairs()).await;
+            return api.get(&route::LIST_DELIVERY_REMOVAL_FLOWS, [], query.pairs()).await;
         };
 
-        let base = format!("/api/v1/delivery/removals/flows/{pipeline}");
-        let flow = match self.ctx.read(&base, query.pairs()).await {
+        let flow = match api.read(&route::GET_DELIVERY_REMOVAL_FLOW, [&pipeline], query.pairs()).await {
             Ok(flow) => flow,
             Err(error) => return crate::support::refuse(format!("{error:#}")),
         };
         let limit = i.max_runs.unwrap_or(10).clamp(1, 1000);
         let runs_query = Query::new().text("partition", partition.clone()).value("limit", Some(limit));
-        let runs = self.ctx.read(&format!("{base}/runs"), runs_query.pairs()).await;
+        let runs = api.read(&route::LIST_DELIVERY_REMOVAL_RUNS, [&pipeline], runs_query.pairs()).await;
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(flow_page(self.ctx.links(), &pipeline, None, partition.as_deref(), &[])),
+            json!(flow_page(self.links(), &pipeline, None, partition.as_deref(), &[])),
         );
         composed(
             vec![("flow", flow), ("runs", section(runs))],

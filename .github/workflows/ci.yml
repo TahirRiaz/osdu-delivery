@@ -21,7 +21,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # The tests run in two tiers (CONTRIBUTING.md, Tests). Build and test runs the unit tier on every pull request and push:
-# the build, every .NET test that needs no SQL Server, host or other process, and the GUI's build, lint and unit tests.
+# the build, every .NET test that needs no SQL Server, host or other process, the GUI's build, lint and unit tests, and
+# the MCP server's crates when a pull request changes them (on a push, always).
 # Full test suite runs everything (the SQL Server suites, the hosts, the MCP server, the GUI end-to-end suite) on a v* tag,
 # before its release is made, on a pull request labelled full-tests, and when the workflow is run by hand; a developer runs
 # the same with bash tools/test.sh --full before opening a pull request. Container images runs on a pull request only
@@ -157,7 +158,11 @@ jobs:
     if: vars.CI_ENABLED != 'false'
     runs-on: ubuntu-latest
     steps:
+      # Two commits deep: a pull request's merge commit and its first parent, the base it merges into, which the MCP
+      # server's checks compare to see whether the pull request changes the crates.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       # A clean build fills the runner's disk unless the runner's unused toolchains go first.
       - name: Free disk space
@@ -191,6 +196,51 @@ jobs:
       - name: Unit tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test OsduDelivery.sln --no-build -c Release --filter "Category!=Integration&Suite!=DimensionEdgeCases&Suite!=RunParameters&Suite!=ExternalTriggers&Suite!=Enrichment"
+
+      # The MCP server's crates, as tools/test.sh's unit tier runs them: SQLFlow's server library, and the product's server
+      # that composes it with the delivery tools and their route table. Run when a pull request changes them, and on every
+      # push and run by hand. Here rather than in a job of their own, so the required check holds them: a required job
+      # its condition skips counts as passed. The server's clippy refuses a route its table gives a tool that the tool never
+      # calls, and its tests hold every request a delivery tool sends to the table (osdu/hosts/osdu-delivery-mcp/src/api.rs).
+      - name: Whether the MCP server's crates change
+        id: mcp
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "A $EVENT checks both crates."
+            { echo "sqlflow=true"; echo "osdu=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          sqlflow=false
+          osdu=false
+          if printf '%s\n' "$changed" | grep -qE '^sqlflow/tools/(sqlflow-mcp/|Cargo\.(toml|lock)$)'; then
+            sqlflow=true
+            osdu=true
+          elif printf '%s\n' "$changed" | grep -qE '^osdu/hosts/osdu-delivery-mcp/'; then
+            osdu=true
+          fi
+          echo "SQLFlow's MCP server: $sqlflow; the OSDU Delivery MCP server: $osdu."
+          { echo "sqlflow=$sqlflow"; echo "osdu=$osdu"; } >> "$GITHUB_OUTPUT"
+
+      - name: Clippy SQLFlow's MCP server
+        if: ${{ !cancelled() && steps.mcp.outputs.sqlflow == 'true' }}
+        run: cargo clippy --locked --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp --all-targets -- -D warnings
+
+      - name: Test SQLFlow's MCP server
+        if: ${{ !cancelled() && steps.mcp.outputs.sqlflow == 'true' }}
+        run: cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp
+
+      - name: Clippy the OSDU Delivery MCP server
+        if: ${{ !cancelled() && steps.mcp.outputs.osdu == 'true' }}
+        run: cargo clippy --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml --all-targets -- -D warnings
+
+      - name: Test the OSDU Delivery MCP server
+        if: ${{ !cancelled() && steps.mcp.outputs.osdu == 'true' }}
+        run: cargo test --locked --no-fail-fast --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml
 
       - name: Install OSDU GUI dependencies
         id: osdu-gui-install

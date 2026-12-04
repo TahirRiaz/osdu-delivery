@@ -6,6 +6,7 @@ use sqlflow_mcp::rmcp::handler::server::wrapper::Parameters;
 use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 
 use super::{DeliveryTools, PIPELINE_HINT};
+use crate::api::routes;
 use crate::links::flow_page;
 use crate::support::{clip_field, composed, drop_fields, guid, optional_guid, refuse, section, text, Query, LOG_LIMIT, LOG_PREVIEW};
 
@@ -164,6 +165,8 @@ findings=true: what checks found wrong in records sent anyway (schema rules, ass
 the records behind a count."
     )]
     async fn delivery_flow_issues(&self, Parameters(i): Parameters<FlowIssuesInput>) -> String {
+        use routes::delivery_flow_issues as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
@@ -171,26 +174,15 @@ the records behind a count."
         let (interface, partition, issue) = (text(i.interface), text(i.partition), text(i.issue));
         let findings = i.findings == Some(true);
         let scope = Query::new().text("interface", interface.clone()).text("partition", partition.clone());
-        // Each route is written whole: DeliveryAssistantAccessTests reads the routes a tool calls from these literals, and
-        // opens an assistant run to exactly those.
-        let read = match issue {
-            Some(ref issue) => {
-                let encoded = sqlflow_mcp::encode(issue);
-                let path = if findings {
-                    format!("/api/v1/delivery/flows/{pipeline}/findings/{encoded}")
-                } else {
-                    format!("/api/v1/delivery/flows/{pipeline}/issues/{encoded}")
-                };
-                self.ctx.read(&path, scope.value("samples", Some(0)).pairs()).await
+        let read = match (&issue, findings) {
+            (Some(issue), false) => {
+                api.read(&route::GET_DELIVERY_ISSUE, [&pipeline, issue], scope.value("samples", Some(0)).pairs()).await
             }
-            None => {
-                let path = if findings {
-                    format!("/api/v1/delivery/flows/{pipeline}/findings")
-                } else {
-                    format!("/api/v1/delivery/flows/{pipeline}/issues")
-                };
-                self.ctx.read(&path, scope.value("max", i.max).pairs()).await
+            (Some(finding), true) => {
+                api.read(&route::GET_DELIVERY_FINDING, [&pipeline, finding], scope.value("samples", Some(0)).pairs()).await
             }
+            (None, false) => api.read(&route::LIST_DELIVERY_ISSUES, [&pipeline], scope.value("max", i.max).pairs()).await,
+            (None, true) => api.read(&route::LIST_DELIVERY_FINDINGS, [&pipeline], scope.value("max", i.max).pairs()).await,
         };
         let mut answer = match read {
             Ok(answer) => answer,
@@ -207,7 +199,7 @@ the records behind a count."
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(flow_page(self.ctx.links(), &pipeline, interface.as_deref(), partition.as_deref(), &narrowed)),
+            json!(flow_page(self.links(), &pipeline, interface.as_deref(), partition.as_deref(), &narrowed)),
         );
         crate::support::put_links(&mut answer, links);
         sqlflow_mcp::json_str(&answer)
@@ -223,31 +215,30 @@ deliver', 'what does a run of it need'. pipelineId comes from list_pipelines(kin
 delivery_flow_records(status=\"failed\") lists the records behind a count."
     )]
     async fn delivery_flow(&self, Parameters(i): Parameters<FlowInput>) -> String {
+        use routes::delivery_flow as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
         };
-        let base = format!("/api/v1/delivery/flows/{pipeline}");
         let scoped = Query::new().text("interface", i.interface.clone()).text("partition", i.partition.clone());
         let in_partition = Query::new().text("partition", i.partition.clone());
 
         // The stats say whether the pipeline is a delivery flow at all; a problem there is the tool's answer.
-        let stats = match self.ctx.read(&format!("{base}/stats"), scoped.pairs()).await {
+        let stats = match api.read(&route::GET_DELIVERY_FLOW_STATS, [&pipeline], scoped.pairs()).await {
             Ok(stats) => stats,
             Err(error) => return refuse(format!("{error:#}")),
         };
-        let interfaces_path = format!("{base}/interfaces");
-        let target_path = format!("{base}/target");
         let (interfaces, target) = tokio::join!(
-            self.ctx.read(&interfaces_path, in_partition.pairs()),
-            self.ctx.read(&target_path, scoped.pairs()),
+            api.read(&route::LIST_DELIVERY_INTERFACES, [&pipeline], in_partition.pairs()),
+            api.read(&route::GET_DELIVERY_TARGET, [&pipeline], scoped.pairs()),
         );
 
         let (interface, partition) = (text(i.interface), text(i.partition));
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(flow_page(self.ctx.links(), &pipeline, interface.as_deref(), partition.as_deref(), &[])),
+            json!(flow_page(self.links(), &pipeline, interface.as_deref(), partition.as_deref(), &[])),
         );
         composed(
             vec![("stats", stats), ("interfaces", section(interfaces)), ("target", section(target))],
@@ -269,6 +260,8 @@ read incompleteMissing), 'what did a run send because the mapping changed' (runI
 totalCapped=true: narrow the filter. Flow unknown: delivery_find_records."
     )]
     async fn delivery_flow_records(&self, Parameters(i): Parameters<FlowRecordsInput>) -> String {
+        use routes::delivery_flow_records as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
@@ -306,7 +299,7 @@ totalCapped=true: narrow the filter. Flow unknown: delivery_find_records."
             narrowed.push(("incomplete", "true"));
         }
         let links = json!({
-            "page": flow_page(self.ctx.links(), &pipeline, interface.as_deref(), partition.as_deref(), &narrowed),
+            "page": flow_page(self.links(), &pipeline, interface.as_deref(), partition.as_deref(), &narrowed),
         });
         let query = Query::new()
             .text("search", i.search)
@@ -324,14 +317,7 @@ totalCapped=true: narrow the filter. Flow unknown: delivery_find_records."
             .text("interface", interface)
             .text("partition", partition)
             .page(i.page, i.page_size);
-        self.ctx
-            .get_about(
-                &format!("/api/v1/delivery/flows/{pipeline}/records"),
-                query.pairs(),
-                ("pipelineId", &pipeline),
-                links,
-            )
-            .await
+        api.get_about(&route::LIST_DELIVERY_RECORDS, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links).await
     }
 
     #[tool(
@@ -343,8 +329,9 @@ names), and, when no run has the id, why. Use it for 'what is this id in the log
 delivery_flow_records(runId, trigger) lists the records it sent for a cause."
     )]
     async fn delivery_run(&self, Parameters(i): Parameters<RunLookupInput>) -> String {
+        use routes::delivery_run as route;
         let query = Query::new().text("id", Some(i.id));
-        self.ctx.get("/api/v1/delivery/runs/lookup", query.pairs()).await
+        self.calls(route::TOOL).get(&route::LOOKUP_DELIVERY_RUN, [], query.pairs()).await
     }
 
     #[tool(
@@ -357,6 +344,8 @@ last run do', 'why did this run send so many records', 'which batch is stuck'. I
 delivery_flow_records(submissionId or deliveredBy)."
     )]
     async fn delivery_submissions(&self, Parameters(i): Parameters<SubmissionsInput>) -> String {
+        use routes::delivery_submissions as route;
+        let api = self.calls(route::TOOL);
         let named = (
             optional_guid("pipelineId", i.pipeline_id.as_deref(), PIPELINE_HINT),
             optional_guid("submissionId", i.submission_id.as_deref(), "A submission id comes from a listing by pipelineId."),
@@ -376,21 +365,15 @@ delivery_flow_records(submissionId or deliveredBy)."
             let (interface, partition) = (text(i.interface), text(i.partition));
             let links = json!({
                 "page": flow_page(
-                    self.ctx.links(), &pipeline, interface.as_deref(), partition.as_deref(), &[("tab", "submissions")]
+                    self.links(), &pipeline, interface.as_deref(), partition.as_deref(), &[("tab", "submissions")]
                 ),
             });
             let query = Query::new()
                 .value("max", Some(i.max.unwrap_or(25).clamp(1, 1000)))
                 .text("interface", interface)
                 .text("partition", partition);
-            return self
-                .ctx
-                .get_about(
-                    &format!("/api/v1/delivery/flows/{pipeline}/submissions"),
-                    query.pairs(),
-                    ("pipelineId", &pipeline),
-                    links,
-                )
+            return api
+                .get_about(&route::LIST_DELIVERY_SUBMISSIONS, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links)
                 .await;
         };
 
@@ -405,24 +388,23 @@ delivery_flow_records(submissionId or deliveredBy)."
             return refuse(format!("include names '{unknown}'; a submission's parts are batches and attempts."));
         }
 
-        let base = format!("/api/v1/delivery/submissions/{submission}");
-        let detail = match self.ctx.read(&base, &[]).await {
+        let detail = match api.read(&route::GET_DELIVERY_SUBMISSION, [&submission], &[]).await {
             Ok(detail) => detail,
             Err(error) => return refuse(format!("{error:#}")),
         };
         let mut sections: Vec<(&str, Value)> = vec![("submission", detail)];
         if wanted.iter().any(|s| s == "batches") {
             let query = Query::new().text("status", i.batch_status).value("pageSize", Some(200));
-            sections.push(("batches", section(self.ctx.read(&format!("{base}/batches"), query.pairs()).await)));
+            sections.push(("batches", section(api.read(&route::LIST_DELIVERY_SUBMISSION_BATCHES, [&submission], query.pairs()).await)));
         }
         if wanted.iter().any(|s| s == "attempts") {
             let query = Query::new().value("max", Some(i.max.unwrap_or(100).clamp(1, 5000)));
-            sections.push(("attempts", section(self.ctx.read(&format!("{base}/attempts"), query.pairs()).await)));
+            sections.push(("attempts", section(api.read(&route::LIST_DELIVERY_SUBMISSION_ATTEMPTS, [&submission], query.pairs()).await)));
         }
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(self.ctx.links().route(&format!("/delivery/submissions/{submission}"))),
+            json!(self.links().route(&format!("/delivery/submissions/{submission}"))),
         );
         composed(
             sections,
@@ -440,19 +422,15 @@ run and its error. Use it for 'what did the last retrieval bring back and where 
 list_pipelines(kind=\"retrieval\")."
     )]
     async fn delivery_retrievals(&self, Parameters(i): Parameters<RetrievalsInput>) -> String {
+        use routes::delivery_retrievals as route;
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
         };
         let query = Query::new().value("max", Some(i.max.unwrap_or(25).clamp(1, 1000)));
-        let links = json!({ "page": self.ctx.links().pipeline(&pipeline) });
-        self.ctx
-            .get_about(
-                &format!("/api/v1/delivery/flows/{pipeline}/retrievals"),
-                query.pairs(),
-                ("pipelineId", &pipeline),
-                links,
-            )
+        let links = json!({ "page": self.links().pipeline(&pipeline) });
+        self.calls(route::TOOL)
+            .get_about(&route::LIST_DELIVERY_RETRIEVALS, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links)
             .await
     }
 
@@ -465,11 +443,13 @@ Use it for 'who deleted these records', 'what ran against prod yesterday', 'did 
 activityId alone reads one activity with its run log. One record's trail: delivery_record."
     )]
     async fn delivery_activities(&self, Parameters(i): Parameters<ActivitiesInput>) -> String {
+        use routes::delivery_activities as route;
+        let api = self.calls(route::TOOL);
         if let Some(activity_id) = i.activity_id {
             if activity_id <= 0 {
                 return refuse("activityId is the positive number a listed activity carries.");
             }
-            return match self.ctx.read(&format!("/api/v1/delivery/activities/{activity_id}"), &[]).await {
+            return match api.read(&route::GET_DELIVERY_ACTIVITY, [&activity_id.to_string()], &[]).await {
                 Ok(mut activity) => {
                     clip_field(&mut activity, "log", LOG_LIMIT);
                     sqlflow_mcp::json_str(&activity)
@@ -500,7 +480,7 @@ activityId alone reads one activity with its run log. One record's trail: delive
             .text("since", i.since)
             .text("until", i.until)
             .page(i.page, i.page_size);
-        match self.ctx.read("/api/v1/delivery/activities", query.pairs()).await {
+        match api.read(&route::LIST_DELIVERY_ACTIVITIES, [], query.pairs()).await {
             Ok(mut page) => {
                 clip_field(&mut page, "log", LOG_PREVIEW);
                 sqlflow_mcp::json_str(&page)

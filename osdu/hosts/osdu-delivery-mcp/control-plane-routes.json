@@ -1,0 +1,433 @@
+{
+  "about": "Every control-plane route each delivery tool of this server calls, by the name the control plane gives the endpoint. build.rs makes the only way a tool reaches the control plane from it: a tool calls a route of its own here or none. DeliveryAssistantAccessRoutesTests holds the control plane's assistant access to it, and DeliveryAssistantAccessTests holds it to the endpoints the control plane maps. A new call is a new line here.",
+  "routes": {
+    "CheckDeliveryCacheFlow": {
+      "method": "POST",
+      "path": "/api/v1/delivery/cache/flow-check"
+    },
+    "CheckDeliveryDimensionFlow": {
+      "method": "POST",
+      "path": "/api/v1/delivery/dimensions/flow-check"
+    },
+    "ComposeDeliveryMapping": {
+      "method": "POST",
+      "path": "/api/v1/delivery/mapping-builder/compose"
+    },
+    "CoverDeliveryMapping": {
+      "method": "POST",
+      "path": "/api/v1/delivery/mapping-builder/coverage"
+    },
+    "DecideDeliveryUpdateTags": {
+      "method": "POST",
+      "path": "/api/v1/delivery/cache/tags/decide"
+    },
+    "DraftDeliveryMapping": {
+      "method": "POST",
+      "path": "/api/v1/delivery/mapping-builder/draft"
+    },
+    "GetComputeTask": {
+      "method": "GET",
+      "path": "/api/v1/datasources/tasks/{taskId}"
+    },
+    "GetDeliveryActivity": {
+      "method": "GET",
+      "path": "/api/v1/delivery/activities/{activityId}"
+    },
+    "GetDeliveryAssertionBoard": {
+      "method": "GET",
+      "path": "/api/v1/delivery/assertions"
+    },
+    "GetDeliveryAssertionFlowBoard": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/assertions"
+    },
+    "GetDeliveryAssertionMatrix": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/assertion-matrix"
+    },
+    "GetDeliveryAssertionRun": {
+      "method": "GET",
+      "path": "/api/v1/delivery/assertion-runs/{assertionRunId}"
+    },
+    "GetDeliveryCacheFlowPatterns": {
+      "method": "GET",
+      "path": "/api/v1/delivery/cache/flow-patterns"
+    },
+    "GetDeliveryCacheStreams": {
+      "method": "GET",
+      "path": "/api/v1/delivery/cache/streams"
+    },
+    "GetDeliveryDimension": {
+      "method": "GET",
+      "path": "/api/v1/delivery/dimensions/{dimensionId}"
+    },
+    "GetDeliveryDimensionBlueprint": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/dimensions/{name}/blueprint"
+    },
+    "GetDeliveryDimensionBoard": {
+      "method": "GET",
+      "path": "/api/v1/delivery/dimensions"
+    },
+    "GetDeliveryDimensionFlowBoard": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/dimensions"
+    },
+    "GetDeliveryDimensionFlowPatterns": {
+      "method": "GET",
+      "path": "/api/v1/delivery/dimensions/flow-patterns"
+    },
+    "GetDeliveryFinding": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/findings/{finding}"
+    },
+    "GetDeliveryFlowStats": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/stats"
+    },
+    "GetDeliveryInventoryFlow": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/inventories"
+    },
+    "GetDeliveryIssue": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/issues/{issue}"
+    },
+    "GetDeliveryMapping": {
+      "method": "GET",
+      "path": "/api/v1/delivery/mappings/{mappingId}"
+    },
+    "GetDeliveryOsduSchema": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates/osdu/schema"
+    },
+    "GetDeliveryRecord": {
+      "method": "GET",
+      "path": "/api/v1/delivery/records/{flowId}/{key}"
+    },
+    "GetDeliveryRecordChain": {
+      "method": "GET",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/chain"
+    },
+    "GetDeliveryRemovalFlow": {
+      "method": "GET",
+      "path": "/api/v1/delivery/removals/flows/{pipelineId}"
+    },
+    "GetDeliverySubmission": {
+      "method": "GET",
+      "path": "/api/v1/delivery/submissions/{submissionId}"
+    },
+    "GetDeliveryTarget": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/target"
+    },
+    "GetDeliveryTemplate": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates/detail"
+    },
+    "GetEffectiveDeliveryConfig": {
+      "method": "GET",
+      "path": "/api/v1/delivery/config/effective/{repoId}"
+    },
+    "ListDeliveryActivities": {
+      "method": "GET",
+      "path": "/api/v1/delivery/activities"
+    },
+    "ListDeliveryAssertionRuns": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/assertion-runs"
+    },
+    "ListDeliveryCacheHistory": {
+      "method": "GET",
+      "path": "/api/v1/delivery/cache/history"
+    },
+    "ListDeliveryCacheVersions": {
+      "method": "GET",
+      "path": "/api/v1/delivery/cache/versions"
+    },
+    "ListDeliveryCaches": {
+      "method": "GET",
+      "path": "/api/v1/delivery/caches"
+    },
+    "ListDeliveryConfig": {
+      "method": "GET",
+      "path": "/api/v1/delivery/config"
+    },
+    "ListDeliveryDimensionBuilds": {
+      "method": "GET",
+      "path": "/api/v1/delivery/dimensions/{dimensionId}/builds"
+    },
+    "ListDeliveryFindings": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/findings"
+    },
+    "ListDeliveryFlowColumnTypes": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/column-types"
+    },
+    "ListDeliveryInterfaces": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/interfaces"
+    },
+    "ListDeliveryInventories": {
+      "method": "GET",
+      "path": "/api/v1/delivery/inventories"
+    },
+    "ListDeliveryIssues": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/issues"
+    },
+    "ListDeliveryMappingFlows": {
+      "method": "GET",
+      "path": "/api/v1/delivery/mappings/{mappingId}/flows"
+    },
+    "ListDeliveryMappings": {
+      "method": "GET",
+      "path": "/api/v1/delivery/mappings"
+    },
+    "ListDeliveryOsduReleases": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates/osdu/releases"
+    },
+    "ListDeliveryOsduSchemas": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates/osdu/schemas"
+    },
+    "ListDeliveryPartitions": {
+      "method": "GET",
+      "path": "/api/v1/delivery/partitions"
+    },
+    "ListDeliveryRecordActivities": {
+      "method": "GET",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/activities"
+    },
+    "ListDeliveryRecordAttempts": {
+      "method": "GET",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/attempts"
+    },
+    "ListDeliveryRecords": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/records"
+    },
+    "ListDeliveryRemovalFlows": {
+      "method": "GET",
+      "path": "/api/v1/delivery/removals"
+    },
+    "ListDeliveryRemovalRuns": {
+      "method": "GET",
+      "path": "/api/v1/delivery/removals/flows/{pipelineId}/runs"
+    },
+    "ListDeliveryRetrievals": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/retrievals"
+    },
+    "ListDeliverySubmissionAttempts": {
+      "method": "GET",
+      "path": "/api/v1/delivery/submissions/{submissionId}/attempts"
+    },
+    "ListDeliverySubmissionBatches": {
+      "method": "GET",
+      "path": "/api/v1/delivery/submissions/{submissionId}/batches"
+    },
+    "ListDeliverySubmissions": {
+      "method": "GET",
+      "path": "/api/v1/delivery/flows/{pipelineId}/submissions"
+    },
+    "ListDeliveryTemplates": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates"
+    },
+    "ListDeliveryUpdateTags": {
+      "method": "GET",
+      "path": "/api/v1/delivery/cache/tags"
+    },
+    "LookupDeliveryRecords": {
+      "method": "GET",
+      "path": "/api/v1/delivery/records"
+    },
+    "LookupDeliveryRun": {
+      "method": "GET",
+      "path": "/api/v1/delivery/runs/lookup"
+    },
+    "ProbeDeliveryTarget": {
+      "method": "POST",
+      "path": "/api/v1/delivery/flows/{pipelineId}/probe"
+    },
+    "RedeliverDeliveryRecord": {
+      "method": "POST",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/redeliver"
+    },
+    "ReleaseDeliveryFlowRecords": {
+      "method": "POST",
+      "path": "/api/v1/delivery/flows/{pipelineId}/release"
+    },
+    "ReleaseDeliveryRecord": {
+      "method": "POST",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/release"
+    },
+    "ReportDeliveryOsduComparison": {
+      "method": "GET",
+      "path": "/api/v1/delivery/templates/osdu/compare/report"
+    },
+    "ShapeDeliveryMapping": {
+      "method": "POST",
+      "path": "/api/v1/delivery/mapping-builder/shape"
+    },
+    "SyncDeliveryFlowWithSource": {
+      "method": "POST",
+      "path": "/api/v1/delivery/flows/{pipelineId}/sync"
+    },
+    "SyncDeliveryRecordWithSource": {
+      "method": "POST",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/sync"
+    },
+    "TriggerComputeTask": {
+      "method": "POST",
+      "path": "/api/v1/datasources/tasks"
+    },
+    "VerifyDeliveryRecord": {
+      "method": "POST",
+      "path": "/api/v1/delivery/records/{flowId}/{key}/verify"
+    }
+  },
+  "tools": {
+    "delivery_find_records": [
+      "LookupDeliveryRecords"
+    ],
+    "delivery_record": [
+      "GetDeliveryRecord",
+      "ListDeliveryRecordAttempts",
+      "GetDeliveryRecordChain",
+      "ListDeliveryRecordActivities"
+    ],
+    "delivery_flow_issues": [
+      "ListDeliveryIssues",
+      "GetDeliveryIssue",
+      "ListDeliveryFindings",
+      "GetDeliveryFinding"
+    ],
+    "delivery_flow": [
+      "GetDeliveryFlowStats",
+      "ListDeliveryInterfaces",
+      "GetDeliveryTarget"
+    ],
+    "delivery_flow_records": [
+      "ListDeliveryRecords"
+    ],
+    "delivery_run": [
+      "LookupDeliveryRun"
+    ],
+    "delivery_submissions": [
+      "ListDeliverySubmissions",
+      "GetDeliverySubmission",
+      "ListDeliverySubmissionBatches",
+      "ListDeliverySubmissionAttempts"
+    ],
+    "delivery_retrievals": [
+      "ListDeliveryRetrievals"
+    ],
+    "delivery_activities": [
+      "GetDeliveryActivity",
+      "ListDeliveryActivities"
+    ],
+    "delivery_mappings": [
+      "ListDeliveryMappings",
+      "GetDeliveryMapping",
+      "ListDeliveryMappingFlows"
+    ],
+    "delivery_check_mapping": [
+      "CoverDeliveryMapping",
+      "ShapeDeliveryMapping"
+    ],
+    "delivery_scaffold_mapping": [
+      "DraftDeliveryMapping",
+      "ComposeDeliveryMapping"
+    ],
+    "delivery_templates": [
+      "ListDeliveryTemplates",
+      "GetDeliveryTemplate"
+    ],
+    "delivery_column_types": [
+      "ListDeliveryFlowColumnTypes",
+      "TriggerComputeTask",
+      "GetComputeTask"
+    ],
+    "delivery_osdu_schemas": [
+      "ListDeliveryOsduReleases",
+      "GetDeliveryOsduSchema",
+      "ListDeliveryOsduSchemas"
+    ],
+    "delivery_osdu_schema_compare": [
+      "ReportDeliveryOsduComparison"
+    ],
+    "delivery_partitions": [
+      "ListDeliveryPartitions"
+    ],
+    "delivery_caches": [
+      "GetDeliveryCacheStreams",
+      "ListDeliveryCaches"
+    ],
+    "delivery_cache_versions": [
+      "ListDeliveryCacheHistory",
+      "ListDeliveryCacheVersions"
+    ],
+    "delivery_cache_changes": [
+      "ListDeliveryUpdateTags"
+    ],
+    "delivery_config": [
+      "GetEffectiveDeliveryConfig",
+      "ListDeliveryConfig"
+    ],
+    "delivery_assertions": [
+      "GetDeliveryAssertionFlowBoard",
+      "GetDeliveryAssertionBoard"
+    ],
+    "delivery_assertion_runs": [
+      "GetDeliveryAssertionRun",
+      "ListDeliveryAssertionRuns",
+      "GetDeliveryAssertionMatrix"
+    ],
+    "delivery_dimensions": [
+      "GetDeliveryDimension",
+      "ListDeliveryDimensionBuilds",
+      "GetDeliveryDimensionBlueprint",
+      "GetDeliveryDimensionFlowBoard",
+      "GetDeliveryDimensionBoard"
+    ],
+    "delivery_flow_file": [
+      "GetDeliveryCacheFlowPatterns",
+      "GetDeliveryDimensionFlowPatterns",
+      "CheckDeliveryCacheFlow",
+      "CheckDeliveryDimensionFlow"
+    ],
+    "delivery_inventories": [
+      "GetDeliveryInventoryFlow",
+      "ListDeliveryInventories"
+    ],
+    "delivery_removals": [
+      "ListDeliveryRemovalFlows",
+      "GetDeliveryRemovalFlow",
+      "ListDeliveryRemovalRuns"
+    ],
+    "delivery_probe_target": [
+      "ProbeDeliveryTarget"
+    ],
+    "delivery_verify_record": [
+      "VerifyDeliveryRecord"
+    ],
+    "delivery_sync_with_source": [
+      "SyncDeliveryRecordWithSource",
+      "SyncDeliveryFlowWithSource"
+    ],
+    "delivery_release_records": [
+      "ReleaseDeliveryRecord",
+      "ReleaseDeliveryFlowRecords"
+    ],
+    "delivery_redeliver_record": [
+      "RedeliverDeliveryRecord"
+    ],
+    "delivery_decide_cache_changes": [
+      "DecideDeliveryUpdateTags"
+    ]
+  }
+}

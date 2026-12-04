@@ -5,10 +5,10 @@
 //! exactly what a tool asked the control plane for and what it made of the answer. Nothing reaches a database, an
 //! OSDU or the network.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::convert::Infallible;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -227,6 +227,94 @@ async fn answer(
         .expect("a json response"))
 }
 
+// ---- What each delivery tool may ask the control plane for ---------------------------------------------------------
+
+/// One route of the route table: its method and its path's segments, a `{name}` segment standing for any one value.
+type Declared = (String, Vec<String>);
+
+/// The route table the server is built from (`control-plane-routes.json`), as the routes each delivery tool may call.
+fn route_table() -> &'static BTreeMap<String, Vec<Declared>> {
+    static TABLE: OnceLock<BTreeMap<String, Vec<Declared>>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let table: Value = serde_json::from_str(include_str!("../control-plane-routes.json")).expect("the route table is JSON");
+        let routes = table["routes"].as_object().expect("the table's routes");
+        table["tools"]
+            .as_object()
+            .expect("the table's tools")
+            .iter()
+            .map(|(tool, names)| {
+                let declared = names
+                    .as_array()
+                    .expect("a tool's routes")
+                    .iter()
+                    .map(|name| {
+                        let route = &routes[name.as_str().expect("a route name")];
+                        let segments = route["path"].as_str().expect("a path").split('/').map(str::to_string).collect();
+                        (route["method"].as_str().expect("a method").to_string(), segments)
+                    })
+                    .collect();
+                (tool.clone(), declared)
+            })
+            .collect()
+    })
+}
+
+/// Fails unless every request in `requests` is one the route table gives `tool`: the same method, and the same path
+/// with any one value where the route names one. What a tool really sends is held to the table here, the requests
+/// SQLFlow's server makes for it (following a task) included.
+fn assert_declared(tool: &str, requests: &[Seen]) {
+    let declared = route_table()
+        .get(tool)
+        .unwrap_or_else(|| panic!("{tool} is not in control-plane-routes.json"));
+    for request in requests {
+        let segments: Vec<&str> = request.path.split('/').collect();
+        let matches = declared.iter().any(|(method, route)| {
+            *method == request.method
+                && route.len() == segments.len()
+                && route.iter().zip(&segments).all(|(part, segment)| part == segment || (part.starts_with('{') && !segment.is_empty()))
+        });
+        assert!(
+            matches,
+            "{tool} sent {} {}, which control-plane-routes.json does not give it",
+            request.method, request.path
+        );
+    }
+}
+
+fn request(method: &str, path: &str) -> Seen {
+    Seen { method: method.to_string(), path: path.to_string(), query: String::new(), body: Value::Null, authorization: String::new() }
+}
+
+#[test]
+fn a_tool_is_held_to_its_own_routes_with_any_one_value_where_a_route_names_one() {
+    assert_declared(
+        "delivery_flow_issues",
+        &[
+            request("GET", &format!("/api/v1/delivery/flows/{PIPELINE}/issues")),
+            request("GET", &format!("/api/v1/delivery/flows/{PIPELINE}/findings/00ab")),
+        ],
+    );
+    assert_declared("delivery_column_types", &[request("GET", "/api/v1/datasources/tasks/9b2d6f44-2a8f-4f2b-9d55-4a3c1b0e7f10")]);
+}
+
+#[test]
+#[should_panic(expected = "delivery_flow_issues sent GET /api/v1/delivery/flows/11111111-2222-4333-8444-555555555555/stats, which control-plane-routes.json does not give it")]
+fn a_route_of_another_tool_fails_the_test() {
+    assert_declared("delivery_flow_issues", &[request("GET", &format!("/api/v1/delivery/flows/{PIPELINE}/stats"))]);
+}
+
+#[test]
+#[should_panic(expected = "which control-plane-routes.json does not give it")]
+fn a_route_called_with_another_method_fails_the_test() {
+    assert_declared("delivery_verify_record", &[request("GET", &format!("/api/v1/delivery/records/{FLOW}/{KEY}/verify"))]);
+}
+
+#[test]
+#[should_panic(expected = "which control-plane-routes.json does not give it")]
+fn a_path_with_a_blank_value_fails_the_test() {
+    assert_declared("delivery_flow_issues", &[request("GET", "/api/v1/delivery/flows//issues")]);
+}
+
 // ---- The server, over a stdio session -----------------------------------------------------------------------------
 
 /// A client's end of a stdio session with the composed server: one JSON-RPC message per line, each way.
@@ -235,6 +323,8 @@ struct Session {
     writer: tokio::io::WriteHalf<tokio::io::DuplexStream>,
     next_id: u64,
     initialized: Value,
+    /// What the estate's control plane received, so each delivery tool's requests are held to the route table.
+    seen: Arc<Mutex<Vec<Seen>>>,
 }
 
 impl Session {
@@ -266,6 +356,7 @@ impl Session {
             writer: client_write,
             next_id: 0,
             initialized: Value::Null,
+            seen: estate.seen.clone(),
         };
         session.initialized = session
             .request(
@@ -306,9 +397,14 @@ impl Session {
         answer.unwrap_or_else(|_| panic!("no answer to {method} within 60s"))
     }
 
-    /// Calls a tool and returns the text of its result.
+    /// Calls a tool and returns the text of its result. A delivery tool's requests are held to the route table.
     async fn call(&mut self, tool: &str, arguments: Value) -> String {
+        let before = self.seen.lock().expect("the request log").len();
         let answer = self.request("tools/call", json!({ "name": tool, "arguments": arguments })).await;
+        if tool.starts_with("delivery_") {
+            let sent = self.seen.lock().expect("the request log")[before..].to_vec();
+            assert_declared(tool, &sent);
+        }
         answer["result"]["content"][0]["text"]
             .as_str()
             .unwrap_or_else(|| panic!("{tool} returned no text: {answer}"))
@@ -364,6 +460,10 @@ async fn it_is_sqlflows_server_with_the_delivery_tools_and_without_the_ones_that
     );
     assert_eq!(decided.difference(&sqlflows).collect::<Vec<_>>(), Vec::<&String>::new(), "a decided tool is gone");
     assert!(offered.is_disjoint(&withheld));
+
+    // The delivery tools are the route table's: each calls only the routes it lists there.
+    let declared: BTreeSet<String> = route_table().keys().cloned().collect();
+    assert_eq!(delivery, declared, "DELIVERY_TOOLS and control-plane-routes.json's tools differ");
 
     // What a client sees is exactly the offered tools and the module's: this stdio session names no mode, so it lists
     // every one.

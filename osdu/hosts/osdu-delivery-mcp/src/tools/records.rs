@@ -8,6 +8,7 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::encode;
 
 use super::{DeliveryTools, RECORD_HINT};
+use crate::api::routes;
 use crate::links::flow_page;
 use crate::support::{clip_field, composed, guid, optional_guid, refuse, section, text, Query, LOG_PREVIEW};
 
@@ -63,6 +64,7 @@ then pass a hit's flowId and deliveryKey to delivery_record. With no search it l
 totalCapped=true means more match than were counted: narrow with status, flowId or partition."
     )]
     async fn delivery_find_records(&self, Parameters(i): Parameters<FindRecordsInput>) -> String {
+        use routes::delivery_find_records as route;
         let flow_id = match optional_guid("flowId", i.flow_id.as_deref(), RECORD_HINT) {
             Ok(flow_id) => flow_id,
             Err(refused) => return refused,
@@ -84,7 +86,7 @@ totalCapped=true means more match than were counted: narrow with status, flowId 
             .filter_map(|(name, value)| value.as_deref().map(|value| format!("{name}={}", encode(value))))
             .collect();
         let page = if asked.is_empty() { "/delivery/records".to_string() } else { format!("/delivery/records?{}", asked.join("&")) };
-        let links = json!({ "page": self.ctx.links().route(&page) });
+        let links = json!({ "page": self.links().route(&page) });
         let query = Query::new()
             .text("search", search)
             .text("status", status)
@@ -93,7 +95,9 @@ totalCapped=true means more match than were counted: narrow with status, flowId 
             .text("flowId", flow_id)
             .text("partition", partition)
             .page(i.page, i.page_size);
-        self.ctx.get_about("/api/v1/delivery/records", query.pairs(), ("listing", "records"), links).await
+        self.calls(route::TOOL)
+            .get_about(&route::LOOKUP_DELIVERY_RECORDS, [], query.pairs(), ("listing", "records"), links)
+            .await
     }
 
     #[tool(
@@ -106,6 +110,8 @@ file is it from'. flowId and deliveryKey come from delivery_find_records or deli
 record's content."
     )]
     async fn delivery_record(&self, Parameters(i): Parameters<RecordInput>) -> String {
+        use routes::delivery_record as route;
+        let api = self.calls(route::TOOL);
         let (flow_id, key) = match (
             guid("flowId", &i.flow_id, RECORD_HINT),
             guid("deliveryKey", &i.delivery_key, RECORD_HINT),
@@ -126,25 +132,22 @@ record's content."
         }
         let wants = |part: &str| wanted.iter().any(|s| s == part);
 
-        let base = format!("/api/v1/delivery/records/{flow_id}/{key}");
+        let ids = [flow_id.as_str(), key.as_str()];
         // The record itself decides whether there is anything to answer with: an unknown record is the tool's answer,
         // not a trace of failed sections.
-        let record = match self.ctx.read(&base, &[]).await {
+        let record = match api.read(&route::GET_DELIVERY_RECORD, ids, &[]).await {
             Ok(record) => record,
             Err(error) => return refuse(format!("{error:#}")),
         };
 
         let max = Query::new().value("max", Some(i.max.unwrap_or(20).clamp(1, 500)));
-        let attempts_path = format!("{base}/attempts");
-        let chain_path = format!("{base}/chain");
-        let activities_path = format!("{base}/activities");
         let (attempts, chain, activities) = tokio::join!(
             async {
-                if wants("attempts") { Some(self.ctx.read(&attempts_path, max.pairs()).await) } else { None }
+                if wants("attempts") { Some(api.read(&route::LIST_DELIVERY_RECORD_ATTEMPTS, ids, max.pairs()).await) } else { None }
             },
-            async { if wants("chain") { Some(self.ctx.read(&chain_path, &[]).await) } else { None } },
+            async { if wants("chain") { Some(api.read(&route::GET_DELIVERY_RECORD_CHAIN, ids, &[]).await) } else { None } },
             async {
-                if wants("activities") { Some(self.ctx.read(&activities_path, max.pairs()).await) } else { None }
+                if wants("activities") { Some(api.read(&route::LIST_DELIVERY_RECORD_ACTIVITIES, ids, max.pairs()).await) } else { None }
             },
         );
 
@@ -154,7 +157,7 @@ record's content."
         let named = |pointer: &str| record.pointer(pointer).and_then(Value::as_str).filter(|value| !value.is_empty());
         let issue = match (named("/pipelineId"), named("/record/issue")) {
             (Some(pipeline), Some(issue)) => Some(flow_page(
-                self.ctx.links(),
+                self.links(),
                 pipeline,
                 named("/interface"),
                 named("/partition"),
@@ -178,7 +181,7 @@ record's content."
         let mut links = Map::new();
         links.insert(
             "page".to_string(),
-            json!(self.ctx.links().route(&format!("/delivery/records/{flow_id}/{key}"))),
+            json!(self.links().route(&format!("/delivery/records/{flow_id}/{key}"))),
         );
         if let Some(osdu) = landed {
             links.insert("osdu".to_string(), osdu);

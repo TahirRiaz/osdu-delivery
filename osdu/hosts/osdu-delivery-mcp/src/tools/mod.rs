@@ -8,6 +8,9 @@
 //!
 //! The tools are grouped as the product is: the ledger's records, flows and submissions, the audit trail, mappings and
 //! templates, the partition caches, assertions, dimensions, inventories and removals, and the operator's actions.
+//!
+//! A tool reaches the control plane only through the routes `control-plane-routes.json` gives it (see [`crate::api`]):
+//! its body takes them as `use routes::delivery_x as route;` and calls through `self.calls(route::TOOL)`.
 
 mod assertions;
 mod cache;
@@ -19,17 +22,30 @@ mod operate;
 mod records;
 
 use sqlflow_mcp::rmcp::handler::server::router::tool::ToolRouter;
-use sqlflow_mcp::McpContext;
+use sqlflow_mcp::{GuiLinks, McpContext};
 
-/// The service every delivery tool is a method of: the context its requests go through.
+use crate::api::routes::Tool;
+use crate::api::{Calls, Client};
+
+/// The service every delivery tool is a method of: the client its requests go through.
 #[derive(Clone)]
 pub struct DeliveryTools {
-    pub(crate) ctx: McpContext,
+    client: Client,
 }
 
 impl DeliveryTools {
     pub fn new(ctx: McpContext) -> Self {
-        DeliveryTools { ctx }
+        DeliveryTools { client: Client::new(ctx) }
+    }
+
+    /// The calls `tool` may make: the routes the route table gives it.
+    pub(crate) fn calls(&self, tool: Tool) -> Calls<'_> {
+        self.client.calls(tool)
+    }
+
+    /// The GUI routes results are linked with.
+    pub(crate) fn links(&self) -> &GuiLinks {
+        self.client.links()
     }
 
     /// Every delivery tool, one router per group added up.

@@ -36,9 +36,12 @@ related:
   - delivery-guide-vscode
   - delivery-concept-ai-features
   - delivery-concept-eu-ai-act
+  - delivery-guide-mcp-tool-routes
 sourceRefs:
   - osdu/hosts/osdu-delivery-mcp/Cargo.toml
   - osdu/hosts/osdu-delivery-mcp/build.rs
+  - osdu/hosts/osdu-delivery-mcp/control-plane-routes.json
+  - osdu/hosts/osdu-delivery-mcp/src/api.rs
   - osdu/hosts/osdu-delivery-mcp/src/lib.rs
   - osdu/hosts/osdu-delivery-mcp/src/main.rs
   - osdu/hosts/osdu-delivery-mcp/src/docs.rs
@@ -314,8 +317,9 @@ The Container Apps templates deploy it when asked (Bicep `mcpEnabled` or `mcpIma
 The control plane's chat assistant ([SQLFlow's chat assistant guide](../../../../sqlflow/docs/reference/guides/chat-assistant.md))
 uses this server when `ControlPlane:Assistant:Mcp:ServerUrl` points at its `/mcp`. Each question runs under a token
 delegated from the signed-in user for that run alone, and the control plane refuses it on every route not opened to it;
-the delivery module opens exactly the routes its 25 `delivery_*` readers read (`DeliveryAssistantAccess.ReaderTools`,
-[authentication and identity](../concepts/authentication-and-identity.md)). The chat reads this server's instructions as
+the delivery module opens exactly the routes its `delivery_*` readers read (`DeliveryAssistantAccess.ReaderTools`,
+[authentication and identity](../concepts/authentication-and-identity.md)), as the server's
+[route table](mcp-tool-routes.md) lists them. The chat reads this server's instructions as
 its rules and opens each run's session in the conversation's mode, so it answers as any other client of the server
 does: schema whole in estate mode, and a `!` question answered from the data in data mode, with its query run and the
 answer saved on request. The six operator actions (`DeliveryAssistantAccess.ActionTools`), `trigger_run` and every
@@ -332,6 +336,7 @@ that wrote it ([EU AI Act compatibility](../concepts/eu-ai-act.md)).
 | Path | What |
 | --- | --- |
 | `osdu/hosts/osdu-delivery-mcp` | The host crate: the tools, the instructions a client reads at `initialize`, the documentation index, the GUI link rules, `WITHHELD`, and the program. |
+| `osdu/hosts/osdu-delivery-mcp/control-plane-routes.json` | The [route table](mcp-tool-routes.md): every control-plane route each delivery tool calls, which the server is built from. |
 | `sqlflow/tools/sqlflow-mcp` | SQLFlow's server, as a library a host composes. |
 | `osdu/deploy/docker/mcp.Dockerfile` | The image, built from the repository root. |
 

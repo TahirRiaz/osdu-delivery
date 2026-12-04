@@ -8639,11 +8639,14 @@
         "delivery-cli-run",
         "delivery-guide-vscode",
         "delivery-concept-ai-features",
-        "delivery-concept-eu-ai-act"
+        "delivery-concept-eu-ai-act",
+        "delivery-guide-mcp-tool-routes"
       ],
       "sourceRefs": [
         "osdu/hosts/osdu-delivery-mcp/Cargo.toml",
         "osdu/hosts/osdu-delivery-mcp/build.rs",
+        "osdu/hosts/osdu-delivery-mcp/control-plane-routes.json",
+        "osdu/hosts/osdu-delivery-mcp/src/api.rs",
         "osdu/hosts/osdu-delivery-mcp/src/lib.rs",
         "osdu/hosts/osdu-delivery-mcp/src/main.rs",
         "osdu/hosts/osdu-delivery-mcp/src/docs.rs",
@@ -8674,6 +8677,43 @@
         "sqlflow/tools/sqlflow-mcp/src/control_plane.rs",
         "sqlflow/tools/sqlflow-mcp/src/config.rs",
         "sqlflow/tools/sqlflow-mcp/src/http_server.rs"
+      ]
+    },
+    {
+      "id": "delivery-guide-mcp-tool-routes",
+      "corpus": "reference",
+      "path": "guides/mcp-tool-routes.md",
+      "title": "The delivery tools' route table: what each MCP tool may call, and what an assistant run may reach",
+      "type": "guide",
+      "summary": "control-plane-routes.json: every route each delivery_* tool calls. The MCP server is built from it, and the assistant's fence is checked against it.",
+      "keywords": [
+        "route table",
+        "control-plane-routes.json",
+        "delivery tool routes",
+        "add a delivery tool",
+        "assistant run",
+        "delegated token",
+        "DeliveryAssistantAccess",
+        "reader tool",
+        "operator action",
+        "closed to an assistant run"
+      ],
+      "related": [
+        "delivery-guide-mcp",
+        "delivery-concept-authentication-and-identity",
+        "delivery-concept-ai-features"
+      ],
+      "sourceRefs": [
+        "osdu/hosts/osdu-delivery-mcp/control-plane-routes.json",
+        "osdu/hosts/osdu-delivery-mcp/build.rs",
+        "osdu/hosts/osdu-delivery-mcp/src/api.rs",
+        "osdu/hosts/osdu-delivery-mcp/src/tools/mod.rs",
+        "osdu/hosts/osdu-delivery-mcp/tests/server.rs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Configuration/DeliveryAssistantAccess.cs",
+        "osdu/tests/SqlFlow.Delivery.ControlPlane.Tests/DeliveryAssistantAccessRoutesTests.cs",
+        "osdu/tests/SqlFlow.Delivery.ControlPlane.Tests/DeliveryAssistantAccessTests.cs",
+        "tools/test.sh",
+        ".github/workflows/ci.yml"
       ]
     },
     {

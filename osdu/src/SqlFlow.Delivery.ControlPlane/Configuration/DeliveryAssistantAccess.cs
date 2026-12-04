@@ -17,9 +17,12 @@ namespace SqlFlow.Delivery.ControlPlane.Configuration;
 /// a third party: what is opened here is what that host could read with it. So only the routes the allowed tools read are
 /// opened, and nothing a tool kept from the assistant calls (an operator action), and nothing no tool calls (a record's
 /// rendered document, a dimension's values).</para>
-/// <para><c>DeliveryAssistantAccessTests</c> reads the routes each allowed tool calls out of the MCP server's sources and
-/// fails when one is not opened here, when an endpoint opened here is not one an allowed tool calls, or when a name here
-/// is not an endpoint's.</para>
+/// <para>What each tool calls is the MCP server's route table (<c>osdu/hosts/osdu-delivery-mcp/control-plane-routes.json</c>),
+/// which the server is built from and can call no route outside of. <c>DeliveryAssistantAccessRoutesTests</c> (the unit
+/// tier) holds this class to it: <see cref="Reads"/> and <see cref="Previews"/> are exactly the module's routes the
+/// readers call, nothing an operator action posts to is in either, and <see cref="SqlFlowRoutes"/> is what the readers call
+/// of SQLFlow's. <c>DeliveryAssistantAccessTests</c> (the full tier) holds the table to the endpoints the control plane
+/// maps, and this class to the access they carry.</para>
 /// </remarks>
 public static class DeliveryAssistantAccess
 {
@@ -78,7 +81,7 @@ public static class DeliveryAssistantAccess
         "ListDeliveryTemplates", "GetDeliveryTemplate",
         "ListDeliveryOsduReleases", "ListDeliveryOsduSchemas", "GetDeliveryOsduSchema", "ReportDeliveryOsduComparison",
         // delivery_column_types: the type each column a flow's mapping reads should have, from metadata. Its value
-        // profile is a SQLFlow compute task, which stays closed to an assistant run.
+        // profile is a SQLFlow compute task (SqlFlowRoutes).
         "ListDeliveryFlowColumnTypes",
         // delivery_assertions and delivery_assertion_runs.
         "GetDeliveryAssertionBoard", "GetDeliveryAssertionFlowBoard", "ListDeliveryAssertionRuns", "GetDeliveryAssertionMatrix",
@@ -91,6 +94,17 @@ public static class DeliveryAssistantAccess
         // delivery_inventories and delivery_removals: what they read and how they went, never an id or a key.
         "ListDeliveryInventories", "GetDeliveryInventoryFlow",
         "ListDeliveryRemovalFlows", "GetDeliveryRemovalFlow", "ListDeliveryRemovalRuns",
+    };
+
+    /// <summary>
+    /// SQLFlow's endpoints the readers call, which SQLFlow's own fence decides, not this class: <c>delivery_column_types</c>
+    /// queues its value profile as a compute task and follows it. SQLFlow opens both to an assistant run, and queues a task
+    /// for one only over the columns an approved AI context opens, so in the chat a column outside them carries that
+    /// refusal as its profile.
+    /// </summary>
+    public static IReadOnlySet<string> SqlFlowRoutes { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "TriggerComputeTask", "GetComputeTask",
     };
 
     /// <summary>

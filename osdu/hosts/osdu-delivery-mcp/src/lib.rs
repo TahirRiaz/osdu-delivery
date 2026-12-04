@@ -12,6 +12,7 @@
 //! tools run a single read-only SELECT over the columns an approved AI context opens, which the control plane checks
 //! on prepare and on run. The tools of SQLFlow's that read rows for anything else are left out ([`WITHHELD`]).
 
+mod api;
 pub mod docs;
 pub mod instructions;
 pub mod links;

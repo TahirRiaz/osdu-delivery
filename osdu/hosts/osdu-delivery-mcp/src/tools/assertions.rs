@@ -8,6 +8,7 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::{json_str, GuiLinks};
 
 use super::{DeliveryTools, PIPELINE_HINT};
+use crate::api::routes;
 use crate::links::flow_page;
 use crate::support::{count_instead, optional_guid, put_links, refuse, relinked, text, Query};
 
@@ -47,6 +48,8 @@ quality tests passing', 'what is failing in prod', 'which tests never ran'. Omit
 Tests run by running the assertion flow with trigger_run."
     )]
     async fn delivery_assertions(&self, Parameters(i): Parameters<AssertionsInput>) -> String {
+        use routes::delivery_assertions as route;
+        let api = self.calls(route::TOOL);
         let pipeline = match optional_guid("pipelineId", i.pipeline_id.as_deref(), PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
@@ -56,26 +59,19 @@ Tests run by running the assertion flow with trigger_run."
         let board = match pipeline {
             Some(pipeline) => {
                 let links = json!({
-                    "page": flow_page(self.ctx.links(), &pipeline, None, partition.as_deref(), &[("tab", "tests")]),
-                    "flow": self.ctx.links().pipeline(&pipeline),
+                    "page": flow_page(self.links(), &pipeline, None, partition.as_deref(), &[("tab", "tests")]),
+                    "flow": self.links().pipeline(&pipeline),
                 });
-                self.ctx
-                    .get_about(
-                        &format!("/api/v1/delivery/flows/{pipeline}/assertions"),
-                        query.pairs(),
-                        ("pipelineId", &pipeline),
-                        links,
-                    )
+                api.get_about(&route::GET_DELIVERY_ASSERTION_FLOW_BOARD, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links)
                     .await
             }
             None => {
-                let links = json!({ "page": self.ctx.links().route("/delivery/assertions") });
-                self.ctx
-                    .get_about("/api/v1/delivery/assertions", query.pairs(), ("listing", "assertions"), links)
+                let links = json!({ "page": self.links().route("/delivery/assertions") });
+                api.get_about(&route::GET_DELIVERY_ASSERTION_BOARD, [], query.pairs(), ("listing", "assertions"), links)
                     .await
             }
         };
-        relinked(board, |board| link_board_tests(board, self.ctx.links()))
+        relinked(board, |board| link_board_tests(board, self.links()))
     }
 
     #[tool(
@@ -87,16 +83,18 @@ many records were checked and how many failed. Use it for 'what failed in last n
 test start failing'. The records a test quotes as examples are counted (exampleCount), not returned."
     )]
     async fn delivery_assertion_runs(&self, Parameters(i): Parameters<AssertionRunsInput>) -> String {
+        use routes::delivery_assertion_runs as route;
+        let api = self.calls(route::TOOL);
         if let Some(run) = i.assertion_run_id {
             if run <= 0 {
                 return refuse("assertionRunId is the positive report number a listed run carries.");
             }
-            return match self.ctx.read(&format!("/api/v1/delivery/assertion-runs/{run}"), &[]).await {
+            return match api.read(&route::GET_DELIVERY_ASSERTION_RUN, [&run.to_string()], &[]).await {
                 Ok(mut report) => {
                     count_instead(&mut report, "examples", "exampleCount");
-                    link_report_results(&mut report, self.ctx.links());
+                    link_report_results(&mut report, self.links());
                     let mut links = Map::new();
-                    links.insert("page".to_string(), json!(self.ctx.links().route(&format!("/delivery/assertions/runs/{run}"))));
+                    links.insert("page".to_string(), json!(self.links().route(&format!("/delivery/assertions/runs/{run}"))));
                     put_links(&mut report, links);
                     json_str(&report)
                 }
@@ -118,8 +116,8 @@ test start failing'. The records a test quotes as examples are counted (exampleC
         // The flow's Reports tab lists its runs, and its History tab lays its tests against them.
         let links = |tab: &str| {
             json!({
-                "page": flow_page(self.ctx.links(), &pipeline, None, partition.as_deref(), &[("tab", tab)]),
-                "flow": self.ctx.links().pipeline(&pipeline),
+                "page": flow_page(self.links(), &pipeline, None, partition.as_deref(), &[("tab", tab)]),
+                "flow": self.links().pipeline(&pipeline),
             })
         };
         let view = text(i.view).map(|v| v.to_ascii_lowercase()).unwrap_or_else(|| "runs".to_string());
@@ -128,32 +126,20 @@ test start failing'. The records a test quotes as examples are counted (exampleC
                 let query = Query::new()
                     .text("partition", partition.clone())
                     .value("max", Some(i.max.unwrap_or(20).clamp(1, 500)));
-                self.ctx
-                    .get_about(
-                        &format!("/api/v1/delivery/flows/{pipeline}/assertion-runs"),
-                        query.pairs(),
-                        ("pipelineId", &pipeline),
-                        links("reports"),
-                    )
+                api.get_about(&route::LIST_DELIVERY_ASSERTION_RUNS, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links("reports"))
                     .await
             }
             "matrix" => {
                 let query = Query::new()
                     .text("partition", partition.clone())
                     .value("runs", Some(i.max.unwrap_or(20).clamp(1, 200)));
-                let matrix = self
-                    .ctx
-                    .get_about(
-                        &format!("/api/v1/delivery/flows/{pipeline}/assertion-matrix"),
-                        query.pairs(),
-                        ("pipelineId", &pipeline),
-                        links("history"),
-                    )
+                let matrix = api
+                    .get_about(&route::GET_DELIVERY_ASSERTION_MATRIX, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links("history"))
                     .await;
                 relinked(matrix, |matrix| {
                     for row in matrix.get_mut("tests").and_then(Value::as_array_mut).into_iter().flatten() {
                         if let Some(test) = row.get("test").and_then(Value::as_str).map(str::to_string) {
-                            link_test(row, self.ctx.links(), &pipeline, partition.as_deref(), &test, None);
+                            link_test(row, self.links(), &pipeline, partition.as_deref(), &test, None);
                         }
                     }
                 })
