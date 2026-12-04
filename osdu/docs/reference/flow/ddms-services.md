@@ -114,7 +114,11 @@ A record goes to `POST {root}/v2/{collection}` in an array, typed exactly `appli
 content tables, one file per content type, named after it: `<contentType>.json`, `<contentType>.parquet`, or
 `<contentType>.<schemaVersion>.parquet` for a schema version other than `protocolOptions.contentSchemaVersion` (default
 `1.0.0`). Each type and version is checked against the service's catalogue before anything is written, and a depth shift
-table must hold exactly one row. Each table is a step (`content-<type>`) posted to `.../{id}/data` (or
+table must hold exactly one row. A SamplesAnalysis names its analysis type in the field its kind's version has:
+`data.SampleAnalysisTypeIDs` (a list) on a 1.x kind, and `data.SampleAnalysisTypeID` (one id) or the list on a later one;
+one that names none is held. RAFS deployments differ here: the service's `main` requires the list on every version, later
+builds the field of the kind's major version, and a record either refuses is held with the service's own reason
+(`Missing SampleAnalysisTypeIDs in index 0`). Each table is a step (`content-<type>`) posted to `.../{id}/data` (or
 `.../{id}/data/{contentType}`), which registers a `dataset--File.Generic` (in RAFS's default dataset mode) and writes
 a new record version; the ledger
 keeps those dataset ids (`rafs.datasets`), since RAFS never removes them. `data.DDMSDatasets` belongs to RAFS, so a

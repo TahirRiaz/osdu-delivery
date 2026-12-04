@@ -677,9 +677,9 @@ internal sealed partial class RafsShape(DdmsShapeContext context) : IDdmsShape
         }
 
         if (string.Equals(route.Collection.EntityType, "work-product-component--SamplesAnalysis", StringComparison.OrdinalIgnoreCase)
-            && !(data["SampleAnalysisTypeIDs"] is JsonArray types && types.Any(t => Text(t) is not null)))
+            && AnalysisTypeProblem(data, parts[3]) is { } untyped)
         {
-            return "data.SampleAnalysisTypeIDs names no analysis type; RAFS requires at least one on a SamplesAnalysis";
+            return untyped;
         }
 
         if (string.Equals(route.Collection.EntityType, "work-product-component--SaturationFunctionSet", StringComparison.OrdinalIgnoreCase)
@@ -689,6 +689,32 @@ internal sealed partial class RafsShape(DdmsShapeContext context) : IDdmsShape
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Why a SamplesAnalysis names no analysis type RAFS would take, or null when it names one. The SamplesAnalysis kind keeps
+    /// the type in <c>data.SampleAnalysisTypeIDs</c> (an array) in its 1.x versions and in <c>data.SampleAnalysisTypeID</c> (one
+    /// id) from 2.0.0. RAFS deployments read them differently: the service's <c>main</c> requires the array on every version,
+    /// later builds the field of the kind's major version, and either on a major version they do not know
+    /// (osdu/specs/rafs-ddms/INTEGRATION.md section 2.3). So a 1.x record needs the array, and any later one either field; the
+    /// service decides the rest, and a refusal comes back as its own reason.
+    /// </summary>
+    internal static string? AnalysisTypeProblem(JsonObject data, string kindVersion)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kindVersion);
+        var major = kindVersion.Split('.')[0];
+        var array = data["SampleAnalysisTypeIDs"] is JsonArray types && types.Any(t => Text(t) is not null);
+        if (string.Equals(major, "1", StringComparison.Ordinal))
+        {
+            return array
+                ? null
+                : "data.SampleAnalysisTypeIDs names no analysis type; RAFS requires at least one on a SamplesAnalysis of a 1.x kind";
+        }
+
+        return array || Text(data["SampleAnalysisTypeID"]) is not null
+            ? null
+            : $"neither data.SampleAnalysisTypeID nor data.SampleAnalysisTypeIDs names an analysis type; RAFS requires one on a SamplesAnalysis of a {major}.x kind";
     }
 
     /// <summary>

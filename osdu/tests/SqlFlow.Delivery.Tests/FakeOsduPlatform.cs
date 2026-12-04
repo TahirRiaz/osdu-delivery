@@ -168,6 +168,14 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
     /// <summary>Whether RAFS stores content as blobs (<c>USE_BLOB_STORAGE</c>) rather than registering datasets.</summary>
     public bool RafsBlobMode { get; set; }
 
+    /// <summary>
+    /// Whether RAFS reads a SamplesAnalysis's analysis type from the field of its kind's major version, as later builds do
+    /// (<c>SampleAnalysisTypeIDs</c> on 1.x, <c>SampleAnalysisTypeID</c> on 2.x, either on another), rather than requiring
+    /// <c>SampleAnalysisTypeIDs</c> on every version, as the service's <c>main</c> does (osdu/specs/rafs-ddms/INTEGRATION.md
+    /// section 2.3).
+    /// </summary>
+    public bool RafsAnalysisTypeByMajorVersion { get; set; }
+
     /// <summary>The content RAFS holds, by <c>record id|content type</c>: the bytes, the media type and the schema version.</summary>
     public Dictionary<string, (byte[] Bytes, string MediaType, string SchemaVersion)> RafsContent { get; } = new(StringComparer.Ordinal);
 
@@ -1287,9 +1295,9 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
                 return RafsError(HttpStatusCode.UnprocessableEntity, $"Kind `{kind}` not supported in RAFS-DDMS. Supported kinds for this endpoint: [{string.Join(", ", accepted)}]");
             }
 
-            if (collection == "samplesanalysis" && record["data"]?["SampleAnalysisTypeIDs"] is not JsonArray { Count: > 0 })
+            if (collection == "samplesanalysis" && RafsMissingAnalysisType(record, kindParts[3]) is { } missing)
             {
-                return RafsError(HttpStatusCode.UnprocessableEntity, "Missing SampleAnalysisTypeIDs in index 0");
+                return RafsError(HttpStatusCode.UnprocessableEntity, $"Missing {missing} in index 0");
             }
         }
 
@@ -1409,6 +1417,31 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
 
     private static HttpResponseMessage RafsError(HttpStatusCode status, string reason)
         => Json(status, new JsonObject { ["code"] = (int)status, ["reason"] = reason });
+
+    /// <summary>
+    /// The analysis type field(s) RAFS finds empty on a SamplesAnalysis of <paramref name="kindVersion"/>, as its error names
+    /// them, or null when it names a type. A field counts when it holds an id, as RAFS's <c>get_id</c> reads a string or a list.
+    /// </summary>
+    private string? RafsMissingAnalysisType(JsonObject record, string kindVersion)
+    {
+        static bool Named(JsonNode? node) => node switch
+        {
+            JsonArray items => items.Any(i => i is JsonValue v && v.GetValueKind() == JsonValueKind.String && v.GetValue<string>().Length > 0),
+            JsonValue v => v.GetValueKind() == JsonValueKind.String && v.GetValue<string>().Length > 0,
+            _ => false,
+        };
+
+        var data = record["data"];
+        string[] fields = !RafsAnalysisTypeByMajorVersion
+            ? ["SampleAnalysisTypeIDs"]
+            : kindVersion.Split('.')[0] switch
+            {
+                "1" => ["SampleAnalysisTypeIDs"],
+                "2" => ["SampleAnalysisTypeID"],
+                _ => ["SampleAnalysisTypeID", "SampleAnalysisTypeIDs"],
+            };
+        return fields.Any(f => Named(data?[f])) ? null : string.Join(" or ", fields);
+    }
 
     /// <summary>
     /// The historian's ingestion service as its brief reads the code (osdu/specs/production-timeseries/INTEGRATION.md

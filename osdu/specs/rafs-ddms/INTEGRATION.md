@@ -265,7 +265,12 @@ dependencies are declared in the order records validation, then `Content-Type`
 4. Mandatory references: SamplesAnalysis needs at least one id in `data.SampleAnalysisTypeIDs`; SaturationFunctionSet
    needs at least one value under a key containing `ID` inside `data.SaturationFunctions`. Otherwise 422 whose
    `reason` is a list of `Missing <field> in index <n>`
-   [1415 deps/validation.py:53,99-112,132-154,294-327].
+   [1415 deps/validation.py:53,99-112,132-154,294-327]. The field is the 1.x one whatever the record's kind version;
+   SamplesAnalysis 2.0.0 keeps the type in `data.SampleAnalysisTypeID` (one id) instead. A later build reads the field
+   of the kind's major version: `SampleAnalysisTypeIDs` on 1.x, `SampleAnalysisTypeID` on 2.x and either on another
+   (`_samplesanalysis_type_fields` in `app/api/dependencies/validation.py` of build `548d1776`, branch
+   `trusted-fix/rafs-integration-cleanup-order`, RAFS 0.2.0 built 2026-11-28, as deployed on a local community stack);
+   `main` at `800f0289` (2026-11-22) still requires `SampleAnalysisTypeIDs` on every version.
 5. Referential integrity (section 2.2).
 6. `Content-Type` (section 1.3).
 
