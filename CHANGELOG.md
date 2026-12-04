@@ -1485,6 +1485,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A SamplesAnalysis 2.0.0 goes to RAFS.** The RAFS route held every SamplesAnalysis that did not name its analysis type
+  in `data.SampleAnalysisTypeIDs`, the list of the 1.x kinds, so a 2.0.0 record, which names it in
+  `data.SampleAnalysisTypeID`, never reached the service. It now takes the field the kind's version has, and a RAFS that
+  reads only the list holds the record with its own reason
+  ([RAFS](osdu/docs/reference/flow/ddms-services.md#rock-and-fluid-sample-ddms-rafsv2)).
 - **The ledger works on a catalog whose collation is not the server's.** The temporary tables the ledger stages through
   took `tempdb`'s collation, so on a database created with another (restored from another server, or made to a company's
   standard) a delivery that records artifacts (a file, a dataset, an ETP dataspace) failed every record with "Cannot

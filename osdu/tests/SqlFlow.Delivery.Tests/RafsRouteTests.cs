@@ -261,6 +261,73 @@ public sealed class RafsRouteTests
         Assert.Empty(platform.Calls);
     }
 
+    [Theory]
+    // A 1.x SamplesAnalysis names its types in the array; a 2.x one in the single id, or the array; a later one in either.
+    [InlineData("1.0.0", "SampleAnalysisTypeIDs", true)]
+    [InlineData("1.0.0", "SampleAnalysisTypeID", false)]
+    [InlineData("2.0.0", "SampleAnalysisTypeID", true)]
+    [InlineData("2.0.0", "SampleAnalysisTypeIDs", true)]
+    [InlineData("3.0.0", "SampleAnalysisTypeID", true)]
+    [InlineData("3.0.0", "SampleAnalysisTypeIDs", true)]
+    [InlineData("2.0.0", null, false)]
+    public void A_samples_analysis_names_its_analysis_type_in_the_field_its_kind_version_has(string version, string? field, bool named)
+    {
+        var data = new JsonObject { ["Name"] = "porosity run" };
+        if (field == "SampleAnalysisTypeIDs")
+        {
+            data[field] = new JsonArray("dev:reference-data--SampleAnalysisType:BasicRockProperties.RoutineCoreAnalysis:");
+        }
+        else if (field is not null)
+        {
+            data[field] = "dev:reference-data--SampleAnalysisType:BasicRockProperties.RoutineCoreAnalysis:";
+        }
+
+        var problem = RafsShape.AnalysisTypeProblem(data, version);
+
+        Assert.Equal(named, problem is null);
+        if (!named)
+        {
+            Assert.Contains(
+                version.StartsWith("1.", StringComparison.Ordinal)
+                    ? "data.SampleAnalysisTypeIDs names no analysis type; RAFS requires at least one on a SamplesAnalysis of a 1.x kind"
+                    : "neither data.SampleAnalysisTypeID nor data.SampleAnalysisTypeIDs names an analysis type; RAFS requires one on a SamplesAnalysis of a 2.x kind",
+                problem,
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_samples_analysis_2_0_0_naming_its_type_in_the_single_id_goes_to_a_rafs_that_reads_it_and_is_held_with_the_reason_of_one_that_does_not()
+    {
+        var typed = FakeOsduPlatform.Record(AnalysisId, "osdu:wks:work-product-component--SamplesAnalysis:2.0.0", new JsonObject
+        {
+            ["Name"] = "porosity run",
+            ["SampleAnalysisTypeID"] = "dev:reference-data--SampleAnalysisType:BasicRockProperties.RoutineCoreAnalysis:",
+            ["Parameters"] = new JsonArray(),
+        });
+
+        // A RAFS that reads the field of the kind's major version takes the record as it is.
+        var reading = new FakeOsduPlatform { RafsAnalysisTypeByMajorVersion = true };
+        using (var rig = new Rig(reading))
+        {
+            var outcome = await rig.Protocol.DeliverAsync(Work(typed.DeepClone().AsObject()));
+            Assert.True(outcome.Succeeded, outcome.Failure?.Message);
+            Assert.Equal("dev:reference-data--SampleAnalysisType:BasicRockProperties.RoutineCoreAnalysis:", reading.Records[AnalysisId]["data"]!["SampleAnalysisTypeID"]!.GetValue<string>());
+        }
+
+        // The service's main requires the array on every version: the route sends the record, and RAFS's refusal comes back
+        // with its own reason, a 422 the worker does not retry.
+        var requiring = new FakeOsduPlatform();
+        using (var rig = new Rig(requiring))
+        {
+            var refused = await Assert.ThrowsAsync<OsduStatusException>(() => rig.Protocol.DeliverAsync(Work(typed.DeepClone().AsObject())));
+            Assert.Equal(422, refused.StatusCode);
+            Assert.Contains("Missing SampleAnalysisTypeIDs in index 0", refused.Message, StringComparison.Ordinal);
+            Assert.False(requiring.Records.ContainsKey(AnalysisId));
+            Assert.Single(requiring.Calls, c => c.Method == HttpMethod.Post);
+        }
+    }
+
     [Fact]
     public async Task A_metadata_update_carries_the_content_urns_the_stored_record_holds_and_a_retry_resumes_past_written_tables()
     {
