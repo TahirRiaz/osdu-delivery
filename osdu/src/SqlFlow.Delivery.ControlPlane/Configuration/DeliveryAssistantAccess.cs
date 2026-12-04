@@ -63,7 +63,9 @@ public static class DeliveryAssistantAccess
         // delivery_flow, delivery_flow_records, delivery_run, delivery_submissions, delivery_retrievals.
         "GetDeliveryFlowStats", "ListDeliveryInterfaces", "GetDeliveryTarget", "ListDeliveryRecords", "LookupDeliveryRun",
         "ListDeliverySubmissions", "GetDeliverySubmission", "ListDeliverySubmissionBatches", "ListDeliverySubmissionAttempts",
-        "ListDeliveryRetrievals", "ListDeliveryIssues", "GetDeliveryIssue",
+        "ListDeliveryRetrievals",
+        // delivery_flow_issues: what keeps a flow's records blocked and, with findings, what checks found in those sent.
+        "ListDeliveryIssues", "GetDeliveryIssue", "ListDeliveryFindings", "GetDeliveryFinding",
         // delivery_activities: the audit trail.
         "ListDeliveryActivities", "GetDeliveryActivity",
         // delivery_partitions and delivery_config.

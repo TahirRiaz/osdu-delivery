@@ -170,17 +170,26 @@ the records behind a count."
         };
         let (interface, partition, issue) = (text(i.interface), text(i.partition), text(i.issue));
         let findings = i.findings == Some(true);
-        let base = format!("/api/v1/delivery/flows/{pipeline}/{}", if findings { "findings" } else { "issues" });
         let scope = Query::new().text("interface", interface.clone()).text("partition", partition.clone());
+        // Each route is written whole: DeliveryAssistantAccessTests reads the routes a tool calls from these literals, and
+        // opens an assistant run to exactly those.
         let read = match issue {
             Some(ref issue) => {
-                let path = format!("{base}/{}", sqlflow_mcp::encode(issue));
-                let query = scope.value("samples", Some(0));
-                self.ctx.read(&path, query.pairs()).await
+                let encoded = sqlflow_mcp::encode(issue);
+                let path = if findings {
+                    format!("/api/v1/delivery/flows/{pipeline}/findings/{encoded}")
+                } else {
+                    format!("/api/v1/delivery/flows/{pipeline}/issues/{encoded}")
+                };
+                self.ctx.read(&path, scope.value("samples", Some(0)).pairs()).await
             }
             None => {
-                let query = scope.value("max", i.max);
-                self.ctx.read(&base, query.pairs()).await
+                let path = if findings {
+                    format!("/api/v1/delivery/flows/{pipeline}/findings")
+                } else {
+                    format!("/api/v1/delivery/flows/{pipeline}/issues")
+                };
+                self.ctx.read(&path, scope.value("max", i.max).pairs()).await
             }
         };
         let mut answer = match read {
