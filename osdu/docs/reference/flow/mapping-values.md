@@ -400,9 +400,13 @@ at most, so these are refused by name:
 ## Lists of values
 
 A list some of whose items are value nodes is a list of values: each item is a literal or a value node (a `$findAll`
-among them), and the list is what they give, one after another, a value given twice (whatever its case) written once
-where it is first given. An item that gives nothing adds nothing; one that holds holds the record, as it would on its
-own. A list none of whose items gives a value is written empty, since the mapping defines it.
+among them), and the list is what they give, one after another. A text given twice (whatever its case) is written once,
+where it is first given, since a list of text is a set: groups, tags, ids. A number or a boolean is written every time it
+is given, since its place in the list is what it means, so the dimensions of a 4 by 4 array read from two columns are
+`[4, 4]` and a point whose two coordinates are equal keeps both. Each item is converted to the type the template gives
+the list's items first, so a number written as text where the template takes numbers counts as a number. An item that
+gives nothing adds nothing; one that holds holds the record, as it would on its own. A list none of whose items gives a
+value is written empty, since the mapping defines it.
 
 ```yaml
 viewers:

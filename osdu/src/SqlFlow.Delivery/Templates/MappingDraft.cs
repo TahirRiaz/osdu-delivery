@@ -36,7 +36,8 @@ public enum MappingDraftInput
     Lookup,
 
     /// <summary>
-    /// A list: its items in order, the list being everything they give, a value given twice written once. The items of a
+    /// A list: its items in order, the list being everything they give, a text given twice written once and a number or a
+    /// boolean every time it is given. The items of a
     /// list of values are each a fixed value or a node reading values of its own (a <c>$findAll</c> among them); those of a
     /// list of objects are each an object input or a fixed object.
     /// </summary>

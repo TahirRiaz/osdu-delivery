@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SqlFlow.Delivery.Json;
 using SqlFlow.Delivery.Model;
@@ -122,8 +123,11 @@ internal static partial class EntryValues
     }
 
     /// <summary>
-    /// The value of a list of values: what each item gives, one after another in the order the list writes them, a value
-    /// given twice (whatever its case) written once, where it is first given. An item that gives nothing adds nothing; one
+    /// The value of a list of values: what each item gives, one after another in the order the list writes them. A text
+    /// given twice (whatever its case) is written once, where it is first given, since a list of text names a set (groups,
+    /// tags, ids); a number or a boolean is written every time it is given, since its place in the list is what it means
+    /// (the dimensions of an array, the coordinates of a point), so <c>[4, 4]</c> stays two values. Each item is converted
+    /// to the type the template gives the list's items before it is compared. An item that gives nothing adds nothing; one
     /// that holds holds the record, as it would on its own. A list none of whose items gives a value is left out.
     /// </summary>
     private static JsonNode? Listed(
@@ -145,8 +149,7 @@ internal static partial class EntryValues
                     continue;
                 }
 
-                var key = value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text.Trim() : CanonicalJson.ToString(value);
-                if (seen.Add(key))
+                if (KeepsItsPlace(value) || seen.Add(value is JsonValue scalar && scalar.TryGetValue<string>(out var text) ? text.Trim() : CanonicalJson.ToString(value)))
                 {
                     values.Add(value.DeepClone());
                 }
@@ -155,6 +158,9 @@ internal static partial class EntryValues
 
         return values.Count > 0 ? values : null;
     }
+
+    /// <summary>Whether a value of a list of values is written every time it is given: a number or a boolean.</summary>
+    private static bool KeepsItsPlace(JsonNode value) => value.GetValueKind() is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False;
 
     /// <summary>
     /// The value of an item of a list of objects: the object its properties give, each written at its place in the item as

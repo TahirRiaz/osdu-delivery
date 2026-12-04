@@ -39,7 +39,7 @@ export function EntryPartsSection({
         ? "Tried in order, and the first that gives a value is written: one that gives nothing (an empty column, no cached record, an id the partition holds no record under) passes to the next, and one that meets a mistake, such as a date that is not a date, holds the record. A static value can only be the last, the value when none of the others gives one."
         : objectList
           ? "Every object the items give, in the order they are written, an object given twice written once. An item is an object whose properties are each filled on their own from the dataset row, or a fixed object. An item none of whose properties gives a value adds nothing, and a property that holds holds the record, as it would on its own."
-          : `Every value the items give, in the order they are written, a value given twice (whatever its case) written once. An item that gives nothing adds nothing, and one that holds holds the record, as it would on its own; an item reading every matching row with a find all adds each of them.${access ? " Every record carries the fixed values without a condition, so list at least one." : ""}`}
+          : `Every value the items give, in the order they are written: a text given twice (whatever its case) written once, a number or a boolean every time it is given. An item that gives nothing adds nothing, and one that holds holds the record, as it would on its own; an item reading every matching row with a find all adds each of them.${access ? " Every record carries the fixed values without a condition, so list at least one." : ""}`}
       action={(
         <Button
           variant="outline"

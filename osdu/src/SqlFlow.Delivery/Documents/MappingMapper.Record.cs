@@ -332,8 +332,8 @@ internal static partial class MappingMapper
 
     /// <summary>
     /// A list of values some of whose items are value nodes: each item is a literal value or a node that reads one value or,
-    /// with <c>$findAll</c>, many, and the list is what they give in the order they are written, a value given twice
-    /// written once. An item is never a list of its own, and a list with an object among its items is a list of objects
+    /// with <c>$findAll</c>, many, and the list is what they give in the order they are written, a text given twice
+    /// written once and a number or a boolean every time it is given. An item is never a list of its own, and a list with an object among its items is a list of objects
     /// (<see cref="ListOfObjects"/>); a list of objects whose items come from rows is a <c>$forEach</c> node.
     /// </summary>
     private static MappingEntry ListOfValues(List<object> list, IReadOnlyList<TemplatePathSegment> path, string location, TreeScope scope, int index, string source)
