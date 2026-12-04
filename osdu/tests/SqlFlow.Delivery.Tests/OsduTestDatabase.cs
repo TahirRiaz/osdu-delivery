@@ -457,8 +457,8 @@ public sealed class OsduTestDatabase : IDisposable
 
 /// <summary>
 /// The one database a test may have beside the test database, for the few tests that need a second one: a migration that
-/// has to start from an empty schema, a database that does not allow snapshot isolation, an estate that keeps SQLFlow's
-/// catalog and the module apart, a counter that must see no other writer. It is always the same database,
+/// has to start from an empty schema, a database that does not allow snapshot isolation, a database whose collation is not
+/// <c>tempdb</c>'s, an estate that keeps SQLFlow's catalog and the module apart, a counter that must see no other writer. It is always the same database,
 /// <c>{test database}_scratch</c>: created empty when a test takes it, after dropping whatever a test that died left
 /// there, and dropped when the test disposes it, so the server holds it only while such a test runs. Only a test in the
 /// <see cref="SqlServerSuite"/> may take it, and those run one at a time, so it never has two users.
@@ -484,7 +484,27 @@ public sealed class OsduScratchDatabase : IAsyncDisposable
     public string ConnectionString { get; }
 
     /// <summary>Creates the scratch database empty, as a database with the server's defaults.</summary>
-    public static async Task<OsduScratchDatabase> CreateAsync(CancellationToken ct = default)
+    public static Task<OsduScratchDatabase> CreateAsync(CancellationToken ct = default)
+        => CreateAsync(collation: null, "N'CREATE DATABASE ' + QUOTENAME(@name)", ct);
+
+    /// <summary>
+    /// Creates the scratch database empty, with <paramref name="collation"/> as its default collation instead of the
+    /// server's: the collation its text columns, its variables and its literals take, while a temporary table's columns
+    /// still take <c>tempdb</c>'s unless they name one. The collation must be one the server lists in
+    /// <c>sys.fn_helpcollations()</c>.
+    /// </summary>
+    public static Task<OsduScratchDatabase> CreateAsync(string collation, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collation);
+        // A collation is a name, not a string, so it cannot be a parameter of CREATE DATABASE: it is read back from the
+        // server's own list, which also refuses a name the server does not have.
+        return CreateAsync(
+            collation,
+            "N'CREATE DATABASE ' + QUOTENAME(@name) + N' COLLATE ' + (SELECT [name] FROM sys.fn_helpcollations() WHERE [name] = @collation)",
+            ct);
+    }
+
+    private static async Task<OsduScratchDatabase> CreateAsync(string? collation, string create, CancellationToken ct)
     {
         var hold = OsduTestDatabaseLock.Enter(nameof(OsduScratchDatabase));
         try
@@ -494,7 +514,12 @@ public sealed class OsduScratchDatabase : IAsyncDisposable
             var master = new SqlConnectionStringBuilder(test.ConnectionString) { InitialCatalog = "master" }.ConnectionString;
             var connectionString = new SqlConnectionStringBuilder(test.ConnectionString) { InitialCatalog = name }.ConnectionString;
             await DropAsync(master, name, connectionString, ct).ConfigureAwait(false);
-            await OnMasterAsync(master, name, "N'CREATE DATABASE ' + QUOTENAME(@name)", ct).ConfigureAwait(false);
+            if (collation is not null && !await ServerHasCollationAsync(master, collation, ct).ConfigureAwait(false))
+            {
+                throw new ArgumentException($"The server holding the test database lists no collation named '{collation}' in sys.fn_helpcollations().", nameof(collation));
+            }
+
+            await OnMasterAsync(master, name, create, ct, collation).ConfigureAwait(false);
             return new OsduScratchDatabase(hold, master, name, connectionString);
         }
         catch
@@ -502,6 +527,16 @@ public sealed class OsduScratchDatabase : IAsyncDisposable
             hold.Dispose();
             throw;
         }
+    }
+
+    private static async Task<bool> ServerHasCollationAsync(string master, string collation, CancellationToken ct)
+    {
+        await using var connection = new SqlConnection(master);
+        await connection.OpenAsync(ct).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM sys.fn_helpcollations() WHERE [name] = @collation) THEN 1 ELSE 0 END AS bit);";
+        command.Parameters.AddWithValue("@collation", collation);
+        return (bool)(await command.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
     }
 
     /// <summary>Lets the scratch database run snapshot transactions, as the ledger's reads need.</summary>
@@ -542,13 +577,17 @@ public sealed class OsduScratchDatabase : IAsyncDisposable
             ct).ConfigureAwait(false);
     }
 
-    /// <summary>Runs, on master, the statement <paramref name="statement"/> builds from the database name <c>@name</c>.</summary>
-    private static async Task OnMasterAsync(string master, string name, string statement, CancellationToken ct)
+    /// <summary>
+    /// Runs, on master, the statement <paramref name="statement"/> builds from the database name <c>@name</c> (and the
+    /// collation <c>@collation</c>, when one is given).
+    /// </summary>
+    private static async Task OnMasterAsync(string master, string name, string statement, CancellationToken ct, string? collation = null)
     {
         await using var connection = new SqlConnection(master);
         await connection.OpenAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Parameters.AddWithValue("@name", name);
+        command.Parameters.AddWithValue("@collation", (object?)collation ?? DBNull.Value);
         // EXEC takes a string built in a variable; it does not evaluate an expression in its argument.
         command.CommandText = $"DECLARE @sql nvarchar(800) = {statement}; IF @sql <> N'' EXEC (@sql);";
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);

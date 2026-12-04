@@ -31,9 +31,9 @@ internal static partial class SqlServerLedgerBulk
             [InventoryRecordId] bigint NOT NULL PRIMARY KEY,
             [TargetId] nvarchar(500) COLLATE Latin1_General_100_BIN2 NOT NULL,
             [Version] bigint NULL,
-            [Finding] nvarchar(16) NOT NULL,
-            [Outcome] nvarchar(16) NOT NULL,
-            [Reason] nvarchar(1000) NULL,
+            [Finding] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Outcome] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Reason] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL,
             [LedgerFlowId] uniqueidentifier NULL,
             [DeliveryKey] uniqueidentifier NULL);
         """;

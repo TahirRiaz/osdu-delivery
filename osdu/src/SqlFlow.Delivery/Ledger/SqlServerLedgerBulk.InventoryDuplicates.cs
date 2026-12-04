@@ -266,7 +266,7 @@ internal static partial class SqlServerLedgerBulk
     }
 
     private const string CopyValuesStageSql = """
-        CREATE TABLE #CopyValues ([InventoryRecordId] bigint NOT NULL PRIMARY KEY, [ValuesJson] nvarchar(4000) NULL);
+        CREATE TABLE #CopyValues ([InventoryRecordId] bigint NOT NULL PRIMARY KEY, [ValuesJson] nvarchar(4000) COLLATE DATABASE_DEFAULT NULL);
         """;
 
     // A chunk of copies given what they hold at the key, and every group the values of its first copy.
@@ -290,18 +290,18 @@ internal static partial class SqlServerLedgerBulk
     private const string DuplicateJudgementStageSql = """
         CREATE TABLE #JudgedGroups (
             [GroupNumber] int NOT NULL PRIMARY KEY,
-            [Outcome] nvarchar(16) NOT NULL,
-            [Reason] nvarchar(1000) NULL,
+            [Outcome] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Reason] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL,
             [Kept] bigint NULL);
         CREATE TABLE #JudgedCopies (
             [InventoryRecordId] bigint NOT NULL PRIMARY KEY,
             [GroupNumber] int NOT NULL,
-            [StorageState] nvarchar(16) NOT NULL,
+            [StorageState] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
             [StoredVersion] bigint NULL,
             [Attributes] int NULL,
             [MentionedBy] bigint NULL,
-            [Role] nvarchar(16) NOT NULL,
-            [Reason] nvarchar(1000) NULL);
+            [Role] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
+            [Reason] nvarchar(1000) COLLATE DATABASE_DEFAULT NULL);
         """;
 
     // How the groups came out, written over what they held before: the check's counts move by the difference, so the same

@@ -1485,6 +1485,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **The ledger works on a catalog whose collation is not the server's.** The temporary tables the ledger stages through
+  took `tempdb`'s collation, so on a database created with another (restored from another server, or made to a company's
+  standard) a delivery that records artifacts (a file, a dataset, an ETP dataspace) failed every record with "Cannot
+  resolve the collation conflict", and so did every dimension build. Every temporary table now names the collation of
+  the columns it meets
+  ([the database's collation](osdu/docs/reference/concepts/database.md#the-databases-collation)).
 - **A YAML document keeps its colours in VS Code while it is typed.** The language server painted every key as a
   property, which a theme colours as a variable or not at all, over the YAML grammar's colour, and painted nothing
   while a line was half typed, so the colours came and went. It now colours only a value its key allows, and the

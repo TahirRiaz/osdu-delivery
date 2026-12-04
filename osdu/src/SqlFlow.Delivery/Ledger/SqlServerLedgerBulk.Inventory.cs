@@ -211,10 +211,10 @@ internal static partial class SqlServerLedgerBulk
         CREATE TABLE #Checked (
             [TargetId] nvarchar(500) COLLATE Latin1_General_100_BIN2 NOT NULL PRIMARY KEY,
             [Held] bit NOT NULL,
-            [LedgerFlowId] uniqueidentifier NULL, [DeliveryKey] uniqueidentifier NULL, [LedgerStatus] nvarchar(16) NULL, [LedgerVersion] bigint NULL,
-            [ArtifactId] bigint NULL, [ArtifactState] nvarchar(16) NULL,
-            [Kind] nvarchar(300) NULL, [Version] bigint NULL, [CreateUser] nvarchar(256) NULL, [CreateTime] datetime2 NULL,
-            [ModifyUser] nvarchar(256) NULL, [ModifyTime] datetime2 NULL, [Name] nvarchar(400) NULL);
+            [LedgerFlowId] uniqueidentifier NULL, [DeliveryKey] uniqueidentifier NULL, [LedgerStatus] nvarchar(16) COLLATE DATABASE_DEFAULT NULL, [LedgerVersion] bigint NULL,
+            [ArtifactId] bigint NULL, [ArtifactState] nvarchar(16) COLLATE DATABASE_DEFAULT NULL,
+            [Kind] nvarchar(300) COLLATE DATABASE_DEFAULT NULL, [Version] bigint NULL, [CreateUser] nvarchar(256) COLLATE DATABASE_DEFAULT NULL, [CreateTime] datetime2 NULL,
+            [ModifyUser] nvarchar(256) COLLATE DATABASE_DEFAULT NULL, [ModifyTime] datetime2 NULL, [Name] nvarchar(400) COLLATE DATABASE_DEFAULT NULL);
         """;
 
     // The ids OSDU no longer serves: gone unless storage was asked, and then missing (storage does not hold it) or unlisted (it

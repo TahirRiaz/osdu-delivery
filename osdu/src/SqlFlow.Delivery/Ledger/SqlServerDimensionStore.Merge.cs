@@ -19,14 +19,14 @@ internal static partial class SqlServerDimensionStore
             [Original] nvarchar({{DeliveryDimensionValue.MaxKeyLength}}) COLLATE Latin1_General_100_BIN2 NOT NULL,
             [OriginalBytes] AS CAST(DATALENGTH([Original]) AS smallint) PERSISTED,
             [CleanValue] nvarchar(256) COLLATE Latin1_General_100_BIN2 NULL,
-            [LeftOut] nvarchar(16) NULL,
-            [Note] nvarchar(400) NULL,
-            [Label] nvarchar(1024) NULL,
-            [LabelFrom] nvarchar(1024) NULL,
-            [Filter] nvarchar(4000) NULL,
+            [LeftOut] nvarchar(16) COLLATE DATABASE_DEFAULT NULL,
+            [Note] nvarchar(400) COLLATE DATABASE_DEFAULT NULL,
+            [Label] nvarchar(1024) COLLATE DATABASE_DEFAULT NULL,
+            [LabelFrom] nvarchar(1024) COLLATE DATABASE_DEFAULT NULL,
+            [Filter] nvarchar(4000) COLLATE DATABASE_DEFAULT NULL,
             [Count] bigint NOT NULL,
             [Filterable] bit NOT NULL,
-            [Attributes] nvarchar(max) NULL,
+            [Attributes] nvarchar(max) COLLATE DATABASE_DEFAULT NULL,
             [AttributesHash] binary(32) NULL,
             [MemberId] bigint NULL,
             [ValueId] bigint NULL,
@@ -38,11 +38,11 @@ internal static partial class SqlServerDimensionStore
             [RecordsExact] bit NOT NULL,
             [Originals] int NOT NULL,
             [Unfilterable] int NOT NULL,
-            [Filter] nvarchar(max) NULL,
+            [Filter] nvarchar(max) COLLATE DATABASE_DEFAULT NULL,
             [FilterParts] int NOT NULL);
         CREATE TABLE #DimChange (
             [ValueId] bigint NOT NULL,
-            [Change] nvarchar(16) NOT NULL,
+            [Change] nvarchar(16) COLLATE DATABASE_DEFAULT NOT NULL,
             [FromMemberId] bigint NULL,
             [ToMemberId] bigint NULL);
         CREATE TABLE #DimTouched (
@@ -54,13 +54,13 @@ internal static partial class SqlServerDimensionStore
             [OriginalBytes] AS CAST(DATALENGTH([Original]) AS smallint) PERSISTED,
             [Name] nvarchar(64) COLLATE Latin1_General_100_BIN2 NOT NULL,
             [Value] nvarchar(256) COLLATE Latin1_General_100_BIN2 NOT NULL,
-            [ValueFrom] nvarchar(1024) NULL,
+            [ValueFrom] nvarchar(1024) COLLATE DATABASE_DEFAULT NULL,
             [Records] bigint NULL);
         CREATE TABLE #DimAttrKeyed (
             [ValueId] bigint NOT NULL,
             [AttributeId] int NOT NULL,
             [Value] nvarchar(256) COLLATE Latin1_General_100_BIN2 NOT NULL,
-            [ValueFrom] nvarchar(1024) NULL,
+            [ValueFrom] nvarchar(1024) COLLATE DATABASE_DEFAULT NULL,
             [Records] bigint NULL,
             PRIMARY KEY ([ValueId], [AttributeId], [Value]));
         CREATE TABLE #DimText (
@@ -72,13 +72,13 @@ internal static partial class SqlServerDimensionStore
         CREATE TABLE #DimElem (
             [Original] nvarchar({{DeliveryDimensionValue.MaxKeyLength}}) COLLATE Latin1_General_100_BIN2 NOT NULL,
             [OriginalBytes] AS CAST(DATALENGTH([Original]) AS smallint) PERSISTED,
-            [Elements] nvarchar(max) NOT NULL,
+            [Elements] nvarchar(max) COLLATE DATABASE_DEFAULT NOT NULL,
             [ElementsHash] binary(32) NOT NULL,
             [Objects] int NOT NULL,
             PRIMARY KEY NONCLUSTERED ([Original], [OriginalBytes]) WITH (IGNORE_DUP_KEY = ON));
         CREATE TABLE #DimElemChanged (
             [ValueId] bigint NOT NULL PRIMARY KEY,
-            [Elements] nvarchar(max) NULL,
+            [Elements] nvarchar(max) COLLATE DATABASE_DEFAULT NULL,
             [ElementsHash] binary(32) NULL);
         CREATE TABLE #DimRead (
             [Original] nvarchar({{DeliveryDimensionValue.MaxKeyLength}}) COLLATE Latin1_General_100_BIN2 NOT NULL,
