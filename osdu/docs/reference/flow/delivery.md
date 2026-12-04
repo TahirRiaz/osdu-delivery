@@ -654,6 +654,11 @@ record is only checked, never reconciled: one OSDU still holds is listed by **Dr
 logged, and taking it out again is a removal someone asks for ([removal and reversal](../concepts/removal-and-reversal.md)).
 The run's summary adds `of those removed from OSDU, <n> gone and <m> still in OSDU`.
 
+A verify compares versions. With `content` in its payload it also reads each record's content back, its document and the
+bulk data, objects, files or tables beside it, and compares them with what was sent: a record whose version matched and
+whose content did not is `drifted`, and the ledger keeps what differs as the record's verify detail, never a value
+([content verification](../concepts/content-verification.md)). A record's **Verify** in the GUI always reads its content.
+
 ## failWhen
 
 A record with a data problem is held and the run goes on. `failWhen` says when the records' failures add up to a failure

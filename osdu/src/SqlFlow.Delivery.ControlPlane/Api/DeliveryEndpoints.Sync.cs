@@ -41,7 +41,8 @@ public static partial class DeliveryEndpoints
         var parameters = new RunParameters
         {
             Operation = DeliveryOperations.Verify,
-            Payload = new DeliveryRunPayload { RecordKeys = [key], Force = true, Interface = flow.Flow.Interface }.ToJson(),
+            // One record from its page: its content is read back as well (osdu/docs/reference/concepts/content-verification.md).
+            Payload = new DeliveryRunPayload { RecordKeys = [key], Force = true, Content = true, Interface = flow.Flow.Interface }.ToJson(),
         };
         var runId = await EnqueueRunAsync(db, dispatcher, flow, parameters, null, user, ct).ConfigureAwait(false);
         return TypedResults.Accepted($"/api/v1/runs/{runId}", new DeliveryRunAccepted(runId, RunStatuses.Queued));

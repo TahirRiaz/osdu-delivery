@@ -163,6 +163,16 @@ internal abstract class SeismicObjectStore(OsduHttpClient client, Func<Cancellat
     /// <summary>Removes the object <paramref name="key"/>; one that is not there is removed already.</summary>
     public abstract Task DeleteAsync(string key, CancellationToken ct);
 
+    /// <summary>
+    /// The bytes of the object <paramref name="key"/>, or null when the store holds none: what a content check reads back
+    /// (osdu/docs/reference/concepts/content-verification.md), with the credential the store was made with (the service's
+    /// read credential, for a check). The body is capped at the flow's response ceiling, as every read is.
+    /// </summary>
+    public abstract Task<byte[]?> GetAsync(string key, CancellationToken ct);
+
+    /// <summary>The body of a read of an object, or null when the store answered that it holds none.</summary>
+    protected static byte[]? Found(HttpFetchResult result) => result.Status == System.Net.HttpStatusCode.NotFound ? null : result.Body;
+
     /// <summary>Takes a credential the service issued afresh; throws when it is for another place than this store's.</summary>
     protected abstract void Accept(SeismicCredential credential);
 
@@ -236,6 +246,9 @@ internal sealed class AzureBlobStore : SeismicObjectStore
 
     public override async Task DeleteAsync(string key, CancellationToken ct)
         => await SendAsync(() => Request(HttpMethod.Delete, key, null, null), new HashSet<int> { 404 }, idempotent: true, ct).ConfigureAwait(false);
+
+    public override async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+        => Found(await SendAsync(() => Request(HttpMethod.Get, key, null, null), new HashSet<int> { 404 }, idempotent: true, ct).ConfigureAwait(false));
 
     protected override void Accept(SeismicCredential credential)
     {
@@ -363,6 +376,12 @@ internal sealed class GoogleStore : SeismicObjectStore
     {
         var url = new Uri($"{_endpoint}/storage/v1/b/{AwsSigV4.Encode(_bucket)}/o/{AwsSigV4.Encode(Name(key))}");
         await SendAsync(() => Request(HttpMethod.Delete, url), new HashSet<int> { 404 }, idempotent: true, ct).ConfigureAwait(false);
+    }
+
+    public override async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+    {
+        var url = new Uri($"{_endpoint}/storage/v1/b/{AwsSigV4.Encode(_bucket)}/o/{AwsSigV4.Encode(Name(key))}?alt=media");
+        return Found(await SendAsync(() => Request(HttpMethod.Get, url), new HashSet<int> { 404 }, idempotent: true, ct).ConfigureAwait(false));
     }
 
     protected override void Accept(SeismicCredential credential) => _token = Token(credential);
@@ -604,6 +623,9 @@ internal sealed class S3Store : SeismicObjectStore
 
     public override async Task DeleteAsync(string key, CancellationToken ct)
         => await SignedAsync(HttpMethod.Delete, key, null, null, new HashSet<int> { 404 }, ct).ConfigureAwait(false);
+
+    public override async Task<byte[]?> GetAsync(string key, CancellationToken ct)
+        => Found(await SignedAsync(HttpMethod.Get, key, null, null, new HashSet<int> { 404 }, ct).ConfigureAwait(false));
 
     protected override void Accept(SeismicCredential credential) => _credentials = Triple(credential);
 

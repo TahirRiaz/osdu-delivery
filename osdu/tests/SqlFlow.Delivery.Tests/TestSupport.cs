@@ -193,6 +193,12 @@ public sealed class FakeProtocol : IDeliveryProtocol
 
     public Func<string, VerifyResult>? VerifyWith { get; set; }
 
+    /// <summary>What a content check answers for a record; unset, the route reads nothing back, as a route without a check says.</summary>
+    public Func<ContentCheckRequest, ContentCheck>? CheckContentWith { get; set; }
+
+    /// <summary>The content checks asked, in order.</summary>
+    public List<ContentCheckRequest> ContentChecks { get; } = [];
+
     /// <summary>Runs before each delivery; lets a test hold a delivery open (for example until it is cancelled).</summary>
     public Func<DeliveryWork, CancellationToken, Task>? Before { get; set; }
 
@@ -272,6 +278,16 @@ public sealed class FakeProtocol : IDeliveryProtocol
             Returned = returned,
             Steps = [new DeliveryStep("fake", now, now, 200, returned)],
         };
+    }
+
+    public Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            ContentChecks.Add(request);
+        }
+
+        return Task.FromResult(CheckContentWith?.Invoke(request) ?? ContentCheck.NotCheckedBecause("the fake route reads nothing back"));
     }
 
     public Task<VerifyResult> VerifyAsync(string targetId, long? expectedVersion, CancellationToken ct = default)

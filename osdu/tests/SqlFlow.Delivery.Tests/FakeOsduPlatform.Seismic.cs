@@ -148,7 +148,8 @@ public sealed partial class FakeOsduPlatform
                 : SeismicText(HttpStatusCode.NotFound, $"[seismic-store-service] The subproject {name} does not exist");
         }
 
-        if (parts is ["utility", "upload-connection-string"] && method == "GET")
+        // The read credential is issued as the write one is here; the service authorizes it against the viewers instead.
+        if (parts is ["utility", "upload-connection-string" or "download-connection-string"] && method == "GET")
         {
             var sdpath = query["sdpath"] ?? string.Empty;
             return SeismicDatasets.TryGetValue(sdpath, out var dataset)
@@ -471,6 +472,11 @@ public sealed partial class FakeOsduPlatform
 
             case ("DELETE", null):
                 return SeismicObjects.Remove(blob) ? new HttpResponseMessage(HttpStatusCode.Accepted) : AzureError(HttpStatusCode.NotFound, "BlobNotFound");
+
+            case ("GET", null):
+                return SeismicObjects.TryGetValue(blob, out var held)
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(held) }
+                    : AzureError(HttpStatusCode.NotFound, "BlobNotFound");
         }
 
         return AzureError(HttpStatusCode.BadRequest, "UnsupportedQueryParameter");
@@ -549,6 +555,16 @@ public sealed partial class FakeOsduPlatform
             }
 
             return session.Done ? GcsObject(session) : GcsIncomplete(session.Received.Length);
+        }
+
+        if (method == "GET" && path.StartsWith("/storage/v1/b/", StringComparison.Ordinal) && HttpUtility.ParseQueryString(uri.Query)["alt"] == "media")
+        {
+            var rest = path["/storage/v1/b/".Length..];
+            var bucket = Uri.UnescapeDataString(rest[..rest.IndexOf('/', StringComparison.Ordinal)]);
+            var name = Uri.UnescapeDataString(rest[(rest.IndexOf("/o/", StringComparison.Ordinal) + 3)..]);
+            return SeismicObjects.TryGetValue($"{bucket}/{name}", out var held)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(held) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
         if (method == "DELETE" && path.StartsWith("/storage/v1/b/", StringComparison.Ordinal))
@@ -672,6 +688,11 @@ public sealed partial class FakeOsduPlatform
             case "DELETE":
                 SeismicObjects.Remove($"{bucket}/{key}");
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
+
+            case "GET":
+                return SeismicObjects.TryGetValue($"{bucket}/{key}", out var held)
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(held) }
+                    : S3Error(HttpStatusCode.NotFound, "NoSuchKey");
         }
 
         return S3Error(HttpStatusCode.MethodNotAllowed, "MethodNotAllowed");

@@ -329,6 +329,40 @@ public sealed class RafsRouteTests
     }
 
     [Fact]
+    public async Task A_content_check_reads_each_table_back_and_names_what_changed_in_it_or_in_the_record_after_the_delivery()
+    {
+        var platform = new FakeOsduPlatform();
+        using var rig = new Rig(platform);
+        var document = Analysis();
+        var delivered = await rig.Protocol.DeliverAsync(Work(document.DeepClone().AsObject(), new NamedFiles(("nmr.parquet", Table("SamplesAnalysisID", AnalysisId, 3)))));
+        Assert.True(delivered.Succeeded, delivered.Failure?.Message);
+        Assert.StartsWith("[\"t1\"", delivered.Returned["content.nmr.digest"], StringComparison.Ordinal);
+        var request = new ContentCheckRequest(AnalysisId, delivered.TargetVersion, delivered.Returned, SqlFlow.Delivery.Planning.RenderPaths.Of(SqlFlow.Delivery.Json.CanonicalJson.ToString(document)));
+
+        // As delivered: the record's document (RAFS's content URNs aside) and the table, read back from RAFS.
+        var same = await rig.Protocol.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Same, same.Outcome);
+        Assert.Equal(["document", "nmr content"], same.Checked);
+
+        // A table RAFS holds with a row fewer, and a record renamed behind the delivery's back, are each named, without a value.
+        var stored = platform.RafsContent[AnalysisId + "|nmr"];
+        platform.RafsContent[AnalysisId + "|nmr"] = (Table("SamplesAnalysisID", AnalysisId, 2), stored.MediaType, stored.SchemaVersion);
+        platform.Records[AnalysisId]["data"]!["Name"] = "renamed";
+        var differs = await rig.Protocol.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Differs, differs.Outcome);
+        Assert.Contains("document: data.Name held with another value than sent", differs.Differences);
+        Assert.Contains("nmr content: column Value: 3 row(s) sent, 2 held", differs.Differences);
+        Assert.DoesNotContain("renamed", differs.Describe(), StringComparison.Ordinal);
+
+        // A record delivered before digests were recorded is compared by its document alone, and says why.
+        var older = delivered.Returned.Where(v => !v.Key.EndsWith(".digest", StringComparison.Ordinal)).ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+        platform.Records[AnalysisId]["data"]!["Name"] = "NMR run";
+        var undigested = await rig.Protocol.CheckContentAsync(request with { TargetState = older });
+        Assert.Equal(ContentCheckOutcome.Same, undigested.Outcome);
+        Assert.Contains("nmr content: its delivery recorded no digest of the table it sent", undigested.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_metadata_update_carries_the_content_urns_the_stored_record_holds_and_a_retry_resumes_past_written_tables()
     {
         var platform = new FakeOsduPlatform();

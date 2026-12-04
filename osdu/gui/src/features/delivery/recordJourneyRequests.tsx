@@ -84,7 +84,9 @@ function verifyShape(record: DeliveryRecord): { title: string; tone: Tone; outco
     case "match":
       return { title: "Verified: matches the ledger", tone: "success", outcome: { text: "Verified", tone: "success" } };
     case "drifted":
-      return { title: "Verified: drifted from what was delivered", tone: "warning", outcome: { text: "Drifted", tone: "warning" } };
+      return record.lastVerifyDetail?.startsWith("content differs") === true
+        ? { title: "Verified: OSDU holds other content than was delivered", tone: "warning", outcome: { text: "Content differs", tone: "warning" } }
+        : { title: "Verified: drifted from what was delivered", tone: "warning", outcome: { text: "Drifted", tone: "warning" } };
     case "missing":
       return { title: "Verified: no longer in OSDU", tone: "warning", outcome: { text: "Missing from OSDU", tone: "warning" } };
     default:
@@ -139,6 +141,7 @@ export function activityEntry(activity: DeliveryActivity, record: DeliveryRecord
       scope,
       facts: [
         version !== null && <Mono key="v">{`version ${version}`}</Mono>,
+        shape !== null && record.lastVerifyDetail,
         shape === null && !failed && activity.summary,
         many,
         took !== null && `took ${took}`,
@@ -223,7 +226,7 @@ export function verifiedEntry(record: DeliveryRecord, at: string): Entry {
     title: shape.title,
     tone: shape.tone,
     icon: ShieldCheck,
-    facts: [version !== null && <Mono key="v">{`version ${version}`}</Mono>, "in a verify of the flow"],
+    facts: [version !== null && <Mono key="v">{`version ${version}`}</Mono>, "in a verify of the flow", record.lastVerifyDetail],
     order: 5,
     outcome: shape.outcome,
     verifies: true,

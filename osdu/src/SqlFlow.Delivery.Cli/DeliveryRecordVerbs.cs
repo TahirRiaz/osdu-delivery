@@ -260,7 +260,8 @@ internal static class DeliveryRecordVerbs
         if (record.LastVerifiedUtc is { } verified)
         {
             context.Out.WriteLine(string.Create(
-                CultureInfo.InvariantCulture, $"  verified   {verified:u} {record.LastVerifyOutcome?.ToString() ?? string.Empty}"));
+                CultureInfo.InvariantCulture,
+                $"  verified   {verified:u} {record.LastVerifyOutcome?.ToString() ?? string.Empty}{(record.LastVerifyDetail is { Length: > 0 } found ? ": " + found : string.Empty)}"));
         }
 
         if (record.LastError is { Length: > 0 } lastError)
@@ -792,6 +793,7 @@ internal static class DeliveryRecordVerbs
         ["lastDeliveredUtc"] = record.LastDeliveredUtc,
         ["lastVerifiedUtc"] = record.LastVerifiedUtc,
         ["lastVerifyOutcome"] = record.LastVerifyOutcome?.ToString(),
+        ["lastVerifyDetail"] = record.LastVerifyDetail,
         ["lastError"] = record.LastError,
         ["sourceFileName"] = record.SourceFileName,
         ["sourceRowNumber"] = record.SourceRowNumber,

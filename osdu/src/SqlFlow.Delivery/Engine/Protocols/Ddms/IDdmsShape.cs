@@ -42,6 +42,19 @@ internal interface IDdmsShape
     /// <summary>The record as the DDMS holds it, or null when it holds none.</summary>
     Task<JsonObject?> ReadAsync(DdmsRecordPaths paths, string targetId, CancellationToken ct);
 
+    /// <summary>
+    /// Compares what the DDMS holds of a record with what its last delivery sent (osdu/docs/reference/concepts/content-verification.md):
+    /// <paramref name="held"/>, the record as the route reads it back, against the paths the ledger keeps of the document
+    /// delivered, the paths the DDMS or the shape writes itself left out, and the data the DDMS keeps beside it against the
+    /// digests its delivery recorded. The default compares nothing and says so: a shape whose service adds or rewrites keys
+    /// a reading cannot tell from a change would otherwise report differences that are not there.
+    /// </summary>
+    Task<ContentCheck> CheckContentAsync(DdmsRecordPaths paths, ContentCheckRequest request, JsonObject? held, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        return Task.FromResult(ContentCheck.NotCheckedBecause($"the ddms route does not read back the content a DDMS of the {DdmsCatalog.ShapeName(paths.Shape)} shape keeps"));
+    }
+
     /// <summary>Removes the record, and what the DDMS created for it that the ledger names, to the extent the scope asks.</summary>
     Task<DeleteOutcome> DeleteAsync(DdmsRecordPaths paths, string targetId, RemovalScope scope, IReadOnlyDictionary<string, string>? targetState, CancellationToken ct);
 

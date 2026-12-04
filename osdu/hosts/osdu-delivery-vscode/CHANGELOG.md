@@ -16,6 +16,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   **Properties** on the flow's own rows, attribute by attribute, and a finding's panel says where it comes from, with
   **Check it now**, which opens the check at its attribute
   ([the GUI](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/gui.md)).
+- **A record's Verify reads its content back.** It compares the record's document and what its route delivered beside
+  it (a log's bulk data, RAFS tables, a Seismic Store dataset's objects, an ETP object and its arrays) with what was sent;
+  the verify badge's hover and the record's journey say what was compared and what differs, and `sqlflow records show`
+  prints it ([content verification](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/content-verification.md)).
 
 ### Mappings
 

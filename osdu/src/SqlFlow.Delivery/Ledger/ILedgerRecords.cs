@@ -386,9 +386,12 @@ public interface ILedgerRecords
     /// what OSDU holds and the source version it was planned under are forgotten, and the flow's next deliver run plans it
     /// again whatever its incremental window reads, named under the verify's activity <paramref name="activityId"/> when
     /// given. The mark is written before the outcome, so a write that fails between the two leaves the record queued and
-    /// verified again by the next pass, never verified and not queued.
+    /// verified again by the next pass, never verified and not queued. <paramref name="detail"/> is what the pass found beyond
+    /// the outcome (the version OSDU holds, what a content check compared and what differs, never a value), kept as the
+    /// record's <c>LastVerifyDetail</c> and cut to its length; null clears it.
     /// </summary>
-    Task RecordVerifyAsync(Guid flowId, DeliveryKey key, VerifyOutcome outcome, long? observedVersion, DateTime nowUtc, bool requeue, long? activityId = null, CancellationToken ct = default);
+    Task RecordVerifyAsync(
+        Guid flowId, DeliveryKey key, VerifyOutcome outcome, long? observedVersion, DateTime nowUtc, bool requeue, long? activityId = null, string? detail = null, CancellationToken ct = default);
 
     /// <summary>
     /// Releases held, failed, deleted or reverted records: those with a pending document go back to pending for the worker,

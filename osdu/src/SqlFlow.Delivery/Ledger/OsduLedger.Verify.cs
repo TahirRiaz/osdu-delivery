@@ -126,7 +126,7 @@ public sealed partial class OsduLedger
     }
 
     public async Task RecordVerifyAsync(
-        Guid flowId, DeliveryKey key, VerifyOutcome outcome, long? observedVersion, DateTime nowUtc, bool requeue, long? activityId = null, CancellationToken ct = default)
+        Guid flowId, DeliveryKey key, VerifyOutcome outcome, long? observedVersion, DateTime nowUtc, bool requeue, long? activityId = null, string? detail = null, CancellationToken ct = default)
     {
         var partition = await WritePartitionAsync(flowId, ct).ConfigureAwait(false);
         await using var db = Open();
@@ -140,7 +140,8 @@ public sealed partial class OsduLedger
             // ledger's account is marked; one a run took up since the pass read it is that run's.
             var observed = observedVersion?.ToString(CultureInfo.InvariantCulture) ?? "none";
             var expected = entity.TargetVersion?.ToString(CultureInfo.InvariantCulture) ?? "none";
-            var note = $"verify: {StatusText.Of(outcome)} (observed version {observed}, expected {expected}); redelivery requested, the flow's next deliver run sends it again";
+            var found = string.IsNullOrWhiteSpace(detail) ? string.Empty : $": {detail}";
+            var note = $"verify: {StatusText.Of(outcome)} (observed version {observed}, expected {expected}){found}; redelivery requested, the flow's next deliver run sends it again";
             await RedeliverKeysAsync(db, partition, flowId, [key.Value], RedeliverScope.All, marker: null, deliveredOnly: true, activityId, note, nowUtc, ct).ConfigureAwait(false);
             db.ChangeTracker.Clear();
             entity = await db.DeliveryRecords.FirstAsync(r => r.PartitionId == partition && r.FlowId == flowId && r.DeliveryKey == key.Value, ct).ConfigureAwait(false);
@@ -148,6 +149,9 @@ public sealed partial class OsduLedger
 
         entity.LastVerifiedUtc = nowUtc;
         entity.LastVerifyOutcome = StatusText.Of(outcome);
+        entity.LastVerifyDetail = string.IsNullOrWhiteSpace(detail) ? null
+            : detail.Length <= DeliveryRecord.MaxLastVerifyDetailLength ? detail
+            : string.Concat(detail.AsSpan(0, DeliveryRecord.MaxLastVerifyDetailLength - 3), "...");
         entity.UpdatedUtc = nowUtc;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }

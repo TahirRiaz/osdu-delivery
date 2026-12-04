@@ -155,7 +155,7 @@ stages nothing.`
 `--json`: `flow`, `flowId` and `records`, each with `deliveryKey`, `sourceKey`, `label`, `status`, `blocked`,
 `planRequestedUtc` (when it was asked to be planned again; left out otherwise), `targetId`,
 `targetVersion`, `waitingFor`, `mapping`, `attemptCount`, `lastDeliveredUtc`, `lastVerifiedUtc`,
-`lastVerifyOutcome`, `lastError`, `sourceFileName`, `sourceRowNumber`, `issue`, what the last check before sending
+`lastVerifyOutcome`, `lastVerifyDetail` (what the last verify found beyond its outcome, [content verification](../concepts/content-verification.md)), `lastError`, `sourceFileName`, `sourceRowNumber`, `issue`, what the last check before sending
 found: `validationOutcome`, `validatedUtc` and `assertionFailures` (how many judgements of the mapping's assertions
 failed; left out when the mapping states none), and the access OSDU holds it under: `restrictionId` and `restrictedUtc`
 (an operator's restriction), `incompleteRestrictionId`, `incompleteSinceUtc`, `incompleteMissing` (a value to an item) and
@@ -215,7 +215,7 @@ welldb-wellbore-03-delivery: welldb:WB-0002
   mapping    Wellbore@1.0.0
   from       <file the row was landed from> row <n>
   delivered  <time>
-  verified   <time> <Match | Drifted | Missing | Error>
+  verified   <time> <Match | Drifted | Missing | Error>[: <what the verify found, such as what a content check compared or what differs>]
   error      <the last error, on one line>
   checked    <valid | invalid | unverified>[, <n> assertion failure(s)] at <time>
   <n> attempt(s) shown, <n> on the work pending now; newest first:

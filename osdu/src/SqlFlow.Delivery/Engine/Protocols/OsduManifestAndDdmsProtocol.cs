@@ -299,6 +299,11 @@ public sealed class OsduManifestAndDdmsProtocol : IDeliveryProtocol
     public Task<JsonObject?> ReadAsync(string targetId, CancellationToken ct = default)
         => _manifest.ReadAsync(targetId, ct);
 
+    /// <summary>The record and its bulk data as its DDMS holds them; the files the manifest registered are not read back.</summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+        => (await _ddms.CheckContentAsync(request, ct).ConfigureAwait(false))
+            .WithNotCompared("files", "the files the manifest registered are not read back by a content check");
+
     public Task<IReadOnlyList<long>?> VersionsAsync(string targetId, CancellationToken ct = default)
         => _manifest.VersionsAsync(targetId, ct);
 

@@ -3788,6 +3788,10 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<DateTime?>("LastVerifiedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("LastVerifyDetail")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<string>("LastVerifyOutcome")
                         .HasMaxLength(16)
                         .HasColumnType("nvarchar(16)");

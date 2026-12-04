@@ -75,6 +75,7 @@ internal static partial class SqlServerLedgerBulk
         DECLARE @marked TABLE ([DeliveryKey] uniqueidentifier NOT NULL PRIMARY KEY);
         UPDATE r SET
             r.[LastVerifyOutcome] = CASE WHEN @lost = 1 THEN N'missing' ELSE r.[LastVerifyOutcome] END,
+            r.[LastVerifyDetail] = CASE WHEN @lost = 1 THEN NULL ELSE r.[LastVerifyDetail] END,
             r.[LastVerifiedUtc] = CASE WHEN @lost = 1 THEN @now ELSE r.[LastVerifiedUtc] END,
             r.[MetadataHash] = CASE WHEN @scope = N'payload' THEN r.[MetadataHash] ELSE NULL END,
             r.[PayloadHash] = CASE WHEN @scope = N'metadata' THEN r.[PayloadHash] WHEN @scope = N'payload' THEN @marker ELSE NULL END,

@@ -35,6 +35,15 @@ internal sealed class WellboreDdmsV3Shape(DdmsShapeContext context) : IDdmsShape
     /// <summary>The step that records the bulk data landed, so a try that failed after it reads the record back without sending it again.</summary>
     public const string BulkStep = "bulk";
 
+    /// <summary>
+    /// The target state value holding the digest of the bulk data a delivery sent (<see cref="Hashing.TableDigest"/>): what a
+    /// content check compares the bulk data the DDMS serves with (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public const string BulkDigestValue = "bulk.digest";
+
+    /// <summary>The paths of a record the Wellbore DDMS writes itself: the bulk link and the URNs of the bulk it keeps.</summary>
+    private static readonly string[] DdmsWrittenPaths = ["data.ExtensionProperties.wdms", "data.DDMSDatasets"];
+
     /// <summary>How often a commit answered "committing" is asked again, and how many times, before the try gives up on it.</summary>
     private static readonly TimeSpan CommittingPoll = TimeSpan.FromSeconds(2);
 
@@ -176,6 +185,11 @@ internal sealed class WellboreDdmsV3Shape(DdmsShapeContext context) : IDdmsShape
             }
 
             var returned = new Dictionary<string, string>(StringComparer.Ordinal) { ["chunks"] = chunksSent.ToString(CultureInfo.InvariantCulture) };
+            if (await BulkDigestAsync(work.TargetId, payload, chunks, ct).ConfigureAwait(false) is { } digest)
+            {
+                returned[BulkDigestValue] = digest.Encode();
+            }
+
             if (sessionId is not null)
             {
                 returned["sessionId"] = sessionId;
@@ -229,6 +243,107 @@ internal sealed class WellboreDdmsV3Shape(DdmsShapeContext context) : IDdmsShape
 
     public Task<JsonObject?> ReadAsync(DdmsRecordPaths paths, string targetId, CancellationToken ct)
         => RecordWriter.ReadAsync(_client, paths.Record, targetId, ct);
+
+    /// <summary>
+    /// The record's document, compared path by path with the one delivered, the bulk link and bulk URNs the DDMS writes left
+    /// out; and, on a bulk collection, the bulk data the DDMS serves, read back whole and digested as the delivery digested
+    /// the chunks it sent (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public async Task<ContentCheck> CheckContentAsync(DdmsRecordPaths paths, ContentCheckRequest request, JsonObject? held, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(request);
+        var written = DdmsWrittenPaths.Concat(OwnedContent.WrittenPaths(request.TargetState, _options.PreserveDataKeys)).ToList();
+        var parts = new List<ContentPart> { HeldDocument.Compare(held, request.Delivered, written) };
+        if (paths.Data is not null && held is not null)
+        {
+            parts.Add(await BulkPartAsync(paths, request, ct).ConfigureAwait(false));
+        }
+
+        return ContentCheck.Of(parts);
+    }
+
+    /// <summary>The bulk part of a content check: what the DDMS serves of the record's bulk data against the digest its delivery recorded.</summary>
+    private async Task<ContentPart> BulkPartAsync(DdmsRecordPaths paths, ContentCheckRequest request, CancellationToken ct)
+    {
+        const string part = "bulk";
+        string? recorded = null;
+        if (request.TargetState?.TryGetValue(BulkDigestValue, out recorded) != true || string.IsNullOrEmpty(recorded))
+        {
+            return ContentPart.NotCompared(part, "the record's delivery recorded no digest of the bulk data it sent (it sent none, or was delivered before digests were recorded)");
+        }
+
+        if (Hashing.TableDigest.Decode(recorded, out var problem) is not { } sent)
+        {
+            return ContentPart.NotCompared(part, problem!);
+        }
+
+        var url = _client.Url(paths.Data!, request.TargetId);
+        var result = await _client.SendJsonAsync(
+            HttpMethod.Get, url, null, new HashSet<int> { 404 }, ct, headers: new Dictionary<string, string>(StringComparer.Ordinal) { ["Accept"] = "application/x-parquet" })
+            .ConfigureAwait(false);
+        if (result.Status == System.Net.HttpStatusCode.NotFound)
+        {
+            return ContentPart.Compared(part, ["the DDMS serves no bulk data for the record"]);
+        }
+
+        var held = new Hashing.TableDigestBuilder();
+        try
+        {
+            if (result.ContentType is { } type && type.Contains("json", StringComparison.OrdinalIgnoreCase))
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(result.Body);
+                TableDigests.AppendJson(held, document.RootElement);
+            }
+            else
+            {
+                using var body = new MemoryStream(result.Body, writable: false);
+                await TableDigests.AppendParquetAsync(held, body, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Text.Json.JsonException or Parquet.ParquetException or IOException or NotSupportedException)
+        {
+            return ContentPart.NotCompared(part, $"the bulk data the DDMS serves ({result.ContentType ?? "no content type"}, {result.Body.Length} bytes) could not be read: {ex.Message}");
+        }
+
+        return ContentPart.Compared(part, Hashing.TableDigest.Compare(sent, held.Build()));
+    }
+
+    /// <summary>
+    /// The digest of the bulk data <paramref name="chunks"/> hold, in the order they are sent, read as the payload's content
+    /// type says (parquet, or the DDMS's split JSON). A chunk that cannot be read for a digest leaves the delivery without
+    /// one, said in the log; the delivery stands, and a content check later says it has no digest to compare with.
+    /// </summary>
+    private async Task<Hashing.TableDigest?> BulkDigestAsync(string targetId, IPayloadSource payload, IReadOnlyList<PayloadFile> chunks, CancellationToken ct)
+    {
+        var builder = new Hashing.TableDigestBuilder();
+        var json = _options.PayloadContentType.Contains("json", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var chunk in chunks)
+            {
+                await using var stream = await payload.OpenAsync(chunk, ct).ConfigureAwait(false);
+                if (json)
+                {
+                    using var document = await System.Text.Json.JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+                    TableDigests.AppendJson(builder, document.RootElement);
+                }
+                else
+                {
+                    await TableDigests.AppendParquetAsync(builder, stream, ct).ConfigureAwait(false);
+                }
+            }
+
+            return builder.Build();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or Parquet.ParquetException or NotSupportedException or ArgumentException)
+        {
+            _logger.LogWarning(
+                "The bulk data of {TargetId} was delivered, but no digest of it was recorded, so a content check cannot compare it: {Reason}",
+                targetId, ex.Message);
+            return null;
+        }
+    }
 
     /// <summary>
     /// Wellbore DDMS semantics (openapi wellbore_ddms, DELETE /ddms/v3/{collection}/{record_id}): a logical deletion of

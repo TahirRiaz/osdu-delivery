@@ -21,13 +21,16 @@ public sealed partial class FlowRuntime
 
     /// <summary>
     /// The drift pass: the <c>verify</c> operation. With <paramref name="reconcile"/>, each record it marks for redelivery is
-    /// named under the pass's activity, so the record's history shows which verify asked for it to be sent again.
+    /// named under the pass's activity, so the record's history shows which verify asked for it to be sent again. With
+    /// <paramref name="content"/>, it reads the content of each record back and compares it with what was sent
+    /// (osdu/docs/reference/concepts/content-verification.md).
     /// </summary>
-    public Task<VerifySummary> VerifyAsync(int max, TimeSpan? notVerifiedWithin, bool reconcile, IReadOnlyList<DeliveryKey>? keys = null, CancellationToken ct = default)
-        => TrackAsync("verify", new { max, notVerifiedWithin, reconcile, keys = keys?.Select(k => k.ToString()).ToList() }, keys is { Count: 1 } ? keys[0] : null, async activity =>
+    public Task<VerifySummary> VerifyAsync(
+        int max, TimeSpan? notVerifiedWithin, bool reconcile, IReadOnlyList<DeliveryKey>? keys = null, bool content = false, CancellationToken ct = default)
+        => TrackAsync("verify", new { max, notVerifiedWithin, reconcile, keys = keys?.Select(k => k.ToString()).ToList(), content }, keys is { Count: 1 } ? keys[0] : null, async activity =>
         {
             var verifier = await VerifierAsync(ct).ConfigureAwait(false);
-            var summary = await verifier.RunAsync(max, notVerifiedWithin, reconcile, keys, activity, ct).ConfigureAwait(false);
+            var summary = await verifier.RunAsync(max, notVerifiedWithin, reconcile, keys, activity, content, ct).ConfigureAwait(false);
             return (summary, summary.ToString(), (Guid?)null, summary.Idle);
         }, ct);
 

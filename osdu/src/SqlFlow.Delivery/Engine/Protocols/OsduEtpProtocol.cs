@@ -209,7 +209,7 @@ public sealed class OsduEtpProtocol : IDeliveryProtocol
                 $"{what} declares the array(s) {string.Join(", ", orphans)} that its XML names nowhere; the Reservoir DDMS refuses the commit of a transaction that leaves an array no object claims");
         }
 
-        return new Prepared(index, work, path, uri, identity, xml, arrays);
+        return new Prepared(index, work, path, uri, identity, xml, arrays) { XmlDigest = EtpContent.XmlDigestOf(xml) };
     }
 
     /// <summary>The object's XML: the record's files payload, or the document when the mapping renders it.</summary>
@@ -290,7 +290,9 @@ public sealed class OsduEtpProtocol : IDeliveryProtocol
                         (DataspaceValue, path),
                         (ObjectTypeValue, item.Identity.ObjectType),
                         (UuidValue, item.Identity.Uuid.ToString("D", CultureInfo.InvariantCulture)),
-                        (PayloadParts.StateKey(PayloadParts.Bulk), item.BulkHash ?? string.Empty)),
+                        (PayloadParts.StateKey(PayloadParts.Bulk), item.BulkHash ?? string.Empty),
+                        (EtpContent.XmlDigestValue, item.XmlDigest ?? string.Empty),
+                        (EtpContent.ArraysDigestValue, item.Arrays.Count == 0 ? string.Empty : item.ArrayDigest.Build().Encode())),
                     Steps = steps.Steps,
                 };
             }
@@ -711,6 +713,7 @@ public sealed class OsduEtpProtocol : IDeliveryProtocol
                 }
 
                 var uid = new DataArrayIdentifier { Uri = array.OwnerUri ?? item.Uri, PathInResource = array.Path };
+                EtpContent.Append(item.ArrayDigest, EtpContent.Column(uid.Uri, array.Path, array.Dimensions), values);
                 count++;
                 if (values.EstimatedBytes <= budget)
                 {
@@ -939,6 +942,141 @@ public sealed class OsduEtpProtocol : IDeliveryProtocol
 
     public Task<JsonObject?> ReadAsync(string targetId, CancellationToken ct = default) => ReadAsync(targetId, null, ct);
 
+    /// <summary>
+    /// The object the store holds at the record's URI, read with <c>GetDataObjects</c> and compared by the digest of its XML
+    /// with the XML sent, and each array the delivery sent, read with <c>GetDataArrays</c> (or in slices along its first
+    /// dimension with <c>GetDataSubarrays</c>, when one message would not hold it) and compared value by value through the
+    /// digest the delivery recorded (osdu/docs/reference/concepts/content-verification.md). The record has no OSDU document
+    /// of its own: the object is its XML.
+    /// </summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var state = request.TargetState;
+        if (state is null || !state.TryGetValue(UriValue, out var uri) || string.IsNullOrEmpty(uri))
+        {
+            return ContentCheck.NotCheckedBecause("the record records no ETP object, so nothing was delivered to read back");
+        }
+
+        var parts = new List<ContentPart>();
+        await using var session = await _connection.OpenAsync(ct).ConfigureAwait(false);
+        var reply = await session.CallAsync(new GetDataObjects { Uris = One(uri), Format = "xml" }, ct).ConfigureAwait(false);
+        if (reply.Error is { } refused)
+        {
+            throw new EtpProtocolException(refused.Code, refused.Message, "GetDataObjects");
+        }
+
+        var found = reply.All<GetDataObjectsResponse>().SelectMany(r => r.DataObjects.Values).FirstOrDefault();
+        if (found is null)
+        {
+            parts.Add(ContentPart.Compared("object", [$"the store holds no object at {uri}"]));
+        }
+        else
+        {
+            parts.Add(state.TryGetValue(EtpContent.XmlDigestValue, out var sentXml) && sentXml.Length > 0
+                ? ContentPart.Compared("object", string.Equals(EtpContent.XmlDigestOf(found.Data), sentXml, StringComparison.Ordinal) ? [] : ["its XML says other than the XML sent"])
+                : ContentPart.NotCompared("object", "its delivery recorded no digest of the XML it sent (delivered before digests were recorded)"));
+            if (state.TryGetValue(EtpContent.ArraysDigestValue, out var sentArrays) && sentArrays.Length > 0)
+            {
+                parts.Add(await ArraysPartAsync(session, sentArrays, ct).ConfigureAwait(false));
+            }
+        }
+
+        await session.CloseAsync("content read", CancellationToken.None).ConfigureAwait(false);
+        return ContentCheck.Of(parts);
+    }
+
+    /// <summary>The arrays part of a content check: each array the delivery recorded, read back and digested as it was sent.</summary>
+    private static async Task<ContentPart> ArraysPartAsync(EtpSession session, string recorded, CancellationToken ct)
+    {
+        const string part = "arrays";
+        if (Hashing.TableDigest.Decode(recorded, out var problem) is not { } sent)
+        {
+            return ContentPart.NotCompared(part, problem!);
+        }
+
+        // An array the store does not hold is left out of what it holds, so the comparison names it sent and not held.
+        var held = new Hashing.TableDigestBuilder();
+        foreach (var column in sent.Columns)
+        {
+            if (EtpContent.Parse(column.Name) is not { } array)
+            {
+                return ContentPart.NotCompared(part, $"the recorded array {column.Name} does not name a URI, a path and a shape");
+            }
+
+            var uid = new DataArrayIdentifier { Uri = array.Uri, PathInResource = array.Path };
+            foreach (var (dimensions, data) in await ReadArrayAsync(session, uid, array.Dimensions, ct).ConfigureAwait(false) ?? [])
+            {
+                EtpContent.Append(held, EtpContent.Column(array.Uri, array.Path, dimensions), data);
+            }
+        }
+
+        var differences = Hashing.TableDigest.Compare(sent, held.Build())
+            .Select(line => line.StartsWith("column ", StringComparison.Ordinal) && line.IndexOf(": ", StringComparison.Ordinal) is var at and > 7
+                ? EtpContent.Display(line[7..at]) + line[at..]
+                : line)
+            .ToList();
+        return ContentPart.Compared(part, differences);
+    }
+
+    /// <summary>
+    /// The values of one array, whole when one message holds it and in slices along its first dimension otherwise, each
+    /// with the dimensions the store answered; null when the store holds no such array.
+    /// </summary>
+    private static async Task<IReadOnlyList<(long[] Dimensions, AnyArray Data)>?> ReadArrayAsync(EtpSession session, DataArrayIdentifier uid, long[] dimensions, CancellationToken ct)
+    {
+        var elements = dimensions.Aggregate(1L, (a, d) => a * Math.Max(d, 0));
+        var budget = Budget(session);
+        if (elements * MaxElementBytes <= budget || dimensions.Length == 0)
+        {
+            var reply = await session.CallAsync(new GetDataArrays { DataArrays = new Dictionary<string, DataArrayIdentifier>(StringComparer.Ordinal) { ["0"] = uid } }, ct).ConfigureAwait(false);
+            if (NotFound(reply))
+            {
+                return null;
+            }
+
+            reply.Failed();
+            var whole = reply.All<GetDataArraysResponse>().SelectMany(r => r.DataArrays.Values).FirstOrDefault();
+            return whole is null ? null : [(whole.Dimensions.ToArray(), whole.Data)];
+        }
+
+        // A row of the first dimension holds the product of the others; a slice takes as many rows as one message holds.
+        var row = Math.Max(1, elements / Math.Max(1, dimensions[0]));
+        var rows = Math.Max(1, budget / (row * MaxElementBytes));
+        var slices = new List<(long[] Dimensions, AnyArray Data)>();
+        for (long start = 0; start < dimensions[0]; start += rows)
+        {
+            var count = Math.Min(rows, dimensions[0] - start);
+            var starts = new long[dimensions.Length];
+            starts[0] = start;
+            var counts = dimensions.ToArray();
+            counts[0] = count;
+            var reply = await session.CallAsync(
+                new GetDataSubarrays
+                {
+                    DataSubarrays = new Dictionary<string, GetDataSubarraysType>(StringComparer.Ordinal) { ["0"] = new() { Uid = uid, Starts = starts, Counts = counts } },
+                },
+                ct).ConfigureAwait(false);
+            if (NotFound(reply))
+            {
+                return null;
+            }
+
+            reply.Failed();
+            var slice = reply.All<GetDataSubarraysResponse>().SelectMany(r => r.DataSubarrays.Values).FirstOrDefault()
+                ?? throw new DeliveryException($"The Reservoir DDMS answered a read of rows {start} to {start + count - 1} of the array {uid.PathInResource} with no values.");
+            slices.Add((dimensions, slice.Data));
+        }
+
+        return slices;
+    }
+
+    /// <summary>The most bytes one element of an array takes in a message (a double or a long), for sizing a read.</summary>
+    private const long MaxElementBytes = 8;
+
+    private static bool NotFound(EtpReply reply)
+        => reply.Errors.Values.Any(e => e.Code == EtpErrorCodes.NotFound) || reply.Error?.Code == EtpErrorCodes.NotFound;
+
     public async Task<JsonObject?> ReadAsync(string targetId, IReadOnlyDictionary<string, string>? targetState, CancellationToken ct)
     {
         if (targetState is null || !targetState.TryGetValue(UriValue, out var uri))
@@ -1072,6 +1210,12 @@ public sealed class OsduEtpProtocol : IDeliveryProtocol
 
         /// <summary>The content hash of the bulk payload this delivery sent, which the record keeps.</summary>
         public string? BulkHash => Work.Parts.FirstOrDefault(p => string.Equals(p.Role, PayloadParts.Bulk, StringComparison.Ordinal))?.Hash;
+
+        /// <summary>The digest of the object's XML (<see cref="EtpContent.XmlDigestOf"/>), which a content check compares the store's copy with.</summary>
+        public string? XmlDigest { get; init; }
+
+        /// <summary>The digest of the arrays this delivery sends, built as each array's values are read.</summary>
+        public Hashing.TableDigestBuilder ArrayDigest { get; } = new();
     }
 
     /// <summary>One array declared in the write transaction and filled slice by slice after it commits.</summary>

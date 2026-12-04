@@ -451,6 +451,11 @@ public sealed class EnrichPartsProtocol : IDeliveryProtocol
     public Task<VerifyResult> VerifyAsync(string targetId, long? expectedVersion, CancellationToken ct = default)
         => _inner.VerifyAsync(targetId, expectedVersion, ct);
 
+    /// <summary>The record as its own route reads it back; the records its enrichments add are not compared.</summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+        => (await _inner.CheckContentAsync(request, ct).ConfigureAwait(false))
+            .WithNotCompared("enrichments", "the records the mapping's enrichments add are not read back by a content check");
+
     public Task<IReadOnlyList<VerifyResult>> VerifyBatchAsync(IReadOnlyList<VerifyRequest> requests, CancellationToken ct = default)
         => _inner.VerifyBatchAsync(requests, ct);
 

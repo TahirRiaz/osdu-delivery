@@ -130,6 +130,14 @@ public sealed class RenderPaths
         return new RenderPaths([.. found.Select(f => f.Path)], [.. found.Select(f => f.Hash)]);
     }
 
+    /// <summary>The paths of this document but those <paramref name="leaveOut"/> names, each with its hash.</summary>
+    public RenderPaths Without(Func<string, ulong, bool> leaveOut)
+    {
+        ArgumentNullException.ThrowIfNull(leaveOut);
+        var kept = Enumerable.Range(0, _paths.Length).Where(i => !leaveOut(_paths[i], _hashes[i])).ToArray();
+        return kept.Length == _paths.Length ? this : new RenderPaths([.. kept.Select(i => _paths[i])], [.. kept.Select(i => _hashes[i])]);
+    }
+
     /// <summary>
     /// The paths whose values differ from <paramref name="before"/> to <paramref name="after"/>, the first
     /// <paramref name="max"/> of them listed in path order: one merge of two sorted lists.

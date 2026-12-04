@@ -102,7 +102,7 @@ const recordColumns: Column<DeliveryRecord>[] = [
     header: "Delivered",
     render: (row) => <CompactTime value={row.lastDeliveredUtc} caption="Delivered" absent="not yet" className="text-[12px]" />,
   },
-  { id: "verify", header: "Verify", render: (row) => <VerifyOutcomeBadge outcome={row.lastVerifyOutcome} /> },
+  { id: "verify", header: "Verify", render: (row) => <VerifyOutcomeBadge outcome={row.lastVerifyOutcome} detail={row.lastVerifyDetail} /> },
   { id: "attempts", header: "Attempts", align: "right", render: (row) => <span className="font-mono tabular-nums">{row.attemptCount}</span> },
   {
     id: "flags",

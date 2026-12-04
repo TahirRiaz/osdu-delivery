@@ -325,6 +325,42 @@ public sealed class SeismicStoreRouteTests
         }
     }
 
+    [Theory]
+    [InlineData("anthos")]
+    [InlineData("ibm")]
+    [InlineData("azure")]
+    [InlineData("gc")]
+    public async Task A_content_check_downloads_the_datasets_objects_with_the_read_credential_and_finds_a_byte_changed_in_the_store(string provider)
+    {
+        var platform = new FakeOsduPlatform { SeismicProvider = provider };
+        using var rig = new Rig(platform, Settings(provider));
+        var document = Line();
+        var file = Bytes(300_000);
+        var delivered = await rig.Protocol.DeliverAsync(Work(document.DeepClone().AsObject(), Files(("line-001.sgy", file))));
+        Assert.True(delivered.Succeeded, delivered.Failure?.Message);
+        var request = new ContentCheckRequest(LineId, delivered.TargetVersion, delivered.Returned, SqlFlow.Delivery.Planning.RenderPaths.Of(SqlFlow.Delivery.Json.CanonicalJson.ToString(document)));
+
+        // The file locations the route writes into the record are its own; the dataset's description and its objects agree
+        // with what was sent.
+        var calls = platform.Calls.Count;
+        var same = await rig.Protocol.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Same, same.Outcome);
+        Assert.Equal(["document", "dataset", "files"], same.Checked);
+        Assert.Contains(platform.Calls.Skip(calls), c => c.Uri.AbsolutePath.EndsWith("/utility/download-connection-string", StringComparison.Ordinal));
+
+        // One byte changed in the store: the same size, another MD5.
+        var key = platform.SeismicObjects.Keys.Single();
+        platform.SeismicObjects[key][1000] ^= 0xFF;
+        var differs = await rig.Protocol.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Differs, differs.Outcome);
+        Assert.Equal(["files: the bytes the store holds differ from the file sent (another MD5 over the same 300000 byte(s))"], differs.Differences);
+
+        // An object gone from the store is named.
+        platform.SeismicObjects.Remove(key);
+        var gone = await rig.Protocol.CheckContentAsync(request);
+        Assert.Equal(["files: the store holds no object 0"], gone.Differences);
+    }
+
     public static TheoryData<string, int, int, string, string> Expiries => new()
     {
         // provider, file bytes, chunk MiB, the credential that stops working, what the renewed one shows in a request

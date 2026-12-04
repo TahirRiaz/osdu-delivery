@@ -406,6 +406,19 @@ public interface IDeliveryProtocol
     }
 
     /// <summary>
+    /// Reads back what the target holds of a record OSDU holds at the version the ledger knows, and compares it with what the
+    /// record's last delivery sent (osdu/docs/reference/concepts/content-verification.md): the record's document path by
+    /// path against the paths the ledger keeps of it, the paths the target writes itself left out, and the content beside it
+    /// (bulk data, objects, files, tables) against the digests the delivery recorded. A part the route cannot read back is
+    /// named with why, never passed as matching. The default reads nothing back, and says so.
+    /// </summary>
+    Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.FromResult(ContentCheck.NotCheckedBecause($"the {DeliveryProtocols.Name(Kind)} route does not read its content back"));
+    }
+
+    /// <summary>
     /// The legal tags among <paramref name="tags"/> the legal service would refuse, each with its reason, or null
     /// when this target does not ask the legal service: a protocol without a legal check, a flow that turned the
     /// check off, or a well log flow whose endpoint is the DDMS and names no legal path. Null means "not checked"

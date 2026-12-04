@@ -301,6 +301,7 @@ public sealed partial class OsduLedger
                     // As a verify that finds the record missing marks it: the next run sends it again under its id, bringing a
                     // soft-deleted record back first.
                     entity.LastVerifyOutcome = StatusText.Of(VerifyOutcome.Missing);
+                    entity.LastVerifyDetail = null;
                     entity.LastVerifiedUtc = nowUtc;
                     entity.MetadataHash = null;
                     entity.PayloadHash = null;

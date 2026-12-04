@@ -195,6 +195,11 @@ public sealed class OsduFileAndDdmsProtocol : IDeliveryProtocol
     public Task<JsonObject?> ReadAsync(string targetId, CancellationToken ct = default)
         => _ddms.ReadAsync(targetId, ct);
 
+    /// <summary>The record and its bulk data as its DDMS holds them; the files registered beside it are not read back.</summary>
+    public async Task<ContentCheck> CheckContentAsync(ContentCheckRequest request, CancellationToken ct = default)
+        => (await _ddms.CheckContentAsync(request, ct).ConfigureAwait(false))
+            .WithNotCompared("files", "the files registered beside the record are not read back by a content check");
+
     public Task<IReadOnlyList<long>?> VersionsAsync(string targetId, CancellationToken ct = default)
         => _ddms.VersionsAsync(targetId, ct);
 

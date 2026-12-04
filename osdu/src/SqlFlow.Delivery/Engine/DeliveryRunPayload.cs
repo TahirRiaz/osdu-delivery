@@ -343,6 +343,8 @@ public sealed record DeliveryRunPayload
 
     public const string RerenderProperty = "rerender";
 
+    public const string ContentProperty = "content";
+
     public const string SlicesProperty = "slices";
 
     /// <summary>
@@ -431,7 +433,7 @@ public sealed record DeliveryRunPayload
     public const int MaxRateShare = FlowParallelism.MaxNodes + 1;
 
     private static readonly string[] Properties =
-        [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ReferencesProperty,
+        [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, ContentProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ReferencesProperty,
             PartitionReferencesProperty, ConfirmProperty, ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty, TestsProperty, TagsProperty, DimensionsProperty, InventoriesProperty, RemovalProperty,
             RestoreProperty, SelectionProperty, DuplicateCheckProperty, TypesProperty, EntriesProperty, ApproveProperty, DownloadsProperty];
 
@@ -448,6 +450,7 @@ public sealed record DeliveryRunPayload
         [MaxRecordsProperty] = "only a delivery flow's runs read the first records of their scope",
         [RedeliverProperty] = "only a delivery flow's deliver runs send records again",
         [RerenderProperty] = "only a delivery flow's runs bring records up to date",
+        [ContentProperty] = "only a delivery flow's verify run reads content back",
         [SlicesProperty] = "only a delivery flow's intake members plan slices",
         [RateShareProperty] = "only the parts of a split delivery or dimension build share its rate limit",
         [InterfaceProperty] = "only a delivery flow's runs name an interface",
@@ -473,7 +476,7 @@ public sealed record DeliveryRunPayload
 
     /// <summary>The properties a delivery flow's runs take, besides the central configuration; which operation takes which is <see cref="Validate"/>'s.</summary>
     private static readonly string[] DeliveryProperties =
-        [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ConfirmProperty,
+        [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, ContentProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ConfirmProperty,
             ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty];
 
     private static readonly string[] RemovalProperties = ["finding", "scope", "expected", "ids", "selection"];
@@ -527,6 +530,15 @@ public sealed record DeliveryRunPayload
     /// (those keys, or every row of the scope) without passing an unchanged one, and so says what a delivery would send.
     /// </summary>
     public bool Rerender { get; init; }
+
+    /// <summary>
+    /// A verify that reads the content back (osdu/docs/reference/concepts/content-verification.md): of each record OSDU holds
+    /// at the version the ledger knows, it compares the document OSDU holds path by path with the one delivered, and the
+    /// content beside it (bulk data, objects, files, tables) with the digests its delivery recorded, so a record whose
+    /// version matched and whose content did not is found drifted, saying what differs. Reading content back costs what it
+    /// weighs, so it is asked for, and a verify without it compares versions alone.
+    /// </summary>
+    public bool Content { get; init; }
 
     /// <summary>The key slices of <see cref="SubmissionId"/> an intake member plans.</summary>
     public IReadOnlyList<int> Slices { get; init; } = [];
@@ -691,6 +703,7 @@ public sealed record DeliveryRunPayload
         Add(MaxRecords is not null, MaxRecordsProperty);
         Add(Redeliver is not null, RedeliverProperty);
         Add(Rerender, RerenderProperty);
+        Add(Content, ContentProperty);
         Add(Slices.Count > 0, SlicesProperty);
         Add(RateShare is not null, RateShareProperty);
         Add(Interface is not null, InterfaceProperty);
@@ -825,6 +838,7 @@ public sealed record DeliveryRunPayload
             MaxRecords = root[MaxRecordsProperty] is null ? null : RecordCount(root[MaxRecordsProperty]),
             Redeliver = root[RedeliverProperty] is null ? null : Text(root[RedeliverProperty], RedeliverProperty),
             Rerender = Boolean(root, RerenderProperty),
+            Content = Boolean(root, ContentProperty),
             Slices = SliceList(root[SlicesProperty]),
             RateShare = root[RateShareProperty] is null ? null : Share(root[RateShareProperty]),
             Interface = root[InterfaceProperty] is null ? null : Text(root[InterfaceProperty], InterfaceProperty),
@@ -993,6 +1007,8 @@ public sealed record DeliveryRunPayload
         }
 
         RefuseOtherThan(FlowDefinition.FlowTypeName, DeliveryProperties);
+        Refuse(Content && !string.Equals(operation, DeliveryOperations.Verify, StringComparison.Ordinal), ContentProperty, operation,
+            "only a verify reads content back; every other run sends or reads records, not what OSDU holds of them");
 
         switch (operation)
         {
@@ -1168,6 +1184,11 @@ public sealed record DeliveryRunPayload
         if (Rerender)
         {
             root[RerenderProperty] = true;
+        }
+
+        if (Content)
+        {
+            root[ContentProperty] = true;
         }
 
         if (Slices.Count > 0)

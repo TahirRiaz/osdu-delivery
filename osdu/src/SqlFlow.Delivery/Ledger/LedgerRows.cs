@@ -502,6 +502,12 @@ public sealed record RecordState
 
     public VerifyOutcome? LastVerifyOutcome { get; init; }
 
+    /// <summary>
+    /// What the last verify found beyond its outcome: the version OSDU holds when it drifted, or what a content check
+    /// compared and what differs from what was sent, never a value (osdu/docs/reference/concepts/content-verification.md).
+    /// </summary>
+    public string? LastVerifyDetail { get; init; }
+
     /// <summary>The token of the lease the record is being delivered under, while it is.</summary>
     public string? LeaseOwner { get; init; }
 
