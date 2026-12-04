@@ -8,6 +8,7 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::{encode, json_str, EmptyInput};
 
 use super::DeliveryTools;
+use crate::api::routes;
 use crate::support::{drop_fields, optional_guid, refuse, text, Query};
 
 /// The fields of a cache change that carry the cached values themselves: the value before and after, and the
@@ -65,9 +66,10 @@ environment ('what do we deliver to prod', 'is the dev cache fresh'): a partitio
 of every other delivery tool."
     )]
     async fn delivery_partitions(&self, Parameters(_): Parameters<EmptyInput>) -> String {
-        let links = json!({ "page": self.ctx.links().route("/delivery/partitions") });
-        self.ctx
-            .get_about("/api/v1/delivery/partitions", &[], ("listing", "partitions"), links)
+        use routes::delivery_partitions as route;
+        let links = json!({ "page": self.links().route("/delivery/partitions") });
+        self.calls(route::TOOL)
+            .get_about(&route::LIST_DELIVERY_PARTITIONS, [], &[], ("listing", "partitions"), links)
             .await
     }
 
@@ -81,12 +83,13 @@ missing', 'what reads this type'. Never returns cached values. To refresh a cach
 trigger_run."
     )]
     async fn delivery_caches(&self, Parameters(i): Parameters<CachesInput>) -> String {
+        use routes::delivery_caches as route;
+        let api = self.calls(route::TOOL);
         if let Some(partition) = text(i.partition) {
             let query = Query::new().text("partition", Some(partition.clone()));
             let links = json!({ "page": self.cache_page(&partition, None) });
-            return self
-                .ctx
-                .get_about("/api/v1/delivery/cache/streams", query.pairs(), ("partition", &partition), links)
+            return api
+                .get_about(&route::GET_DELIVERY_CACHE_STREAMS, [], query.pairs(), ("partition", &partition), links)
                 .await;
         }
         let repo = match optional_guid("repoId", i.repo_id.as_deref(), "A repository id is the `id` of a repo in list_repos.") {
@@ -94,10 +97,8 @@ trigger_run."
             Err(refused) => return refused,
         };
         let query = Query::new().text("repoId", repo);
-        let links = json!({ "page": self.ctx.links().route("/delivery/cache") });
-        self.ctx
-            .get_about("/api/v1/delivery/caches", query.pairs(), ("listing", "caches"), links)
-            .await
+        let links = json!({ "page": self.links().route("/delivery/cache") });
+        api.get_about(&route::LIST_DELIVERY_CACHES, [], query.pairs(), ("listing", "caches"), links).await
     }
 
     #[tool(
@@ -110,21 +111,20 @@ version did a delivery render against' (a submission's render context names it).
 returned."
     )]
     async fn delivery_cache_versions(&self, Parameters(i): Parameters<CacheVersionsInput>) -> String {
+        use routes::delivery_cache_versions as route;
+        let api = self.calls(route::TOOL);
         let Some(partition) = text(Some(i.partition)) else {
             return refuse("Name the partition whose cache to read; delivery_partitions lists them.");
         };
         let links = json!({ "page": self.cache_page(&partition, Some("history")) });
         if i.history.unwrap_or(false) {
             let query = Query::new().text("scope", Some(partition.clone())).text("type", i.type_name);
-            return self
-                .ctx
-                .get_about("/api/v1/delivery/cache/history", query.pairs(), ("partition", &partition), links)
+            return api
+                .get_about(&route::LIST_DELIVERY_CACHE_HISTORY, [], query.pairs(), ("partition", &partition), links)
                 .await;
         }
         let query = Query::new().text("scope", Some(partition.clone()));
-        self.ctx
-            .get_about("/api/v1/delivery/cache/versions", query.pairs(), ("partition", &partition), links)
-            .await
+        api.get_about(&route::LIST_DELIVERY_CACHE_VERSIONS, [], query.pairs(), ("partition", &partition), links).await
     }
 
     #[tool(
@@ -136,6 +136,7 @@ state: pending (awaiting a decision), approved, rolling, rejected or applied. Us
 returned. A pending change is decided with delivery_decide_cache_changes."
     )]
     async fn delivery_cache_changes(&self, Parameters(i): Parameters<CacheChangesInput>) -> String {
+        use routes::delivery_cache_changes as route;
         let partition = text(i.partition);
         let query = Query::new()
             .text("status", i.status)
@@ -143,9 +144,9 @@ returned. A pending change is decided with delivery_decide_cache_changes."
             .page(i.page, i.page_size);
         let page = match &partition {
             Some(partition) => self.cache_page(partition, Some("deliveries")),
-            None => self.ctx.links().route("/delivery/cache?tab=deliveries"),
+            None => self.links().route("/delivery/cache?tab=deliveries"),
         };
-        match self.ctx.read("/api/v1/delivery/cache/tags", query.pairs()).await {
+        match self.calls(route::TOOL).read(&route::LIST_DELIVERY_UPDATE_TAGS, [], query.pairs()).await {
             Ok(mut changes) => {
                 drop_fields(&mut changes, &CHANGE_VALUES);
                 if let Some(map) = changes.as_object_mut() {
@@ -166,6 +167,8 @@ does). A value is a plain value or a ${env:...} or ${keyvault:...} reference, ne
 does this flow really deliver to', 'which legal tag do prod deliveries carry'."
     )]
     async fn delivery_config(&self, Parameters(i): Parameters<ConfigInput>) -> String {
+        use routes::delivery_config as route;
+        let api = self.calls(route::TOOL);
         let repo = match optional_guid("repoId", i.repo_id.as_deref(), "A repository id is the `id` of a repo in list_repos.") {
             Ok(repo) => repo,
             Err(refused) => return refused,
@@ -173,17 +176,10 @@ does this flow really deliver to', 'which legal tag do prod deliveries carry'."
         match repo {
             Some(repo) => {
                 let query = Query::new().text("partition", i.partition);
-                let links = json!({ "page": self.ctx.links().repo(&repo) });
-                self.ctx
-                    .get_about(
-                        &format!("/api/v1/delivery/config/effective/{repo}"),
-                        query.pairs(),
-                        ("repoId", &repo),
-                        links,
-                    )
-                    .await
+                let links = json!({ "page": self.links().repo(&repo) });
+                api.get_about(&route::GET_EFFECTIVE_DELIVERY_CONFIG, [&repo], query.pairs(), ("repoId", &repo), links).await
             }
-            None => self.ctx.get("/api/v1/delivery/config", &[]).await,
+            None => api.get(&route::LIST_DELIVERY_CONFIG, [], &[]).await,
         }
     }
 }
@@ -192,8 +188,6 @@ impl DeliveryTools {
     /// The cache page opened on one partition, and on one of its tabs when named.
     pub(crate) fn cache_page(&self, partition: &str, tab: Option<&str>) -> String {
         let tab = tab.map(|t| format!("&tab={}", encode(t))).unwrap_or_default();
-        self.ctx
-            .links()
-            .route(&format!("/delivery/cache?partition={}{tab}", encode(partition)))
+        self.links().route(&format!("/delivery/cache?partition={}{tab}", encode(partition)))
     }
 }

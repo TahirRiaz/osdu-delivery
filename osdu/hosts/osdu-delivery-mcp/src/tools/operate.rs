@@ -17,6 +17,7 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::{done, json_str};
 
 use super::{DeliveryTools, PIPELINE_HINT, RECORD_HINT};
+use crate::api::{routes, Calls, Post};
 use crate::links::{flow_page, record_page};
 use crate::support::{guid, optional_guid, put_links, refuse, text, Query};
 
@@ -148,15 +149,13 @@ the service it delivers to, and the answer says whether it answered, with the st
 It reads no records and writes nothing to OSDU; the probe is recorded in the audit trail under your name. It answers in seconds."
     )]
     async fn delivery_probe_target(&self, Parameters(i): Parameters<FlowTargetInput>) -> String {
+        use routes::delivery_probe_target as route;
         let pipeline = match guid("pipelineId", &i.pipeline_id, PIPELINE_HINT) {
             Ok(pipeline) => pipeline,
             Err(refused) => return refused,
         };
-        let path = Query::new()
-            .text("interface", i.interface)
-            .text("partition", i.partition)
-            .onto(&format!("/api/v1/delivery/flows/{pipeline}/probe"));
-        self.ctx.post(&path, json!({})).await
+        let query = Query::new().text("interface", i.interface).text("partition", i.partition);
+        self.calls(route::TOOL).post(&route::PROBE_DELIVERY_TARGET, [&pipeline], query.pairs(), json!({})).await
     }
 
     #[tool(
@@ -166,12 +165,13 @@ then read delivery_record (lastVerifiedUtc, lastVerifyOutcome). Use it when aske
 delivered. To verify a whole flow, use trigger_run with operation=\"verify\"."
     )]
     async fn delivery_verify_record(&self, Parameters(i): Parameters<RecordRefInput>) -> String {
+        use routes::delivery_verify_record as route;
         let (flow_id, key) = match self.record_ref(Some(&i.flow_id), Some(&i.delivery_key)) {
             Ok(reference) => reference,
             Err(refused) => return refused,
         };
         let links = self.on_record(&flow_id, &key);
-        self.act(&format!("/api/v1/delivery/records/{flow_id}/{key}/verify"), json!({}), links).await
+        act(&self.calls(route::TOOL), &route::VERIFY_DELIVERY_RECORD, [&flow_id, &key], &[], json!({}), links).await
     }
 
     #[tool(
@@ -183,6 +183,8 @@ run id: poll get_run, then read its entry in delivery_activities. Use it when th
 ('the row changed but nothing was redelivered')."
     )]
     async fn delivery_sync_with_source(&self, Parameters(i): Parameters<SyncInput>) -> String {
+        use routes::delivery_sync_with_source as route;
+        let api = self.calls(route::TOOL);
         let by_record = i.flow_id.is_some() || i.delivery_key.is_some();
         match (by_record, i.pipeline_id.as_deref()) {
             (true, None) => {
@@ -191,7 +193,7 @@ run id: poll get_run, then read its entry in delivery_activities. Use it when th
                     Err(refused) => return refused,
                 };
                 let links = self.on_record(&flow_id, &key);
-                self.act(&format!("/api/v1/delivery/records/{flow_id}/{key}/sync"), json!({}), links).await
+                act(&api, &route::SYNC_DELIVERY_RECORD_WITH_SOURCE, [&flow_id, &key], &[], json!({}), links).await
             }
             (false, Some(pipeline)) => {
                 let pipeline = match guid("pipelineId", pipeline, PIPELINE_HINT) {
@@ -219,11 +221,8 @@ run id: poll get_run, then read its entry in delivery_activities. Use it when th
                 }
                 let (interface, partition) = (text(i.interface), text(i.partition));
                 let links = self.on_flow(&pipeline, interface.as_deref(), partition.as_deref());
-                let path = Query::new()
-                    .text("interface", interface)
-                    .text("partition", partition)
-                    .onto(&format!("/api/v1/delivery/flows/{pipeline}/sync"));
-                self.act(&path, body, links).await
+                let query = Query::new().text("interface", interface).text("partition", partition);
+                act(&api, &route::SYNC_DELIVERY_FLOW_WITH_SOURCE, [&pipeline], query.pairs(), body, links).await
             }
             _ => refuse(
                 "Give either one record (flowId and deliveryKey) or a flow (pipelineId, with keys, a filter, or \
@@ -241,6 +240,8 @@ held first (delivery_flow_records status=held, lastError): releasing without fix
 attempts again."
     )]
     async fn delivery_release_records(&self, Parameters(i): Parameters<ReleaseInput>) -> String {
+        use routes::delivery_release_records as route;
+        let api = self.calls(route::TOOL);
         let by_record = i.flow_id.is_some() || i.delivery_key.is_some();
         match (by_record, i.pipeline_id.as_deref()) {
             (true, None) => {
@@ -249,7 +250,7 @@ attempts again."
                     Err(refused) => return refused,
                 };
                 let links = self.on_record(&flow_id, &key);
-                self.act(&format!("/api/v1/delivery/records/{flow_id}/{key}/release"), json!({}), links).await
+                act(&api, &route::RELEASE_DELIVERY_RECORD, [&flow_id, &key], &[], json!({}), links).await
             }
             (false, Some(pipeline)) => {
                 let pipeline = match guid("pipelineId", pipeline, PIPELINE_HINT) {
@@ -274,11 +275,8 @@ attempts again."
                 };
                 let (interface, partition) = (text(i.interface), text(i.partition));
                 let links = self.on_flow(&pipeline, interface.as_deref(), partition.as_deref());
-                let path = Query::new()
-                    .text("interface", interface)
-                    .text("partition", partition)
-                    .onto(&format!("/api/v1/delivery/flows/{pipeline}/release"));
-                self.act(&path, body, links).await
+                let query = Query::new().text("interface", interface).text("partition", partition);
+                act(&api, &route::RELEASE_DELIVERY_FLOW_RECORDS, [&pipeline], query.pairs(), body, links).await
             }
             _ => refuse("Give either one record (flowId and deliveryKey) or a flow (pipelineId, with keys or allHeld)."),
         }
@@ -293,13 +291,14 @@ flow's next run delivers it. Returns how many records were marked and the run id
 for the new attempt."
     )]
     async fn delivery_redeliver_record(&self, Parameters(i): Parameters<RedeliverInput>) -> String {
+        use routes::delivery_redeliver_record as route;
         let (flow_id, key) = match self.record_ref(Some(&i.flow_id), Some(&i.delivery_key)) {
             Ok(reference) => reference,
             Err(refused) => return refused,
         };
         let body = json!({ "scope": text(i.scope), "run": i.run.unwrap_or(true), "pool": text(i.pool) });
         let links = self.on_record(&flow_id, &key);
-        self.act(&format!("/api/v1/delivery/records/{flow_id}/{key}/redeliver"), body, links).await
+        act(&self.calls(route::TOOL), &route::REDELIVER_DELIVERY_RECORD, [&flow_id, &key], &[], body, links).await
     }
 
     #[tool(
@@ -311,6 +310,7 @@ affectedRecords and waitingFlows first, and decide only what you were asked to d
 your name."
     )]
     async fn delivery_decide_cache_changes(&self, Parameters(i): Parameters<DecideCacheChangesInput>) -> String {
+        use routes::delivery_decide_cache_changes as route;
         if i.tag_ids.is_empty() {
             return refuse("Name at least one tag to decide: the tagId of each change in delivery_cache_changes.");
         }
@@ -323,9 +323,26 @@ your name."
         // The changes decided are read on the cache's Deliveries tab, in the partition the title bar names: a decision
         // may span partitions, and the tags it names do not say which.
         let mut links = Map::new();
-        links.insert("changes".to_string(), json!(self.ctx.links().route("/delivery/cache?tab=deliveries")));
-        self.act("/api/v1/delivery/cache/tags/decide", json!({ "tagIds": i.tag_ids, "approve": i.approve }), links).await
+        links.insert("changes".to_string(), json!(self.links().route("/delivery/cache?tab=deliveries")));
+        let body = json!({ "tagIds": i.tag_ids, "approve": i.approve });
+        act(&self.calls(route::TOOL), &route::DECIDE_DELIVERY_UPDATE_TAGS, [], &[], body, links).await
     }
+}
+
+/// An action's answer: `body` posted to `route`, with what it acted on linked beside what the rules linked on it (the
+/// run it queued).
+async fn act<const N: usize>(
+    api: &Calls<'_>,
+    route: &Post<N>,
+    values: [&str; N],
+    query: &[(&str, String)],
+    body: Value,
+    links: Map<String, Value>,
+) -> String {
+    done(api.send(route, values, query, body).await.map(|mut answer| {
+        put_links(&mut answer, links);
+        json_str(&answer)
+    }))
 }
 
 /// What a request names its records by.
@@ -393,28 +410,20 @@ impl DeliveryTools {
         Ok((guid("flowId", flow_id, RECORD_HINT)?, guid("deliveryKey", key, RECORD_HINT)?))
     }
 
-    /// An action's answer, with what it acted on linked beside what the rules linked on it (the run it queued).
-    async fn act(&self, path: &str, body: Value, links: Map<String, Value>) -> String {
-        done(self.ctx.send(path, body).await.map(|mut answer| {
-            put_links(&mut answer, links);
-            json_str(&answer)
-        }))
-    }
-
     /// The record an action acted on: its page.
     fn on_record(&self, flow_id: &str, key: &str) -> Map<String, Value> {
         let mut links = Map::new();
-        links.insert("record".to_string(), json!(record_page(self.ctx.links(), flow_id, key)));
+        links.insert("record".to_string(), json!(record_page(self.links(), flow_id, key)));
         links
     }
 
     /// The flow an action acted on, in the interface and partition it named: its page and its records.
     fn on_flow(&self, pipeline: &str, interface: Option<&str>, partition: Option<&str>) -> Map<String, Value> {
         let mut links = Map::new();
-        links.insert("flow".to_string(), json!(flow_page(self.ctx.links(), pipeline, interface, partition, &[])));
+        links.insert("flow".to_string(), json!(flow_page(self.links(), pipeline, interface, partition, &[])));
         links.insert(
             "records".to_string(),
-            json!(flow_page(self.ctx.links(), pipeline, interface, partition, &[("tab", "records")])),
+            json!(flow_page(self.links(), pipeline, interface, partition, &[("tab", "records")])),
         );
         links
     }

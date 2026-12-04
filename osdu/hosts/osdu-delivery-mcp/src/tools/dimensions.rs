@@ -8,6 +8,7 @@ use sqlflow_mcp::rmcp::{self, schemars, tool, tool_router};
 use sqlflow_mcp::{encode, json_str, GuiLinks};
 
 use super::{DeliveryTools, PIPELINE_HINT};
+use crate::api::routes;
 use crate::links::flow_page;
 use crate::support::{composed, optional_guid, put_links, refuse, relinked, section, text, Query};
 
@@ -52,21 +53,23 @@ does. Use it for 'which dimensions exist', 'why did the last build fail', 'what 
 running its flow with trigger_run."
     )]
     async fn delivery_dimensions(&self, Parameters(i): Parameters<DimensionsInput>) -> String {
+        use routes::delivery_dimensions as route;
+        let api = self.calls(route::TOOL);
         if let Some(dimension) = i.dimension_id {
             if dimension <= 0 {
                 return refuse("dimensionId is the positive number a board lists for a built dimension.");
             }
-            let base = format!("/api/v1/delivery/dimensions/{dimension}");
-            let detail = match self.ctx.read(&base, &[]).await {
+            let id = dimension.to_string();
+            let detail = match api.read(&route::GET_DELIVERY_DIMENSION, [&id], &[]).await {
                 Ok(detail) => detail,
                 Err(error) => return refuse(format!("{error:#}")),
             };
             let query = Query::new().value("max", Some(i.max_builds.unwrap_or(10).clamp(1, 500)));
-            let builds = self.ctx.read(&format!("{base}/builds"), query.pairs()).await;
+            let builds = api.read(&route::LIST_DELIVERY_DIMENSION_BUILDS, [&id], query.pairs()).await;
             let mut links = Map::new();
             links.insert(
                 "page".to_string(),
-                json!(self.ctx.links().route(&format!("/delivery/dimensions?d={dimension}"))),
+                json!(self.links().route(&format!("/delivery/dimensions?d={dimension}"))),
             );
             return composed(
                 vec![("dimension", detail), ("builds", section(builds))],
@@ -87,32 +90,24 @@ running its flow with trigger_run."
             let Some(pipeline) = pipeline else {
                 return refuse("A blueprint is read from its flow: give pipelineId too.");
             };
-            let path = format!("/api/v1/delivery/flows/{pipeline}/dimensions/{}/blueprint", encode(&name));
-            return self.ctx.get(&path, query.pairs()).await;
+            return api.get(&route::GET_DELIVERY_DIMENSION_BLUEPRINT, [&pipeline, &name], query.pairs()).await;
         }
         let board = match pipeline {
             Some(pipeline) => {
                 let links = json!({
-                    "page": flow_page(self.ctx.links(), &pipeline, None, partition.as_deref(), &[("tab", "dimensions")]),
-                    "flow": self.ctx.links().pipeline(&pipeline),
+                    "page": flow_page(self.links(), &pipeline, None, partition.as_deref(), &[("tab", "dimensions")]),
+                    "flow": self.links().pipeline(&pipeline),
                 });
-                self.ctx
-                    .get_about(
-                        &format!("/api/v1/delivery/flows/{pipeline}/dimensions"),
-                        query.pairs(),
-                        ("pipelineId", &pipeline),
-                        links,
-                    )
+                api.get_about(&route::GET_DELIVERY_DIMENSION_FLOW_BOARD, [&pipeline], query.pairs(), ("pipelineId", &pipeline), links)
                     .await
             }
             None => {
-                let links = json!({ "page": self.ctx.links().route("/delivery/dimensions") });
-                self.ctx
-                    .get_about("/api/v1/delivery/dimensions", query.pairs(), ("listing", "dimensions"), links)
+                let links = json!({ "page": self.links().route("/delivery/dimensions") });
+                api.get_about(&route::GET_DELIVERY_DIMENSION_BOARD, [], query.pairs(), ("listing", "dimensions"), links)
                     .await
             }
         };
-        relinked(board, |board| link_unbuilt(board, self.ctx.links()))
+        relinked(board, |board| link_unbuilt(board, self.links()))
     }
 
     #[tool(
@@ -124,6 +119,8 @@ under target.connection, not the module's; a cached type goes with the cache flo
 loads, valid, issues, and the flow it replaces. Run it until valid before showing the file. Writes nothing."
     )]
     async fn delivery_flow_file(&self, Parameters(i): Parameters<FlowFileInput>) -> String {
+        use routes::delivery_flow_file as route;
+        let api = self.calls(route::TOOL);
         let cache = match text(i.flow_type).as_deref() {
             None | Some("dimension") => false,
             Some("cache") => true,
@@ -131,9 +128,9 @@ loads, valid, issues, and the flow it replaces. Run it until valid before showin
         };
         let Some(yaml) = i.yaml.filter(|yaml| !yaml.trim().is_empty()) else {
             let read = if cache {
-                self.ctx.read("/api/v1/delivery/cache/flow-patterns", &[]).await
+                api.read(&route::GET_DELIVERY_CACHE_FLOW_PATTERNS, [], &[]).await
             } else {
-                self.ctx.read("/api/v1/delivery/dimensions/flow-patterns", &[]).await
+                api.read(&route::GET_DELIVERY_DIMENSION_FLOW_PATTERNS, [], &[]).await
             };
             let mut patterns = match read {
                 Ok(patterns) => patterns,
@@ -143,7 +140,7 @@ loads, valid, issues, and the flow it replaces. Run it until valid before showin
                 for flow in flows.iter_mut() {
                     if let Some(pipeline) = flow.get("pipelineId").and_then(Value::as_str).map(str::to_string) {
                         let mut links = Map::new();
-                        links.insert("flow".to_string(), json!(self.ctx.links().pipeline(&pipeline)));
+                        links.insert("flow".to_string(), json!(self.links().pipeline(&pipeline)));
                         put_links(flow, links);
                     }
                 }
@@ -168,9 +165,9 @@ loads, valid, issues, and the flow it replaces. Run it until valid before showin
 
         let request = json!({ "yaml": yaml, "path": text(i.path) });
         let checked = if cache {
-            self.ctx.send("/api/v1/delivery/cache/flow-check", request).await
+            api.send(&route::CHECK_DELIVERY_CACHE_FLOW, [], &[], request).await
         } else {
-            self.ctx.send("/api/v1/delivery/dimensions/flow-check", request).await
+            api.send(&route::CHECK_DELIVERY_DIMENSION_FLOW, [], &[], request).await
         };
         let mut check = match checked {
             Ok(check) => check,
@@ -179,7 +176,7 @@ loads, valid, issues, and the flow it replaces. Run it until valid before showin
         if let Some(pipeline) = check.pointer("/existing/pipelineId").and_then(Value::as_str).map(str::to_string) {
             if let Some(existing) = check.get_mut("existing") {
                 let mut links = Map::new();
-                links.insert("flow".to_string(), json!(self.ctx.links().pipeline(&pipeline)));
+                links.insert("flow".to_string(), json!(self.links().pipeline(&pipeline)));
                 put_links(existing, links);
             }
         }

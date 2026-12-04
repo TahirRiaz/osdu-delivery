@@ -3,8 +3,9 @@
 #
 #   bash tools/test.sh                  the unit tier: the build with warnings as errors, every .NET test that needs no
 #                                       SQL Server, host or other process, the GUI's build, lint and unit tests, and the
-#                                       GitHub action's tests, and the VS Code extension's. It is what CI's Build and test runs on a pull request, and
-#                                       what the pre-push hook runs. It needs no database.
+#                                       GitHub action's tests, and the VS Code extension's, and the MCP server's crates
+#                                       when the branch changes them. It is what CI's Build and test runs on a pull
+#                                       request, and what the pre-push hook runs. It needs no database.
 #   bash tools/test.sh --full           everything: the whole .NET suite against SQL Server (and a test GitHub App when
 #                                       one is configured), the MCP server's crates and the GUI end-to-end suite, on a
 #                                       fresh OsduDeliveryE2E unless SQLFLOW_E2E_CATALOG_DB names its database. Run it
@@ -105,13 +106,34 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) on_windows=true ;;
 esac
 
+# --- What the branch changes, against origin/main: the unit tier builds SQLFlow's GUI and the MCP server's crates only
+# when it changes them. Without a merge base (no origin/main fetched) everything counts as changed. ---
+base="$(git merge-base HEAD origin/main 2> /dev/null || true)"
+changed_on_branch() {
+  [ -z "$base" ] || [ -n "$(git diff --name-only "$base" -- "$@"; git status --porcelain -- "$@")" ]
+}
+# SQLFlow's MCP server library, and the product's server that composes it with the delivery tools and their route table.
+sqlflow_mcp_changed=false
+osdu_mcp_changed=false
+if [ "$mode" = full ]; then
+  sqlflow_mcp_changed=true
+  osdu_mcp_changed=true
+elif [ "$mode" = unit ]; then
+  if changed_on_branch sqlflow/tools/sqlflow-mcp sqlflow/tools/Cargo.toml sqlflow/tools/Cargo.lock; then
+    sqlflow_mcp_changed=true
+    osdu_mcp_changed=true
+  elif changed_on_branch osdu/hosts/osdu-delivery-mcp; then
+    osdu_mcp_changed=true
+  fi
+fi
+
 # --- What each tier needs, named before anything runs, so a run never fails on it hours in ---
 missing=""
 command -v dotnet > /dev/null 2>&1 || missing="$missing .NET SDK (dotnet),"
 if [ "$mode" != suite ]; then
   command -v npm > /dev/null 2>&1 || missing="$missing Node.js (npm),"
 fi
-if [ "$mode" = full ]; then
+if [ "$osdu_mcp_changed" = true ]; then
   command -v cargo > /dev/null 2>&1 || missing="$missing Rust (cargo, https://rustup.rs),"
 fi
 if [ -n "$missing" ]; then
@@ -281,8 +303,7 @@ stage_run "OSDU GUI: lint" --needs "OSDU GUI: install" -- in_dir osdu/gui npm ru
 stage_run "OSDU GUI: unit tests" --needs "OSDU GUI: install" -- in_dir osdu/gui npm run test:unit
 
 # SQLFlow's GUI on its own, as CI builds it, when this branch changes it.
-base="$(git merge-base HEAD origin/main 2> /dev/null || true)"
-if [ "$mode" = full ] || [ -z "$base" ] || [ -n "$(git diff --name-only "$base" -- sqlflow/gui; git status --porcelain -- sqlflow/gui)" ]; then
+if [ "$mode" = full ] || changed_on_branch sqlflow/gui; then
   stage_run "SQLFlow GUI: install" -- gui_install sqlflow/gui
   stage_run "SQLFlow GUI: build and the hosted build" --needs "SQLFlow GUI: install" -- gui_builds sqlflow/gui
   stage_run "SQLFlow GUI: unit tests" --needs "SQLFlow GUI: install" -- in_dir sqlflow/gui npm run test:unit
@@ -300,21 +321,31 @@ stage_run "SQLFlow's VS Code tools: unit tests" -- node --test "sqlflow/tools/sq
 stage_run "GitHub action: unit tests" -- node --test "sqlflow/integrations/github/test/*.test.mjs"
 stage_run "Test tooling: unit tests" -- node --test "tools/lib/*.test.mjs"
 
-if [ "$mode" = full ]; then
-  # --- The MCP server ---
-  # SQLFlow's server as a library, and the product's host that composes it, each built as its committed lock file names.
-  # Clippy and the tests are stages of their own, and the tests run every target past a failing one, so a failing
-  # library test never hides the server's.
-  export CARGO_TARGET_DIR="$root/.sqlflow/test/cargo-target"
+# --- The MCP server ---
+# SQLFlow's server as a library, and the product's host that composes it, each built as its committed lock file names.
+# Clippy and the tests are stages of their own, and the tests run every target past a failing one, so a failing library
+# test never hides the server's. The unit tier runs them when the branch changes them: the server's clippy refuses a
+# route its table gives a tool that the tool never calls, and its tests hold every request a delivery tool sends to the
+# table (osdu/hosts/osdu-delivery-mcp/src/api.rs).
+export CARGO_TARGET_DIR="$root/.sqlflow/test/cargo-target"
+if [ "$sqlflow_mcp_changed" = true ]; then
   stage_run "MCP server (SQLFlow): clippy" -- \
     cargo clippy --locked --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp --all-targets -- -D warnings
   stage_run "MCP server (SQLFlow): tests" -- \
     cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp
+elif [ "$mode" = unit ]; then
+  stage_skip "MCP server (SQLFlow)" "unchanged on this branch, so not built"
+fi
+if [ "$osdu_mcp_changed" = true ]; then
   stage_run "MCP server (OSDU Delivery): clippy" -- \
     cargo clippy --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml --all-targets -- -D warnings
   stage_run "MCP server (OSDU Delivery): tests" -- \
     cargo test --locked --no-fail-fast --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml
+elif [ "$mode" = unit ]; then
+  stage_skip "MCP server (OSDU Delivery)" "unchanged on this branch, so not built"
+fi
 
+if [ "$mode" = full ]; then
   # --- The GUI end-to-end suite, on the Release build and a fresh estate ---
   stage_run "OSDU GUI end-to-end suite: a fresh estate" -- osdu_gui_e2e_fresh_estate
   stage_run "OSDU GUI end-to-end suite" --needs "$build" --needs "OSDU GUI: install"     --needs "OSDU GUI end-to-end suite: a fresh estate" -- osdu_gui_e2e
