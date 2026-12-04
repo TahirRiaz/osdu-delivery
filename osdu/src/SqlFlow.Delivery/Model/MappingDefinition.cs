@@ -926,7 +926,8 @@ public sealed partial record MappingEntry
     /// target. The items of a list of values (<c>viewers: ["{$param.aclViewer}", {$cache: ...}]</c>) are each a literal or
     /// a value node; those of a list of objects (<c>TechnicalAssurances: [ { TechnicalAssuranceTypeID: { $expr: ... } } ]</c>)
     /// are each a literal object or an object whose properties read values (<see cref="Properties"/>). The list is what they
-    /// give, one after another, with a value given twice (whatever its case) written once. <see cref="Static"/> holds the
+    /// give, one after another, with a text given twice (whatever its case) written once and a number or a boolean every
+    /// time it is given. <see cref="Static"/> holds the
     /// literal items alone, which is what anything that reads a list's fixed part (the envelope, the gate) reads. Empty for
     /// any other entry.
     /// </summary>

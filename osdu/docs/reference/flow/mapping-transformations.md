@@ -157,7 +157,7 @@ someone releases it ([a record held at its render](../concepts/record-lifecycle.
 | One array item per child row | `$forEach: curves` with `$item` | One object per row of the flow's child dataset |
 | Keep only some child rows | `$where: curve_id != "DEPT"` beside `$forEach` | The rows that pass become items |
 | Read the parent row from inside an item | `$dataset.log_name` | The record table's column |
-| A list from several columns | A list of value nodes (`- $from: a`, `- $from: b`) | Each value once, whatever its case |
+| A list from several columns | A list of value nodes (`- $from: a`, `- $from: b`) | Each text once, whatever its case; a number or a boolean every time it is given |
 | Every matching cached row, as a list | `$cache: <Type>.<field>` with `$findAll` | One value per row found |
 | Several values of one cached record | A `lookups:` entry, read with `$lookup: <name>.<field>` | All from the same record |
 

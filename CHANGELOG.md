@@ -1491,6 +1491,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolve the collation conflict", and so did every dimension build. Every temporary table now names the collation of
   the columns it meets
   ([the database's collation](osdu/docs/reference/concepts/database.md#the-databases-collation)).
+- **A list of values keeps a number or a boolean every time it is given.** A list read from several columns wrote a
+  value given twice once, so the dimensions of a 4 by 4 array (`Dimensions: [{$from: rows}, {$from: columns}]`) came out
+  as `[4]`, and a point with equal coordinates lost one. Only a text given twice is written once now, whatever its case;
+  a list of text is still a set of groups, tags or ids
+  ([lists of values](osdu/docs/reference/flow/mapping-values.md#lists-of-values)).
 - **A YAML document keeps its colours in VS Code while it is typed.** The language server painted every key as a
   property, which a theme colours as a variable or not at all, over the YAML grammar's colour, and painted nothing
   while a line was half typed, so the colours came and went. It now colours only a value its key allows, and the

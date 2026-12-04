@@ -24,6 +24,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   differ only by case stay two records. A mapping's page has a **Match case** switch in the find, lookup and replace
   editors, and the overview says how such a lookup decides
   ([case-sensitive lookups](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-case.md)).
+- **A list of values keeps a number or a boolean every time it is given.** The dimensions of a 4 by 4 array read from two
+  columns render as `[4, 4]`, not `[4]`, in a mapping's staged records and in what a run sends; a text given twice is
+  still written once
+  ([lists of values](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-values.md#lists-of-values)).
 
 ## [1.0.9]
 
