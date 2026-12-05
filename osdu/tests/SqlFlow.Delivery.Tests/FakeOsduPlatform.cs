@@ -1276,12 +1276,34 @@ public sealed partial class FakeOsduPlatform : HttpMessageHandler
             return RafsContentWrite(collection, recordId, typed ? parts[3] : collection, query["content_schema_version"], bytes, request);
         }
 
-        // A content read answers the table as it was written, parquet or JSON (osdu/specs/rafs-ddms/INTEGRATION.md section 5.2).
+        // The write path takes no read: the live service answers 405 there.
         if (parts.Length == (typed ? 4 : 3) && parts[2] == "data" && method == "GET")
         {
-            return RafsContent.TryGetValue(recordId + "|" + (typed ? parts[3] : collection), out var content)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content.Bytes) { Headers = { ContentType = new MediaTypeHeaderValue(content.MediaType) } } }
-                : RafsError(HttpStatusCode.NotFound, "No content found");
+            return RafsError(HttpStatusCode.MethodNotAllowed, "Method Not Allowed");
+        }
+
+        // A content read names the content id the write's URN gave, after the write path, and takes the schema version it
+        // was stored under; it answers the table as it was written, parquet or JSON (osdu/specs/rafs-ddms/INTEGRATION.md
+        // section 5.2). The id's version is dropped, and a dataset the record does not list is not found.
+        if (parts.Length == (typed ? 5 : 4) && parts[2] == "data" && method == "GET")
+        {
+            var contentType = typed ? parts[3] : collection;
+            var requested = Uri.UnescapeDataString(parts[^1]);
+            var colon = requested.LastIndexOf(':');
+            var unversioned = colon > 0 && requested[(colon + 1)..].All(char.IsAsciiDigit) ? requested[..colon] : requested;
+            var listed = Records.TryGetValue(recordId, out var holder) && holder["data"]?["DDMSDatasets"] is JsonArray urns
+                && urns.Any(u => u?.GetValue<string>() is { } entry && (entry.Contains("/" + unversioned + ":", StringComparison.Ordinal) || entry.EndsWith("/" + unversioned, StringComparison.Ordinal)));
+            if (!listed || !RafsContent.TryGetValue(recordId + "|" + contentType, out var content))
+            {
+                return RafsError(HttpStatusCode.NotFound, $"{requested} does not exist in current record.");
+            }
+
+            if (query["content_schema_version"] is not { } asked || asked != content.SchemaVersion)
+            {
+                return RafsError(HttpStatusCode.BadRequest, $"Schema version mismatch for dataset {unversioned}: requested {query["content_schema_version"]}, stored ['{content.SchemaVersion}']");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content.Bytes) { Headers = { ContentType = new MediaTypeHeaderValue(content.MediaType) } } };
         }
 
         return RafsError(HttpStatusCode.NotFound, "Not Found");

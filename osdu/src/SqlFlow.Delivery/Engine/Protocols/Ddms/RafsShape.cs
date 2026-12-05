@@ -366,7 +366,16 @@ internal sealed partial class RafsShape(DdmsShapeContext context) : IDdmsShape
             return ContentPart.NotCompared(part, problem!);
         }
 
-        var url = _client.Url(route.DataPath, new Dictionary<string, string>(StringComparer.Ordinal) { ["id"] = targetId, ["contentType"] = type });
+        // RAFS serves a table at the write path followed by the content id its URN names
+        // (osdu/specs/rafs-ddms/INTEGRATION.md section 5.2); the write path alone answers 405 to a read.
+        if (!state.TryGetValue($"content.{type}.contentId", out var contentId) || string.IsNullOrEmpty(contentId))
+        {
+            return ContentPart.NotCompared(part, "its delivery recorded no content id, which RAFS reads a table by");
+        }
+
+        var url = _client.Url(
+            route.DataPath + "/{contentId}",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["id"] = targetId, ["contentType"] = type, ["contentId"] = contentId });
         if (state.TryGetValue($"content.{type}.schemaVersion", out var version) && !string.IsNullOrEmpty(version))
         {
             url = OsduHttpClient.WithQuery(url, "content_schema_version", version);
