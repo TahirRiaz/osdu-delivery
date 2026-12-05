@@ -41,6 +41,12 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   still written once
   ([lists of values](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-values.md#lists-of-values)).
 
+### Security
+
+- **No bundled dependency with a known advisory.** The extension bundles minimatch 11.0.10, past its matcher cache
+  advisory GHSA-3924-r96c-gp9w, and the pages it shows sanitize with dompurify 3.5.1, past the SAFE_FOR_TEMPLATES
+  bypasses GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q.
+
 ## [1.0.9]
 
 ### Writing documents
