@@ -895,7 +895,7 @@ public sealed partial class RecordExplorer
         {
             read = await schemas.ReadAsync(kind, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !OsduPersonRefusedException.IsTokenRefusal(ex) && !ct.IsCancellationRequested)
         {
             notes.Add($"The schema of {kind} could not be read from the Schema service, so the properties of the content are those the records read hold: {HeaderRedaction.RedactMessage(ex.Message)}");
             return null;

@@ -77,7 +77,7 @@ public static partial class DeliveryExplorerEndpoints
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ValidateTargetAsync(
         Guid pipelineId, DeliveryExplorerValidateRequest? body, [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition,
         CatalogDbContext db, DeliveryDocumentLoader documents, IPartitionRegistry partitions, DeliveryConfigStore config, DirectOperations direct,
-        ILoggerFactory loggers, ClaimsPrincipal user, CancellationToken ct)
+        ILoggerFactory loggers, HttpRequest request, ClaimsPrincipal user, CancellationToken ct)
     {
         if (ValidateArguments(body, out var arguments) is { } invalid)
         {
@@ -104,8 +104,14 @@ public static partial class DeliveryExplorerEndpoints
             arguments[ExploreOperation.MappingArgument] = DeliveryCatalogSync.MappingId(flow.Pipeline.RepoId, flow.Flow.Render.Mapping).ToString("D");
         }
 
+        var (grant, refused) = await FlowGrantAsync(request, user, config, flow, ct).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         arguments[ExploreOperation.ActionArgument] = ExploreOperation.ValidateAction;
-        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ExploreOperation.OperationName, arguments, user, loggers, ct).ConfigureAwait(false);
+        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ExploreOperation.OperationName, arguments, user, grant, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>

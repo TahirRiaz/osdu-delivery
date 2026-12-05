@@ -26,6 +26,9 @@ import {
   assertionMeasure, cacheMeasure, deliveryMeasure, dimensionMeasure, inventoryMeasure,
 } from "./features/delivery/runMeasures";
 import { PartitionSwitcher } from "./features/delivery/PartitionSwitcher";
+import { OsduSignInPrompt } from "./features/delivery/OsduSignIn";
+import { osduRightsRecovery, osduTokenHeader } from "./api/osduRights";
+import { OSDU_TOKEN_HEADER } from "./api/osduRightsModel";
 import { shortId } from "./features/delivery/idTail";
 
 // The OSDU Delivery module: its pages, its navigation, the panels of the delivery, retrieval, cache, assertion, dimension, inventory, removal and download kinds on SQLFlow's
@@ -601,8 +604,11 @@ export const osduDeliveryModule: GuiModule = {
   census,
   // The OSDU partition every OSDU page is read in, picked once for the whole workbench, and carried by every call so each
   // read across flows answers in it.
-  titleBar: [{ id: "osdu-partition", component: PartitionSwitcher }],
-  requestHeaders: [{ name: "X-Osdu-Partition", value: activePartition }],
+  titleBar: [{ id: "osdu-partition", component: PartitionSwitcher }, { id: "osdu-sign-in", component: OsduSignInPrompt }],
+  requestHeaders: [{ name: "X-Osdu-Partition", value: activePartition }, { name: OSDU_TOKEN_HEADER, value: osduTokenHeader }],
+  // Where the deployment reads OSDU with each person's own rights, a read refused for want of the person's token is sent
+  // once more with it, asked of Microsoft (osdu/docs/reference/concepts/user-rights.md).
+  problemRecovery: osduRightsRecovery,
   // The workbench opens on the page, with the activity bar beside it: the side bar starts closed until the person opens
   // it, its menu folded to the headers of its groups and sections, and from then on both start as they last left them.
   sideBar: { closedOnFirstVisit: true, menuCollapsedOnFirstVisit: true },

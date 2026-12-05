@@ -103,6 +103,21 @@ mock_provider "azuread" {
       object_id = "55555555-5555-5555-5555-555555555555"
     }
   }
+
+  # The sign-in registration's service principal, which a consent grant names: an object id is a UUID.
+  mock_resource "azuread_service_principal" {
+    defaults = {
+      object_id = "88888888-8888-8888-8888-888888888888"
+    }
+  }
+
+  # Microsoft's ADME application as the tenant holds it, read for the scope reads with each person's own rights ask for.
+  mock_data "azuread_service_principal" {
+    defaults = {
+      object_id                   = "66666666-6666-6666-6666-666666666666"
+      oauth2_permission_scope_ids = { access_as_user = "77777777-7777-7777-7777-777777777777" }
+    }
+  }
 }
 
 variables {
@@ -1279,4 +1294,69 @@ run "an_environment_address_with_a_query_or_another_scheme_is_refused" {
   }
 
   expect_failures = [var.environments]
+}
+
+run "reads_of_osdu_with_each_persons_own_rights_are_off_and_unasked_by_default" {
+  command = apply
+
+  assert {
+    condition     = !contains(keys(local.control_plane_settings), "Osdu__UserRights__Enabled") && output.osdu_user_rights_consent_reminder == ""
+    error_message = "By default the partitions' clients read OSDU for everyone, and the registration asks for no platform's scope."
+  }
+}
+
+run "the_permission_is_listed_before_the_reads_with_each_persons_own_rights_are_turned_on" {
+  command = apply
+
+  variables {
+    osdu_user_rights = { delegated_permission = true }
+  }
+
+  assert {
+    condition     = !contains(keys(local.control_plane_settings), "Osdu__UserRights__Enabled")
+    error_message = "Listing the permission turns nothing on: the reads stay the partitions' clients' until enabled."
+  }
+
+  assert {
+    condition     = strcontains(output.osdu_user_rights_consent_reminder, "access_as_user") && strcontains(output.osdu_user_rights_consent_reminder, "Grant admin consent")
+    error_message = "The reminder says the permission needs an administrator's consent."
+  }
+}
+
+run "reads_with_each_persons_own_rights_turned_on_reach_the_control_plane" {
+  command = apply
+
+  variables {
+    osdu_user_rights = { enabled = true, delegated_permission = true, grant_admin_consent = true }
+  }
+
+  assert {
+    condition     = local.control_plane_settings["Osdu__UserRights__Enabled"] == "true"
+    error_message = "The control plane is told to read OSDU with each person's own rights."
+  }
+
+  assert {
+    condition     = output.osdu_user_rights_consent_reminder == ""
+    error_message = "Consent was granted here, so nothing is left to remind of."
+  }
+}
+
+run "reads_with_each_persons_own_rights_without_the_permission_are_refused" {
+  command = plan
+
+  variables {
+    osdu_user_rights = { enabled = true }
+  }
+
+  expect_failures = [terraform_data.osdu_user_rights]
+}
+
+run "consent_without_the_permission_it_consents_to_is_refused" {
+  command = plan
+
+  variables {
+    osdu_user_rights = { grant_admin_consent = true }
+  }
+
+  expect_failures = [var.osdu_user_rights]
 }

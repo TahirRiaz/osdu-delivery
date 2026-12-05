@@ -89,6 +89,10 @@ spec:
         ControlPlane__Catalog__ConnectionReference: ${env:SQLFLOW_CATALOG_DB}
         # Sign-in with Entra ID (the organization's tenant); the app registration is per environment, below.
         ControlPlane__AzureAd__AllowedTenantIds__0: <tenant id>
+        # Reads of OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md), once each
+        # environment's sign-in registration lists the platform's delegated scope (ADME's access_as_user) with consent,
+        # and people are in the partition's entitlement groups. Off unless set.
+        # Osdu__UserRights__Enabled: "true"
         # Radix's gateway is the only way in from outside, and only this application's own components reach the pod
         # otherwise: trust the forwarded client address from the cluster's private ranges, so the per-address limit on
         # anonymous calls (sign-in) applies per person rather than to everyone behind the gateway at once.

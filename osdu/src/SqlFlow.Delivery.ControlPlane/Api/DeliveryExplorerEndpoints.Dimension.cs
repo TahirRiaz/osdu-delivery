@@ -159,8 +159,14 @@ public static partial class DeliveryExplorerEndpoints
         string? exampleProblem = null;
         if (spec is not null && blueprint is not null && !string.IsNullOrEmpty(body.Example))
         {
-            (example, exampleProblem) = await ExampleAsync(
+            ProblemHttpResult? refused;
+            (example, exampleProblem, refused) = await ExampleAsync(
                 spec, blueprint, item, body.Example, partition, partitions, config, direct, loggers, request, user, ct).ConfigureAwait(false);
+            if (refused is not null)
+            {
+                // The person's token is wanted, or was not accepted: the whole compose is asked again once the browser has one.
+                return refused;
+            }
         }
 
         var distinct = issues.DistinctBy(i => (i.Severity, i.Message, i.Target)).ToList();
@@ -441,21 +447,30 @@ public static partial class DeliveryExplorerEndpoints
 
     /// <summary>
     /// The example row: <paramref name="key"/> made into its row by the explorer's operation, through the partition's own
-    /// connection, reading the item exactly as written; or why there is none.
+    /// connection, reading the item exactly as written; or why there is none. Where OSDU is read with each person's own
+    /// rights, a refusal over the person's token comes back as <c>Refused</c>, for the whole request to answer with, so the
+    /// browser asks Microsoft for a token and asks again; what their entitlements do not let them read is the example's
+    /// problem, as any other.
     /// </summary>
-    private static async Task<(DeliveryDimensionExampleDto? Example, string? Problem)> ExampleAsync(
+    private static async Task<(DeliveryDimensionExampleDto? Example, string? Problem, ProblemHttpResult? Refused)> ExampleAsync(
         DimensionSpec spec, DimensionBlueprint blueprint, string item, string key, string? partition, IPartitionRegistry partitions, DeliveryConfigStore config,
         DirectOperations direct, ILoggerFactory loggers, HttpRequest request, ClaimsPrincipal user, CancellationToken ct)
     {
         if (key.Length > DimensionSpec.MaxOriginalLength)
         {
-            return (null, string.Create(CultureInfo.InvariantCulture, $"The example key is longer than the {DimensionSpec.MaxOriginalLength:N0} characters a dimension keeps."));
+            return (null, string.Create(CultureInfo.InvariantCulture, $"The example key is longer than the {DimensionSpec.MaxOriginalLength:N0} characters a dimension keeps."), null);
         }
 
         var found = await ConnectAsync(partitions, config, WorkbenchPartition.Named(partition, request), ct).ConfigureAwait(false);
         if (found.Configured is not { } configured)
         {
-            return (null, found.Reason);
+            return (null, found.Reason, null);
+        }
+
+        var (grant, refusedGrant) = await PartitionGrantAsync(request, user, found.Partition!, configured, ct).ConfigureAwait(false);
+        if (refusedGrant is not null)
+        {
+            return (null, null, refusedGrant);
         }
 
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -470,10 +485,10 @@ public static partial class DeliveryExplorerEndpoints
         }
         catch (SqlFlowException ex)
         {
-            return (null, ex.Message);
+            return (null, ex.Message, null);
         }
 
-        var answered = await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, loggers, ct).ConfigureAwait(false);
+        var answered = await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, grant, loggers, ct).ConfigureAwait(false);
         switch (answered.Result)
         {
             case ContentHttpResult { ResponseContent: { } json }:
@@ -482,19 +497,21 @@ public static partial class DeliveryExplorerEndpoints
                     if (!parsed.RootElement.TryGetProperty("answer", out var answer)
                         || answer.Deserialize<DimensionExample>(ExploreOperation.BuilderJson) is not { } made)
                     {
-                        return (null, "The example was answered with nothing to show.");
+                        return (null, "The example was answered with nothing to show.", null);
                     }
 
                     return (new DeliveryDimensionExampleDto(
                         made.Key, made.Label, made.LabelFrom, made.Problem, made.Value, made.LeftOut, made.Note,
                         made.Attributes.Select(a => new DeliveryDimensionAttributeDto(a.Name, a.Value, a.From, a.Records)).ToList(),
-                        made.Records, made.Filter, made.Notes), null);
+                        made.Records, made.Filter, made.Notes), null, null);
                 }
 
+            case ProblemHttpResult problem when IsRightsProblem(problem) && problem.ProblemDetails.Type != OsduUserRights.ProblemTypePrefix + OsduUserRights.Forbidden:
+                return (null, null, problem);
             case ProblemHttpResult problem:
-                return (null, problem.ProblemDetails.Detail ?? problem.ProblemDetails.Title ?? "The example could not be made.");
+                return (null, problem.ProblemDetails.Detail ?? problem.ProblemDetails.Title ?? "The example could not be made.", null);
             default:
-                return (null, "The example could not be made.");
+                return (null, "The example could not be made.", null);
         }
     }
 

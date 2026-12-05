@@ -23,6 +23,11 @@ output "entra_assignment_reminder" {
   value       = (var.provision_entra_app && var.azure_ad_allowed_group_object_id == "") ? "Assign a group via azure_ad_allowed_group_object_id (or in the enterprise application) so members can sign in; assignment is required and none are assigned yet." : ""
 }
 
+output "osdu_user_rights_consent_reminder" {
+  description = "Next step for reads of OSDU with each person's own rights (osdu_user_rights): the consent the registration's permission needs, unless it was granted here. Empty otherwise."
+  value       = var.provision_entra_app && var.osdu_user_rights.delegated_permission ? module.entra_app[0].delegated_api_consent_reminder : ""
+}
+
 output "entra_foreign_tenant_reminder" {
   description = "Next step for each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to the app and assign the SqlFlow.User role to their own users or groups."
   value       = (var.provision_entra_app && length(var.azure_ad_additional_allowed_tenant_ids) > 0) ? "For each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to app ${local.effective_entra_client}, then assign the SqlFlow.User role to their own users/groups in their own enterprise application view." : ""

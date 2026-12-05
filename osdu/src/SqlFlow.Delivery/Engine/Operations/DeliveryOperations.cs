@@ -104,13 +104,20 @@ public abstract class DeliveryOperation : IComputeOperation
     /// (<see cref="TargetClients"/>), so a token and its connections are not made again for every read, or one of its own
     /// where the engine keeps none. The caller disposes the lease; a kept connection stays.
     /// </summary>
-    protected static async Task<TargetLease> OpenTargetAsync(EngineContext context, FlowDefinition flow, CancellationToken ct)
+    protected static Task<TargetLease> OpenTargetAsync(EngineContext context, FlowDefinition flow, CancellationToken ct)
+        => OpenTargetAsync(context, flow, null, ct);
+
+    /// <summary>
+    /// The same, for a read <paramref name="person"/> asks for: every request carries the person's own OSDU token in place of
+    /// the flow's credentials (<see cref="OsduPersonReads"/>); null for the flow's own.
+    /// </summary>
+    protected static async Task<TargetLease> OpenTargetAsync(EngineContext context, FlowDefinition flow, OsduPersonToken? person, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(flow);
         return context.Clients is { } clients
-            ? await clients.OpenAsync(context, flow, ct).ConfigureAwait(false)
-            : TargetClients.OneOff(context, flow, null, EngineContext.LoopbackAllowed);
+            ? await clients.OpenAsync(context, flow, person, ct).ConfigureAwait(false)
+            : TargetClients.OneOff(context, flow, null, EngineContext.LoopbackAllowed, person);
     }
 
     protected ILedger RequireLedger()
@@ -362,7 +369,8 @@ public sealed class ReadRecordOperation : DeliveryOperation
             }
         }
 
-        using var target = await OpenTargetAsync(context, flow, ct).ConfigureAwait(false);
+        // A person's read of the record is made with their own OSDU token where the control plane attached one.
+        using var target = await OpenTargetAsync(context, flow, OsduPersonReads.Of(payload), ct).ConfigureAwait(false);
         var protocol = await target.ProtocolAsync(ct).ConfigureAwait(false);
         return await ReadBackAsync(protocol, flow.Label, targetId, targetState, version, deliveryKey, context.Time, ct).ConfigureAwait(false);
     }
@@ -407,7 +415,7 @@ public sealed class ReadRecordOperation : DeliveryOperation
         {
             versions = await protocol.VersionsAsync(targetId, ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !Http.OsduPersonRefusedException.IsTokenRefusal(ex) && !ct.IsCancellationRequested)
         {
             historyError = Http.HeaderRedaction.RedactMessage(ex.Message);
         }

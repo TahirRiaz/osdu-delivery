@@ -417,6 +417,27 @@ locals {
   )
 }
 
+# Reads of OSDU with each person's own rights need a Microsoft sign-in to give the person a token, and a registration
+# provisioned here that lists the platform's scope, which no variable's own check sees together.
+resource "terraform_data" "osdu_user_rights" {
+  lifecycle {
+    precondition {
+      condition     = !var.osdu_user_rights.enabled || var.provision_entra_app || (length(var.azure_ad_allowed_tenant_ids) > 0 && var.azure_ad_client_id != "")
+      error_message = "osdu_user_rights.enabled reads OSDU with each person's own rights, which come from their Microsoft sign-in: turn provision_entra_app on, or name an external registration with azure_ad_allowed_tenant_ids and azure_ad_client_id."
+    }
+
+    precondition {
+      condition     = !var.osdu_user_rights.enabled || !var.provision_entra_app || var.osdu_user_rights.delegated_permission
+      error_message = "osdu_user_rights.enabled needs the registration this configuration provisions to list the platform's scope: turn osdu_user_rights.delegated_permission on (and give consent) first."
+    }
+
+    precondition {
+      condition     = !var.osdu_user_rights.delegated_permission || var.provision_entra_app
+      error_message = "osdu_user_rights.delegated_permission lists the scope on the registration this configuration provisions, and provision_entra_app is off: give the permission on your own registration instead."
+    }
+  }
+}
+
 # Each external trigger syncs one of the repositories the configuration names, which a variable's own check cannot see.
 resource "terraform_data" "external_triggers" {
   lifecycle {
@@ -699,6 +720,8 @@ locals {
     local.environment_settings,
     # The node credential the workers present, which the control plane makes the admin's one node-scope token at start.
     { "ControlPlane__Bootstrap__NodeTokenReference" = local.vault_reference[local.node_token_secret_name] },
+    # Reads of OSDU with each person's own rights, when turned on (osdu_user_rights).
+    var.osdu_user_rights.enabled ? { "Osdu__UserRights__Enabled" = "true" } : {},
   )
 
   # A node holds its identity and the catalog's connection alone, which it reads and writes the ledger in the osdu schema
@@ -717,6 +740,14 @@ module "entra_app" {
   redirect_uri            = local.gui_url
   allowed_group_object_id = var.azure_ad_allowed_group_object_id
   sign_in_audience        = local.entra_sign_in_audience
+
+  # The platform's delegated scope, for reads of OSDU with each person's own rights (osdu_user_rights).
+  delegated_api = var.osdu_user_rights.delegated_permission ? {
+    application_id      = var.osdu_user_rights.api_application_id
+    scope_name          = var.osdu_user_rights.scope_name
+    scope_id            = var.osdu_user_rights.scope_id
+    grant_admin_consent = var.osdu_user_rights.grant_admin_consent
+  } : null
 }
 
 module "control_plane" {

@@ -77,9 +77,12 @@ public class EtpSessionTests : IDisposable
     public async Task An_upgrade_the_endpoint_refuses_says_what_to_fix(int status, string expected)
     {
         await using var server = new FakeEtpServer { RefuseUpgradeWith = status };
-        var failure = await Assert.ThrowsAsync<DeliveryException>(() => OpenAsync(server));
+        var failure = await Assert.ThrowsAsync<EtpUpgradeException>(() => OpenAsync(server));
         Assert.Contains(expected, failure.Message, StringComparison.Ordinal);
         Assert.Contains(server.Uri.ToString(), failure.Message, StringComparison.Ordinal);
+
+        // The status is kept, so a person's read can tell a refused token from any other failure.
+        Assert.Equal(status, failure.Status);
     }
 
     [Fact]

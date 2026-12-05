@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **OSDU can be read with each person's own rights.** With `Osdu:UserRights:Enabled` on, the explorer, its builders'
+  previews and a record's OSDU tab read OSDU with a token Microsoft Entra gives the GUI for the person signed in, so each
+  person sees what their own entitlements let them see; writes, operator actions, runs and schedules keep the
+  partition's client. The GUI asks Microsoft for the token silently and offers **Sign in to read OSDU** when Microsoft
+  needs the person, and every refusal says why. Off by default: the Terraform (`osdu_user_rights`) and Bicep
+  (`osduUserRights`) list ADME's `access_as_user` permission on the sign-in registration, optionally with consent, before
+  the switch is turned on ([reading OSDU with your own rights](osdu/docs/reference/concepts/user-rights.md)).
 - **A verify reads a record's content back and names what differs from what was sent.** A verify compared versions only,
   so a record OSDU held at the version a delivery made but not as it was sent passed. With `content` in its payload
   (`sqlflow run <flow> --operation verify --payload '{"content":true}'`), and always from a record's **Verify** in the GUI,

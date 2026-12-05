@@ -79,7 +79,7 @@ public static partial class DeliveryEndpoints
     }
 
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ReadRecordAsync(
-        Guid flowId, Guid key, DeliveryReadRequest? request, CatalogDbContext db, OsduDbContext osdu, DeliveryDocumentLoader documents, ILedgerRecords ledger, DeliveryConfigStore config, DirectOperations direct, ILoggerFactory loggers, ClaimsPrincipal user, CancellationToken ct)
+        Guid flowId, Guid key, DeliveryReadRequest? request, CatalogDbContext db, OsduDbContext osdu, DeliveryDocumentLoader documents, ILedgerRecords ledger, DeliveryConfigStore config, DirectOperations direct, ILoggerFactory loggers, HttpRequest http, ClaimsPrincipal user, CancellationToken ct)
     {
         if (InvalidVersion(request) is { } invalid)
         {
@@ -92,9 +92,16 @@ public static partial class DeliveryEndpoints
             return problem!;
         }
 
+        // A record page shows what OSDU holds of the record: read with the person's own rights where the deployment reads that way.
+        var (grant, refused) = await DeliveryExplorerEndpoints.FlowGrantAsync(http, user, config, flow, ct).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal) { ["deliveryKey"] = key.ToString("D") };
         WithVersion(arguments, request);
-        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ReadRecordOperation.OperationName, arguments, user, loggers, ct).ConfigureAwait(false);
+        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ReadRecordOperation.OperationName, arguments, user, grant, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>A version to read at is a positive whole number; the storage service numbers versions from one.</summary>
@@ -266,7 +273,7 @@ public static partial class DeliveryEndpoints
     /// </summary>
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ReadTargetAsync(
         Guid pipelineId, DeliveryReadRequest? request, [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db, DeliveryDocumentLoader documents, IPartitionRegistry partitions,
-        DeliveryConfigStore config, DirectOperations direct, ILoggerFactory loggers, ClaimsPrincipal user, CancellationToken ct)
+        DeliveryConfigStore config, DirectOperations direct, ILoggerFactory loggers, HttpRequest http, ClaimsPrincipal user, CancellationToken ct)
     {
         if (TargetProblem(request, out var asked) is { } invalid)
         {
@@ -279,9 +286,15 @@ public static partial class DeliveryEndpoints
             return problem!;
         }
 
+        var (grant, refused) = await DeliveryExplorerEndpoints.FlowGrantAsync(http, user, config, flow, ct).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         var arguments = new Dictionary<string, string>(StringComparer.Ordinal) { ["targetId"] = TargetId.WithoutVersion(asked) };
         WithVersion(arguments, request);
-        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ReadRecordOperation.OperationName, arguments, user, loggers, ct).ConfigureAwait(false);
+        return await DirectOperationRunner.RunAsync(db, config, direct, flow, ReadRecordOperation.OperationName, arguments, user, grant, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>

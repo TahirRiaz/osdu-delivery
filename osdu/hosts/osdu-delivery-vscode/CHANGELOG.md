@@ -5,6 +5,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [Unreleased]
 
+### The explorer
+
+- **Where a deployment reads OSDU with each person's own rights, a page here says to open it in a browser.** The
+  explorer and a record's OSDU tab read OSDU with a token Microsoft gives a browser signed in with Microsoft, which a page
+  in the editor has none of; the title bar shows **OSDU needs a browser** and the page's own bar opens it there. Every
+  other page works as before
+  ([reading OSDU with your own rights](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/user-rights.md)).
+
 ### A flow's pages
 
 - **A flow's Issues tab lists what a check finds wrong with records it delivered anyway.** A **Findings** view beside

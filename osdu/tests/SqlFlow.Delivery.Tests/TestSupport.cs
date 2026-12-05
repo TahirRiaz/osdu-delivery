@@ -408,7 +408,9 @@ public sealed class FakeOsduProtocols(HttpMessageHandler handler) : IProtocolFac
             _runtimes.Add(runtime);
         }
 
-        return ProtocolFactory.CreateAsync(flow, runtime, new SecretResolver([new EnvSecretProvider()]), loggers, ct);
+        // A read a person asks for carries their own token on the stack it is given; the fake OSDU sees it as the network would.
+        var used = http.Person is { } person ? runtime.ForPerson(person) : runtime;
+        return ProtocolFactory.CreateAsync(flow, used, new SecretResolver([new EnvSecretProvider()]), loggers, ct);
     }
 
     public void Dispose()

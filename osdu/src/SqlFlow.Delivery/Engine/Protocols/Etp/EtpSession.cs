@@ -336,17 +336,20 @@ public sealed class EtpSession : IAsyncDisposable
         => status is null ? "transport" : $"{(int)status / 100}xx";
 
     /// <summary>What an upgrade that did not become a WebSocket means (section 8.5), naming the endpoint as <paramref name="endpoint"/> describes it.</summary>
-    private static DeliveryException Upgrade(string endpoint, System.Net.HttpStatusCode? status, WebSocketException inner) => (int?)status switch
+    private static EtpUpgradeException Upgrade(string endpoint, System.Net.HttpStatusCode? status, WebSocketException inner) => (int?)status switch
     {
-        401 or 403 => new DeliveryException(
+        401 or 403 => new EtpUpgradeException(
+            (int)status!,
             $"The Reservoir DDMS at {endpoint} refused the connection with HTTP {(int)status!}: the token the flow presents is missing, expired, or lacks the entitlements this partition requires.", inner),
-        412 => new DeliveryException(
+        412 => new EtpUpgradeException(
+            412,
             $"The Reservoir DDMS at {endpoint} refused the connection with HTTP 412: the upgrade did not carry the '{EtpSessionOptions.SubProtocol}' subprotocol, or the endpoint is not an ETP 1.2 endpoint.", inner),
-        400 => new DeliveryException(
+        400 => new EtpUpgradeException(
+            400,
             $"The Reservoir DDMS at {endpoint} refused the connection with HTTP 400: the data partition header is missing or names a partition this deployment does not serve.", inner),
-        404 => new DeliveryException($"The Reservoir DDMS at {endpoint} answered HTTP 404: the endpoint path is not the ETP one.", inner),
-        null => new DeliveryException($"The Reservoir DDMS at {endpoint} could not be reached: {HeaderRedaction.RedactMessage(inner.Message)}", inner),
-        _ => new DeliveryException($"The Reservoir DDMS at {endpoint} refused the connection with HTTP {(int)status!}.", inner),
+        404 => new EtpUpgradeException(404, $"The Reservoir DDMS at {endpoint} answered HTTP 404: the endpoint path is not the ETP one.", inner),
+        null => new EtpUpgradeException(null, $"The Reservoir DDMS at {endpoint} could not be reached: {HeaderRedaction.RedactMessage(inner.Message)}", inner),
+        _ => new EtpUpgradeException((int)status!, $"The Reservoir DDMS at {endpoint} refused the connection with HTTP {(int)status!}.", inner),
     };
 
     private void Start()
@@ -699,4 +702,20 @@ public sealed class EtpSession : IAsyncDisposable
 
         public void Break(Exception failure) => _completion.TrySetException(failure);
     }
+}
+
+/// <summary>
+/// An upgrade to an ETP WebSocket that did not become one (section 8.5), with the HTTP status the endpoint answered with,
+/// or null when it could not be reached: what lets a person's read tell a refused token from any other failure.
+/// </summary>
+public sealed class EtpUpgradeException : DeliveryException
+{
+    public EtpUpgradeException(int? status, string message, Exception innerException)
+        : base(message, innerException)
+    {
+        Status = status;
+    }
+
+    /// <summary>The status the endpoint answered the upgrade with; null when it could not be reached.</summary>
+    public int? Status { get; }
 }

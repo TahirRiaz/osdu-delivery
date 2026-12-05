@@ -188,6 +188,23 @@ if [ "$mode" = full ] && [ -f .sqlflow/env ]; then
   done
 fi
 
+# The live user rights suite (PersonReadLiveTests): a platform, its client, a member and an outsider, and the records an
+# approved live test delivered, the same way. It only reads, and it is skipped without them.
+if [ "$mode" = full ] && [ -f .sqlflow/env ]; then
+  for name in OSDU_RIGHTS_LIVE_URL OSDU_RIGHTS_LIVE_PARTITION OSDU_RIGHTS_LIVE_TOKEN_URL OSDU_RIGHTS_LIVE_CLIENT_ID \
+    OSDU_RIGHTS_LIVE_CLIENT_SECRET OSDU_RIGHTS_LIVE_MEMBER OSDU_RIGHTS_LIVE_MEMBER_SECRET OSDU_RIGHTS_LIVE_OUTSIDER \
+    OSDU_RIGHTS_LIVE_OUTSIDER_SECRET OSDU_RIGHTS_LIVE_PERSON_CLIENT OSDU_RIGHTS_LIVE_OPEN_ID OSDU_RIGHTS_LIVE_HIDDEN_ID \
+    OSDU_RIGHTS_LIVE_DDMS_ID OSDU_RIGHTS_LIVE_DDMS_ROOT OSDU_RIGHTS_LIVE_MARKER OSDU_RIGHTS_LIVE_INSECURE_TLS \
+    OSDU_RIGHTS_LIVE_ETP_DATASPACE OSDU_RIGHTS_LIVE_ETP_URI OSDU_RIGHTS_LIVE_EXPIRY_WAIT_MINUTES; do
+    if [ -z "${!name:-}" ]; then
+      value="$(grep -m 1 "^$name=" .sqlflow/env | cut -d= -f2- | sed -e "s/^[\"']//" -e "s/[\"']\$//" || true)"
+      if [ -n "$value" ]; then
+        export "$name=$value"
+      fi
+    fi
+  done
+fi
+
 # The ExternalTriggers suite's GitHub OIDC probe: the repository holding the probe workflow, from the environment, else
 # from .sqlflow/env, and a token that may run it, else the GitHub CLI's own (gh auth token). Without the repository its
 # live tests are skipped.

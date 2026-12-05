@@ -81,9 +81,17 @@ public sealed class EtpConnection
     /// Opens one session, with the flow's credentials resolved into the upgrade and the correlation id of the run or operation
     /// opening it, as every OSDU request carries one.
     /// </summary>
+    /// <remarks>
+    /// A stack made for a person (<see cref="HttpRuntime.Person"/>) opens the session with the person's own token instead, and
+    /// the endpoint refusing it is the person's refusal (<see cref="OsduPersonRefusedException"/>), never retried with the
+    /// flow's credentials.
+    /// </remarks>
     public async Task<EtpSession> OpenAsync(CancellationToken ct = default)
     {
-        var applied = await _http.AuthResolver.ResolveAsync(_auth, _http.Auth, ct).ConfigureAwait(false);
+        var person = _http.Person;
+        var applied = person is not null
+            ? person.Header(_http.Time.GetUtcNow())
+            : await _http.AuthResolver.ResolveAsync(_auth, _http.Auth, ct).ConfigureAwait(false);
         var headers = new Dictionary<string, string>(_headers, StringComparer.OrdinalIgnoreCase);
         foreach (var (name, value) in applied.Headers)
         {
@@ -99,6 +107,15 @@ public sealed class EtpConnection
             endpoint = new UriBuilder(Endpoint) { Query = string.IsNullOrEmpty(Endpoint.Query) ? query : Endpoint.Query.TrimStart('?') + "&" + query }.Uri;
         }
 
-        return await EtpSession.OpenAsync(endpoint, headers, _http.Invoker, _guard, Options, _log, _time, ct).ConfigureAwait(false);
+        try
+        {
+            return await EtpSession.OpenAsync(endpoint, headers, _http.Invoker, _guard, Options, _log, _time, ct).ConfigureAwait(false);
+        }
+        catch (EtpUpgradeException ex) when (person is not null && ex.Status is 401 or 403)
+        {
+            throw ex.Status == 401
+                ? new OsduPersonRefusedException(OsduPersonRefusal.Refused, 401, $"The Reservoir DDMS refused your token (401): {ex.Message}", ex)
+                : new OsduPersonRefusedException(OsduPersonRefusal.Forbidden, 403, $"Your own OSDU rights do not let you open a session with the Reservoir DDMS: {ex.Message}", ex);
+        }
     }
 }

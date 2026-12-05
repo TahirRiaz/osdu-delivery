@@ -48,6 +48,7 @@ referenceRefs:
 related:
   - delivery-wiki-0039-vscode-extension-is-an-mcp-client
   - delivery-wiki-0040-dry-run-of-a-mapping
+  - delivery-wiki-0063-reads-with-each-persons-own-rights
 ---
 # 0060: The VS Code extension shows the GUI's own pages, built a second time and read with the person's sign-in
 

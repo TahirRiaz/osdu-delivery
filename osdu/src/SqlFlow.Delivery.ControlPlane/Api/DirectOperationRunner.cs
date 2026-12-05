@@ -36,12 +36,26 @@ internal static partial class DirectOperationRunner
     /// <summary>The logger category every direct operation reports under.</summary>
     public const string LogCategory = "SqlFlow.Delivery.ControlPlane.DirectOperations";
 
-    public static async Task<Results<ContentHttpResult, ProblemHttpResult>> RunAsync(
+    public static Task<Results<ContentHttpResult, ProblemHttpResult>> RunAsync(
         CatalogDbContext db, DeliveryConfigStore config, DirectOperations operations, DeliveryEndpoints.FlowContext flow, string operation,
         IReadOnlyDictionary<string, string> arguments, ClaimsPrincipal user, ILoggerFactory loggers, CancellationToken ct)
+        => RunAsync(db, config, operations, flow, operation, arguments, user, null, loggers, ct);
+
+    /// <summary>
+    /// The same, for a read a person asks for: with <paramref name="grant"/>, made with the person's own OSDU token
+    /// (<see cref="OsduUserRights"/>) in place of the flow's credentials, and OSDU's refusal of it answered as the problem the
+    /// GUI asks Microsoft again for; null reads with the flow's own.
+    /// </summary>
+    public static async Task<Results<ContentHttpResult, ProblemHttpResult>> RunAsync(
+        CatalogDbContext db, DeliveryConfigStore config, DirectOperations operations, DeliveryEndpoints.FlowContext flow, string operation,
+        IReadOnlyDictionary<string, string> arguments, ClaimsPrincipal user, OsduRightsGrant? grant, ILoggerFactory loggers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return await RunAsync(db, config, operations, flow, operation, arguments, RequestActor.Label(user), loggers, ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(loggers);
+        var actor = RequestActor.Label(user);
+        var (configured, problem) = await PrepareAsync(db, config, flow, operation, arguments, actor, ct).ConfigureAwait(false);
+        return configured is null ? problem! : await ExecuteAsync(operations, configured, flow.Flow.Label, actor, grant, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -55,7 +69,7 @@ internal static partial class DirectOperationRunner
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(loggers);
         var (configured, problem) = await PrepareAsync(db, config, flow, operation, arguments, actor, ct).ConfigureAwait(false);
-        return configured is null ? problem! : await ExecuteAsync(operations, configured, flow.Flow.Label, actor, loggers, ct).ConfigureAwait(false);
+        return configured is null ? problem! : await ExecuteAsync(operations, configured, flow.Flow.Label, actor, null, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -114,11 +128,12 @@ internal static partial class DirectOperationRunner
     /// Runs one of the explorer's reads through <paramref name="partition"/>'s own connection
     /// (<see cref="PartitionConnection"/>), with no flow: the operation is given the partition and the control plane's
     /// configuration for it (<paramref name="configured"/>, its values for the partition over those for none), which its
-    /// references resolve with before this process's environment.
+    /// references resolve with before this process's environment. With <paramref name="grant"/>, the read is made with the
+    /// person's own OSDU token in place of the connection's client (<see cref="OsduUserRights"/>).
     /// </summary>
     public static async Task<Results<ContentHttpResult, ProblemHttpResult>> RunOnPartitionAsync(
         DirectOperations operations, string partition, IReadOnlyDictionary<string, string> configured, IReadOnlyDictionary<string, string> arguments,
-        ClaimsPrincipal user, ILoggerFactory loggers, CancellationToken ct)
+        ClaimsPrincipal user, OsduRightsGrant? grant, ILoggerFactory loggers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentException.ThrowIfNullOrWhiteSpace(partition);
@@ -142,24 +157,47 @@ internal static partial class DirectOperationRunner
         // Checked as every payload of the module's own operations is, before the configuration is laid on it.
         payload.Validate([ExploreOperation.OperationName]);
         var withReferences = ConfiguredRunDispatcher.WithReferences(payload, configured);
-        return await ExecuteAsync(operations, withReferences, PartitionConnection.LabelOf(partition), actor, loggers, ct).ConfigureAwait(false);
+        return await ExecuteAsync(operations, withReferences, PartitionConnection.LabelOf(partition), actor, grant, loggers, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Runs <paramref name="payload"/>'s operation and answers with what it found, or with the failure in words a reader acts on.</summary>
+    /// <summary>
+    /// Runs <paramref name="payload"/>'s operation and answers with what it found, or with the failure in words a reader acts
+    /// on. With <paramref name="grant"/> the read is the person's own: their token goes beside the payload, never in it
+    /// (<see cref="OsduPersonReads"/>), and OSDU refusing it is answered as <see cref="OsduUserRights.ProblemFor"/> says.
+    /// </summary>
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ExecuteAsync(
-        DirectOperations operations, ComputeTaskPayload payload, string through, string actor, ILoggerFactory loggers, CancellationToken ct)
+        DirectOperations operations, ComputeTaskPayload payload, string through, string actor, OsduRightsGrant? grant, ILoggerFactory loggers, CancellationToken ct)
     {
         var log = loggers.CreateLogger(LogCategory);
         var operation = payload.Operation;
+        if (grant is not null)
+        {
+            OsduPersonReads.For(payload, grant.Person);
+        }
+
         try
         {
             var answer = await operations.Get(operation).ExecuteAsync(payload, ct).ConfigureAwait(false);
-            LogRan(log, operation, through, actor);
+            if (grant is null)
+            {
+                LogRan(log, operation, through, actor);
+            }
+            else
+            {
+                LogRanAsPerson(log, operation, through, actor);
+            }
+
             return TypedResults.Text(answer, "application/json", Encoding.UTF8, StatusCodes.Status200OK);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (OsduPersonRefusedException ex) when (grant is not null)
+        {
+            var said = DeliveryEndpoints.Redacted(ex);
+            LogFailed(log, operation, through, actor, StatusCodes.Status403Forbidden, said);
+            return OsduUserRights.ProblemFor(ex, grant, said);
         }
         catch (Exception ex) when (Classify(ex) is { } failure)
         {
@@ -190,4 +228,7 @@ internal static partial class DirectOperationRunner
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "{Actor}'s {Operation} on {Target} answered {Status}: {Reason}")]
     private static partial void LogFailed(ILogger logger, string operation, string target, string actor, int status, string reason);
+
+    [LoggerMessage(EventId = 3, Level = LogLevel.Information, Message = "{Actor} ran {Operation} on {Target} in process, with their own OSDU rights.")]
+    private static partial void LogRanAsPerson(ILogger logger, string operation, string target, string actor);
 }

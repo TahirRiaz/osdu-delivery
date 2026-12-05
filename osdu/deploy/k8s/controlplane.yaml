@@ -87,6 +87,13 @@ spec:
                 secretKeyRef: { name: osdu-delivery-secrets, key: entra-client-id, optional: true }
             - name: ControlPlane__AzureAd__DefaultRole
               value: viewer
+            # Reads of OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md): what a person
+            # reads of OSDU in the GUI is read with a token Microsoft gives the GUI for them, so they see what their own
+            # entitlements let them see. It needs Entra sign-in above, the platform's delegated scope (ADME's
+            # access_as_user) on the SPA registration with consent, and each person in the partition's entitlement
+            # groups. Off unless set.
+            # - name: Osdu__UserRights__Enabled
+            #   value: "true"
             # When this deployment is one environment of several (dev, test, prod), the GUI's title bar names it and
             # opens the others: name this one and list every one with the address of its GUI, the same list in each
             # environment (sqlflow/docs/reference/concepts/environments.md).

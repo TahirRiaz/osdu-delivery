@@ -251,6 +251,28 @@ type environmentLink = {
 }
 
 @sealed()
+@description('Reads of OSDU with each person\'s own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md).')
+type osduUserRightsOptions = {
+  @description('Turns the reads with each person\'s own rights on, in the control plane (Osdu__UserRights__Enabled). It needs Microsoft sign-in, the permission below on the registration people sign in with, consent to it, and each person a member of the partition\'s entitlement groups. Off by default.')
+  enabled: bool?
+
+  @description('Lists the platform\'s delegated scope on the registration this template provisions (provisionEntraApp), so Entra can issue the token. It can be deployed, and consented to, before enabled is turned on. An externally managed registration is given the permission by whoever manages it.')
+  delegatedPermission: bool?
+
+  @description('The platform\'s resource application: Microsoft\'s Azure Data Manager for Energy application by default (bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc), which owns https://energy.azure.com.')
+  apiApplicationId: string?
+
+  @description('Its delegated scope: access_as_user on ADME\'s, by default.')
+  scopeName: string?
+
+  @description('The scope\'s id; empty reads it from the application\'s service principal in this tenant (Application.Read.All for the deploying principal).')
+  scopeId: string?
+
+  @description('Grants the tenant-wide consent in this deployment (DelegatedPermissionGrant.ReadWrite.All); off leaves it to an administrator, as the osduUserRightsConsentReminder output says.')
+  grantAdminConsent: bool?
+}
+
+@sealed()
 @description('The environments of the estate this deployment is one of, which the GUI\'s title bar names and opens.')
 type environmentsOptions = {
   @description('This deployment\'s environment: one of the names links lists, when it lists any.')
@@ -409,6 +431,9 @@ param azureAdClientId string = ''
 
 @description('Role a first-time SSO user is provisioned with (least privilege by default; an admin raises it afterwards in the GUI).')
 param azureAdDefaultRole string = 'viewer'
+
+@description('Reads of OSDU with each person\'s own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md): what a person reads of OSDU in the GUI (the explorer, its builders\' previews, a record page\'s view of the record in OSDU) is read with a token Microsoft Entra gives the GUI for them, so they see what their own ADME entitlements let them see; writes, operator actions, runs and schedules keep each partition\'s client. { enabled, delegatedPermission, apiApplicationId, scopeName, scopeId, grantAdminConsent }: list the permission (delegatedPermission) and have it consented to first, then turn the reads on (enabled). Off by default; nothing changes while it is.')
+param osduUserRights osduUserRightsOptions = {}
 
 // ------------------------------------------------------------------------------------------ flows and the fleet ---
 
@@ -647,6 +672,21 @@ var landingStorageChecked = landingStorage == null
           : !empty(landingStorage.?existingAccountId ?? '') && (length(split(landingStorage.?existingAccountId ?? '', '/')) == 9 ? !isStorageAccountPath(split(landingStorage.?existingAccountId ?? '', '/')) : true)
               ? fail('landingStorage.existingAccountId is a storage account\'s resource id: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<name>.')
               : landingStorage
+
+// Reads of OSDU with each person's own rights need a Microsoft sign-in to give the person a token, and a registration
+// provisioned here that lists the platform's scope, which no parameter's own type can say together.
+var userRightsEnabled = osduUserRights.?enabled ?? false
+var userRightsPermission = osduUserRights.?delegatedPermission ?? false
+var userRightsConsent = osduUserRights.?grantAdminConsent ?? false
+var osduUserRightsChecked = userRightsConsent && !userRightsPermission
+  ? fail('osduUserRights.grantAdminConsent consents to the permission delegatedPermission lists, so it needs delegatedPermission on.')
+  : userRightsPermission && !provisionEntraApp
+      ? fail('osduUserRights.delegatedPermission lists the scope on the registration this template provisions, and provisionEntraApp is off: give the permission on your own registration instead.')
+      : userRightsEnabled && !provisionEntraApp && (empty(azureAdAllowedTenantIds) || empty(azureAdClientId))
+          ? fail('osduUserRights.enabled reads OSDU with each person\'s own rights, which come from their Microsoft sign-in: turn provisionEntraApp on, or name an external registration with azureAdAllowedTenantIds and azureAdClientId.')
+          : userRightsEnabled && provisionEntraApp && !userRightsPermission
+              ? fail('osduUserRights.enabled needs the registration this template provisions to list the platform\'s scope: turn osduUserRights.delegatedPermission on (and give consent) first.')
+              : osduUserRights
 
 // Under password authentication the SQL login signs in, so it needs its password; a server created here would be
 // created without one.
@@ -1309,7 +1349,9 @@ var controlPlaneSettings = union(
   // The node credential the workers present, which the control plane makes the admin's one node-scope token at start.
   {
     ControlPlane__Bootstrap__NodeTokenReference: vaultReference(keyVaultName, nodeTokenSecretName)
-  }
+  },
+  // Reads of OSDU with each person's own rights, when turned on (osduUserRights).
+  (osduUserRightsChecked.?enabled ?? false) ? { Osdu__UserRights__Enabled: 'true' } : {}
 )
 
 // The Entra app users sign in with: created and owned here (App Roles + assignment required) when
@@ -1323,6 +1365,11 @@ module entraApp 'entra-app.bicep' = if (provisionEntraApp) {
     redirectUri: guiUrl
     allowedGroupObjectId: azureAdAllowedGroupObjectId
     signInAudience: entraSignInAudience
+    // The platform's delegated scope, for reads of OSDU with each person's own rights (osduUserRights).
+    delegatedApiAppId: (osduUserRightsChecked.?delegatedPermission ?? false) ? (osduUserRights.?apiApplicationId ?? 'bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc') : ''
+    delegatedApiScopeName: osduUserRights.?scopeName ?? 'access_as_user'
+    delegatedApiScopeId: osduUserRights.?scopeId ?? ''
+    grantDelegatedApiConsent: userRightsConsent
   }
 }
 
@@ -1493,6 +1540,9 @@ output entraClientId string = effectiveAzureAdClientId
 
 @description('The GUI origin registered as the SPA redirect URI. When provisionEntraApp is on this template already set it on the registration; in external mode add it yourself (Single-page application platform). Empty when SSO is off.')
 output entraRedirectUri string = empty(effectiveAzureAdClientId) ? '' : gui.outputs.guiUrl
+
+@description('Next step for reads of OSDU with each person\'s own rights (osduUserRights): the consent the registration\'s permission needs, unless it was granted here. Empty otherwise.')
+output osduUserRightsConsentReminder string = provisionEntraApp && userRightsPermission ? entraApp!.outputs.delegatedApiConsentReminder : ''
 
 @description('Next step for Bicep-owned SSO: assignment is required, so no one can sign in until members are assigned. Set azureAdAllowedGroupObjectId to a security group to grant its members access, or assign users/groups in the enterprise application. Empty when a group was already assigned or SSO is off.')
 output entraAssignmentReminder string = (provisionEntraApp && empty(azureAdAllowedGroupObjectId)) ? 'Assign a group via azureAdAllowedGroupObjectId (or in the enterprise application) so members can sign in; assignment is required and none are assigned yet.' : ''

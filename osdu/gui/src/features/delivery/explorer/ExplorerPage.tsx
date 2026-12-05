@@ -266,12 +266,15 @@ export default function ExplorerPage() {
       </div>
       {connection.data?.available && (
         <RichTooltip
-          title="Read live from OSDU"
-          body={`Partition ${connection.data.partition ?? ""}, read through its own connection${connection.data.endpoint === null ? "" : ` to ${connection.data.endpoint}`}: the platform and client its configuration names. Every view is what OSDU's search, storage and schema services answer now.`}
+          title={connection.data.userRights ? "Read live from OSDU, with your own rights" : "Read live from OSDU"}
+          body={connection.data.userRights
+            ? `Partition ${connection.data.partition ?? ""}${connection.data.endpoint === null ? "" : ` at ${connection.data.endpoint}`}, read with your own OSDU rights: a token Microsoft gives this page for you, so you see what your entitlements let you see, and someone else may see more or less. Every view is what OSDU's search, storage and schema services answer you now.`
+            : `Partition ${connection.data.partition ?? ""}, read through its own connection${connection.data.endpoint === null ? "" : ` to ${connection.data.endpoint}`}: the platform and client its configuration names. Every view is what OSDU's search, storage and schema services answer now.`}
         >
           <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[12px] text-muted-foreground" data-testid="explorer-live">
             <span className="size-1.5 rounded-full bg-success" aria-hidden />
             {connection.data.partition}
+            {connection.data.userRights && <span data-testid="explorer-own-rights">· your rights</span>}
           </span>
         </RichTooltip>
       )}

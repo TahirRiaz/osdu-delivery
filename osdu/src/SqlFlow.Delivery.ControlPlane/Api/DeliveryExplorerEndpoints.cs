@@ -37,7 +37,12 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// credentials, query or fragment a URL can carry; a configured reference as written. Null when it is not available.
 /// </param>
 /// <param name="Reason">Why the connection cannot be made; null when it can.</param>
-public sealed record DeliveryExplorerConnectionDto(string? Partition, bool Available, string? Endpoint, string? Reason);
+/// <param name="UserRights">
+/// Where the deployment reads OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md), the scopes
+/// and authority the browser asks Microsoft for to read this partition, or why it cannot; null when reads go through the
+/// partition's own client.
+/// </param>
+public sealed record DeliveryExplorerConnectionDto(string? Partition, bool Available, string? Endpoint, string? Reason, DeliveryUserRightsDto? UserRights = null);
 
 /// <summary>A condition a page of the explorer narrows to, as the GUI sends it.</summary>
 /// <param name="Path">The property's path from the record root.</param>
@@ -131,12 +136,18 @@ public static partial class DeliveryExplorerEndpoints
     }
 
     private static async Task<Ok<DeliveryExplorerConnectionDto>> GetConnectionAsync(
-        [FromQuery] string? partition, IPartitionRegistry partitions, DeliveryConfigStore config, HttpRequest request, CancellationToken ct)
+        [FromQuery] string? partition, IPartitionRegistry partitions, DeliveryConfigStore config, OsduUserRights rights, HttpRequest request, CancellationToken ct)
     {
         var found = await ConnectAsync(partitions, config, WorkbenchPartition.Named(partition, request), ct).ConfigureAwait(false);
-        return TypedResults.Ok(found.Configured is { } configured
-            ? new DeliveryExplorerConnectionDto(found.Partition, true, PartitionConnection.EndpointShown(configured, Environment.GetEnvironmentVariable), null)
-            : new DeliveryExplorerConnectionDto(found.Partition, false, null, found.Reason));
+        if (found.Configured is not { } configured)
+        {
+            return TypedResults.Ok(new DeliveryExplorerConnectionDto(found.Partition, false, null, found.Reason));
+        }
+
+        // Where reads are made with each person's own rights, what the browser asks Microsoft for to make them.
+        var userRights = rights.Enabled ? rights.Describe(await rights.ForPartitionAsync(found.Partition!, configured, ct).ConfigureAwait(false)) : null;
+        return TypedResults.Ok(new DeliveryExplorerConnectionDto(
+            found.Partition, true, PartitionConnection.EndpointShown(configured, Environment.GetEnvironmentVariable), null, userRights));
     }
 
     /// <summary>
@@ -222,7 +233,10 @@ public static partial class DeliveryExplorerEndpoints
         return await ExploreAsync(action, arguments, partition, partitions, config, direct, loggers, request, user, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Runs one of the explorer's reads in this process, through the partition's own connection, and answers with it.</summary>
+    /// <summary>
+    /// Runs one of the explorer's reads in this process, through the partition's own connection, and answers with it: with the
+    /// person's own OSDU rights where the deployment reads OSDU that way (<see cref="OsduUserRights"/>).
+    /// </summary>
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ExploreAsync(
         string action, Dictionary<string, string> arguments, string? partition, IPartitionRegistry partitions, DeliveryConfigStore config, DirectOperations direct,
         ILoggerFactory loggers, HttpRequest request, ClaimsPrincipal user, CancellationToken ct)
@@ -233,8 +247,14 @@ public static partial class DeliveryExplorerEndpoints
             return NoConnection(found.Reason);
         }
 
+        var (grant, refused) = await PartitionGrantAsync(request, user, found.Partition!, configured, ct).ConfigureAwait(false);
+        if (refused is not null)
+        {
+            return refused;
+        }
+
         arguments[ExploreOperation.ActionArgument] = action;
-        return await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, loggers, ct).ConfigureAwait(false);
+        return await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, grant, loggers, ct).ConfigureAwait(false);
     }
 
     /// <summary>

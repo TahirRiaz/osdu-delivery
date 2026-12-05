@@ -32,6 +32,28 @@ public sealed class EnvironmentTemplateTests
         }
     }
 
+    [Fact]
+    public void TheTemplates_TakeTheReadsWithEachPersonsOwnRights_OffUntilAsked_AndTheirCompiledFormsCarryThem()
+    {
+        // Terraform and Bicep name the same setting and the same permission, and neither turns anything on by default.
+        var variables = Template("terraform", "variables.tf");
+        Assert.Contains("variable \"osdu_user_rights\"", variables, StringComparison.Ordinal);
+        Assert.Contains("enabled              = optional(bool, false)", variables, StringComparison.Ordinal);
+        Assert.Contains("\"Osdu__UserRights__Enabled\" = \"true\"", Template("terraform", "main.tf"), StringComparison.Ordinal);
+        Assert.Contains("azuread_service_principal_delegated_permission_grant", Template("terraform", "modules", "entra-app", "main.tf"), StringComparison.Ordinal);
+
+        var bicep = Template("bicep", "main.bicep");
+        Assert.Contains("param osduUserRights osduUserRightsOptions = {}", bicep, StringComparison.Ordinal);
+        Assert.Contains("Osdu__UserRights__Enabled: 'true'", bicep, StringComparison.Ordinal);
+
+        // The compiled templates are rebuilt from the Bicep, so a deployment from them carries the same.
+        var json = Template("bicep", "main.json");
+        Assert.Contains("\"osduUserRights\": {", json, StringComparison.Ordinal);
+        Assert.Contains("Osdu__UserRights__Enabled", json, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.Graph/oauth2PermissionGrants@v1.0", json, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.Graph/oauth2PermissionGrants@v1.0", Template("bicep", "entra-app.json"), StringComparison.Ordinal);
+    }
+
     private static string Template(params string[] path)
         => File.ReadAllText(RepositoryRoot.Combine(["osdu", "deploy", .. path]));
 }

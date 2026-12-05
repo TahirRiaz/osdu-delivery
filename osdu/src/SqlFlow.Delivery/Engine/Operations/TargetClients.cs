@@ -20,6 +20,13 @@ namespace SqlFlow.Delivery.Engine.Operations;
 /// <param name="Reliability">The retries, timeout, TLS, allowlist and response ceiling as written.</param>
 public sealed record OsduReadTarget(string Label, string? Partition, FlowTarget Target, FlowReliability Reliability)
 {
+    /// <summary>
+    /// The person the read is made for, whose own token every request carries in place of the target's credentials
+    /// (osdu/docs/reference/concepts/user-rights.md); null for the target's own. Not part of what tells two targets apart:
+    /// a person's read shares the target's connections, never its client or its token.
+    /// </summary>
+    public OsduPersonToken? Person { get; init; }
+
     /// <summary>The target of <paramref name="flow"/>, the interface in its partition: what its probe, its read back and a record page's check go through.</summary>
     public static OsduReadTarget Of(FlowDefinition flow)
     {
@@ -116,10 +123,17 @@ public sealed class TargetClients : IDisposable
     /// kept for that target, or a new one kept from now on, with the flow's own protocol over it. Dispose the lease when the
     /// read is done; the connection stays.
     /// </summary>
-    public async Task<TargetLease> OpenAsync(EngineContext context, FlowDefinition flow, CancellationToken ct)
+    public Task<TargetLease> OpenAsync(EngineContext context, FlowDefinition flow, CancellationToken ct)
+        => OpenAsync(context, flow, null, ct);
+
+    /// <summary>
+    /// The same, for a read <paramref name="person"/> asks for: the kept connection, with the flow's protocol made over it for
+    /// this read alone, every request carrying the person's own token; null for the flow's own credentials.
+    /// </summary>
+    public async Task<TargetLease> OpenAsync(EngineContext context, FlowDefinition flow, OsduPersonToken? person, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        return new TargetLease(await OpenAsync(context, OsduReadTarget.Of(flow), ct).ConfigureAwait(false), context, flow);
+        return new TargetLease(await OpenAsync(context, OsduReadTarget.Of(flow) with { Person = person }, ct).ConfigureAwait(false), context, flow);
     }
 
     /// <summary>
@@ -150,15 +164,15 @@ public sealed class TargetClients : IDisposable
                 continue;
             }
 
-            return Task.FromResult(new ConnectionLease(entry, context, target.Target));
+            return Task.FromResult(new ConnectionLease(entry, context, target.Target, target.Person));
         }
     }
 
     /// <summary>A connection to a flow's target kept for no one: a read whose target is used once (a test's transport) disposes it with the lease.</summary>
-    internal static TargetLease OneOff(EngineContext context, FlowDefinition flow, HttpMessageHandler? transport, bool allowLoopback)
+    internal static TargetLease OneOff(EngineContext context, FlowDefinition flow, HttpMessageHandler? transport, bool allowLoopback, OsduPersonToken? person = null)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        return new TargetLease(OneOff(context, OsduReadTarget.Of(flow), transport, allowLoopback), context, flow);
+        return new TargetLease(OneOff(context, OsduReadTarget.Of(flow) with { Person = person }, transport, allowLoopback), context, flow);
     }
 
     /// <summary>A connection kept for no one: a read whose target is used once (a test's transport) disposes it with the lease.</summary>
@@ -169,7 +183,7 @@ public sealed class TargetClients : IDisposable
         var entry = new Entry(new HttpRuntime(Interactive(target.Reliability), context.Secrets, context.Time, transport, allowLoopback), context.Time.GetUtcNow());
         entry.TryAcquire(context.Time.GetUtcNow());
         entry.Retire();
-        return new ConnectionLease(entry, context, target.Target);
+        return new ConnectionLease(entry, context, target.Target, target.Person);
     }
 
     private HttpRuntime NewHttp(EngineContext context, OsduReadTarget target)
@@ -344,24 +358,73 @@ public sealed class TargetClients : IDisposable
     }
 }
 
-/// <summary>One read's hold on a kept connection: the client over it, let go on dispose.</summary>
+/// <summary>
+/// One read's hold on a kept connection: the client over it, let go on dispose. A read a person asks for has a client of
+/// its own over the connection, carrying the person's own token (<see cref="OsduReadTarget.Person"/>), which goes with the
+/// lease and is never kept for another read.
+/// </summary>
 public sealed class ConnectionLease : IDisposable
 {
     private readonly EngineContext _context;
     private readonly FlowTarget _target;
+    private readonly Lock _gate = new();
+    private HttpRuntime? _personHttp;
+    private Task<OsduHttpClient>? _personClient;
     private bool _released;
 
-    internal ConnectionLease(TargetClients.Entry entry, EngineContext context, FlowTarget target)
+    internal ConnectionLease(TargetClients.Entry entry, EngineContext context, FlowTarget target, OsduPersonToken? person)
     {
         Entry = entry;
         _context = context;
         _target = target;
+        Person = person;
     }
 
     internal TargetClients.Entry Entry { get; }
 
+    /// <summary>The person the read is made for; null for a read through the target's own credentials.</summary>
+    public OsduPersonToken? Person { get; }
+
+    /// <summary>
+    /// The connection's HTTP stack as this read uses it: the kept one, or, for a person's read, a view of it whose every
+    /// request carries the person's own token.
+    /// </summary>
+    internal HttpRuntime Http
+    {
+        get
+        {
+            if (Person is null)
+            {
+                return Entry.Http;
+            }
+
+            lock (_gate)
+            {
+                return _personHttp ??= Entry.Http.ForPerson(Person);
+            }
+        }
+    }
+
     /// <summary>The client for the target's endpoint, credentials and headers: what a search of the platform goes through.</summary>
-    public Task<OsduHttpClient> ClientAsync(CancellationToken ct) => Entry.ClientAsync(_context, _target, ct);
+    public Task<OsduHttpClient> ClientAsync(CancellationToken ct)
+    {
+        if (Person is null)
+        {
+            return Entry.ClientAsync(_context, _target, ct);
+        }
+
+        var http = Http;
+        lock (_gate)
+        {
+            // A client whose making failed is not kept, so asking again tries again.
+            if (_personClient is null || _personClient.IsFaulted || _personClient.IsCanceled)
+            {
+                _personClient = ProtocolFactory.ClientAsync(http, _target.Endpoint, _target.Auth, _target.Headers, _context.Secrets, CancellationToken.None);
+            }
+
+            return _personClient.WaitAsync(ct);
+        }
+    }
 
     public void Dispose()
     {
@@ -375,12 +438,18 @@ public sealed class ConnectionLease : IDisposable
     }
 }
 
-/// <summary>One read's hold on a kept connection to a flow's target: the protocol and the client over it, let go on dispose.</summary>
+/// <summary>
+/// One read's hold on a kept connection to a flow's target: the protocol and the client over it, let go on dispose. A read a
+/// person asks for has the flow's protocol made over the connection for it alone, every request carrying the person's own
+/// token.
+/// </summary>
 public sealed class TargetLease : IDisposable
 {
     private readonly ConnectionLease _connection;
     private readonly EngineContext _context;
     private readonly FlowDefinition _flow;
+    private readonly Lock _gate = new();
+    private Task<IDeliveryProtocol>? _personProtocol;
 
     internal TargetLease(ConnectionLease connection, EngineContext context, FlowDefinition flow)
     {
@@ -390,7 +459,24 @@ public sealed class TargetLease : IDisposable
     }
 
     /// <summary>The flow's own protocol over the connection: what a read back and a probe go through.</summary>
-    public Task<IDeliveryProtocol> ProtocolAsync(CancellationToken ct) => _connection.Entry.ProtocolAsync(_context, _flow, ct);
+    public Task<IDeliveryProtocol> ProtocolAsync(CancellationToken ct)
+    {
+        if (_connection.Person is null)
+        {
+            return _connection.Entry.ProtocolAsync(_context, _flow, ct);
+        }
+
+        var http = _connection.Http;
+        lock (_gate)
+        {
+            if (_personProtocol is null || _personProtocol.IsFaulted || _personProtocol.IsCanceled)
+            {
+                _personProtocol = _context.Protocols.CreateAsync(_flow, http, _context.Loggers, CancellationToken.None);
+            }
+
+            return _personProtocol.WaitAsync(ct);
+        }
+    }
 
     /// <summary>The client for the flow's endpoint, credentials and headers: what a search of the platform goes through.</summary>
     public Task<OsduHttpClient> ClientAsync(CancellationToken ct) => _connection.ClientAsync(ct);
