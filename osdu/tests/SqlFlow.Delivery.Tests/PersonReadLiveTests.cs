@@ -17,6 +17,7 @@ using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Model;
 using SqlFlow.Delivery.Storage;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SqlFlow.Delivery.Tests;
 
@@ -34,11 +35,19 @@ public sealed class PersonReadLiveTests : IDisposable
 {
     private static readonly TimeSpan IndexWait = TimeSpan.FromSeconds(120);
 
+    /// <summary>
+    /// How long past its expiry a platform may still accept a token: its validator's clock skew (Istio's JWT filter allows
+    /// 60 seconds, Microsoft.IdentityModel 5 minutes), with room to spare.
+    /// </summary>
+    private static readonly TimeSpan ClockSkewBound = TimeSpan.FromMinutes(10);
+
     private readonly LiveRights? _live = LiveRights.FromEnvironment();
     private readonly HttpMessageHandler? _transport;
+    private readonly ITestOutputHelper _output;
 
-    public PersonReadLiveTests()
+    public PersonReadLiveTests(ITestOutputHelper output)
     {
+        _output = output;
         _transport = _live?.Transport();
     }
 
@@ -203,14 +212,36 @@ public sealed class PersonReadLiveTests : IDisposable
         var live = Require();
         var token = await live.TokenAsync(live.Member, _transport!);
         var left = token.ExpiresUtc - DateTimeOffset.UtcNow;
-        Skip.If(left > live.ExpiryWait, $"The platform's tokens last {left:g}; this test waits for one to lapse only when that is at most {LiveRights.ExpiryWaitVariable} ({live.ExpiryWait.TotalMinutes:0} minutes).");
+        Skip.If(left > live.ExpiryWait, $"The platform's tokens last {left:g}; this test waits for one to lapse only when that is at most {LiveRights.ExpiryWaitVariable} ({live.ExpiryWait.TotalMinutes:0} minutes), and up to {ClockSkewBound.TotalMinutes:0} minutes more for the platform's clock skew.");
 
         // OSDU's own refusal of a lapsed token: sent as one with time left, so the engine's own check does not stop it first.
-        await Task.Delay(left + TimeSpan.FromSeconds(10));
+        // A platform accepts a token a little while past its expiry, as its validator's clock skew allows, so the search is
+        // sent again until OSDU refuses it, and it must have refused it by ClockSkewBound past the expiry.
+        if (left > TimeSpan.Zero)
+        {
+            await Task.Delay(left);
+        }
+
         var lapsed = new OsduPersonToken(token.AccessToken, token.Subject, DateTimeOffset.UtcNow.AddHours(1));
-        var refused = await Assert.ThrowsAsync<OsduPersonRefusedException>(
-            () => ExploreAsync(live, ExploreOperation.SearchAction, lapsed, new() { [ExploreOperation.SearchArgument] = Search(live) }));
-        Assert.Equal((OsduPersonRefusal.Refused, (int?)401), (refused.Refusal, refused.StatusCode));
+        var arguments = new Dictionary<string, string>(StringComparer.Ordinal) { [ExploreOperation.SearchArgument] = Search(live) };
+        while (true)
+        {
+            var past = DateTimeOffset.UtcNow - token.ExpiresUtc;
+            try
+            {
+                await ExploreAsync(live, ExploreOperation.SearchAction, lapsed, arguments);
+            }
+            catch (OsduPersonRefusedException refused)
+            {
+                Assert.Equal((OsduPersonRefusal.Refused, (int?)401), (refused.Refusal, refused.StatusCode));
+                _output.WriteLine($"OSDU refused the token {past.TotalSeconds:0} seconds past its expiry.");
+                return;
+            }
+
+            _output.WriteLine($"OSDU still accepted the token {past.TotalSeconds:0} seconds past its expiry.");
+            Assert.True(past < ClockSkewBound, $"OSDU still accepted a token {past.TotalSeconds:0} seconds past its expiry.");
+            await Task.Delay(TimeSpan.FromSeconds(15));
+        }
     }
 
     /// <summary>The routes whose read back of a record a person's token reaches over HTTP.</summary>
