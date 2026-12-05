@@ -461,8 +461,9 @@ partition does not know stops the run in its preflight.
 **dspdm** writes rows of the Production DDMS core service's business objects, not OSDU records. The mapping fills a
 template whose kind has the source `dspdm` (`<authority>:dspdm:<entity>:<version>`), with the business object's
 attributes under `data` and no access or legal block. Each row is found again by a unique key of its business object
-before it is saved, because DSPDM's save inserts a row sent without its primary key again. `target.dspdm` and the
-checks are on [DDMS shapes and services](ddms-services.md#production-ddms-core-service-dspdm).
+before it is saved, because DSPDM's save inserts a row sent without its primary key again; on a multi-tenant DSPDM, only
+among the rows of the flow's tenant and of no tenant. `target.dspdm` and the checks are on
+[DDMS shapes and services](ddms-services.md#production-ddms-core-service-dspdm).
 
 **etp** writes Energistics data objects into a dataspace of the Reservoir DDMS over ETP 1.2. The mapping fills a template
 whose kind has the source `etp`; the object is its XML (the `files` part, or `data.Xml`) with the arrays it names (the

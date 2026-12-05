@@ -225,6 +225,14 @@ public sealed class AtomicDspdmRouteTests
         ["data"] = new JsonObject { ["UWI"] = uwi, ["WELL_NAME"] = name, ["OPERATOR"] = "Acme" },
     };
 
+    private static JsonObject Formation(string name) => new()
+    {
+        ["id"] = TargetId(name, "formation"),
+        ["kind"] = "acme:dspdm:formation:1.0.0",
+        [DspdmKinds.OwnedProperty] = new JsonArray("FORMATION_NAME"),
+        ["data"] = new JsonObject { ["FORMATION_NAME"] = name },
+    };
+
     private static DeliveryWork Work(JsonObject document, IReadOnlyDictionary<string, string>? state = null, long? existing = null) => new()
     {
         Key = DeliveryKey.Derive("acme", [document["id"]!.GetValue<string>()]),
@@ -481,6 +489,37 @@ public sealed class AtomicDspdmRouteTests
         Assert.Equal(ArtifactStatus.Gone, gone.Outcome);
         Assert.Contains("the insert did not land", gone.Note, StringComparison.Ordinal);
         Assert.DoesNotContain(platform.Calls, c => c.Method == HttpMethod.Delete);
+    }
+
+    [Fact]
+    public async Task An_undo_by_key_finds_the_insert_in_the_flows_tenant_alone()
+    {
+        // A multi-tenant DSPDM whose reads let other tenants' rows through: another tenant has a formation of the same name.
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        formation.Rows[10] = new JsonObject { ["FORMATION_ID"] = 10L, ["FORMATION_NAME"] = "Brent", ["TENANT_ID"] = "Tenant-B", ["ROW_CREATED_DATE"] = "2025-01-01T00:00:00.000" };
+        platform.DspdmLostSaves.Add(1);
+        using var rig = new Rig(platform);
+        var ledger = new Ledger(() => platform.Calls.Count);
+        var work = ledger.Track(Work(Formation("Brent")));
+        Assert.False((await rig.Delivery.DeliverBatchAsync([work]))[0].Succeeded);
+        Assert.Equal([10L, 1001L], formation.Rows.Keys);
+
+        // The insert whose answer was lost is the one row of the flow's tenant with its key.
+        var removed = Assert.Single(await rig.Protocol.UndoAsync([ledger.Undo(work)]));
+        Assert.Equal(ArtifactStatus.Removed, removed.Outcome);
+        Assert.Equal([10L], formation.Rows.Keys);
+
+        // An insert that never landed finds nothing to delete, though another tenant's row has the key.
+        platform.DspdmRefuses = (attribute, _) => attribute == "FORMATION_NAME" ? "Invalid value for FORMATION_NAME" : null;
+        var refusedLedger = new Ledger(() => platform.Calls.Count);
+        var refused = refusedLedger.Track(Work(Formation("Brent")));
+        Assert.False((await rig.Delivery.DeliverBatchAsync([refused]))[0].Succeeded);
+        var from = platform.Calls.Count;
+        var gone = Assert.Single(await rig.Protocol.UndoAsync([refusedLedger.Undo(refused)]));
+        Assert.Equal(ArtifactStatus.Gone, gone.Outcome);
+        Assert.DoesNotContain(platform.Calls.Skip(from), c => c.Method == HttpMethod.Delete);
+        Assert.Equal([10L], formation.Rows.Keys);
     }
 
     [Fact]

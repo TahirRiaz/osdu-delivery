@@ -44,6 +44,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   dataset kind on the `dataset` route, or of a workflow's dataset anchor, for leaving them out: the Dataset service fills
   them ([the preflight](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/preflight.md#the-preflight-gate)).
 
+### Writing documents
+
+- **A delivery flow's `target.dspdm` takes `tenant`.** The editor documents and checks the new key: the tenant a
+  multi-tenant DSPDM writes the flow's rows under, which the dspdm route now finds them in when a business object's unique
+  key names `TENANT_ID`
+  ([DSPDM](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/ddms-services.md#production-ddms-core-service-dspdm)).
+
 ### Security
 
 - **No bundled dependency with a known advisory.** The extension bundles minimatch 11.0.10, past its matcher cache

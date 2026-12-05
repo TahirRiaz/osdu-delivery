@@ -32,6 +32,12 @@ namespace SqlFlow.Delivery.Engine.Protocols;
 /// cleared is cleared. A call DSPDM refuses is sent again one row at a time, so one bad row holds only itself.</item>
 /// <item>A row's version is when DSPDM last changed it (<c>ROW_CHANGED_DATE</c>, or <c>ROW_CREATED_DATE</c> for a row never
 /// changed), in milliseconds; the target state keeps the business object, the row's primary key and what the save did.</item>
+/// <item>A multi-tenant DSPDM keeps each row's tenant in <c>TENANT_ID</c>, fills it on insert with the request's tenant, and
+/// names it in its unique constraints, while its reads need not stop at the tenant. A record's row is then found by the
+/// constraint's other attributes among the rows of the flow's tenant (<c>target.dspdm.tenant</c>, else the
+/// <c>data-partition-id</c> header) and the rows of no tenant: a row of another tenant is never found, taken over or
+/// deleted, a row of no tenant is shared by every tenant and is never taken over, and a row inserted under another tenant
+/// than the flow's holds the record (the deployment maps partitions to tenants) and is undone.</item>
 /// </list>
 /// A verify reads the rows by primary key and compares versions. Removal deletes a row for good
 /// (<c>DELETE /delete/{boName}/{id}</c>, the everything scope): DSPDM keeps no deleted rows and no versions, so the record and
@@ -78,6 +84,9 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
     private readonly ILogger<OsduDspdmProtocol> _logger;
     private readonly TimeProvider _time;
 
+    /// <summary>The tenant DSPDM writes the flow's rows under: <c>target.dspdm.tenant</c>, else the flow's <c>data-partition-id</c>; null when neither names one.</summary>
+    private readonly string? _tenant;
+
     public OsduDspdmProtocol(OsduHttpClient client, ProtocolOptions options, DspdmTarget target, ILogger<OsduDspdmProtocol> logger, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(client);
@@ -90,7 +99,38 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
         _time = time ?? TimeProvider.System;
         _service = new DspdmService(client, target.Root, target.Timezone);
         _catalog = new DspdmCatalog(_service, target);
+        _tenant = !string.IsNullOrWhiteSpace(target.Tenant) ? target.Tenant.Trim()
+            : client.Header("data-partition-id") is { } partition && !string.IsNullOrWhiteSpace(partition) ? partition.Trim()
+            : null;
     }
+
+    /// <summary>
+    /// The tenant the rows of <paramref name="business"/> are found in, or null when its key names no tenant; refused when the
+    /// key names one and the flow names none, since a row could then not be told from another tenant's.
+    /// </summary>
+    private string? TenantOf(DspdmObject business)
+    {
+        if (business.Tenant is null)
+        {
+            return null;
+        }
+
+        return _tenant ?? throw new DeliveryException(
+            $"The rows of DSPDM's business object '{business.Name}' are unique within a tenant ({business.Tenant.Name}), which DSPDM fills with the tenant of each request, "
+            + "and the flow names neither a data-partition-id header nor target.dspdm.tenant, so a row of the flow's tenant could not be told from another tenant's.");
+    }
+
+    /// <summary>The tenant a row DSPDM answered with is kept under; null for a row of no tenant, or when its key names no tenant.</summary>
+    private static string? RowTenant(DspdmObject business, JsonObject row)
+        => business.Tenant is { } tenant && row[tenant.Name] is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
+
+    /// <summary>Whether a row DSPDM answered with is one the flow's records may be: a row of the flow's tenant, or of no tenant.</summary>
+    private bool Visible(DspdmObject business, JsonObject row)
+        => business.Tenant is null || RowTenant(business, row) is not { } tenant || string.Equals(tenant, _tenant, StringComparison.Ordinal);
+
+    /// <summary>Whether a row DSPDM answered with belongs to no tenant, so every tenant reads it and DSPDM refuses its key in any tenant.</summary>
+    private static bool Shared(DspdmObject business, JsonObject row)
+        => business.Tenant is not null && RowTenant(business, row) is null;
 
     public DeliveryProtocol Kind => DeliveryProtocol.Dspdm;
 
@@ -184,7 +224,11 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
                 filters.Add(new DspdmFilter(attribute.Name, DspdmFilter.EqualsOperator, [value?.DeepClone()]));
             }
 
-            var found = await _service.ReadAsync(business.Name, business.LookupAttributes, filters, business.PrimaryKey.Name, ct).ConfigureAwait(false);
+            // A row of another tenant with the same key is not the one the insert made, whatever DSPDM's reads let through.
+            TenantOf(business);
+            var found = (await _service.ReadAsync(business.Name, business.LookupAttributes, filters, business.PrimaryKey.Name, ct).ConfigureAwait(false))
+                .Where(row => Visible(business, row))
+                .ToList();
             if (found.Count == 0)
             {
                 return UndoResult.Gone(item, $"no row of {business.Name} has the key the insert was sent with: the insert did not land");
@@ -249,7 +293,9 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
     public async Task CheckKindAsync(string kind, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
-        (await _catalog.ForKindAsync(kind, ct).ConfigureAwait(false)).RequireKey();
+        var business = await _catalog.ForKindAsync(kind, ct).ConfigureAwait(false);
+        business.RequireKey();
+        TenantOf(business);
     }
 
     public async Task<DeliveryOutcome> DeliverAsync(DeliveryWork work, CancellationToken ct = default)
@@ -641,6 +687,7 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
                 : throw new RecordHeldException("the rendered row names no kind, so its business object cannot be told");
             var business = await protocol._catalog.ForKindAsync(kind, ct).ConfigureAwait(false);
             var key = business.RequireKey();
+            protocol.TenantOf(business);
             if (document["data"] is not JsonObject data)
             {
                 throw new RecordHeldException($"the rendered row of {business.Name} has no data block, which holds its attributes");
@@ -733,6 +780,11 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
             if (known.Audit)
             {
                 return $"{attribute}, which DSPDM fills on every save";
+            }
+
+            if (business.Tenant is { } tenant && string.Equals(attribute, tenant.Name, StringComparison.Ordinal))
+            {
+                return $"{attribute}, which DSPDM fills with the tenant of the request";
             }
 
             return known.ReadOnly ? $"{attribute}, which is read-only in {business.Name}" : null;
@@ -864,6 +916,12 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
             var mismatch = false;
             foreach (var candidate in found)
             {
+                // A row of another tenant shares the key without being the record's row, whatever DSPDM's reads let through.
+                if (!protocol.Visible(business, candidate))
+                {
+                    continue;
+                }
+
                 var tokens = key.Select(k => DspdmValues.Token(k.Type, candidate[k.Name], zone) ?? string.Empty).ToList();
                 if (tokens.Where((token, i) => !sent[i].Contains(token)).Any())
                 {
@@ -887,12 +945,12 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
                 result[row] = byKey.TryGetValue(row.KeyText, out var list) ? list : [];
                 if (mismatch && result[row].Count == 0)
                 {
-                    result[row] = [.. await protocol._service.ReadAsync(
+                    result[row] = [.. (await protocol._service.ReadAsync(
                         business.Name,
                         business.LookupAttributes,
                         key.Select(k => new DspdmFilter(k.Name, DspdmFilter.EqualsOperator, [Filtered(row.Values[k.Name])])).ToList(),
                         business.PrimaryKey.Name,
-                        ct).ConfigureAwait(false)];
+                        ct).ConfigureAwait(false)).Where(r => protocol.Visible(business, r))];
                 }
             }
 
@@ -971,6 +1029,14 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
             {
                 row.Adopted = begun.GetValueOrDefault(OperationValue) == "insert";
                 return Update(row, candidateId!.Value, candidate, "the row an earlier try saved, whose answer was lost");
+            }
+
+            // A row of no tenant is read by every tenant, and DSPDM refuses its key in any of them: it is never taken over.
+            if (Shared(business, candidate!))
+            {
+                Hold(row, string.Create(CultureInfo.InvariantCulture,
+                    $"{business.Name} already holds row {candidateId} with {row.KeyDisplay} for every tenant (its {business.Tenant!.Name} is empty), which this record did not write. DSPDM refuses the key in any tenant, and the route does not take over a row every tenant reads; remove the row, or give the record another key."));
+                return false;
             }
 
             if (protocol._target.ExistingRows == DspdmExistingRows.Update)
@@ -1096,6 +1162,7 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
             var aligned = returned.Count == rows.Count;
             var settled = new List<(Row Row, string Operation, long? Version)>(rows.Count);
             var unsettled = new List<Row>();
+            var misplaced = new List<(Row Row, string Tenant)>();
             for (var i = 0; i < rows.Count; i++)
             {
                 var row = rows[i];
@@ -1113,6 +1180,15 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
                     }
 
                     row.Id = id;
+
+                    // DSPDM writes the tenant it takes from the request, through the deployment's map of partitions to tenants:
+                    // a row it inserted under another tenant than the flow's would never be found again by its key.
+                    if (!protocol.Visible(business, back!))
+                    {
+                        misplaced.Add((row, RowTenant(business, back!)!));
+                        continue;
+                    }
+
                     settled.Add((row, Inserted, DspdmValues.VersionOf(back!)));
                     continue;
                 }
@@ -1179,7 +1255,25 @@ public sealed class OsduDspdmProtocol : IDeliveryProtocol
                 }
             }
 
-            var reports = new List<Task>(settled.Count);
+            var reports = new List<Task>(settled.Count + misplaced.Count);
+            foreach (var (row, tenant) in misplaced)
+            {
+                // The row is the unit's insert, reported so that the undo of the held try deletes it by the key DSPDM drew.
+                var values = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [BusinessObjectValue] = business.Name,
+                    [IdValue] = row.Id!.Value.ToString(CultureInfo.InvariantCulture),
+                    [OperationValue] = Inserted,
+                };
+                var source = string.IsNullOrWhiteSpace(protocol._target.Tenant) ? "its data-partition-id" : "target.dspdm.tenant";
+                var reason = string.Create(CultureInfo.InvariantCulture,
+                    $"DSPDM inserted the row as row {row.Id} of {business.Name} under the tenant '{tenant}', and the flow's rows are found under '{protocol._tenant}' ({source}): the deployment maps partitions to tenants (partition_tenant_map_string). Set target.dspdm.tenant to '{tenant}'; the row is removed with the held try.");
+                row.Steps.Add(SaveStep, started, 200, values, reason);
+                reports.Add(row.Work.ReportStepAsync(
+                    SaveStep, values, [TargetArtifact.Created(RowSlot, ArtifactRoles.Rows, row.Id.Value.ToString(CultureInfo.InvariantCulture), locator: row.Locator)], ct));
+                _outcomes[row.Index] = DeliveryOutcome.Failed(new RecordHeldException(reason), row.Steps.Steps);
+            }
+
             foreach (var (row, operation, version) in settled)
             {
                 var values = new Dictionary<string, string>(StringComparer.Ordinal)

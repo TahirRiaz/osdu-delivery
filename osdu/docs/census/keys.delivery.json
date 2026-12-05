@@ -6,7 +6,7 @@
   "includeEnvelope": true,
   "generatedFrom": "osdu/docs/reference/flow/delivery.md and osdu/src/SqlFlow.Delivery/Documents/YamlModels.cs",
   "naming": "The loader deserializes with YamlDotNet's CamelCaseNamingConvention and refuses any key it does not know.",
-  "keyCount": 683,
+  "keyCount": 684,
   "keys": [
     {
       "path": "batch",
@@ -3716,6 +3716,12 @@
       "type": "string",
       "required": false,
       "description": "Where DSPDM is under the endpoint (`/api/dspdm/v1` behind the GC gateway). Left out when the endpoint is DSPDM itself."
+    },
+    {
+      "path": "target.dspdm.tenant",
+      "type": "string",
+      "required": false,
+      "description": "The tenant DSPDM writes the rows under (`TENANT_ID`), which the route finds a record's row in when a business object's unique key names the tenant. Left out, the flow's `data-partition-id`, the tenant DSPDM takes from each request; set it when the deployment maps partitions to other tenants (`partition_tenant_map_string`). A row of another tenant is never found or taken over."
     },
     {
       "path": "target.dspdm.timezone",

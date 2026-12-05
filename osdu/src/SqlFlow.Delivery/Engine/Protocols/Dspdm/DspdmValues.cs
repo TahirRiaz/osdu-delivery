@@ -48,6 +48,15 @@ internal static partial class DspdmValues
     /// <summary>The attribute DSPDM stamps when it inserts a row.</summary>
     public const string CreatedDate = "ROW_CREATED_DATE";
 
+    /// <summary>
+    /// The attribute a multi-tenant DSPDM keeps a row's tenant in: on PostgreSQL its insert writes the request's tenant there
+    /// (the <c>data-partition-id</c> header, through the deployment's <c>partition_tenant_map_string</c>), and a unique
+    /// constraint that names it holds within one tenant and against rows that have none
+    /// (dspdm-services <c>AbstractDynamicDAOImplForInsert</c>, <c>AbstractDynamicDAOImpl.verifyCompositeUniqueConstraints</c>,
+    /// <c>TenantContext</c>).
+    /// </summary>
+    public const string TenantId = "TENANT_ID";
+
     /// <summary>The four attributes DSPDM fills itself (<c>BusinessObjectAttributeDTO.isCreateAuditField</c> and <c>isUpdateAuditField</c>).</summary>
     public static readonly IReadOnlySet<string> Audit = new HashSet<string>(StringComparer.Ordinal)
     {
