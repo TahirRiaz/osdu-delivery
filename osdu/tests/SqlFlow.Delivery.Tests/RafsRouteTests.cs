@@ -339,10 +339,20 @@ public sealed class RafsRouteTests
         Assert.StartsWith("[\"t1\"", delivered.Returned["content.nmr.digest"], StringComparison.Ordinal);
         var request = new ContentCheckRequest(AnalysisId, delivered.TargetVersion, delivered.Returned, SqlFlow.Delivery.Planning.RenderPaths.Of(SqlFlow.Delivery.Json.CanonicalJson.ToString(document)));
 
-        // As delivered: the record's document (RAFS's content URNs aside) and the table, read back from RAFS.
+        // As delivered: the record's document (RAFS's content URNs aside) and the table, read back from RAFS at the content
+        // id its URN named, after the write path, which takes no read.
         var same = await rig.Protocol.CheckContentAsync(request);
         Assert.Equal(ContentCheckOutcome.Same, same.Outcome);
         Assert.Equal(["document", "nmr content"], same.Checked);
+        var contentId = delivered.Returned["content.nmr.contentId"];
+        var read = Assert.Single(platform.Calls, c => c.Method == HttpMethod.Get && c.Uri.AbsolutePath.Contains("/data/nmr/", StringComparison.Ordinal));
+        Assert.EndsWith("/data/nmr/" + contentId, Uri.UnescapeDataString(read.Uri.AbsolutePath), StringComparison.Ordinal);
+        Assert.DoesNotContain(platform.Calls, c => c.Method == HttpMethod.Get && c.Uri.AbsolutePath.EndsWith("/data/nmr", StringComparison.Ordinal));
+
+        // A delivery that recorded no content id leaves the table uncompared, and says why.
+        var unnamed = delivered.Returned.Where(v => v.Key != "content.nmr.contentId").ToDictionary(v => v.Key, v => v.Value, StringComparer.Ordinal);
+        var noId = await rig.Protocol.CheckContentAsync(request with { TargetState = unnamed });
+        Assert.Contains("nmr content: its delivery recorded no content id, which RAFS reads a table by", noId.Reason, StringComparison.Ordinal);
 
         // A table RAFS holds with a row fewer, and a record renamed behind the delivery's back, are each named, without a value.
         var stored = platform.RafsContent[AnalysisId + "|nmr"];
