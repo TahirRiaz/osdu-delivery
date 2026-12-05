@@ -5,7 +5,7 @@
 
 /** What a module asks for: a token for these scopes, from this authority (a tenant's), or from the sign-in's own. */
 export interface EntraAccessRequest {
-  /** The scopes the token is for, such as `https://energy.azure.com/.default`. */
+  /** The scopes the token is for, such as `api://<the API's application id>/.default`. */
   scopes: readonly string[];
   /** The authority to ask, `https://login.microsoftonline.com/<tenant>`; null asks the one the person signs in at. */
   authority: string | null;

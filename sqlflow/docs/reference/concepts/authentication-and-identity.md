@@ -192,7 +192,7 @@ Entra single sign-on turns on automatically once `ControlPlane:AzureAd:AllowedTe
 ### Tokens a GUI module asks for on the person's behalf
 
 A module built on the GUI may reach an API of its own with the signed-in person's own rights rather than the control
-plane's: a data platform whose own entitlements decide what each person may read, say. The GUI asks Entra for such a token through the same app
+plane's: a service whose own permissions decide what each person may read, say. The GUI asks Entra for such a token through the same app
 registration and the same MSAL instance the sign-in uses (gui/src/auth/entraAccess.ts, gui/src/auth/msal.ts), as the
 account the session is signed in as: from the tokens MSAL holds in the tab, else with the refresh token the sign-in left
 there, else silently from the browser's Microsoft session in a hidden frame that names the account. When Entra wants the

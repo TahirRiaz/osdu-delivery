@@ -38,7 +38,7 @@ describe("readEntraAnswer", () => {
   it("reads a visit, with no fragment or query or with ones of the GUI's own, as no answer", () => {
     assert.equal(readEntraAnswer("", ""), null);
     assert.equal(readEntraAnswer("#", "?"), null);
-    assert.equal(readEntraAnswer("", "?partition=dev&id=x"), null);
+    assert.equal(readEntraAnswer("", "?status=failed&id=x"), null);
     assert.equal(readEntraAnswer("#code=abc", ""), null);
   });
 
@@ -70,8 +70,8 @@ describe("readEntraAnswer", () => {
   });
 
   it("reads a redirect for a token with the address it goes back to", () => {
-    const read = readEntraAnswer(answer("#", msalState("redirect", encodeEntraAccessState("/delivery/explorer?partition=dev"))), "");
-    assert.deepEqual(read?.access, { purpose: "access", returnTo: "/delivery/explorer?partition=dev" });
+    const read = readEntraAnswer(answer("#", msalState("redirect", encodeEntraAccessState("/runs?status=failed"))), "");
+    assert.deepEqual(read?.access, { purpose: "access", returnTo: "/runs?status=failed" });
   });
 
   it("reads a sign-in's state as no redirect for a token", () => {
@@ -113,7 +113,7 @@ describe("isRelayedEntraAnswer", () => {
 
 describe("encodeEntraAccessState", () => {
   it("writes the purpose and the address, and keeps the address to the GUI's own paths", () => {
-    assert.deepEqual(JSON.parse(encodeEntraAccessState("/records/1")), { purpose: "access", returnTo: "/records/1" });
+    assert.deepEqual(JSON.parse(encodeEntraAccessState("/pipelines/1")), { purpose: "access", returnTo: "/pipelines/1" });
     assert.deepEqual(JSON.parse(encodeEntraAccessState("https://x.example.com")), { purpose: "access", returnTo: "/" });
   });
 });
