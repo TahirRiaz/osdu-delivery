@@ -3,19 +3,24 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build, type Plugin } from 'esbuild';
-import { languageClientOnMinimatch11, rewriteMakeReChecks } from '../../../../sqlflow/tools/sqlflow-vscode/languageClientMinimatch.mts';
+import { build } from 'esbuild';
 
-// The extension resolves minimatch 11, past GHSA-g3hv-75wg-m249, under a vscode-languageclient that still calls makeRe(),
-// which minimatch 11 removed. These run the client from this install, bundled as the extension bundles it.
+// The extension bundles vscode-languageclient as published, on the minimatch the package's override resolves. The override
+// stays though the client asks for minimatch 11 itself: the client takes ^11.0.9 and @vscode/vsce ^10.2.6, and both
+// ranges hold a release with an advisory, GHSA-g3hv-75wg-m249 (globparts denial of service, below 11.0.1) and
+// GHSA-3924-r96c-gp9w (matcher cache, 11.0.6 to 11.0.9). These run the client from this install, bundled as the
+// extension bundles it.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const client = join(here, '..', 'node_modules', 'vscode-languageclient', 'lib');
 
+/** The first minimatch release past both advisories. */
+const fixed = [11, 0, 10];
+
 type MatchGlobPattern = (pattern: string, resource: { fsPath: string }) => boolean;
 
-/** The client's glob test, which a diagnostic or notebook filter's pattern goes through, bundled with these plugins. */
-async function bundledMatchGlobPattern(plugins: Plugin[]): Promise<MatchGlobPattern> {
+/** The client's glob test, which a diagnostic or notebook filter's pattern goes through, bundled as the extension bundles it. */
+async function bundledMatchGlobPattern(): Promise<MatchGlobPattern> {
     const result = await build({
         entryPoints: [join(client, 'common', 'utils', 'globPattern.js')],
         bundle: true,
@@ -23,7 +28,6 @@ async function bundledMatchGlobPattern(plugins: Plugin[]): Promise<MatchGlobPatt
         platform: 'node',
         format: 'cjs',
         external: ['vscode'],
-        plugins,
         logLevel: 'silent',
     });
     const module = { exports: {} as { matchGlobPattern: MatchGlobPattern } };
@@ -38,42 +42,40 @@ async function bundledMatchGlobPattern(plugins: Plugin[]): Promise<MatchGlobPatt
     return module.exports.matchGlobPattern;
 }
 
-test('no minimatch in the lock is older than 11.0.1, the release that fixed GHSA-g3hv-75wg-m249', () => {
+/** Whether a release's version comes before the fixed one, compared part by part. */
+function olderThanFixed(version: string): boolean {
+    const parts = version.split('.').map((part) => Number.parseInt(part, 10));
+    for (let index = 0; index < fixed.length; index++) {
+        if (parts[index] !== fixed[index]) {
+            return parts[index] < fixed[index];
+        }
+    }
+    return false;
+}
+
+test('every minimatch in the lock is 11.0.10 or later, past GHSA-g3hv-75wg-m249 and GHSA-3924-r96c-gp9w', () => {
     const lock = JSON.parse(readFileSync(join(here, '..', 'package-lock.json'), 'utf8')) as { packages: Record<string, { version: string }> };
-    const older = Object.entries(lock.packages)
-        .filter(([path]) => path === 'node_modules/minimatch' || path.endsWith('/node_modules/minimatch'))
-        .filter(([, entry]) => {
-            const [major, minor, patch] = entry.version.split('.').map(Number);
-            return major < 11 || (major === 11 && minor === 0 && patch < 1);
-        })
+    const minimatches = Object.entries(lock.packages)
+        .filter(([path]) => path === 'node_modules/minimatch' || path.endsWith('/node_modules/minimatch'));
+    assert.ok(minimatches.length > 0, 'the lock holds no minimatch: drop this test and the package\'s minimatch override');
+    const older = minimatches
+        .filter(([, entry]) => olderThanFixed(entry.version))
         .map(([path, entry]) => `${path} ${entry.version}`);
     assert.deepEqual(older, []);
 });
 
-test('the client as published calls makeRe(), which minimatch 11 removed', async () => {
-    const matchGlobPattern = await bundledMatchGlobPattern([]);
-    assert.throws(
-        () => matchGlobPattern('**/*.sql', { fsPath: '/repo/flows/load.sql' }),
-        /makeRe is not a function/,
-        'vscode-languageclient no longer calls makeRe(): drop languageClientOnMinimatch11 and both extensions\' minimatch overrides',
-    );
-});
-
-test('bundled with the rewrite, the client matches glob patterns on minimatch 11', async () => {
-    const matchGlobPattern = await bundledMatchGlobPattern([languageClientOnMinimatch11]);
+test('the client as published matches glob patterns on the minimatch this install resolves', async () => {
+    const matchGlobPattern = await bundledMatchGlobPattern();
     assert.equal(matchGlobPattern('**/*.sql', { fsPath: '/repo/flows/load.sql' }), true);
     assert.equal(matchGlobPattern('**/*.sql', { fsPath: '/repo/flows/load.yaml' }), false);
     assert.equal(matchGlobPattern('/repo/{flows,mappings}/*.yaml', { fsPath: '/repo/mappings/well.yaml' }), true);
-    // A comment leaves minimatch an empty set, for which makeRe() answered false: the pattern matches nothing.
+    // A comment leaves minimatch an empty set: the pattern matches nothing.
     assert.equal(matchGlobPattern('#flows', { fsPath: '#flows' }), false);
 });
 
-test('every client module that calls makeRe() calls it in the form the rewrite knows', () => {
+test('no client module calls Minimatch#makeRe(), which minimatch 11 removed', () => {
     const calling = readdirSync(client, { encoding: 'utf8', recursive: true })
         .filter((file) => file.endsWith('.js'))
         .filter((file) => /\bmakeRe\b/.test(readFileSync(join(client, file), 'utf8')));
-    assert.ok(calling.length > 0, 'vscode-languageclient no longer calls makeRe(): drop the rewrite and the overrides');
-    for (const file of calling) {
-        assert.doesNotMatch(rewriteMakeReChecks(readFileSync(join(client, file), 'utf8'), file), /\bmakeRe\b/, file);
-    }
+    assert.deepEqual(calling, [], 'a file operation filter in these modules would throw a TypeError on minimatch 11');
 });
