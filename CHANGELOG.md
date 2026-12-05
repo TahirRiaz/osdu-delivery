@@ -1501,6 +1501,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A dataset's mapping need not fill `DatasetProperties`.** The preflight refused the mapping of a dataset kind (such as
+  `dataset--File.Generic`) on the `dataset` route, and on a workflow anchored on a dataset, for leaving out the
+  `DatasetProperties` its template requires, although the Dataset service registration fills them; a run that got past it
+  held each such record at render (`schema-required property data.DatasetProperties rendered empty`), and the record gate
+  held such a workflow anchor for the same reason. All three now leave out what the route fills
+  ([the preflight](osdu/docs/reference/concepts/preflight.md#the-preflight-gate)).
 - **A SamplesAnalysis 2.0.0 goes to RAFS.** The RAFS route held every SamplesAnalysis that did not name its analysis type
   in `data.SampleAnalysisTypeIDs`, the list of the 1.x kinds, so a 2.0.0 record, which names it in
   `data.SampleAnalysisTypeID`, never reached the service. It now takes the field the kind's version has, and a RAFS that

@@ -39,6 +39,8 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/FlowMapper.Checks.cs
   - osdu/src/SqlFlow.Delivery/Validation/Preflight.cs
   - osdu/src/SqlFlow.Delivery/Validation/MappingCoverage.cs
+  - osdu/src/SqlFlow.Delivery/Validation/RouteFilledPaths.cs
+  - osdu/src/SqlFlow.Delivery/Rendering/MappingRenderer.cs
   - osdu/src/SqlFlow.Delivery/Validation/RecordValidator.cs
   - osdu/src/SqlFlow.Delivery/Validation/ValidationVerdict.cs
   - osdu/src/SqlFlow.Delivery/Validation/SchemaWalk.cs
@@ -158,6 +160,12 @@ Then the gate checks, collecting every finding:
    (`$required: false`); an object the template requires may instead be filled through its properties, at least one of
    which renders on every row:
    `template osdu:wks:master-data--Wellbore:1.3.0 requires osdu.data.<Property>, which the mapping does not fill.`
+   What the flow's route fills when it sends the record is not asked of the mapping: a dataset's `DatasetProperties`,
+   which the Dataset service registration points at the staged files on the [`dataset` route](../flow/routes.md#dataset)
+   and for a [workflow's dataset anchor](../flow/routes.md#workflow), and the dataset list of a route that registers
+   files or datasets. Nor is a record held at render for leaving such a property empty. A node the mapping writes there
+   is still checked as every node is. Judged without a flow (the GUI's view of what a mapping covers, a mapping draft),
+   a mapping is held to every property the template requires.
 10. **Parameters.** Every parameter the mapping requires has a value (`mapping parameter '<name>' is required and the
    flow supplies no value.`), the flow supplies none the mapping does not declare, and every `{$param.<name>}` token and
    `$param.<name>` an expression reads has a value.

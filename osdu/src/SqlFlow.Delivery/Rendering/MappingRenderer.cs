@@ -51,14 +51,21 @@ public sealed class MappingRenderer
     /// Where a <c>search.</c> source is answered. A mapping with no search never consults it, so a render of one may be
     /// given none; a mapping that searches and is given none finds nothing and holds.
     /// </param>
+    /// <param name="routeFilled">
+    /// The record paths the flow's route fills when it sends a record (<see cref="Validation.RouteFilledPaths"/>): a
+    /// property the template requires there is not held as rendered empty, since the route fills it (a dataset's
+    /// <c>DatasetProperties</c> on the dataset route). Null when the render is not for a flow's route, which holds a record
+    /// to every property the template requires.
+    /// </param>
     public MappingRenderer(
         MappingDefinition mapping,
         SchemaSnapshot schema,
         ReferenceSnapshot references,
         RenderContext context,
         ResolvedSearches? searches = null,
-        IRecordSearch? search = null)
-        : this(mapping, schema, references, context, requireParameters: true, searches, search)
+        IRecordSearch? search = null,
+        IReadOnlySet<string>? routeFilled = null)
+        : this(mapping, schema, references, context, requireParameters: true, searches, search, routeFilled)
     {
     }
 
@@ -69,7 +76,8 @@ public sealed class MappingRenderer
         RenderContext context,
         bool requireParameters,
         ResolvedSearches? searches = null,
-        IRecordSearch? search = null)
+        IRecordSearch? search = null,
+        IReadOnlySet<string>? routeFilled = null)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(schema);
@@ -96,8 +104,12 @@ public sealed class MappingRenderer
         }
 
         // A fragment adds paths to a record the flow's own mapping renders whole (osdu/docs/reference/flow/enrich.md): what the
-        // schema requires, and the lists a record carries empty, are that record's, so a fragment writes neither.
-        _requiredData = mapping.Fragment ? [] : schema.RequiredAt("data");
+        // schema requires, and the lists a record carries empty, are that record's, so a fragment writes neither. What the
+        // flow's route fills when it sends the record is not the render's to give, as the preflight does not ask it of the
+        // mapping (MappingCoverage.RequiredIssues).
+        _requiredData = mapping.Fragment
+            ? []
+            : schema.RequiredAt("data").Where(r => routeFilled is null || !routeFilled.Contains(RecordPathNotation.Append("data", r))).ToList();
         // A DSPDM business object row is a row of single values that never reaches Storage: it is given no empty list.
         _writesLists = !DspdmKinds.Is(mapping.Kind) && !mapping.Fragment;
         _lists = new ListValues(schema, recordLists: _writesLists);

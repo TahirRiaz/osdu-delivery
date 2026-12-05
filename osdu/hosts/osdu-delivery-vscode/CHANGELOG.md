@@ -40,6 +40,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   columns render as `[4, 4]`, not `[4]`, in a mapping's staged records and in what a run sends; a text given twice is
   still written once
   ([lists of values](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-values.md#lists-of-values)).
+- **A dataset's mapping need not fill `DatasetProperties`.** `sqlflow check` and a run no longer refuse the mapping of a
+  dataset kind on the `dataset` route, or of a workflow's dataset anchor, for leaving them out: the Dataset service fills
+  them ([the preflight](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/preflight.md#the-preflight-gate)).
 
 ### Security
 

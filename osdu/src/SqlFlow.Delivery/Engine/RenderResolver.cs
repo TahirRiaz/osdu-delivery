@@ -157,7 +157,8 @@ public sealed class RenderResolver
         context = context with { RestrictedAccess = await RestrictedAccessAsync(flow, mapping, context, where, ct).ConfigureAwait(false) };
 
         var searches = await SearchesAsync(_templates, mapping, schema, ct).ConfigureAwait(false);
-        var issues = Preflight.Check(mapping, schema, references, context, sourceColumns: null, searches).ToList();
+        var routeFilled = RouteFilledPaths.Of(flow);
+        var issues = Preflight.Check(mapping, schema, references, context, sourceColumns: null, searches, routeFilled).ToList();
         var steps = new List<ResolvedStep>(fragments.Count);
         var renderSteps = new List<RenderStep>(fragments.Count);
         foreach (var fragment in fragments)
@@ -177,7 +178,7 @@ public sealed class RenderResolver
 
         Preflight.ThrowIfFailed(issues, where);
         context = context with { Steps = renderSteps };
-        var renderer = new MappingRenderer(mapping, schema, references, context, searches, _search);
+        var renderer = new MappingRenderer(mapping, schema, references, context, searches, _search, routeFilled);
         return new ResolvedMapping(mapping, schema, references, context, renderer)
         {
             TemplateOrigin = template.Template?.File,
