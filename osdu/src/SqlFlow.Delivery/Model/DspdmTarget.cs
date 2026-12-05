@@ -36,6 +36,13 @@ public sealed record DspdmTarget
     /// </summary>
     public DspdmExistingRows ExistingRows { get; init; } = DspdmExistingRows.Hold;
 
+    /// <summary>
+    /// The tenant a multi-tenant DSPDM writes the flow's rows under (<c>TENANT_ID</c>), which the route finds them in: null
+    /// takes the flow's <c>data-partition-id</c> header, the tenant DSPDM takes from each request unless the deployment maps
+    /// partitions to other tenants (its <c>partition_tenant_map_string</c>).
+    /// </summary>
+    public string? Tenant { get; init; }
+
     /// <summary>What the flow says about the business object a kind of <paramref name="entity"/> is a row of.</summary>
     public DspdmBusinessObject For(string entity)
     {

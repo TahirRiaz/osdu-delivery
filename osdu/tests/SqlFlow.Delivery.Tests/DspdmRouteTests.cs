@@ -305,6 +305,181 @@ public sealed class DspdmRouteTests
         Assert.Single(well.Rows);
     }
 
+    private const string FormationKind = "acme:dspdm:formation:1.0.0";
+
+    /// <summary>A rendered FORMATION row: its name, a description, and the attributes its mapping fills.</summary>
+    private static JsonObject Formation(string name, string? description = null, string[]? owned = null)
+    {
+        var data = new JsonObject { ["FORMATION_NAME"] = name };
+        if (description is not null)
+        {
+            data["FORMATION_DESCRIPTION"] = description;
+        }
+
+        return new JsonObject
+        {
+            ["id"] = TargetId(name, "formation"),
+            ["kind"] = FormationKind,
+            [DspdmKinds.OwnedProperty] = new JsonArray((owned ?? ["FORMATION_DESCRIPTION", "FORMATION_NAME"]).Select(o => (JsonNode?)o).ToArray()),
+            ["data"] = data,
+        };
+    }
+
+    /// <summary>A FORMATION row another writer left in DSPDM, under a tenant or, with none, under no tenant.</summary>
+    private static JsonObject Seeded(long id, string name, string? tenant)
+    {
+        var row = new JsonObject { ["FORMATION_ID"] = id, ["FORMATION_NAME"] = name, ["ROW_CREATED_DATE"] = "2025-01-01T00:00:00.000" };
+        if (tenant is not null)
+        {
+            row["TENANT_ID"] = tenant;
+        }
+
+        return row;
+    }
+
+    private static JsonObject LastFind(FakeOsduPlatform platform, string businessObject)
+        => platform.Calls
+            .Where(c => c.Uri.AbsolutePath.EndsWith("/common", StringComparison.Ordinal))
+            .Select(c => JsonNode.Parse(c.Body!)!.AsObject())
+            .Last(b => b["boName"]!.GetValue<string>() == businessObject);
+
+    [Fact]
+    public async Task A_key_that_names_the_tenant_finds_rows_in_the_flows_tenant_alone_and_inserts_under_it()
+    {
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        formation.Rows[10] = Seeded(10, "Brent", "Tenant-B");
+        formation.Rows[11] = Seeded(11, "Brent", "HAL_TEST_A");
+        using var rig = new Rig(platform);
+        var reports = new Reports();
+
+        var outcome = await rig.Delivery.DeliverAsync(Work(Formation("Brent", "Middle Jurassic"), reports: reports));
+
+        // The row is found by its own key, and what the lookup finds is read with its tenant: the other tenants' Brent is not the record's.
+        var find = LastFind(platform, "FORMATION");
+        Assert.Equal(["FORMATION_NAME"], find["criteriaFilters"]!.AsArray().Select(f => f!["boAttrName"]!.GetValue<string>()));
+        Assert.Contains("TENANT_ID", find["selectList"]!.AsArray().Select(a => a!.GetValue<string>()));
+        Assert.Equal("none", outcome.Steps[0].Returned["found"]);
+        Assert.Equal(OsduDspdmProtocol.Inserted, outcome.Returned[OsduDspdmProtocol.OperationValue]);
+        Assert.Equal("1001", outcome.Returned[OsduDspdmProtocol.IdValue]);
+
+        // DSPDM fills the tenant, so the save never sends it.
+        Assert.DoesNotContain("TENANT_ID", Assert.Single(SavedRows(platform)).Select(a => a.Key));
+        Assert.Equal("dev", formation.Rows[1001]["TENANT_ID"]!.GetValue<string>());
+
+        // Delivered again, the record's row is the one of its own tenant, and the other tenants' rows are left as they were.
+        var again = await rig.Delivery.DeliverAsync(Work(Formation("Brent", "Upper Jurassic"), state: State(outcome), existing: outcome.TargetVersion));
+        Assert.Equal("1001", again.Steps[0].Returned["found"]);
+        Assert.Equal(("1001", OsduDspdmProtocol.Updated), (again.Returned[OsduDspdmProtocol.IdValue], again.Returned[OsduDspdmProtocol.OperationValue]));
+        Assert.Equal("Upper Jurassic", formation.Rows[1001]["FORMATION_DESCRIPTION"]!.GetValue<string>());
+        Assert.All([formation.Rows[10], formation.Rows[11]], r => Assert.False(r.ContainsKey("FORMATION_DESCRIPTION") || r.ContainsKey("ROW_CHANGED_DATE")));
+        Assert.Equal([10L, 11L, 1001L], formation.Rows.Keys);
+        Conform(platform);
+    }
+
+    [Fact]
+    public async Task A_row_of_the_flows_tenant_it_did_not_write_is_held_or_taken_over_and_another_tenants_row_never_is()
+    {
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        formation.Rows[10] = Seeded(10, "Brent", "Tenant-B");
+        formation.Rows[20] = Seeded(20, "Brent", "dev");
+        using (var rig = new Rig(platform))
+        {
+            var held = await rig.Delivery.DeliverBatchAsync([Work(Formation("Brent"))]);
+            Assert.Equal(
+                "FORMATION already holds row 20 with FORMATION_NAME 'Brent', which this record did not write. Set target.dspdm.existingRows to update to take such rows over, or remove the row.",
+                Assert.IsType<RecordHeldException>(held[0].Failure).Message);
+            Assert.Equal(0, platform.DspdmSaves);
+        }
+
+        // The key may be named with the tenant or without it: either is the constraint the rows are found by.
+        foreach (string[] key in (string[][])[["FORMATION_NAME"], ["FORMATION_NAME", "TENANT_ID"]])
+        {
+            using var named = new Rig(platform, new DspdmTarget
+            {
+                Root = FakeOsduPlatform.DspdmRoot,
+                BusinessObjects = new Dictionary<string, DspdmBusinessObject>(StringComparer.Ordinal) { ["formation"] = new() { Key = key } },
+            });
+            await named.Protocol.CheckKindAsync(FormationKind);
+        }
+
+        using var takeover = new Rig(platform, new DspdmTarget { Root = FakeOsduPlatform.DspdmRoot, ExistingRows = DspdmExistingRows.Update });
+        var taken = await takeover.Delivery.DeliverAsync(Work(Formation("Brent", "Middle Jurassic")));
+        Assert.Equal("20", taken.Returned[OsduDspdmProtocol.IdValue]);
+        Assert.Equal("Middle Jurassic", formation.Rows[20]["FORMATION_DESCRIPTION"]!.GetValue<string>());
+        Assert.False(formation.Rows[10].ContainsKey("FORMATION_DESCRIPTION"));
+        Assert.Equal("Tenant-B", formation.Rows[10]["TENANT_ID"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_row_of_no_tenant_holds_the_record_even_when_the_flow_takes_rows_over()
+    {
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        formation.Rows[30] = Seeded(30, "Ekofisk", tenant: null);
+        using var rig = new Rig(platform, new DspdmTarget { Root = FakeOsduPlatform.DspdmRoot, ExistingRows = DspdmExistingRows.Update });
+
+        var held = await rig.Delivery.DeliverBatchAsync([Work(Formation("Ekofisk", "Paleocene"))]);
+
+        Assert.Equal(
+            "FORMATION already holds row 30 with FORMATION_NAME 'Ekofisk' for every tenant (its TENANT_ID is empty), which this record did not write. DSPDM refuses the key in any tenant, and the route does not take over a row every tenant reads; remove the row, or give the record another key.",
+            Assert.IsType<RecordHeldException>(held[0].Failure).Message);
+        Assert.Equal(0, platform.DspdmSaves);
+        Assert.False(formation.Rows[30].ContainsKey("FORMATION_DESCRIPTION"));
+    }
+
+    [Fact]
+    public async Task A_row_DSPDM_inserts_under_another_tenant_holds_the_record_naming_the_tenant_to_set()
+    {
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        platform.DspdmTenantMap["dev"] = "dfs-dev";
+        using (var rig = new Rig(platform))
+        {
+            var reports = new Reports();
+            var held = await rig.Delivery.DeliverBatchAsync([Work(Formation("Brent"), reports: reports)]);
+
+            Assert.Equal(
+                "DSPDM inserted the row as row 1001 of FORMATION under the tenant 'dfs-dev', and the flow's rows are found under 'dev' (its data-partition-id): the deployment maps partitions to tenants (partition_tenant_map_string). Set target.dspdm.tenant to 'dfs-dev'; the row is removed with the held try.",
+                Assert.IsType<RecordHeldException>(held[0].Failure).Message);
+
+            // The insert is reported, so the undo of the held try deletes it by the key DSPDM drew.
+            Assert.Equal(("1001", OsduDspdmProtocol.Inserted), (reports.Steps[OsduDspdmProtocol.SaveStep][OsduDspdmProtocol.IdValue], reports.Steps[OsduDspdmProtocol.SaveStep][OsduDspdmProtocol.OperationValue]));
+        }
+
+        formation.Rows.Clear();
+        using var mapped = new Rig(platform, new DspdmTarget { Root = FakeOsduPlatform.DspdmRoot, Tenant = "dfs-dev" });
+        var outcome = await mapped.Delivery.DeliverAsync(Work(Formation("Brent")));
+        Assert.Equal(OsduDspdmProtocol.Inserted, outcome.Returned[OsduDspdmProtocol.OperationValue]);
+        var again = await mapped.Delivery.DeliverAsync(Work(Formation("Brent", "Middle Jurassic"), state: State(outcome), existing: outcome.TargetVersion));
+        Assert.Equal(outcome.Returned[OsduDspdmProtocol.IdValue], again.Steps[0].Returned["found"]);
+        Assert.Equal("dfs-dev", formation.Rows.Values.Single()["TENANT_ID"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task No_row_fills_the_tenant_and_a_key_of_the_tenant_alone_is_refused()
+    {
+        // Without a data-partition-id DSPDM refuses every call (RequestContextFilter), so the flow's tenant is always known.
+        var platform = new FakeOsduPlatform();
+        var formation = platform.DspdmFormation();
+        using (var rig = new Rig(platform))
+        {
+            var outcome = (await rig.Delivery.DeliverBatchAsync([Work(Formation("Brent", owned: ["FORMATION_NAME", "TENANT_ID"]))]))[0];
+            Assert.Equal(
+                "the row cannot be saved in FORMATION: its mapping fills TENANT_ID, which DSPDM fills with the tenant of the request",
+                Assert.IsType<RecordHeldException>(outcome.Failure).Message);
+        }
+
+        // A constraint of the tenant alone tells no two rows of one tenant apart.
+        var alone = new FakeOsduPlatform();
+        alone.DspdmFormation().Constraints["UK_FORMATION"] = ["TENANT_ID"];
+        using var only = new Rig(alone);
+        var problem = await Assert.ThrowsAsync<DeliveryException>(() => only.Protocol.CheckKindAsync(FormationKind));
+        Assert.StartsWith("The key the rows of 'FORMATION' are found by is TENANT_ID alone", problem.Message, StringComparison.Ordinal);
+        Assert.Empty(formation.Rows);
+    }
+
     [Fact]
     public async Task Two_records_of_one_delivery_that_are_one_row_hold_the_later_one()
     {

@@ -97,7 +97,7 @@ A path sent and not held, or held with another value, is a difference.
 | --- | --- | --- | --- |
 | `storage` | the record | its document | the keys carried forward |
 | `ddms`, Wellbore DDMS | the record, and on a bulk collection the bulk data (`GET {collection}/{id}/data`, as parquet) | the digest of the chunks the delivery sent (`bulk.digest`) | `data.ExtensionProperties.wdms`, `data.DDMSDatasets` |
-| `ddms`, RAFS | the record, and each content table (`GET .../data/{type}`, in the form it was sent in) | the digest of each table sent (`content.<type>.digest`), on the columns sent | `data.DDMSDatasets` |
+| `ddms`, RAFS | the record, and each content table (`GET .../data/{type}/{content id}`, the content id its URN gave the delivery, `content.<type>.contentId`, in the form it was sent in) | the digest of each table sent (`content.<type>.digest`), on the columns sent | `data.DDMSDatasets` |
 | `ddms`, Seismic Store | the record; the dataset as Seismic Store describes it; its objects, downloaded with the service's read credential (`download-connection-string`) | the size, object count and MD5 the upload recorded (`seismicStore.size`, `.objects`, `.md5`) | `DatasetProperties.FileCollectionPath`, `DatasetProperties.FileSourceInfos` |
 | `etp` | the object (`GetDataObjects`) and each array (`GetDataArrays`, or `GetDataSubarrays` in slices along the first dimension when one message would not hold it) | the digest of the XML sent (`etp.digest`) and of each array's values (`etp.arrays`) | the record has no OSDU document: the object is its XML |
 | `fileAndDdms`, `manifestAndDdms` | as the DDMS | as the DDMS | as the DDMS; the files registered beside the record are not read back, and the check says so |

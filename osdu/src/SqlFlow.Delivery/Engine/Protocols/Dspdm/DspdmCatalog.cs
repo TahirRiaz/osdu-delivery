@@ -28,8 +28,18 @@ internal sealed class DspdmObject
 
     public required DspdmAttribute PrimaryKey { get; init; }
 
-    /// <summary>The attributes a row is found again by; empty when <see cref="KeyProblem"/> says why there are none.</summary>
+    /// <summary>
+    /// The attributes of its own a row is found again by; empty when <see cref="KeyProblem"/> says why there are none. A
+    /// unique constraint that names the tenant (<see cref="Tenant"/>) is these attributes within the tenant.
+    /// </summary>
     public required IReadOnlyList<DspdmAttribute> Key { get; init; }
+
+    /// <summary>
+    /// The attribute DSPDM keeps a row's tenant in, when the unique constraint the rows are found by names it
+    /// (<see cref="DspdmValues.TenantId"/>): DSPDM fills it on every insert, so a row never gives it, and the route finds a
+    /// record's row only among the rows of the flow's tenant and the rows of no tenant; null when the key names no tenant.
+    /// </summary>
+    public DspdmAttribute? Tenant { get; init; }
 
     /// <summary>Why the rows of the business object cannot be found again by a key, or null when they can.</summary>
     public string? KeyProblem { get; init; }
@@ -39,8 +49,13 @@ internal sealed class DspdmObject
     /// <summary>The attributes a read of a row's version selects: when DSPDM last changed it, and when it inserted it.</summary>
     public IReadOnlyList<string> VersionAttributes => new[] { DspdmValues.ChangedDate, DspdmValues.CreatedDate }.Where(Attributes.ContainsKey).ToList();
 
-    /// <summary>What a lookup of rows selects: the primary key, the key, and the version.</summary>
-    public IReadOnlyList<string> LookupAttributes => new[] { PrimaryKey.Name }.Concat(Key.Select(k => k.Name)).Concat(VersionAttributes).Distinct(StringComparer.Ordinal).ToList();
+    /// <summary>What a lookup of rows selects: the primary key, the key, its tenant, and the version.</summary>
+    public IReadOnlyList<string> LookupAttributes => new[] { PrimaryKey.Name }
+        .Concat(Key.Select(k => k.Name))
+        .Concat(Tenant is null ? [] : [Tenant.Name])
+        .Concat(VersionAttributes)
+        .Distinct(StringComparer.Ordinal)
+        .ToList();
 
     /// <summary>
     /// The attributes a row must give to be inserted: mandatory, and neither its primary key nor one DSPDM fills
@@ -61,7 +76,8 @@ internal sealed class DspdmObject
 /// kind names, an inactive business object, a metadata or equipment catalog table (DSPDM refuses the first and saves the
 /// others its own way), and a primary key that is not one whole number. A business object whose rows cannot be found again
 /// by one unique constraint has its saves refused: a save whose answer was lost would otherwise be saved again as a second
-/// row.
+/// row. A multi-tenant DSPDM puts its tenant attribute (<see cref="DspdmValues.TenantId"/>) in its unique constraints; the
+/// rows are then found by the constraint's other attributes within the flow's tenant (<see cref="DspdmObject.Tenant"/>).
 /// </summary>
 internal sealed class DspdmCatalog
 {
@@ -213,6 +229,8 @@ internal sealed class DspdmCatalog
         }
 
         var (key, problem) = KeyOf(name, at, declared.Key, constraints);
+        var tenanted = problem is null && key.Contains(DspdmValues.TenantId, StringComparer.Ordinal);
+        var own = key.Where(k => !string.Equals(k, DspdmValues.TenantId, StringComparison.Ordinal)).ToList();
         if (problem is null)
         {
             if (key.Where(k => !attributes.ContainsKey(k)).ToList() is { Count: > 0 } missing)
@@ -224,6 +242,11 @@ internal sealed class DspdmCatalog
                 problem = $"The key the rows of '{name}' are found by names its primary key {keys[0].Name}, which DSPDM gives a row only when it inserts it; "
                     + $"name a key of the row's own attributes under {at}.key.";
             }
+            else if (own.Count == 0)
+            {
+                problem = $"The key the rows of '{name}' are found by is {DspdmValues.TenantId} alone, which DSPDM fills with the tenant of each request, so it tells no two rows of one tenant apart; "
+                    + $"name a key of the row's own attributes under {at}.key.";
+            }
         }
 
         return new DspdmObject
@@ -231,7 +254,8 @@ internal sealed class DspdmCatalog
             Name = name,
             Entity = entity,
             PrimaryKey = keys[0],
-            Key = problem is null ? key.Select(k => attributes[k]).ToList() : [],
+            Key = problem is null ? own.Select(k => attributes[k]).ToList() : [],
+            Tenant = problem is null && tenanted ? attributes[DspdmValues.TenantId] : null,
             KeyProblem = problem,
             Attributes = attributes,
         };
@@ -239,7 +263,8 @@ internal sealed class DspdmCatalog
 
     /// <summary>
     /// The unique key the rows are found by: the one the flow names, which must be a unique constraint, or the only one there
-    /// is; otherwise the reason there is none.
+    /// is; otherwise the reason there is none. A constraint that names the tenant (<see cref="DspdmValues.TenantId"/>) is the
+    /// key the flow names with or without it, since DSPDM fills the tenant itself.
     /// </summary>
     private static (IReadOnlyList<string> Key, string? Problem) KeyOf(string name, string at, IReadOnlyList<string> declared, SortedDictionary<string, SortedSet<string>> constraints)
     {
@@ -249,6 +274,12 @@ internal sealed class DspdmCatalog
             if (constraints.Values.Any(c => c.SetEquals(declared)))
             {
                 return (declared, null);
+            }
+
+            if (!declared.Contains(DspdmValues.TenantId, StringComparer.Ordinal)
+                && constraints.Values.FirstOrDefault(c => c.Contains(DspdmValues.TenantId) && c.SetEquals(declared.Append(DspdmValues.TenantId))) is not null)
+            {
+                return ([.. declared, DspdmValues.TenantId], null);
             }
 
             return ([], constraints.Count == 0

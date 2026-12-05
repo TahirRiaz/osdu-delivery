@@ -15,6 +15,10 @@ namespace SqlFlow.Delivery.Tests;
 /// constraints, inserts a row without a primary key under the next key of its sequence, updates only what changed in a
 /// row that has one (and refuses one whose key is not there), stamps the UTC time on what it inserts and changes, and reads
 /// the rows back only when it changed something; a hard delete by primary key; and error answers that carry a stack trace.
+/// A business object with a <c>TENANT_ID</c> is multi-tenant as DSPDM is on PostgreSQL: an insert writes the request's tenant
+/// there (its <c>data-partition-id</c>, through <see cref="DspdmTenantMap"/>), and a unique constraint that names it holds
+/// within that tenant and against rows of no tenant; reads are not limited to the tenant, as on the deployment the live
+/// checks found.
 /// </summary>
 public sealed partial class FakeOsduPlatform
 {
@@ -41,6 +45,12 @@ public sealed partial class FakeOsduPlatform
 
     /// <summary>How the database keeps text beyond trimming it, applied to saved values and to query values alike.</summary>
     public Func<string, string, string>? DspdmStoredText { get; set; }
+
+    /// <summary>
+    /// The deployment's map of partitions to tenants (<c>partition_tenant_map_string</c>): the tenant DSPDM writes for a
+    /// request of a partition it lists; any other partition is its own tenant (<c>TenantContext.getTenantId</c>).
+    /// </summary>
+    public Dictionary<string, string> DspdmTenantMap { get; } = new(StringComparer.Ordinal);
 
     /// <summary>How many save calls DSPDM answered or lost.</summary>
     public int DspdmSaves => _dspdmSaveCalls;
@@ -79,6 +89,32 @@ public sealed partial class FakeOsduPlatform
         well.Constraints["UK_WELL_UWI"] = ["UWI"];
         DspdmObjects[well.Name] = well;
         return well;
+    }
+
+    /// <summary>
+    /// The FORMATION business object (entity <c>formation</c>) as the local multi-tenant DSPDM has it: a sequence key, a
+    /// mandatory name, a description, the read-only tenant, the four audit attributes, and its one unique constraint on the
+    /// name within the tenant.
+    /// </summary>
+    public FakeDspdmObject DspdmFormation()
+    {
+        var formation = new FakeDspdmObject("FORMATION", "formation")
+        {
+            Attributes =
+            {
+                new("FORMATION_ID", "integer", PrimaryKey: true, Mandatory: true),
+                new("FORMATION_NAME", "character varying(255)", Mandatory: true),
+                new("FORMATION_DESCRIPTION", "character varying(2000)"),
+                new("TENANT_ID", "character varying(255)", ReadOnly: true),
+                new("ROW_CREATED_BY", "character varying(50)"),
+                new("ROW_CREATED_DATE", "timestamp without time zone"),
+                new("ROW_CHANGED_BY", "character varying(50)"),
+                new("ROW_CHANGED_DATE", "timestamp without time zone"),
+            },
+        };
+        formation.Constraints["UK_FORMATION"] = ["FORMATION_NAME", "TENANT_ID"];
+        DspdmObjects[formation.Name] = formation;
+        return formation;
     }
 
     /// <summary>The WELL VOL DAILY business object (entity <c>well_vol_daily</c>), found by a well and a day together.</summary>
@@ -127,7 +163,8 @@ public sealed partial class FakeOsduPlatform
 
         if (rest == "/save" && method == "POST")
         {
-            return DspdmSave(JsonNode.Parse(body!)!.AsObject());
+            var partition = partitions.First().Trim();
+            return DspdmSave(JsonNode.Parse(body!)!.AsObject(), DspdmTenantMap.TryGetValue(partition, out var mapped) ? mapped : partition);
         }
 
         if (rest.StartsWith("/delete/", StringComparison.Ordinal) && method == "DELETE")
@@ -260,7 +297,7 @@ public sealed partial class FakeOsduPlatform
         return DspdmAnswer(HttpStatusCode.OK, 1, "SUCCESS", [], new JsonObject { [name] = new JsonObject { ["totalRecords"] = filtered.Count, ["list"] = new JsonArray(selected) } });
     }
 
-    private HttpResponseMessage DspdmSave(JsonObject request)
+    private HttpResponseMessage DspdmSave(JsonObject request, string tenant)
     {
         var call = ++_dspdmSaveCalls;
         var data = new JsonObject();
@@ -346,7 +383,7 @@ public sealed partial class FakeOsduPlatform
                         }
                     }
 
-                    if (DspdmTaken(business, table, sent, null) is { } taken)
+                    if (DspdmTaken(business, table, sent, null, tenant) is { } taken)
                     {
                         return DspdmFailure(HttpStatusCode.Conflict, -1, $"Cannot perform save operation on business object '{business.Name}'. Value '{taken}' already exists");
                     }
@@ -362,6 +399,13 @@ public sealed partial class FakeOsduPlatform
 
                     var newId = ++business.Sequence;
                     row[pk] = newId;
+
+                    // On PostgreSQL every insert is written under the request's tenant (AbstractDynamicDAOImplForInsert).
+                    if (business.Attributes.Any(a => a.Name == TenantColumn))
+                    {
+                        row[TenantColumn] = tenant;
+                    }
+
                     row["ROW_CREATED_BY"] = "fake-user";
                     row["ROW_CREATED_DATE"] = Stamp(_dspdmClock);
                     table[newId] = row;
@@ -402,7 +446,7 @@ public sealed partial class FakeOsduPlatform
                     }
                 }
 
-                if (DspdmTaken(business, table, next, id) is { } clash)
+                if (DspdmTaken(business, table, next, id, tenant) is { } clash)
                 {
                     return DspdmFailure(HttpStatusCode.Conflict, -1, $"Cannot perform update operation on business object '{business.Name}'. Value '{clash}' already exists");
                 }
@@ -493,22 +537,38 @@ public sealed partial class FakeOsduPlatform
         return DspdmAnswer(HttpStatusCode.OK, 1, "SUCCESS", ["1 record(s) deleted successfully."], new JsonObject());
     }
 
-    /// <summary>The value of another row that already holds the unique key a row gives, or null.</summary>
-    private static string? DspdmTaken(FakeDspdmObject business, SortedDictionary<long, JsonObject> table, JsonObject row, long? self)
+    /// <summary>The attribute a multi-tenant DSPDM keeps a row's tenant in.</summary>
+    private const string TenantColumn = "TENANT_ID";
+
+    /// <summary>
+    /// The value of another row that already holds the unique key a row gives, or null. A constraint that names the tenant is
+    /// checked on its other attributes within the request's tenant and against rows of no tenant
+    /// (<c>AbstractDynamicDAOImpl.verifyCompositeUniqueConstraints</c>, which reads them in that tenant, then without it).
+    /// </summary>
+    private static string? DspdmTaken(FakeDspdmObject business, SortedDictionary<long, JsonObject> table, JsonObject row, long? self, string tenant)
     {
         foreach (var (_, members) in business.Constraints)
         {
-            if (members.Any(m => row[m] is null))
+            var own = members.Where(m => m != TenantColumn).ToList();
+            var tenanted = own.Count != members.Count;
+            if (own.Any(m => row[m] is null))
             {
                 continue;
             }
 
             foreach (var (id, other) in table)
             {
-                if (id != self && members.All(m => other[m]?.ToJsonString() == row[m]!.ToJsonString()))
+                if (id == self || !own.All(m => other[m]?.ToJsonString() == row[m]!.ToJsonString()))
                 {
-                    return string.Join(", ", members.Select(m => row[m]!.ToJsonString()));
+                    continue;
                 }
+
+                if (tenanted && other[TenantColumn] is JsonValue held && held.GetValue<string>() != tenant)
+                {
+                    continue;
+                }
+
+                return string.Join(", ", own.Select(m => row[m]!.ToJsonString()));
             }
         }
 

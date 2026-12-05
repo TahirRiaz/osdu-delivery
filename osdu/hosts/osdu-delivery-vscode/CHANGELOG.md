@@ -3,7 +3,7 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
-## [Unreleased]
+## [1.0.10]
 
 ### The explorer
 
@@ -43,6 +43,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **A dataset's mapping need not fill `DatasetProperties`.** `sqlflow check` and a run no longer refuse the mapping of a
   dataset kind on the `dataset` route, or of a workflow's dataset anchor, for leaving them out: the Dataset service fills
   them ([the preflight](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/preflight.md#the-preflight-gate)).
+
+### Writing documents
+
+- **A delivery flow's `target.dspdm` takes `tenant`.** The editor documents and checks the new key: the tenant a
+  multi-tenant DSPDM writes the flow's rows under, which the dspdm route now finds them in when a business object's unique
+  key names `TENANT_ID`
+  ([DSPDM](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/ddms-services.md#production-ddms-core-service-dspdm)).
 
 ### Security
 

@@ -438,7 +438,9 @@ Both name the datasets the earlier delivery registered `superseded` on a payload
 | `row` | `rows` | An insert, or a row an earlier try inserted and this one takes over: an intent at `save-begin`, locator the business object's kind and the key the save sent (none when the key is too long to record), before the save; then the primary key DSPDM drew. An update declares nothing. | Deleted for good (DSPDM keeps no deleted rows) by its primary key, or, when the insert's answer was lost, by the one row its key finds: `removed`; no row, `gone`; more than one, `kept`, none deleted. A row recorded with neither key nor locator is `kept` for an inventory of the business object. |
 
 The row is deleted even when newer work follows: that work finds the row by its key, does not know it as the record's,
-and would be held. An update leaves nothing to undo, since DSPDM keeps no versions.
+and would be held. An update leaves nothing to undo, since DSPDM keeps no versions. When the business object's key names
+its tenant, the row its key finds is looked for among the rows of the flow's tenant and of no tenant alone, so a row of
+another tenant with the same key is never deleted ([DSPDM](../flow/ddms-services.md#production-ddms-core-service-dspdm)).
 
 ## etp
 

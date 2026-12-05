@@ -149,6 +149,7 @@ public sealed class DspdmDocumentsTests
                 root: /api/dspdm/v1/
                 timezone: GMT+02:00
                 existingRows: update
+                tenant: ' dfs-dev '
                 businessObjects:
                   well: { name: Well Header, key: [uwi] }
                   well_test: {}
@@ -159,6 +160,7 @@ public sealed class DspdmDocumentsTests
         Assert.Equal("/api/dspdm/v1", dspdm.Root);
         Assert.Equal("GMT+02:00", dspdm.Timezone);
         Assert.Equal(DspdmExistingRows.Update, dspdm.ExistingRows);
+        Assert.Equal("dfs-dev", dspdm.Tenant);
         Assert.Equal("WELL HEADER", dspdm.For("well").Name);
         Assert.Equal(["UWI"], dspdm.For("well").Key);
         Assert.Null(dspdm.For("well_test").Name);
@@ -170,6 +172,7 @@ public sealed class DspdmDocumentsTests
         Assert.Null(defaults.Target.Dspdm.Root);
         Assert.Equal(DspdmTarget.DefaultTimeZone, defaults.Target.Dspdm.Timezone);
         Assert.Equal(DspdmExistingRows.Hold, defaults.Target.Dspdm.ExistingRows);
+        Assert.Null(defaults.Target.Dspdm.Tenant);
     }
 
     [Theory]
@@ -177,6 +180,8 @@ public sealed class DspdmDocumentsTests
     [InlineData("  dspdm: { timezone: GMT+15:00 }", "target.dspdm.timezone 'GMT+15:00' must be GMT+hh:mm or GMT-hh:mm")]
     [InlineData("  dspdm: { root: api/dspdm }", "target.dspdm.root 'api/dspdm' must be a path under the endpoint starting with '/', such as /api/dspdm/v1.")]
     [InlineData("  dspdm: { existingRows: merge }", "target.dspdm.existingRows")]
+    [InlineData("  dspdm: { tenant: '  ' }", "target.dspdm.tenant names the tenant DSPDM writes the rows under (TENANT_ID): one line of text up to 255 characters.")]
+    [InlineData("  dspdm: { tenant: '${env:TENANT}' }", "target.dspdm.tenant '${env:TENANT}' holds a reference; a tenant is a name DSPDM writes on every row, written as it is.")]
     [InlineData("  dspdm:\n    businessObjects:\n      'well test': {}", "target.dspdm.businessObjects names 'well test', which is not an entity type")]
     [InlineData("  dspdm:\n    businessObjects:\n      well: { name: 1WELL }", "target.dspdm.businessObjects.well.name '1WELL' is not a name DSPDM gives a business object")]
     [InlineData("  dspdm:\n    businessObjects:\n      well: { name: WELL }\n      wells: { name: well }", "target.dspdm.businessObjects.wells and target.dspdm.businessObjects.well are both rows of the business object 'WELL'.")]
