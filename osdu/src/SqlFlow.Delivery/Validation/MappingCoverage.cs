@@ -77,7 +77,12 @@ public static class MappingCoverage
     /// <param name="mapping">The mapping to judge.</param>
     /// <param name="schema">The template version it pins.</param>
     /// <param name="where">What the messages name the mapping by: its path in the repository, else its reference.</param>
-    public static IReadOnlyList<ValidationIssue> RequiredIssues(MappingDefinition mapping, SchemaSnapshot schema, string where)
+    /// <param name="routeFilled">
+    /// The record paths the flow's route fills when it sends a record (<see cref="RouteFilledPaths"/>), which the mapping
+    /// need not fill: a dataset's <c>DatasetProperties</c> on a route that registers it through the Dataset service. Null
+    /// when the mapping is judged without a flow, which holds it to every property the template requires.
+    /// </param>
+    public static IReadOnlyList<ValidationIssue> RequiredIssues(MappingDefinition mapping, SchemaSnapshot schema, string where, IReadOnlySet<string>? routeFilled = null)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(schema);
@@ -85,7 +90,13 @@ public static class MappingCoverage
         var issues = new List<ValidationIssue>();
         foreach (var required in schema.RequiredAt("data"))
         {
-            var target = TemplatePath.TextOf(RecordPathNotation.Append("data", required));
+            var path = RecordPathNotation.Append("data", required);
+            if (routeFilled is not null && routeFilled.Contains(path))
+            {
+                continue;
+            }
+
+            var target = TemplatePath.TextOf(path);
             var entry = mapping.Entries.FirstOrDefault(e => e.Target.Text == target);
             if (entry is not null)
             {

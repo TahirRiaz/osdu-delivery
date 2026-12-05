@@ -3,7 +3,6 @@ using SqlFlow.Delivery.Engine.Protocols;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Model;
-using SqlFlow.Delivery.Protocols;
 using SqlFlow.Delivery.Snapshots;
 using SqlFlow.Delivery.Validation;
 
@@ -181,33 +180,16 @@ public sealed class ValidationGate
 
     /// <summary>
     /// The property paths of <paramref name="document"/> the flow's route fills or replaces when it sends it, which the gate
-    /// does not judge as rendered: the dataset list of a route that registers files or datasets (the File service mints those
-    /// ids), the dataset properties the Dataset service fills, the data keys an update carries forward from the version OSDU
-    /// holds, and the bulk link a DDMS manages.
+    /// does not judge as rendered: what the route fills of every record (<see cref="RouteFilledPaths"/>: the dataset list of a
+    /// route that registers files or datasets, the dataset properties the Dataset service fills, the bulk link a DDMS manages),
+    /// and the data keys an update carries forward from the version OSDU holds.
     /// </summary>
     public static IReadOnlySet<string> RouteFilled(FlowDefinition flow, JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(flow);
         ArgumentNullException.ThrowIfNull(document);
-        var options = flow.Target.ProtocolOptions;
-        var filled = new HashSet<string>(StringComparer.Ordinal);
-        switch (flow.Target.Protocol)
-        {
-            case DeliveryProtocol.File or DeliveryProtocol.Manifest or DeliveryProtocol.FileAndDdms or DeliveryProtocol.ManifestAndDdms or DeliveryProtocol.Workflow:
-                filled.Add($"data.{options.DatasetsProperty}");
-                break;
-            case DeliveryProtocol.Dataset:
-                filled.Add($"data.{options.DatasetsProperty}");
-                filled.Add("data.DatasetProperties");
-                break;
-        }
-
-        if (DeliveryProtocols.ReachesDdms(flow.Target.Protocol))
-        {
-            filled.Add("data.ExtensionProperties.wdms");
-        }
-
-        foreach (var key in OwnedContent.PreservedKeys(options, document))
+        var filled = new HashSet<string>(RouteFilledPaths.Of(flow), StringComparer.Ordinal);
+        foreach (var key in OwnedContent.PreservedKeys(flow.Target.ProtocolOptions, document))
         {
             filled.Add($"data.{key}");
         }

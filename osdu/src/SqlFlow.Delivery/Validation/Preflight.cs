@@ -32,13 +32,18 @@ public static partial class Preflight
     /// The mapping's searches resolved against the schemas they pin. A mapping that declares searches is checked only
     /// with them, since without them nothing says whether its lookups can be asked at all.
     /// </param>
+    /// <param name="routeFilled">
+    /// What the flow's route fills of every record it sends (<see cref="RouteFilledPaths.Of"/>), which the mapping need not
+    /// fill even where the template requires it; null when the mapping is checked without a flow.
+    /// </param>
     public static IReadOnlyList<ValidationIssue> Check(
         MappingDefinition mapping,
         SchemaSnapshot schema,
         ReferenceSnapshot references,
         RenderContext context,
         IReadOnlyDictionary<string, IReadOnlySet<string>>? sourceColumns,
-        ResolvedSearches? searches = null)
+        ResolvedSearches? searches = null,
+        IReadOnlySet<string>? routeFilled = null)
     {
         ArgumentNullException.ThrowIfNull(mapping);
         ArgumentNullException.ThrowIfNull(schema);
@@ -83,7 +88,7 @@ public static partial class Preflight
         MappingRenderer renderer;
         try
         {
-            renderer = new MappingRenderer(mapping, schema, references, context, searches);
+            renderer = new MappingRenderer(mapping, schema, references, context, searches, search: null, routeFilled);
         }
         catch (FlowValidationException ex)
         {
@@ -99,10 +104,12 @@ public static partial class Preflight
 
         // 5. Every property the schema requires has an entry that is allowed to be empty only if the schema allows it. The
         //    rule is MappingCoverage's, so the gate and the view of what a mapping covers judge a required property alike. A
-        //    fragment adds paths to a record the flow's own mapping renders whole, which is the one held to them.
+        //    fragment adds paths to a record the flow's own mapping renders whole, which is the one held to them. What the
+        //    flow's route fills when it sends the record (a dataset's DatasetProperties on the dataset route) is not asked of
+        //    the mapping.
         if (!mapping.Fragment)
         {
-            issues.AddRange(MappingCoverage.RequiredIssues(mapping, schema, where));
+            issues.AddRange(MappingCoverage.RequiredIssues(mapping, schema, where, routeFilled));
         }
 
         // 6. Every dataset column and child dataset exists in the flow's source tables.

@@ -3611,6 +3611,8 @@
         "osdu/src/SqlFlow.Delivery/Documents/FlowMapper.Checks.cs",
         "osdu/src/SqlFlow.Delivery/Validation/Preflight.cs",
         "osdu/src/SqlFlow.Delivery/Validation/MappingCoverage.cs",
+        "osdu/src/SqlFlow.Delivery/Validation/RouteFilledPaths.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/MappingRenderer.cs",
         "osdu/src/SqlFlow.Delivery/Validation/RecordValidator.cs",
         "osdu/src/SqlFlow.Delivery/Validation/ValidationVerdict.cs",
         "osdu/src/SqlFlow.Delivery/Validation/SchemaWalk.cs",

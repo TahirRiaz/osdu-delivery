@@ -288,7 +288,8 @@ The files and the record go through the Dataset service (dataset v1, storage v2)
    leaves out fails its record for the try.
 
 A change to a dataset record alone is written through storage with the `DatasetProperties` OSDU holds, since a
-registration would copy the staging area again. The four Dataset service paths are `datasetInstructionsPath`,
+registration would copy the staging area again. The route fills `DatasetProperties`, so the mapping of a dataset kind
+need not, although the template requires it ([the preflight](../concepts/preflight.md#the-preflight-gate)). The four Dataset service paths are `datasetInstructionsPath`,
 `datasetRegisterPath`, `datasetRetrievalPath` and `datasetSoftDeletePath`, each a path or an absolute URL. The signed
 location is a credential: a retry reuses it only when every upload of the earlier try completed.
 
@@ -419,7 +420,7 @@ target:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `anchor` | `dataset` with files, else `storage` | How the record is written first. `dataset` without files is refused. |
+| `anchor` | `dataset` with files, else `storage` | How the record is written first. `dataset` without files is refused. A dataset anchor's `DatasetProperties` are the Dataset service's to fill, so its mapping need not fill them. |
 | `anchorTag` | none | A tag key (a letter, then letters, digits and `_`, at most 64 characters) written on the record; `{anchorTag}` in a template is its value. |
 | `runWhen` | `changed` | `changed` (the delivery writes the record or an input), `created` (a new record only) or `requested` (only a redelivery naming `workflow`). |
 | `inputs.<name>` | none | Up to 8 payload sets (`root`, `locationColumn`, `pattern`, `hashColumn`, `chunkCountColumn`) registered as one dataset per file or one collection, with `datasetKind` (default `osdu:wks:dataset--File.Generic:1.0.0`) and `optional`. A name is a letter, then letters, digits, `_` and `-`, at most 32 characters, and not `files` or `bulk`. |
