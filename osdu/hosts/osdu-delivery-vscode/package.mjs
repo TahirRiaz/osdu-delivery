@@ -48,7 +48,8 @@ if (programsOnly && skipPrograms) {
 
 const manifest = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
 const changelog = readFileSync(join(here, 'CHANGELOG.md'), 'utf8');
-if (!new RegExp(`^## \\[${manifest.version.replace(/\./g, '\\.')}\\]`, 'm').test(changelog)) {
+// The version's own heading, compared as text: a version is never read as a pattern.
+if (!changelog.split(/\r?\n/).some((line) => line.startsWith(`## [${manifest.version}]`))) {
     throw new Error(`[package] CHANGELOG.md has no '## [${manifest.version}]' entry. The Marketplace shows it as the release notes, and a published version cannot be given notes afterwards: add them first.`);
 }
 
