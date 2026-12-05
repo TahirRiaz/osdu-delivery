@@ -86,6 +86,13 @@ updates:
       - dependency-name: OpenTelemetry.Exporter.OpenTelemetryProtocol
       - dependency-name: OpenTelemetry.Exporter.Console
       - dependency-name: Azure.Monitor.OpenTelemetry.Exporter
+    # OpenTelemetry 1.21 has no net8.0 or net9.0 build, so on net9.0 it takes its netstandard2.0 one, which asks for
+    # Microsoft.Extensions 11.0.0; those packages do not support net9.0 and the build fails. It comes with the move to
+    # .NET 10, which removes this rule.
+    ignore:
+      - dependency-name: "OpenTelemetry.*"
+        versions:
+          - ">= 1.21.0"
     groups:
       telemetry:
         patterns:
