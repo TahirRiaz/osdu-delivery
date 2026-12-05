@@ -25,6 +25,7 @@ related:
   - delivery-concept-ledger
   - delivery-guide-deployment
   - delivery-guide-mcp
+  - delivery-concept-user-rights
   - cli-auth
 sourceRefs:
   - osdu/src/SqlFlow.Delivery.ControlPlane/DeliveryControlPlaneModule.cs
@@ -81,6 +82,15 @@ away, **the gate is who can sign in**. With Entra sign-on, the bundled Bicep (`e
 signs in until a group (`azureAdAllowedGroupObjectId`) or a user is assigned to the role. A first Entra sign-in is
 provisioned with `ControlPlane:AzureAd:DefaultRole` (`azureAdDefaultRole` in the Bicep, `viewer` by default), which decides only whether the account reaches the `admin`
 routes and user administration.
+
+## Reading OSDU with your own rights
+
+By default the GUI reads OSDU with each partition's own client, so a signed-in person sees everything that client may
+read. With `Osdu:UserRights:Enabled` on, what a person reads of OSDU in the GUI (the explorer, its builders' previews, a
+record page's view of the record in OSDU) is read with a token Microsoft Entra gives the GUI for that person, checked to
+be theirs, and their own entitlements decide what they see; writes, operator actions, runs and schedules keep the
+client. A local account, a page in the VS Code extension, the command line and the assistants have no such token and are
+refused those reads ([reading OSDU with your own rights](user-rights.md)).
 
 ## Nodes, assistants and automation
 

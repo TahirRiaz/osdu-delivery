@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "18265657592105581606"
+      "templateHash": "3719605463503542568"
     }
   },
   "definitions": {
@@ -430,6 +430,57 @@
       "additionalProperties": false,
       "metadata": {
         "description": "One environment of the estate, which the GUI's title bar names and opens."
+      }
+    },
+    "osduUserRightsOptions": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "bool",
+          "nullable": true,
+          "metadata": {
+            "description": "Turns the reads with each person's own rights on, in the control plane (Osdu__UserRights__Enabled). It needs Microsoft sign-in, the permission below on the registration people sign in with, consent to it, and each person a member of the partition's entitlement groups. Off by default."
+          }
+        },
+        "delegatedPermission": {
+          "type": "bool",
+          "nullable": true,
+          "metadata": {
+            "description": "Lists the platform's delegated scope on the registration this template provisions (provisionEntraApp), so Entra can issue the token. It can be deployed, and consented to, before enabled is turned on. An externally managed registration is given the permission by whoever manages it."
+          }
+        },
+        "apiApplicationId": {
+          "type": "string",
+          "nullable": true,
+          "metadata": {
+            "description": "The platform's resource application: Microsoft's Azure Data Manager for Energy application by default (bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc), which owns https://energy.azure.com."
+          }
+        },
+        "scopeName": {
+          "type": "string",
+          "nullable": true,
+          "metadata": {
+            "description": "Its delegated scope: access_as_user on ADME's, by default."
+          }
+        },
+        "scopeId": {
+          "type": "string",
+          "nullable": true,
+          "metadata": {
+            "description": "The scope's id; empty reads it from the application's service principal in this tenant (Application.Read.All for the deploying principal)."
+          }
+        },
+        "grantAdminConsent": {
+          "type": "bool",
+          "nullable": true,
+          "metadata": {
+            "description": "Grants the tenant-wide consent in this deployment (DelegatedPermissionGrant.ReadWrite.All); off leaves it to an administrator, as the osduUserRightsConsentReminder output says."
+          }
+        }
+      },
+      "additionalProperties": false,
+      "metadata": {
+        "description": "Reads of OSDU with each person's own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md)."
       }
     },
     "environmentsOptions": {
@@ -872,6 +923,13 @@
         "description": "Role a first-time SSO user is provisioned with (least privilege by default; an admin raises it afterwards in the GUI)."
       }
     },
+    "osduUserRights": {
+      "$ref": "#/definitions/osduUserRightsOptions",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Reads of OSDU with each person's own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md): what a person reads of OSDU in the GUI (the explorer, its builders' previews, a record page's view of the record in OSDU) is read with a token Microsoft Entra gives the GUI for them, so they see what their own ADME entitlements let them see; writes, operator actions, runs and schedules keep each partition's client. { enabled, delegatedPermission, apiApplicationId, scopeName, scopeId, grantAdminConsent }: list the permission (delegatedPermission) and have it consented to first, then turn the reads on (enabled). Off by default; nothing changes while it is."
+      }
+    },
     "osduPartitions": {
       "type": "array",
       "items": {
@@ -1187,6 +1245,10 @@
     "environmentsOverDescribed": "[map(filter(variables('environmentLinks'), lambda('l', or(or(greater(length(coalesce(tryGet(lambdaVariables('l'), 'description'), '')), 400), contains(coalesce(tryGet(lambdaVariables('l'), 'description'), ''), '\n')), contains(coalesce(tryGet(lambdaVariables('l'), 'description'), ''), '\r')))), lambda('l', lambdaVariables('l').name))]",
     "environmentsChecked": "[if(equals(parameters('environments'), null()), null(), if(not(empty(variables('environmentsMisnamed'))), fail(format('An environment is named with letters, digits, underscore, hyphen and dot, starting with a letter or digit, at most 64 characters. Not so: {0}.', join(variables('environmentsMisnamed'), ', '))), if(greater(length(variables('environmentLinks')), 20), fail('environments.links lists at most 20 environments.'), if(not(empty(variables('environmentsListedTwice'))), fail(format('environments.links lists each environment once, ignoring case. Listed again: {0}.', join(variables('environmentsListedTwice'), ', '))), if(and(not(empty(variables('environmentLinks'))), not(contains(map(variables('environmentNames'), lambda('n', toLower(lambdaVariables('n')))), toLower(parameters('environments').current)))), fail(format('environments.current names this deployment''s environment, one of those environments.links lists ({0}).', join(variables('environmentNames'), ', '))), if(not(empty(variables('environmentsUnreachable'))), fail(format('An environment''s url is the http or https address of its GUI, at most 2000 characters, with no user name, password, query or fragment. Not so: {0}.', join(variables('environmentsUnreachable'), ', '))), if(not(empty(variables('environmentsOverDescribed'))), fail(format('An environment''s description is one line of at most 400 characters. Not so: {0}.', join(variables('environmentsOverDescribed'), ', '))), parameters('environments'))))))))]",
     "landingStorageChecked": "[if(equals(parameters('landingStorage'), null()), null(), if(not(__bicep.isContainerName(coalesce(tryGet(parameters('landingStorage'), 'container'), 'landing'))), fail('landingStorage.container is a container name: 3 to 63 lowercase letters, digits and hyphens.'), if(not(__bicep.isEnvironmentName(coalesce(tryGet(parameters('landingStorage'), 'referenceName'), 'LANDING_URL'))), fail('landingStorage.referenceName is named as a flow spells it in ${env:NAME}: a letter or underscore, then letters, digits and underscores, at most 64 characters.'), if(and(not(empty(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''))), if(equals(length(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/')), 9), not(__bicep.isStorageAccountPath(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/'))), true())), fail('landingStorage.existingAccountId is a storage account''s resource id: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<name>.'), parameters('landingStorage')))))]",
+    "userRightsEnabled": "[coalesce(tryGet(parameters('osduUserRights'), 'enabled'), false())]",
+    "userRightsPermission": "[coalesce(tryGet(parameters('osduUserRights'), 'delegatedPermission'), false())]",
+    "userRightsConsent": "[coalesce(tryGet(parameters('osduUserRights'), 'grantAdminConsent'), false())]",
+    "osduUserRightsChecked": "[if(and(variables('userRightsConsent'), not(variables('userRightsPermission'))), fail('osduUserRights.grantAdminConsent consents to the permission delegatedPermission lists, so it needs delegatedPermission on.'), if(and(variables('userRightsPermission'), not(parameters('provisionEntraApp'))), fail('osduUserRights.delegatedPermission lists the scope on the registration this template provisions, and provisionEntraApp is off: give the permission on your own registration instead.'), if(and(and(variables('userRightsEnabled'), not(parameters('provisionEntraApp'))), or(empty(parameters('azureAdAllowedTenantIds')), empty(parameters('azureAdClientId')))), fail('osduUserRights.enabled reads OSDU with each person''s own rights, which come from their Microsoft sign-in: turn provisionEntraApp on, or name an external registration with azureAdAllowedTenantIds and azureAdClientId.'), if(and(and(variables('userRightsEnabled'), parameters('provisionEntraApp')), not(variables('userRightsPermission'))), fail('osduUserRights.enabled needs the registration this template provisions to list the platform''s scope: turn osduUserRights.delegatedPermission on (and give consent) first.'), parameters('osduUserRights')))))]",
     "sqlAdminLoginChecked": "[if(and(equals(parameters('sqlAuthentication'), 'password'), empty(parameters('sqlAdminPassword'))), fail('sqlAdminPassword is required with sqlAuthentication password; set it, or use the default Entra authentication, where each app signs in as its own managed identity.'), parameters('sqlAdminLogin'))]",
     "catalogConnectionSecretName": "osdu-delivery-catalog-db",
     "jwtSigningKeySecretName": "osdu-delivery-jwt-signing-key",
@@ -1679,6 +1741,16 @@
           },
           "signInAudience": {
             "value": "[variables('entraSignInAudience')]"
+          },
+          "delegatedApiAppId": "[if(coalesce(tryGet(variables('osduUserRightsChecked'), 'delegatedPermission'), false()), createObject('value', coalesce(tryGet(parameters('osduUserRights'), 'apiApplicationId'), 'bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc')), createObject('value', ''))]",
+          "delegatedApiScopeName": {
+            "value": "[coalesce(tryGet(parameters('osduUserRights'), 'scopeName'), 'access_as_user')]"
+          },
+          "delegatedApiScopeId": {
+            "value": "[coalesce(tryGet(parameters('osduUserRights'), 'scopeId'), '')]"
+          },
+          "grantDelegatedApiConsent": {
+            "value": "[variables('userRightsConsent')]"
           }
         },
         "template": {
@@ -1689,7 +1761,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "8374530139573069571"
+              "templateHash": "13535824206962058135"
             }
           },
           "parameters": {
@@ -1730,12 +1802,42 @@
               "metadata": {
                 "description": "AzureADMyOrg (default) restricts sign-in to this app's home tenant. AzureADMultipleOrgs additionally allows any tenant that has consented to the app; the control plane's own AllowedTenantIds is the actual gate on which of those tenants are trusted."
               }
+            },
+            "delegatedApiAppId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "The application (client) id of an API the GUI asks Entra for a token for on the signed-in person's behalf, with their own rights (osdu/docs/reference/concepts/user-rights.md): the registration lists its delegated scope as a permission. Empty lists none. For Azure Data Manager for Energy, Microsoft's ADME resource application: bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc (https://energy.azure.com)."
+              }
+            },
+            "delegatedApiScopeName": {
+              "type": "string",
+              "defaultValue": "access_as_user",
+              "metadata": {
+                "description": "The delegated scope of delegatedApiAppId the registration asks for: access_as_user on ADME's."
+              }
+            },
+            "delegatedApiScopeId": {
+              "type": "string",
+              "defaultValue": "",
+              "metadata": {
+                "description": "The id of that scope; empty reads it from the API's service principal in this tenant, which needs the deploying principal to read service principals (Application.Read.All)."
+              }
+            },
+            "grantDelegatedApiConsent": {
+              "type": "bool",
+              "defaultValue": false,
+              "metadata": {
+                "description": "Grants the tenant-wide consent to that scope here (an oauth2PermissionGrant), which needs DelegatedPermissionGrant.ReadWrite.All. Off leaves it to an administrator's Grant admin consent: Entra issues no token for the scope until consent is given."
+              }
             }
           },
           "variables": {
             "appRoleId": "[guid(parameters('uniqueName'), 'SqlFlow.User')]",
             "microsoftGraphAppId": "00000003-0000-0000-c000-000000000000",
-            "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
+            "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d",
+            "delegatedApiOn": "[not(empty(parameters('delegatedApiAppId')))]",
+            "readDelegatedApi": "[and(variables('delegatedApiOn'), or(empty(parameters('delegatedApiScopeId')), parameters('grantDelegatedApiConsent')))]"
           },
           "imports": {
             "microsoftGraphV1": {
@@ -1744,6 +1846,15 @@
             }
           },
           "resources": {
+            "delegatedApi": {
+              "condition": "[variables('readDelegatedApi')]",
+              "existing": true,
+              "import": "microsoftGraphV1",
+              "type": "Microsoft.Graph/servicePrincipals@v1.0",
+              "properties": {
+                "appId": "[parameters('delegatedApiAppId')]"
+              }
+            },
             "application": {
               "import": "microsoftGraphV1",
               "type": "Microsoft.Graph/applications@v1.0",
@@ -1773,18 +1884,11 @@
                     "isEnabled": true
                   }
                 ],
-                "requiredResourceAccess": [
-                  {
-                    "resourceAppId": "[variables('microsoftGraphAppId')]",
-                    "resourceAccess": [
-                      {
-                        "id": "[variables('userReadScopeId')]",
-                        "type": "Scope"
-                      }
-                    ]
-                  }
-                ]
-              }
+                "requiredResourceAccess": "[concat(createArray(createObject('resourceAppId', variables('microsoftGraphAppId'), 'resourceAccess', createArray(createObject('id', variables('userReadScopeId'), 'type', 'Scope')))), if(variables('delegatedApiOn'), createArray(createObject('resourceAppId', parameters('delegatedApiAppId'), 'resourceAccess', createArray(createObject('id', if(not(variables('delegatedApiOn')), '', if(not(empty(parameters('delegatedApiScopeId'))), parameters('delegatedApiScopeId'), coalesce(first(filter(reference('delegatedApi').oauth2PermissionScopes, lambda('scope', equals(lambdaVariables('scope').value, parameters('delegatedApiScopeName'))))), fail(format('The API''s service principal in this tenant lists no delegated scope named {0}, so there is no permission to ask for: check delegatedApiScopeName, or give the scope''s id as delegatedApiScopeId.', parameters('delegatedApiScopeName')))).id)), 'type', 'Scope')))), createArray()))]"
+              },
+              "dependsOn": [
+                "delegatedApi"
+              ]
             },
             "servicePrincipal": {
               "import": "microsoftGraphV1",
@@ -1800,6 +1904,21 @@
               },
               "dependsOn": [
                 "application"
+              ]
+            },
+            "delegatedApiConsent": {
+              "condition": "[and(variables('delegatedApiOn'), parameters('grantDelegatedApiConsent'))]",
+              "import": "microsoftGraphV1",
+              "type": "Microsoft.Graph/oauth2PermissionGrants@v1.0",
+              "properties": {
+                "clientId": "[reference('servicePrincipal').id]",
+                "consentType": "AllPrincipals",
+                "resourceId": "[reference('delegatedApi').id]",
+                "scope": "[parameters('delegatedApiScopeName')]"
+              },
+              "dependsOn": [
+                "delegatedApi",
+                "servicePrincipal"
               ]
             },
             "groupAssignment": {
@@ -1837,6 +1956,13 @@
                 "description": "Value of the app role that gates sign-in; appears in the token roles claim for assigned users."
               },
               "value": "SqlFlow.User"
+            },
+            "delegatedApiConsentReminder": {
+              "type": "string",
+              "metadata": {
+                "description": "What is left to do for the delegated API's permission to work: an administrator's consent, unless it was granted here. Empty when no API is listed or consent was granted."
+              },
+              "value": "[if(and(variables('delegatedApiOn'), not(parameters('grantDelegatedApiConsent'))), format('The registration lists {0} of the API {1}, and Entra issues no token for it until consent is given: an Entra administrator opens App registrations, {2}, API permissions, and uses Grant admin consent.', parameters('delegatedApiScopeName'), parameters('delegatedApiAppId'), parameters('displayName')), '')]"
             }
           }
         }
@@ -1921,7 +2047,7 @@
             "value": "[parameters('privateNetworks')]"
           },
           "settings": {
-            "value": "[union(variables('osduPartitionSettings'), variables('propertySettings'), variables('repositorySettings'), reduce(map(items(variables('externalTriggersChecked')), lambda('t', union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__RepoSource', lambdaVariables('t').key), lambdaVariables('t').value.repository, format('ControlPlane__Bootstrap__ExternalTriggers__{0}__AllSchedules', lambdaVariables('t').key), string(coalesce(tryGet(lambdaVariables('t').value, 'allSchedules'), false()))), if(empty(coalesce(tryGet(lambdaVariables('t').value, 'description'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Description', lambdaVariables('t').key), coalesce(tryGet(lambdaVariables('t').value, 'description'), ''))), toObject(range(0, length(coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray()))), lambda('i', format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Schedules__{1}', lambdaVariables('t').key, lambdaVariables('i'))), lambda('i', coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray())[lambdaVariables('i')])), if(equals(tryGet(lambdaVariables('t').value, 'gitHub'), null()), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__KeyReference', lambdaVariables('t').key), __bicep.vaultReference(parameters('keyVaultName'), coalesce(tryGet(lambdaVariables('t').value, 'keySecretName'), ''))), union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Repository', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repository'), ''), format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Ref', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'ref'), format('refs/heads/{0}', coalesce(tryGet(parameters('repositories')[lambdaVariables('t').value.repository], 'branch'), 'main')))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__RepositoryId', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Workflow', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Environment', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')))))))), createObject('ControlPlane__ExternalTriggers__GitHub__Audience', format('https://{0}.{1}', parameters('controlPlaneName'), reference('managedEnvironment').defaultDomain)), lambda('settings', 'trigger', union(lambdaVariables('settings'), lambdaVariables('trigger')))), variables('environmentSettings'), createObject('ControlPlane__Bootstrap__NodeTokenReference', __bicep.vaultReference(parameters('keyVaultName'), variables('nodeTokenSecretName'))))]"
+            "value": "[union(variables('osduPartitionSettings'), variables('propertySettings'), variables('repositorySettings'), reduce(map(items(variables('externalTriggersChecked')), lambda('t', union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__RepoSource', lambdaVariables('t').key), lambdaVariables('t').value.repository, format('ControlPlane__Bootstrap__ExternalTriggers__{0}__AllSchedules', lambdaVariables('t').key), string(coalesce(tryGet(lambdaVariables('t').value, 'allSchedules'), false()))), if(empty(coalesce(tryGet(lambdaVariables('t').value, 'description'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Description', lambdaVariables('t').key), coalesce(tryGet(lambdaVariables('t').value, 'description'), ''))), toObject(range(0, length(coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray()))), lambda('i', format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Schedules__{1}', lambdaVariables('t').key, lambdaVariables('i'))), lambda('i', coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray())[lambdaVariables('i')])), if(equals(tryGet(lambdaVariables('t').value, 'gitHub'), null()), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__KeyReference', lambdaVariables('t').key), __bicep.vaultReference(parameters('keyVaultName'), coalesce(tryGet(lambdaVariables('t').value, 'keySecretName'), ''))), union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Repository', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repository'), ''), format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Ref', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'ref'), format('refs/heads/{0}', coalesce(tryGet(parameters('repositories')[lambdaVariables('t').value.repository], 'branch'), 'main')))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__RepositoryId', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Workflow', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Environment', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')))))))), createObject('ControlPlane__ExternalTriggers__GitHub__Audience', format('https://{0}.{1}', parameters('controlPlaneName'), reference('managedEnvironment').defaultDomain)), lambda('settings', 'trigger', union(lambdaVariables('settings'), lambdaVariables('trigger')))), variables('environmentSettings'), createObject('ControlPlane__Bootstrap__NodeTokenReference', __bicep.vaultReference(parameters('keyVaultName'), variables('nodeTokenSecretName'))), if(coalesce(tryGet(variables('osduUserRightsChecked'), 'enabled'), false()), createObject('Osdu__UserRights__Enabled', 'true'), createObject()))]"
           },
           "tags": {
             "value": "[parameters('tags')]"
@@ -3686,6 +3812,13 @@
         "description": "The GUI origin registered as the SPA redirect URI. When provisionEntraApp is on this template already set it on the registration; in external mode add it yourself (Single-page application platform). Empty when SSO is off."
       },
       "value": "[if(empty(if(parameters('provisionEntraApp'), reference('entraApp').outputs.clientId.value, parameters('azureAdClientId'))), '', reference('gui').outputs.guiUrl.value)]"
+    },
+    "osduUserRightsConsentReminder": {
+      "type": "string",
+      "metadata": {
+        "description": "Next step for reads of OSDU with each person's own rights (osduUserRights): the consent the registration's permission needs, unless it was granted here. Empty otherwise."
+      },
+      "value": "[if(and(parameters('provisionEntraApp'), variables('userRightsPermission')), reference('entraApp').outputs.delegatedApiConsentReminder.value, '')]"
     },
     "entraAssignmentReminder": {
       "type": "string",

@@ -71,6 +71,14 @@ ai_context_enabled    = false
 # Who may sign in: members of this group (assignment is required).
 azure_ad_allowed_group_object_id = "<security group object id>"
 
+# Reads of OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md): list ADME's scope on the
+# registration and have it consented to first, then turn the reads on. Off by default.
+# osdu_user_rights = {
+#   delegated_permission = true    # lists ADME's access_as_user on the registration people sign in with
+#   grant_admin_consent  = false   # true grants the consent here (DelegatedPermissionGrant.ReadWrite.All)
+#   enabled              = false   # true once consent is given and people are in the partition's entitlement groups
+# }
+
 # The OSDU partitions this deployment delivers to: at least one, and with several, exactly one default. The control
 # plane registers them when it starts, with the values their runs resolve. Each client secret is put in the vault by
 # hand as osdu-<data-partition-id>-client-secret, or client_secret_name names the secret that holds it.

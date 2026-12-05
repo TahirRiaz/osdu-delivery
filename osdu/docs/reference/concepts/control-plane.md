@@ -190,6 +190,7 @@ with a message naming it, for example
 | `Osdu:CacheRollout:PollSeconds` | `60` | Seconds between ticks; positive. |
 | `Osdu:CacheWarmup:Enabled` | `true` | `false` leaves each cache version to be read by the first render that needs it. |
 | `Osdu:CacheWarmup:PollSeconds` | `60` | Seconds between the looks for a newer current version, 5 to 3600; each look is one query. |
+| `Osdu:UserRights:Enabled` | `false` | A person's reads of OSDU in the GUI are made with their own Microsoft Entra token rather than the partition's client ([reading OSDU with your own rights](user-rights.md)); refused at start where nobody signs in with Microsoft. |
 | `Osdu:TargetProbe:Enabled` | `false` | Each pass costs a token exchange and a live request per interface. |
 | `Osdu:TargetProbe:IntervalMinutes` | `15` | 5 to 1440. |
 | `Osdu:TargetProbe:MaxPerPass` | `200` | Interfaces probed in one pass, 1 to 1000. |

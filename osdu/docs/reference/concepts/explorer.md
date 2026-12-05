@@ -34,6 +34,7 @@ related:
   - delivery-flow-inventory
   - delivery-flow-inventory-selections
   - delivery-concept-partitions
+  - delivery-concept-user-rights
 sourceRefs:
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.cs
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.Validate.cs
@@ -141,6 +142,12 @@ When the connection can be made, a green badge with the partition's name stands 
 **Read live from OSDU**, names the platform it reaches: the base URL as scheme, host, port and path, without the
 credentials, query or fragment a URL can carry, or a configured reference (such as `${keyvault:...}`) as written, since
 that is resolved only when a read needs it.
+
+Where the deployment reads OSDU with each person's own rights (`Osdu:UserRights:Enabled`), every read the explorer and
+its builders make is made with a token Microsoft gives the GUI for the person, in place of the partition's client, so
+each person sees what their own entitlements let them see; the badge reads **your rights**, its tooltip says so, and the
+connection answers `userRights` with what the browser asks Microsoft for. The partition's schema listing is still read
+with the client ([reading OSDU with your own rights](user-rights.md)).
 
 The explorer reads:
 

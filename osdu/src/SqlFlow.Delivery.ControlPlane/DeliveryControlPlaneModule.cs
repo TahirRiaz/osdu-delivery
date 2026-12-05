@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using SqlFlow.Catalog.Modules;
 using SqlFlow.ControlPlane.Api;
 using SqlFlow.ControlPlane.Background;
@@ -52,6 +53,16 @@ public sealed class DeliveryControlPlaneModule : IControlPlaneModule
         var probe = services.AddOptions<TargetProbeOptions>(TargetProbeOptions.SectionName, options => options.Validate());
         var telemetry = services.AddOptions<TelemetryOptions>(TelemetryOptions.SectionName, options => options.Validate());
         services.AddOptions<ConfiguredPartitionsOptions>(ConfiguredPartitionsOptions.SectionName, options => options.Validate());
+
+        // A person's reads of OSDU with their own rights come from their Microsoft sign-in, so the switch is refused at start
+        // where the control plane signs no one in with Microsoft (osdu/docs/reference/concepts/user-rights.md).
+        var entra = services.Configuration.GetSection($"{ControlPlaneOptions.SectionName}:{nameof(ControlPlaneOptions.AzureAd)}").Get<AzureAdOptions>() ?? new AzureAdOptions();
+        var userRights = services.AddOptions<UserRightsOptions>(UserRightsOptions.SectionName, options => options.Validate(entra.IsEnabled));
+        services.Services.AddSingleton(provider => new Api.OsduUserRights(
+            userRights,
+            provider.GetRequiredService<IOptions<ControlPlaneOptions>>(),
+            provider.GetRequiredService<SqlFlow.Core.Secrets.ISecretResolver>(),
+            provider.GetRequiredService<TimeProvider>()));
 
         // The module's database: the osdu schema in the catalog's database, on the catalog's connection. Bootstrap migrates
         // it after the catalog, and readiness stays red until it verifies against this build.

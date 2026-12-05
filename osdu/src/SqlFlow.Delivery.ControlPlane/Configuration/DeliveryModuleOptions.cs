@@ -234,3 +234,32 @@ public sealed class ConfiguredPartitionOptions
     /// </summary>
     public Dictionary<string, string> Properties { get; set; } = new(StringComparer.Ordinal);
 }
+
+/// <summary>
+/// Reads of OSDU with each person's own rights (section <c>Osdu:UserRights</c>, osdu/docs/reference/concepts/user-rights.md):
+/// what a person reads of OSDU in the GUI (the explorer, its builders' previews, a record page's view of the record in
+/// OSDU and its check) is read with a token Microsoft Entra issues to that person, so they see what their own
+/// entitlements let them see. Writes, operator actions, runs and schedules keep each partition's service principal.
+/// <para>Off by default: it needs the deployment's app registration to hold the OSDU platform's delegated permission, with
+/// consent, and each person to be a member of the partition's entitlement groups. Without those, everyone reads nothing.</para>
+/// </summary>
+public sealed class UserRightsOptions
+{
+    /// <summary>The configuration section the control plane module binds this from.</summary>
+    public const string SectionName = "Osdu:UserRights";
+
+    /// <summary>Reads OSDU with each person's own rights. Off by default.</summary>
+    public bool Enabled { get; set; }
+
+    /// <param name="microsoftSignIn">Whether the control plane signs people in with Microsoft Entra (<c>ControlPlane:AzureAd</c>).</param>
+    /// <exception cref="InvalidOperationException">The switch is on where no person can have a Microsoft token; the message says what to set.</exception>
+    public void Validate(bool microsoftSignIn)
+    {
+        if (Enabled && !microsoftSignIn)
+        {
+            throw new InvalidOperationException(
+                $"{SectionName}:Enabled reads OSDU with each person's own rights, which come from their Microsoft Entra sign-in, and this control plane "
+                + $"signs no one in with Microsoft. Set ControlPlane:AzureAd:AllowedTenantIds and ControlPlane:AzureAd:ClientId, or leave {SectionName}:Enabled off.");
+        }
+    }
+}

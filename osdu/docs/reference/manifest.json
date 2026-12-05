@@ -1781,6 +1781,7 @@
         "delivery-concept-ledger",
         "delivery-guide-deployment",
         "delivery-guide-mcp",
+        "delivery-concept-user-rights",
         "cli-auth"
       ],
       "sourceRefs": [
@@ -2575,7 +2576,8 @@
         "delivery-flow-dimension",
         "delivery-flow-inventory",
         "delivery-flow-inventory-selections",
-        "delivery-concept-partitions"
+        "delivery-concept-partitions",
+        "delivery-concept-user-rights"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.cs",
@@ -4451,6 +4453,61 @@
         "osdu/gui/src/features/delivery/templateFormat.ts",
         "osdu/samples/welldb/templates/osdu_wks_work-product-component--WellLog_1.4.0.json",
         "osdu/samples/welldb/templates/osdu_wks_master-data--Wellbore_1.3.0.json"
+      ]
+    },
+    {
+      "id": "delivery-concept-user-rights",
+      "corpus": "reference",
+      "path": "concepts/user-rights.md",
+      "title": "Reading OSDU with your own rights: the explorer and a record's OSDU view as your entitlements allow",
+      "type": "concept",
+      "summary": "How a person's reads of OSDU in the GUI use their own Entra token instead of the partition's client, what to set up, and what each refusal means.",
+      "keywords": [
+        "user rights",
+        "own rights",
+        "own entitlements",
+        "personal token",
+        "delegated token",
+        "user token",
+        "adme user token",
+        "access_as_user",
+        "energy.azure.com",
+        "on behalf of",
+        "sign in to read osdu",
+        "X-Osdu-Authorization",
+        "Osdu:UserRights",
+        "osdu_user_rights",
+        "who sees what in the explorer",
+        "entitlements"
+      ],
+      "related": [
+        "delivery-concept-explorer",
+        "delivery-concept-authentication-and-identity",
+        "delivery-concept-partitions",
+        "delivery-concept-control-plane",
+        "delivery-guide-deployment",
+        "delivery-guide-vscode",
+        "concept-authentication-and-identity"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/OsduUserRights.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.UserRights.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DirectOperationRunner.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Configuration/DeliveryModuleOptions.cs",
+        "osdu/src/SqlFlow.Delivery/Http/OsduPersonToken.cs",
+        "osdu/src/SqlFlow.Delivery/Http/HttpRuntime.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/OsduHttpClient.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/Etp/EtpConnection.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/OsduPersonReads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/TargetClients.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/ExploreOperation.cs",
+        "osdu/gui/src/api/osduRights.ts",
+        "osdu/gui/src/api/osduRightsModel.ts",
+        "osdu/gui/src/features/delivery/OsduSignIn.tsx",
+        "osdu/deploy/terraform/variables.tf",
+        "osdu/deploy/terraform/modules/entra-app/main.tf",
+        "osdu/deploy/bicep/main.bicep",
+        "osdu/deploy/bicep/entra-app.bicep"
       ]
     },
     {
@@ -9258,6 +9315,7 @@
         "delivery-guide-writing-a-mapping",
         "delivery-concept-templates",
         "delivery-concept-authentication-and-identity",
+        "delivery-concept-user-rights",
         "delivery-wiki-0039-vscode-extension-is-an-mcp-client",
         "delivery-wiki-0060-vscode-shows-the-gui"
       ],
@@ -12402,7 +12460,9 @@
         "OSDU_URL",
         "client credentials"
       ],
-      "related": [],
+      "related": [
+        "delivery-wiki-0063-reads-with-each-persons-own-rights"
+      ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Operations/PartitionConnection.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Operations/ExploreOperation.cs",
@@ -13729,7 +13789,8 @@
       ],
       "related": [
         "delivery-wiki-0039-vscode-extension-is-an-mcp-client",
-        "delivery-wiki-0040-dry-run-of-a-mapping"
+        "delivery-wiki-0040-dry-run-of-a-mapping",
+        "delivery-wiki-0063-reads-with-each-persons-own-rights"
       ],
       "sourceRefs": [
         "sqlflow/gui/src/embed/protocol.ts",
@@ -13820,6 +13881,39 @@
         "osdu/src/SqlFlow.Delivery/Engine/Reversals/VersionWriteBack.cs",
         "osdu/src/SqlFlow.Delivery/Catalog/AccessRestrictionRegistry.cs",
         "osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.cs"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0063-reads-with-each-persons-own-rights",
+      "corpus": "wiki",
+      "path": "decisions/0063-reads-with-each-persons-own-rights.md",
+      "title": "Decision 0063: a person's reads of OSDU are made with their own Entra token, carried by the browser, behind a switch",
+      "type": "decision",
+      "summary": "Why the explorer and a record's OSDU view read with the person's own token from the GUI's Microsoft sign-in, and why not on-behalf-of or a filter.",
+      "keywords": [
+        "user rights",
+        "own rights",
+        "delegated token",
+        "on behalf of",
+        "adme user token",
+        "access_as_user",
+        "explorer integrity",
+        "entitlements",
+        "X-Osdu-Authorization"
+      ],
+      "related": [
+        "delivery-wiki-0020-explorer-partition-connection",
+        "delivery-wiki-0060-vscode-shows-the-gui"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/OsduUserRights.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DirectOperationRunner.cs",
+        "osdu/src/SqlFlow.Delivery/Http/HttpRuntime.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/OsduPersonReads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/TargetClients.cs",
+        "osdu/gui/src/api/osduRights.ts",
+        "sqlflow/gui/src/auth/entraAccess.ts",
+        "osdu/deploy/terraform/modules/entra-app/main.tf"
       ]
     },
     {

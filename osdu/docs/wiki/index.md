@@ -300,6 +300,10 @@ other packages adopt the same contract.
   why a record missing a value that decides who may read it is delivered under a registered restriction's ACL rather
   than held or given a new status, why the mark sits on the node beside `$required`, and why the ledger takes the access
   only from a try that sent the document.
+- [0063: a person's reads of OSDU are made with their own Entra token, carried by the browser, behind a switch](decisions/0063-reads-with-each-persons-own-rights.md):
+  why the explorer and a record's OSDU view read with the token the GUI's Microsoft sign-in gets for the person, checked
+  as theirs and never retried with the partition's client, and why on-behalf-of, filtering the client's answers and
+  ADME's own registration were rejected. Amends 0020.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

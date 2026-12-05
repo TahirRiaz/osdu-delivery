@@ -193,6 +193,33 @@ variable "azure_ad_default_role" {
   default     = "viewer"
 }
 
+variable "osdu_user_rights" {
+  description = <<-EOT
+    Reads of OSDU with each person's own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md): what a person reads of OSDU in the GUI (the explorer, its builders' previews, a record page's view of the record in OSDU) is read with a token Microsoft Entra gives the GUI for them, so they see what their own ADME entitlements let them see. Writes, operator actions, runs and schedules keep each partition's client. Off by default; nothing here changes while it is.
+      enabled              turns the reads with each person's own rights on, in the control plane (Osdu__UserRights__Enabled). It needs Microsoft sign-in, the permission below on the registration people sign in with, consent to it, and each person a member of the partition's entitlement groups.
+      delegated_permission lists the platform's delegated scope on the registration this configuration provisions (provision_entra_app), so Entra can issue the token. It can be applied, and consented to, before enabled is turned on. An externally managed registration is given the permission by whoever manages it.
+      api_application_id   the platform's resource application. The default is Microsoft's Azure Data Manager for Energy application, which owns https://energy.azure.com, the scope partitions name as https://energy.azure.com/.default.
+      scope_name           its delegated scope: access_as_user on ADME's.
+      scope_id             the scope's id; empty reads it from the application's service principal in this tenant, which needs the deploying identity to read service principals (Application.Read.All).
+      grant_admin_consent  grants the tenant-wide consent in this deployment, which needs DelegatedPermissionGrant.ReadWrite.All; off leaves it to an administrator (the osdu_user_rights_consent_reminder output says how).
+  EOT
+  type = object({
+    enabled              = optional(bool, false)
+    delegated_permission = optional(bool, false)
+    api_application_id   = optional(string, "bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc")
+    scope_name           = optional(string, "access_as_user")
+    scope_id             = optional(string, "")
+    grant_admin_consent  = optional(bool, false)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.osdu_user_rights.grant_admin_consent || var.osdu_user_rights.delegated_permission
+    error_message = "osdu_user_rights.grant_admin_consent consents to the permission delegated_permission lists, so it needs delegated_permission on."
+  }
+}
+
 # ------------------------------------------------------------------------------------------- flows and the fleet ---
 
 variable "osdu_partitions" {

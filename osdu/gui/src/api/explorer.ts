@@ -5,6 +5,7 @@
 
 import { get, post } from "@/api/client";
 import { flowPath, type DeliveryDimension, type DeliveryDimensionAttribute, type DeliveryDimensionYaml, type DeliveryFlowScope, type DeliveryOsduRead, type DimensionBlueprint } from "./delivery";
+import { expectOsduRights } from "./osduRights";
 import { guidanceOf, type AssertionAction, type AssertionStage, type ValidationGuidance, type ValidationVerdict } from "./validation";
 
 /**
@@ -17,6 +18,19 @@ export interface ExplorerConnection {
   /** The platform's base URL, without credentials or query; a configured reference as written. */
   endpoint: string | null;
   reason: string | null;
+  /**
+   * Where the deployment reads OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md): what the
+   * browser asks Microsoft for to read this partition, or why it cannot; null (or left out) when the partition's own
+   * client reads for everyone.
+   */
+  userRights?: ExplorerUserRights | null;
+}
+
+/** What the browser asks Microsoft for to read a partition with the person's own rights, or why it cannot. */
+export interface ExplorerUserRights {
+  scopes: string[];
+  authority: string | null;
+  unavailable: string | null;
 }
 
 /** How the platform indexes a property, which decides how a value of it is asked for. */
@@ -227,8 +241,16 @@ const partitionQuery = (partition: string | null) => (partition === null ? "" : 
 
 export const explorerApi = {
   /** How the partition is reached; the workbench's when none is named. */
-  connection: (partition: string | null) =>
-    get<ExplorerConnection>("/api/v1/delivery/explorer/connection", partition === null ? {} : { partition }),
+  connection: async (partition: string | null) => {
+    const connection = await get<ExplorerConnection>("/api/v1/delivery/explorer/connection", partition === null ? {} : { partition });
+    // Where reads are made with the person's own rights, the token is asked for now, so the first read already carries it.
+    const rights = connection.userRights;
+    if (rights !== null && rights !== undefined && rights.unavailable === null) {
+      expectOsduRights({ scopes: rights.scopes, authority: rights.authority });
+    }
+
+    return connection;
+  },
   /**
    * The count of the records a search finds, kind by kind, completed from the kinds the partition's Schema service lists;
    * `refresh` lists them again first.

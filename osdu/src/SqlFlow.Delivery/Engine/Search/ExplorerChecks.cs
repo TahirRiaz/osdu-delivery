@@ -522,7 +522,7 @@ public sealed class ExplorerChecks
             {
                 read = await new SchemaServiceReader(_client, _time).ReadAsync(kind, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !ct.IsCancellationRequested)
+            catch (Exception ex) when (ex is DeliveryException or HttpRequestException && !OsduPersonRefusedException.IsTokenRefusal(ex) && !ct.IsCancellationRequested)
             {
                 read = new SchemaServiceRead(null, [], [$"the Schema service could not be read: {HeaderRedaction.RedactMessage(ex.Message)}"]);
             }

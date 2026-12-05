@@ -8,7 +8,10 @@ export function ExplorerErrorText({ error, className }: { error: unknown; classN
   return <p className={cn("text-[12px] text-destructive", className)} data-testid="explorer-read-error">{failureText(error)}</p>;
 }
 
-/** A failed read in full, where there is room: the API's problem with its correlation id, or what failed on the way to it. */
+/**
+ * A failed read in full, where there is room: the API's problem with its correlation id, or what failed on the way to it.
+ * A read Microsoft's sign-in would settle offers it (ProblemView does).
+ */
 export function ExplorerProblem({ error }: { error: unknown }) {
   return isApiError(error)
     ? <ProblemView error={error} testId="explorer-problem" />

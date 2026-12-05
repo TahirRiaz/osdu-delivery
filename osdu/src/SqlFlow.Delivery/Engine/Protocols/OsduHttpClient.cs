@@ -174,8 +174,34 @@ public sealed class OsduHttpClient
     /// that into a hiccup instead of one failed attempt for every record that happened to be in flight; a 401 that
     /// survives the fresh token is a real authorisation failure and surfaces as one.
     /// </summary>
+    /// <remarks>
+    /// A stack made for a person (<see cref="HttpRuntime.Person"/>) sends the person's own token instead, and never anything
+    /// else: OSDU's 401 to it is <see cref="OsduPersonRefusal.Refused"/> and its 403 <see cref="OsduPersonRefusal.Forbidden"/>,
+    /// each with OSDU's own answer inside, since only the person can get a fresh token and only their entitlements decide
+    /// what they read.
+    /// </remarks>
     private async Task<HttpFetchResult> WithFreshAuthAsync(Func<AppliedAuth, Task<HttpFetchResult>> send, CancellationToken ct)
     {
+        if (_http.Person is { } person)
+        {
+            try
+            {
+                return await send(person.Header(_http.Time.GetUtcNow())).ConfigureAwait(false);
+            }
+            catch (OsduStatusException ex) when (ex.StatusCode == 401)
+            {
+                // OSDU answers 401 to a token it does not accept, and its search answers 401 as well to a person its
+                // entitlements do not let search: both are the person's refusal, said in OSDU's own words.
+                throw new OsduPersonRefusedException(
+                    OsduPersonRefusal.Refused, 401, $"OSDU refused your token (401): {ex.Message}", ex);
+            }
+            catch (OsduStatusException ex) when (ex.StatusCode == 403)
+            {
+                throw new OsduPersonRefusedException(
+                    OsduPersonRefusal.Forbidden, 403, $"Your own OSDU rights do not let you read this: {ex.Message}", ex);
+            }
+        }
+
         var auth = await _http.AuthResolver.ResolveAsync(_auth, _http.Auth, ct).ConfigureAwait(false);
         try
         {

@@ -185,9 +185,14 @@ public sealed class ExploreOperation : DeliveryOperation
     protected override Task<object> RunAsync(EngineContext context, FlowDefinition flow, ComputeTaskPayload payload, CancellationToken ct)
         => ExploreAsync(context, OsduReadTarget.Of(flow), payload, ct);
 
-    /// <summary>The read the payload names, through <paramref name="target"/>, answered with the connection and partition it was read through.</summary>
+    /// <summary>
+    /// The read the payload names, through <paramref name="target"/>, answered with the connection and partition it was read
+    /// through: with the person's own OSDU token where the control plane attached one to the payload
+    /// (<see cref="OsduPersonReads"/>), otherwise with the target's own credentials.
+    /// </summary>
     private async Task<object> ExploreAsync(EngineContext context, OsduReadTarget target, ComputeTaskPayload payload, CancellationToken ct)
     {
+        target = target with { Person = OsduPersonReads.Of(payload) };
         var action = payload.RequireArgument(ActionArgument);
         if (!Actions.Contains(action, StringComparer.Ordinal))
         {
@@ -340,10 +345,14 @@ public sealed class ExploreOperation : DeliveryOperation
         return ExplorerSchemaFile.Of(kind, listed, read);
     }
 
-    /// <summary>A connection to the target of the pass's own, held until the pass ends: the one the engine keeps for the target, or one of its own.</summary>
+    /// <summary>
+    /// A connection to the target of the pass's own, held until the pass ends: the one the engine keeps for the target, or one
+    /// of its own. Always with the target's own credentials, never a person's: the index the pass fills is the partition's,
+    /// kept for every reader after this one, and the pass outlives the read that started it.
+    /// </summary>
     private async Task<SchemaIndexConnection> SchemaConnectionAsync(EngineContext context, OsduReadTarget target, CancellationToken ct)
     {
-        var lease = await OpenAsync(context, target, ct).ConfigureAwait(false);
+        var lease = await OpenAsync(context, target with { Person = null }, ct).ConfigureAwait(false);
         try
         {
             return new SchemaIndexConnection(await lease.ClientAsync(ct).ConfigureAwait(false), lease);

@@ -7,13 +7,20 @@ import type { ComputeTask } from "@/api/types";
 import type { DeliveryTemplateDetail } from "../../api/delivery";
 import { CorrelationError } from "@/components/CorrelationError";
 import { RunStatusBadge } from "@/components/StatusBadge";
+import { OsduSignInAction } from "./OsduSignIn";
 import { TemplateHeader } from "./TemplateHeader";
 import { TemplateView } from "./TemplateView";
 
 /** A failed call, rendered the one way API failures render: the problem with its correlation id. */
 export function ProblemView({ error, testId }: { error: unknown; testId?: string }) {
   return isApiError(error)
-    ? <CorrelationError error={error} data-testid={testId} />
+    ? (
+      <div>
+        <CorrelationError error={error} data-testid={testId} />
+        {/* A read refused until the person signs in with Microsoft again offers the sign-in here, where it was refused. */}
+        <OsduSignInAction error={error} />
+      </div>
+    )
     : <p className="text-[13px] text-destructive" data-testid={testId}>{String(error)}</p>;
 }
 

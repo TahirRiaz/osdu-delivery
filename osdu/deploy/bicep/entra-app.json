@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "8374530139573069571"
+      "templateHash": "13535824206962058135"
     }
   },
   "parameters": {
@@ -47,12 +47,42 @@
       "metadata": {
         "description": "AzureADMyOrg (default) restricts sign-in to this app's home tenant. AzureADMultipleOrgs additionally allows any tenant that has consented to the app; the control plane's own AllowedTenantIds is the actual gate on which of those tenants are trusted."
       }
+    },
+    "delegatedApiAppId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The application (client) id of an API the GUI asks Entra for a token for on the signed-in person's behalf, with their own rights (osdu/docs/reference/concepts/user-rights.md): the registration lists its delegated scope as a permission. Empty lists none. For Azure Data Manager for Energy, Microsoft's ADME resource application: bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc (https://energy.azure.com)."
+      }
+    },
+    "delegatedApiScopeName": {
+      "type": "string",
+      "defaultValue": "access_as_user",
+      "metadata": {
+        "description": "The delegated scope of delegatedApiAppId the registration asks for: access_as_user on ADME's."
+      }
+    },
+    "delegatedApiScopeId": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The id of that scope; empty reads it from the API's service principal in this tenant, which needs the deploying principal to read service principals (Application.Read.All)."
+      }
+    },
+    "grantDelegatedApiConsent": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Grants the tenant-wide consent to that scope here (an oauth2PermissionGrant), which needs DelegatedPermissionGrant.ReadWrite.All. Off leaves it to an administrator's Grant admin consent: Entra issues no token for the scope until consent is given."
+      }
     }
   },
   "variables": {
     "appRoleId": "[guid(parameters('uniqueName'), 'SqlFlow.User')]",
     "microsoftGraphAppId": "00000003-0000-0000-c000-000000000000",
-    "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d"
+    "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d",
+    "delegatedApiOn": "[not(empty(parameters('delegatedApiAppId')))]",
+    "readDelegatedApi": "[and(variables('delegatedApiOn'), or(empty(parameters('delegatedApiScopeId')), parameters('grantDelegatedApiConsent')))]"
   },
   "imports": {
     "microsoftGraphV1": {
@@ -61,6 +91,15 @@
     }
   },
   "resources": {
+    "delegatedApi": {
+      "condition": "[variables('readDelegatedApi')]",
+      "existing": true,
+      "import": "microsoftGraphV1",
+      "type": "Microsoft.Graph/servicePrincipals@v1.0",
+      "properties": {
+        "appId": "[parameters('delegatedApiAppId')]"
+      }
+    },
     "application": {
       "import": "microsoftGraphV1",
       "type": "Microsoft.Graph/applications@v1.0",
@@ -90,18 +129,11 @@
             "isEnabled": true
           }
         ],
-        "requiredResourceAccess": [
-          {
-            "resourceAppId": "[variables('microsoftGraphAppId')]",
-            "resourceAccess": [
-              {
-                "id": "[variables('userReadScopeId')]",
-                "type": "Scope"
-              }
-            ]
-          }
-        ]
-      }
+        "requiredResourceAccess": "[concat(createArray(createObject('resourceAppId', variables('microsoftGraphAppId'), 'resourceAccess', createArray(createObject('id', variables('userReadScopeId'), 'type', 'Scope')))), if(variables('delegatedApiOn'), createArray(createObject('resourceAppId', parameters('delegatedApiAppId'), 'resourceAccess', createArray(createObject('id', if(not(variables('delegatedApiOn')), '', if(not(empty(parameters('delegatedApiScopeId'))), parameters('delegatedApiScopeId'), coalesce(first(filter(reference('delegatedApi').oauth2PermissionScopes, lambda('scope', equals(lambdaVariables('scope').value, parameters('delegatedApiScopeName'))))), fail(format('The API''s service principal in this tenant lists no delegated scope named {0}, so there is no permission to ask for: check delegatedApiScopeName, or give the scope''s id as delegatedApiScopeId.', parameters('delegatedApiScopeName')))).id)), 'type', 'Scope')))), createArray()))]"
+      },
+      "dependsOn": [
+        "delegatedApi"
+      ]
     },
     "servicePrincipal": {
       "import": "microsoftGraphV1",
@@ -117,6 +149,21 @@
       },
       "dependsOn": [
         "application"
+      ]
+    },
+    "delegatedApiConsent": {
+      "condition": "[and(variables('delegatedApiOn'), parameters('grantDelegatedApiConsent'))]",
+      "import": "microsoftGraphV1",
+      "type": "Microsoft.Graph/oauth2PermissionGrants@v1.0",
+      "properties": {
+        "clientId": "[reference('servicePrincipal').id]",
+        "consentType": "AllPrincipals",
+        "resourceId": "[reference('delegatedApi').id]",
+        "scope": "[parameters('delegatedApiScopeName')]"
+      },
+      "dependsOn": [
+        "delegatedApi",
+        "servicePrincipal"
       ]
     },
     "groupAssignment": {
@@ -154,6 +201,13 @@
         "description": "Value of the app role that gates sign-in; appears in the token roles claim for assigned users."
       },
       "value": "SqlFlow.User"
+    },
+    "delegatedApiConsentReminder": {
+      "type": "string",
+      "metadata": {
+        "description": "What is left to do for the delegated API's permission to work: an administrator's consent, unless it was granted here. Empty when no API is listed or consent was granted."
+      },
+      "value": "[if(and(variables('delegatedApiOn'), not(parameters('grantDelegatedApiConsent'))), format('The registration lists {0} of the API {1}, and Entra issues no token for it until consent is given: an Entra administrator opens App registrations, {2}, API permissions, and uses Grant admin consent.', parameters('delegatedApiScopeName'), parameters('delegatedApiAppId'), parameters('displayName')), '')]"
     }
   }
 }

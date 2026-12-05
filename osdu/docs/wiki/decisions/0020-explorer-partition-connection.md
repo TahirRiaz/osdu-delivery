@@ -26,11 +26,15 @@ sourceRefs:
   - osdu/deploy/bicep/main.bicep
   - osdu/src/SqlFlow.Delivery.Setup/DevSetupWizard.cs
   - osdu/tests/SqlFlow.Delivery.Tests/PartitionConnectionTests.cs
-updated: 2026-10-22
+related:
+  - delivery-wiki-0063-reads-with-each-persons-own-rights
+updated: 2026-12-05
 ---
 # 0020: The explorer reads a partition through the partition's own connection, never a flow's
 
-Status: proposed. Documented in [the explorer](../../reference/concepts/explorer.md#how-it-reaches-osdu) and
+Status: proposed, and amended by [decision 0063](0063-reads-with-each-persons-own-rights.md) on 2026-12-05: where a
+deployment reads OSDU with each person's own rights, a read through the partition's connection carries the person's token
+in place of its client. Documented in [the explorer](../../reference/concepts/explorer.md#how-it-reaches-osdu) and
 [partitions](../../reference/concepts/partitions.md#configured-partitions).
 
 ## Context

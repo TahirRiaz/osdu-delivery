@@ -873,3 +873,14 @@ the renderer, the worker, the ledger and the registry as changed for it.
 
 Added decision 0062 and a pattern catalog row; `delivery-flow-mapping-restricted-access` documents the keys, the ledger's
 columns and where what is missing is shown.
+
+## [2026-12-05] ingest | A person's reads of OSDU with their own rights, decision 0063
+
+Source: the owner's request that the explorer read with each person's own rights rather than the service user, only for
+reads, and whether the Azure sign-in could be reused while the registration cannot change yet; Microsoft's ADME samples
+on the shared `https://energy.azure.com` audience and its `access_as_user` scope; and the code as built for it.
+
+Added decision 0063 (amends 0020) and the reference page `delivery-concept-user-rights`; updated
+`delivery-concept-explorer`, `delivery-concept-authentication-and-identity`, `delivery-concept-control-plane`,
+`delivery-guide-deployment` and `delivery-guide-vscode`; SQLFlow's `concept-authentication-and-identity` documents the
+token a GUI module asks for.

@@ -46,6 +46,7 @@ related:
   - delivery-guide-writing-a-mapping
   - delivery-concept-templates
   - delivery-concept-authentication-and-identity
+  - delivery-concept-user-rights
   - delivery-wiki-0039-vscode-extension-is-an-mcp-client
   - delivery-wiki-0060-vscode-shows-the-gui
 sourceRefs:
@@ -229,6 +230,11 @@ security policy lets it connect to no address at all. Every call it makes to the
 extension, with the credential you signed in with, to the control plane you signed in to and nowhere else. So a page
 shows exactly what your account may see in the GUI, a record's content included, and nothing of it reaches an assistant:
 what [the MCP server](mcp.md#metadata-and-a--questions-query) tells a model is unchanged.
+
+Where the deployment reads OSDU with each person's own rights ([reading OSDU with your own rights](../concepts/user-rights.md)),
+a page here has no Microsoft sign-in of its own to ask for your OSDU token with: the explorer and a record's OSDU tab say
+so, and the title bar's **OSDU needs a browser** names the way. Open the page in a browser (the bar's button) to read OSDU
+there; every other page works as before.
 
 ## The assistant
 
