@@ -150,7 +150,9 @@ test('the package carries a readme and a change log, and every picture and page 
             assert.ok(existsSync(join(folder, step.media.markdown)), step.media.markdown);
         }
     }
-    assert.match(readFileSync(join(folder, 'CHANGELOG.md'), 'utf8'), new RegExp(`^## \\[${manifest.version.replace(/\./g, '\\.')}\\]`, 'm'));
+    const heading = `## [${manifest.version}]`;
+    const changelogLines = readFileSync(join(folder, 'CHANGELOG.md'), 'utf8').split(/\r?\n/);
+    assert.ok(changelogLines.some((line) => line.startsWith(heading)), `CHANGELOG.md has no '${heading}' line`);
 });
 
 // Publishing is a person's decision, taken per release. Nothing builds or publishes the extension on a push, a merge,
