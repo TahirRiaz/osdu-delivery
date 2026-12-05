@@ -1501,6 +1501,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A DSPDM whose rows are unique within a tenant takes the dspdm route's rows.** Every unique constraint of a
+  multi-tenant DSPDM names `TENANT_ID`, which DSPDM fills itself, so the route refused every row: it asked the row for the
+  key's tenant and refused a row that gave it. A key that names the tenant is now the constraint's other attributes within
+  the flow's tenant (`target.dspdm.tenant`, else its `data-partition-id`): a row of another tenant is never found, taken
+  over or deleted, a row of no tenant is never taken over, and a row DSPDM inserts under another tenant holds the record
+  naming the tenant to set
+  ([DSPDM](osdu/docs/reference/flow/ddms-services.md#production-ddms-core-service-dspdm)).
 - **A dataset's mapping need not fill `DatasetProperties`.** The preflight refused the mapping of a dataset kind (such as
   `dataset--File.Generic`) on the `dataset` route, and on a workflow anchored on a dataset, for leaving out the
   `DatasetProperties` its template requires, although the Dataset service registration fills them; a run that got past it

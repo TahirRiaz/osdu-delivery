@@ -314,6 +314,7 @@ target:
     root: /api/dspdm/v1
     timezone: GMT+00:00
     existingRows: hold
+    tenant: dfs-dev
     businessObjects:
       well_test: { name: WELL TEST, key: [UWI, TEST_NUM] }
 ```
@@ -324,7 +325,8 @@ target:
 | `timezone` | `GMT+00:00` | The zone every request names: `GMT+hh:mm` or `GMT-hh:mm`, from GMT-12:00 to GMT+14:00. |
 | `existingRows` | `hold` | A row holding a record's key that the record did not write: `hold` holds the record naming the row; `update` takes the row over. |
 | `businessObjects.<entity>.name` | the entity in upper case, `_` as a space | The business object the entity's rows are (`WELL TEST`). |
-| `businessObjects.<entity>.key` | its one unique constraint | The attributes a row is found again by; one of the business object's unique constraints. |
+| `businessObjects.<entity>.key` | its one unique constraint | The attributes a row is found again by; one of the business object's unique constraints. A constraint that names `TENANT_ID` may be named with it or without it. |
+| `tenant` | the flow's `data-partition-id` | The tenant DSPDM writes the rows under (`TENANT_ID`), which a record's row is found in. DSPDM takes it from each request's `data-partition-id` unless the deployment maps partitions to other tenants (its `partition_tenant_map_string`); set it to the mapped tenant then. |
 
 Before a run the route reads each business object's metadata from DSPDM and refuses one it cannot write (unknown,
 inactive, a metadata or equipment catalog table, a primary key that is not one whole number, no usable unique
@@ -333,6 +335,19 @@ are found in one read by their keys, then saved in one call (`POST {root}/save`,
 sent again row by row. A row's version is when DSPDM last changed it. Removal: everything deletes the row for good
 (`DELETE {root}/delete/{businessObject}/{id}`); the record and history scopes are refused, since DSPDM keeps no deleted
 rows and no versions. Probe: `GET {root}/health`, then a read of DSPDM's metadata.
+
+A multi-tenant DSPDM (on PostgreSQL) keeps each row's tenant in `TENANT_ID`, writes the request's tenant there on every
+insert, and names it in its unique constraints, so a key is unique within one tenant and against the rows of no tenant;
+its reads need not stop at the tenant. When the key names `TENANT_ID`, a row is found by the key's other attributes, and
+a record's row is looked for only among the rows of the flow's tenant (`tenant`) and the rows of no tenant:
+
+- A row of another tenant is never found, taken over or deleted, whatever key it holds.
+- A row gives no `TENANT_ID`; one that does is held (`its mapping fills TENANT_ID, which DSPDM fills with the tenant of the
+  request`), and a save never sends it.
+- A row of no tenant holding the key is read by every tenant, and DSPDM refuses the key in any of them: the record is held
+  naming the row, even under `existingRows: update`.
+- A row DSPDM inserts under another tenant than the flow's (the deployment maps the partition) holds the record, naming the
+  tenant to set as `tenant`, and the row is removed with the held try.
 
 ## Errors
 

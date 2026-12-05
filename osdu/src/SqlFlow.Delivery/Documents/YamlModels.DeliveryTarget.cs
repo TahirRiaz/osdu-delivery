@@ -104,6 +104,9 @@ internal sealed class DspdmYaml
 
     /// <summary>What happens to a row found by a record's key that the record did not write: hold (default) or update.</summary>
     public string? ExistingRows { get; set; }
+
+    /// <summary>The tenant DSPDM writes the rows under (TENANT_ID); left out, the flow's data-partition-id.</summary>
+    public string? Tenant { get; set; }
 }
 
 /// <summary>One business object under <c>target.dspdm.businessObjects</c>.</summary>

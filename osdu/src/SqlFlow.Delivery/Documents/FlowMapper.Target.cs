@@ -306,12 +306,30 @@ internal static partial class FlowMapper
             objects[entity] = new DspdmBusinessObject { Name = string.IsNullOrWhiteSpace(business.Name) ? null : name, Key = attributes };
         }
 
+        string? tenant = null;
+        if (declared.Tenant is not null)
+        {
+            tenant = declared.Tenant.Trim();
+            if (tenant.Length == 0 || tenant.Length > 255 || tenant.Any(char.IsControl))
+            {
+                throw new FlowValidationException(
+                    $"{source}: target.dspdm.tenant names the tenant DSPDM writes the rows under (TENANT_ID): one line of text up to 255 characters. Leave it out to take the flow's data-partition-id.");
+            }
+
+            if (tenant.Contains("${", StringComparison.Ordinal))
+            {
+                throw new FlowValidationException(
+                    $"{source}: target.dspdm.tenant '{tenant}' holds a reference; a tenant is a name DSPDM writes on every row, written as it is.");
+            }
+        }
+
         return new DspdmTarget
         {
             Root = MapDdmsRoot(declared.Root, "target.dspdm.root", source, "/api/dspdm/v1"),
             Timezone = timezone,
             BusinessObjects = objects,
             ExistingRows = ParseEnum(declared.ExistingRows?.Trim(), DspdmExistingRows.Hold, "target.dspdm.existingRows", source),
+            Tenant = tenant,
         };
     }
 
