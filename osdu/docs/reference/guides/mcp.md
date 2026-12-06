@@ -246,7 +246,10 @@ once the manifest is regenerated and the server rebuilt. The instructions a clie
 `delivery-wiki-pattern-catalog` first, and say which tool answers which question, the vocabulary the tools share
 (record, interface, partition, submission) and the operations `trigger_run` takes per kind. The flow-language tools
 (`validate_flow`, `list_flow_kinds`, `list_flow_keys`, `describe_flow_key`) know the module's flow kinds and documents from the key census in
-`osdu/docs/census`.
+`osdu/docs/census`. `validate_flow` then asks the loader a run uses, through the `sqlflow` command line packaged beside the
+server (`sqlflow validate --stdio`), so a document is checked for the rules that span keys as well; each problem names the
+check that found it (`source`: `editor` or `loader`), and an answer that starts `OK:` says when the loader's check could not
+run. Give it the document's `path` when the document names files beside it.
 
 ## Installing it for a person
 

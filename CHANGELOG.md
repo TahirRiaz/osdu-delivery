@@ -907,6 +907,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `missing=<group>` ([Restricted until complete](osdu/docs/reference/flow/mapping-restricted-access.md)).
 
 ### Changed
+- **The MCP server's `validate_flow` asks the loader as well.** Beside the key census's check, it validates the document
+  with the loader a run uses, through the `sqlflow` command line packaged beside the server (`sqlflow validate --stdio`),
+  so an assistant sees what a run would refuse a flow for across keys (two keys that exclude each other, a key another
+  needs, a value out of range). Each problem names the check that found it, `path` names where the document lives, and an
+  answer that starts `OK:` says when the loader's check could not run
+  ([the MCP server](osdu/docs/reference/guides/mcp.md#documentation-and-flow-language)).
 - A pre flow rebuilds its typed view on every run, also when it finds no new file, so a column or type declared in its
   transform reaches the view (and the ingestion flow adds or converts it in its target) on the next run, not when the next
   file lands. Inference no longer re-types a column the view already has. An ingestion run reports every pending,
@@ -1501,6 +1507,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **The editor knows every key the loaders read, and only those.** The key census the GUI's editor, VS Code and the MCP
+  server check a flow against had fallen behind the loaders: it warned that 194 keys they read would be ignored (an
+  ingestion flow's `target.desiredIndexes`, `transform:` and `healthCheck:`, an api flow's `items[]`, a translate flow's
+  `invoke.auth`, a copy target's credentials, a stored procedure's `procedure.parameters`), accepted `connections:` and the
+  pre/post hooks on kinds whose loader ignores them, listed providers a SQL-Server-only endpoint refuses and missed values
+  and spellings the loaders accept, and did not know `flowType: ING`. Each kind's census now matches its loader, and a test
+  holds them together ([what the editor marks](osdu/docs/reference/guides/vscode-problems.md)).
+- **An api flow's CSV protection rule takes `delimiter` on the rule itself.** The key was documented beside the rule's other
+  keys but only read from its `params`, so a delimiter written on the rule was ignored and the header's was guessed; a tab
+  is kept as written ([landing data protection](sqlflow/docs/reference/concepts/landing-data-protection.md)).
 - **A DSPDM whose rows are unique within a tenant takes the dspdm route's rows.** Every unique constraint of a
   multi-tenant DSPDM names `TENANT_ID`, which DSPDM fills itself, so the route refused every row: it asked the row for the
   key's tenant and refused a row that gave it. A key that names the tenant is now the constraint's other attributes within

@@ -664,8 +664,10 @@ tests:
       - count: 1
         disabled: kept for when the second log arrives
 "#;
+    // Clean by the key census. The loader's own check runs through the `sqlflow` CLI beside the server, which a test
+    // binary has none of, so the answer says it did not run rather than implying it passed.
     let answer = session.call("validate_flow", json!({ "yaml": flow })).await;
-    assert_eq!(answer, "OK: no problems found.", "{answer}");
+    assert!(answer.starts_with("OK: "), "{answer}");
 
     let key = session.json("describe_flow_key", json!({ "path": "tests[].assert[].knownValues.locateBy", "flowType": "assertion" })).await;
     assert!(key["description"].as_str().is_some_and(|d| d.contains("full paths")), "{key}");
