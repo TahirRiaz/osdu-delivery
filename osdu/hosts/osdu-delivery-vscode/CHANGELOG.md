@@ -3,6 +3,23 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [1.0.11]
+
+### Writing documents
+
+- **The editor knows every key the loaders read, and only those.** It no longer warns that keys a run reads would be
+  ignored (an ingestion flow's `target.desiredIndexes`, `transform:` and `healthCheck:`, an api flow's `items[]`, a
+  translate flow's `invoke.auth` and `invoke.reliability`, a copy target's credentials, a stored procedure's
+  `procedure.parameters`), and now warns on `connections:` and the pre/post hooks where a kind's loader ignores them. A value
+  is checked as its loader reads it: a SQL-Server-only endpoint lists only SQL Server's providers, an api flow's
+  `date_window` may be written `dateWindow`, a report's words match exactly, and `flowType: ING` is `ing`
+  ([what the editor marks](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode-problems.md)).
+- **The assistants' `validate_flow` asks the loader as well.** The MCP server the extension registers checks a document
+  with the command line packaged beside it, as a run would, and says which check found each problem
+  ([the MCP server](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/mcp.md#documentation-and-flow-language)).
+- **Validate Repository reports what the loader refuses too**, for every file that is not open, read as the file at its
+  path, so what a file names beside it is found.
+
 ## [1.0.10]
 
 ### The explorer
