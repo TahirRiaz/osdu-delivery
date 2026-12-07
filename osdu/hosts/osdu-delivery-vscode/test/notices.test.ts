@@ -6,6 +6,7 @@ import { after, test } from 'node:test';
 import {
     crateComponents,
     fileText,
+    licenseTexts,
     noticesText,
     npmComponents,
     nugetComponents,
@@ -128,6 +129,26 @@ test('a published .NET program ships the packages that put something into it, an
     assert.equal(found[0].source, 'https://example.com/a');
     assert.match(found[1].text, /The terms of B/);
     assert.match(found[2].text, /MIT for the runtime/);
+});
+
+test('a component\'s third-party notices ship with the license texts they point to', () => {
+    // As merman's crates lay them out: the notices name `THIRD_PARTY_LICENSES/<component>/LICENSE`, whose copyright
+    // lines are what the components' licenses ask to be shipped.
+    const crate = join(root, 'cargo', 'merman-render-0.12.2');
+    write(join(crate, 'LICENSE-MIT'), 'MIT License\nCopyright (c) Merman');
+    write(join(crate, 'THIRD_PARTY_NOTICES.md'), '# Third-Party Notices\n\n- Legal file: `THIRD_PARTY_LICENSES/d3-path/LICENSE`');
+    write(join(crate, 'THIRD_PARTY_LICENSES', 'd3-path', 'LICENSE'), 'Copyright 2015-2022 Mike Bostock');
+    write(join(crate, 'THIRD_PARTY_LICENSES', 'roxmltree-ego-tree', 'LICENSE-ISC'), 'ISC License');
+    write(join(crate, 'src', 'lib.rs'), 'pub fn render() {}');
+
+    const text = licenseTexts(crate);
+    assert.deepEqual([...text.matchAll(/^----- (.+) -----$/gm)].map((match) => match[1]), [
+        'LICENSE-MIT',
+        'THIRD_PARTY_NOTICES.md',
+        'THIRD_PARTY_LICENSES/d3-path/LICENSE',
+        'THIRD_PARTY_LICENSES/roxmltree-ego-tree/LICENSE-ISC',
+    ]);
+    assert.match(text, /Copyright 2015-2022 Mike Bostock/);
 });
 
 test('a license file is read as text whatever it was written in', () => {
