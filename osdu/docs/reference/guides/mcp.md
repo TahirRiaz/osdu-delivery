@@ -257,10 +257,11 @@ run. Give it the document's `path` when the document names files beside it.
 
 Asked for a diagram, the assistant answers with a picture: it writes the diagram in Mermaid and SQLFlow's
 `render_diagram` draws it as SVG in the GUI's colours, dark unless light is asked for (see SQLFlow's
-[diagrams from the MCP server](../../../../sqlflow/docs/reference/guides/mcp-diagrams.md)). A client that shows MCP Apps
+[diagrams from the MCP server](../../../../sqlflow/docs/reference/guides/mcp-diagrams.md)). The GUI's chat shows it
+inline in the answer: the server stores the drawing with the chat's conversation and the answer places it (SQLFlow's
+[chat assistant](../../../../sqlflow/docs/reference/guides/chat-assistant.md#diagrams)). A client that shows MCP Apps
 views shows it in the chat; this server, run over stdio, also saves it under `~/.sqlflow/osdu-delivery-mcp-diagrams/`
-and gives a client without views that path. Over HTTP a client without views is not offered the tool, so the GUI's chat
-and the Slack bot answer in words.
+and gives a client without views that path. The Slack bot is not offered the tool and answers in words.
 
 ## Installing it for a person
 
