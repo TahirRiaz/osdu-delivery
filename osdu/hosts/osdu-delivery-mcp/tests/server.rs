@@ -75,6 +75,9 @@ const DELIVERY_TOOLS: &[&str] = &[
 const SQLFLOW_OFFERED: &[&str] = &[
     "search_docs", "get_doc", "get_doc_by_yaml_path", "get_doc_by_cli_command", "related_docs", "list_docs",
     "validate_flow", "list_flow_kinds", "list_flow_keys", "describe_flow_key",
+    // Draws the Mermaid the model writes as SVG for the person, which the user asked for on 2026-12-07: it reads
+    // nothing, neither the control plane nor any data, and answers with the picture.
+    "render_diagram",
     "get_control_plane_url", "set_control_plane_url", "check_connectivity", "login", "check_auth_status",
     "set_access_token", "logout",
     "list_repos", "get_repo", "list_pipelines", "list_flow_batches", "get_pipeline", "pipeline_definition",

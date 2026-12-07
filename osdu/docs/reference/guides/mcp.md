@@ -24,6 +24,8 @@ keywords:
   - gui links
   - osdu id link
   - explorer link
+  - diagram
+  - render_diagram
 related:
   - delivery-concept-explorer
   - guide-chat-assistant
@@ -250,6 +252,15 @@ once the manifest is regenerated and the server rebuilt. The instructions a clie
 server (`sqlflow validate --stdio`), so a document is checked for the rules that span keys as well; each problem names the
 check that found it (`source`: `editor` or `loader`), and an answer that starts `OK:` says when the loader's check could not
 run. Give it the document's `path` when the document names files beside it.
+
+## Diagrams
+
+Asked for a diagram, the assistant answers with a picture: it writes the diagram in Mermaid and SQLFlow's
+`render_diagram` draws it as SVG in the GUI's colours, dark unless light is asked for (see SQLFlow's
+[diagrams from the MCP server](../../../../sqlflow/docs/reference/guides/mcp-diagrams.md)). A client that shows MCP Apps
+views shows it in the chat; this server, run over stdio, also saves it under `~/.sqlflow/osdu-delivery-mcp-diagrams/`
+and gives a client without views that path. Over HTTP a client without views is not offered the tool, so the GUI's chat
+and the Slack bot answer in words.
 
 ## Installing it for a person
 

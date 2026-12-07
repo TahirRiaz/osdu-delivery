@@ -3,6 +3,16 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [1.0.12]
+
+### The assistants
+
+- **Ask for a diagram and you get a picture.** The MCP server the extension registers has a `render_diagram` tool: the
+  assistant writes the diagram in Mermaid and the server draws it as SVG in the GUI's colours, dark unless you ask for
+  light. A chat that shows MCP Apps views shows the picture in the conversation; every diagram is also saved under
+  `~/.sqlflow/osdu-delivery-mcp-diagrams/`, and in a chat without views the assistant gives you that file's path
+  ([diagrams from the MCP server](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/mcp-diagrams.md)).
+
 ## [1.0.11]
 
 ### Writing documents

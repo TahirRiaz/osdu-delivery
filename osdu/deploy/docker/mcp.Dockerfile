@@ -18,8 +18,9 @@
 #   docker build -f osdu/deploy/docker/mcp.Dockerfile -t osdu-delivery-mcp:latest .
 
 # The build stage runs the Debian release the runtime stage runs (bookworm): a binary linked against a newer glibc than
-# the runtime's does not start, and rust:<version>-slim names the newest Debian, not bookworm.
-FROM rust:1.94-slim-bookworm AS build
+# the runtime's does not start, and rust:<version>-slim names the newest Debian, not bookworm. 1.95 is the oldest Rust
+# merman, which draws render_diagram's diagrams, builds with.
+FROM rust:1.95-slim-bookworm AS build
 WORKDIR /src
 # The server compiles its documentation and the key census into the binary through repository-relative paths, so the
 # build keeps the repository's shape: SQLFlow's server and language engine with the reference pages they embed, and
