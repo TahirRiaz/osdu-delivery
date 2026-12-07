@@ -98,7 +98,7 @@ migrate and seed the database they are given.
 | `sqlflow/` | SQLFlow, vendored as a squashed git subtree. This project adds only generic extension points to it. |
 | `osdu/` | Everything OSDU Delivery adds: the module, its data project, the control plane endpoints, the CLI verbs, the hosts, the GUI, the samples, the tests, the docs and the deployment assets. |
 | `tools/check-vendored-sqlflow.sh` | Lists this project's changes to `sqlflow/` and fails when one mixes in other paths or OSDU code. |
-| `tools/check-conventions.sh` | Fails when a change adds an em dash outside `sqlflow/` or a commit carries AI attribution. |
+| `tools/check-conventions.sh` | Fails when a change adds an em dash outside `sqlflow/`, a commit carries AI attribution, or a change brings commits to `sqlflow/` without changing `docs/sqlflow-changes.md`. |
 | `tools/github/apply-repo-settings.ps1` | Applies the ruleset, merge settings, environments and deploy method the repository runs under. |
 | `.github/rulesets/main.json` | The rules `main` is held to, in the form GitHub's ruleset API takes. |
 | `docs/sqlflow-changes.md` | Every change this project made to `sqlflow/`, why, and which of them upstream should take. A new `sqlflow:` commit adds its row. |

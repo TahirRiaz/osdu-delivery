@@ -2,7 +2,9 @@
 # Checks what a change brings against two of the repository's rules (CLAUDE.md):
 #   - no line it adds outside sqlflow/ carries an em dash (U+2014);
 #   - no commit it brings is attributed to an AI assistant: no Co-Authored-By trailer naming Claude or Anthropic, no
-#     "Generated with Claude" line, no Anthropic noreply address, and no author or committer of that name or address.
+#     "Generated with Claude" line, no Anthropic noreply address, and no author or committer of that name or address;
+#   - a change that brings commits to sqlflow/ changes docs/sqlflow-changes.md, where each adds its row, so every change
+#     made to SQLFlow here is recorded and carried back to it.
 # sqlflow/ is SQLFlow's text, vendored as it is and guarded by tools/check-vendored-sqlflow.sh. Commits Dependabot
 # writes are not read for attribution: their messages quote upstream release notes, which this project does not write.
 #
@@ -104,8 +106,26 @@ while read -r commit; do
   fi
 done < <(git rev-list "$base..$head")
 
+# Commits to sqlflow/ with no row in the record of what this project changed in SQLFlow. A subtree pull's merge brings
+# SQLFlow's own commits, which are SQLFlow's already: it is a merge, and its squashed commit holds SQLFlow at the root
+# rather than under sqlflow/, so neither is read here.
+record='docs/sqlflow-changes.md'
+vendored_commits="$(git rev-list --no-merges "$base..$head" -- sqlflow)"
+if [ -n "$vendored_commits" ] && git diff --quiet "$base...$head" -- "$record"; then
+  echo "check-conventions: commits change sqlflow/ and leave $record as it was; each adds its row there (its first" \
+       "cell '(this change)' until it lands, then the hash it landed as), so it is carried to SQLFlow:" >&2
+  while read -r commit; do
+    echo "  $(git log -1 --format='%h %s' "$commit")" >&2
+  done <<< "$vendored_commits"
+  if [ "$annotate" = true ]; then
+    echo "::error file=$record,title=SQLFlow change record::This change brings commits to sqlflow/ without a row for them here."
+  fi
+  failed=1
+fi
+
 commits="$(git rev-list --count "$base..$head")"
 if [ "$failed" -eq 0 ]; then
-  echo "check-conventions: $commits commit(s) from ${base:0:12} to ${head:0:12}: no em dash added outside sqlflow/, no AI attribution."
+  echo "check-conventions: $commits commit(s) from ${base:0:12} to ${head:0:12}: no em dash added outside sqlflow/, no AI" \
+       "attribution, and every commit to sqlflow/ recorded in $record."
 fi
 exit "$failed"
