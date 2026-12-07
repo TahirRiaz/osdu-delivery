@@ -462,3 +462,11 @@ Added [A diagram is drawn by the MCP server from Mermaid the model writes](decis
 from the new tool (`diagram.rs`, its view page and theme, the listing and resources in `server.rs`), a probe of merman
 0.12.2 against the other Rust renderers, and the MCP Apps extension's specification (2026-01-26). What was built is
 documented in `guide-mcp-diagrams`.
+
+## [2026-12-08] ingest | A diagram is drawn by the MCP server from Mermaid the model writes
+
+Updated [A diagram is drawn by the MCP server from Mermaid the model writes](decisions/diagrams-drawn-from-mermaid.md)
+with why the GUI chat stores the drawing: a run in the chat names its conversation on the MCP address, the server
+stores what it draws there (`ChatEndpoints`, `ChatDiagram`), and the chat draws the `diagram` block the answer places
+(`DiagramEmbed.tsx`). It records the first version's mistake: the provider's MCP Apps support was taken for the
+person's. What was built is documented in `guide-mcp-diagrams` and `guide-chat-assistant`.
