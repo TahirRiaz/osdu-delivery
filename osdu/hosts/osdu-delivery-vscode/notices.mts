@@ -27,7 +27,14 @@ export interface Component {
 }
 
 /** The files a component's license, copyright and notices are in, at the top of its folder. */
-const LICENSE_FILE = /^(licen[cs]e|copying|copyright|notice|unlicense|third-?party-?notices)([-._ ].*)?$/i;
+const LICENSE_FILE = /^(licen[cs]e|copying|copyright|notice|unlicense|third[-_]?party[-_]?notices)([-._ ].*)?$/i;
+/**
+ * The folder, at the top of a component's, holding the license texts of what it carries from others, one folder each
+ * (`THIRD_PARTY_LICENSES/d3-path/LICENSE`): the files its third-party notices point to, whose copyright lines ship too.
+ */
+const THIRD_PARTY_LICENSES = /^third[-_]?party[-_]?licen[cs]es$/i;
+/** How deep a third-party licenses folder is read. */
+const LICENSE_FOLDER_DEPTH = 3;
 /** Larger than this is no license file; a component that names one this size is shown by its name. */
 const LARGEST_TEXT = 512 * 1024;
 
@@ -74,10 +81,36 @@ export function fileText(name: string, bytes: Buffer): string {
     return (name.toLowerCase().endsWith('.rtf') ? rtfText(text) : text).trim();
 }
 
+/** The files under `folder`, `depth` folders deep, by their path from the component's folder (`prefix/...`), sorted. */
+function filesUnder(folder: string, prefix: string, depth: number): string[] {
+    let entries: string[] = [];
+    try {
+        entries = readdirSync(folder).sort();
+    } catch {
+        return [];
+    }
+    const files: string[] = [];
+    for (const entry of entries) {
+        const path = join(folder, entry);
+        try {
+            const stat = statSync(path);
+            if (stat.isFile()) {
+                files.push(`${prefix}/${entry}`);
+            } else if (stat.isDirectory() && depth > 0) {
+                files.push(...filesUnder(path, `${prefix}/${entry}`, depth - 1));
+            }
+        } catch {
+            // An entry gone between listing and reading is not part of the component as it ships.
+        }
+    }
+    return files;
+}
+
 /**
- * The text of the license files at the top of a folder, and of any other file the component names, each under its name.
- * A component names a file inside it with either separator (a NuGet package writes `docs\LICENSE.txt`), and the name
- * is read the same on every platform a package is built on.
+ * The text of the license files at the top of a folder, of the third-party license texts in its third-party licenses
+ * folder, and of any other file the component names, each under its name. A component names a file inside it with
+ * either separator (a NuGet package writes `docs\LICENSE.txt`), and the name is read the same on every platform a
+ * package is built on.
  */
 export function licenseTexts(folder: string, named: string[] = []): string {
     let entries: string[] = [];
@@ -87,7 +120,11 @@ export function licenseTexts(folder: string, named: string[] = []): string {
         return '';
     }
     const inside = named.map((file) => file.replace(/\\/g, '/'));
-    const files = [...new Set([...entries.filter((entry) => LICENSE_FILE.test(entry)).sort(), ...inside])];
+    const thirdParty = entries
+        .filter((entry) => THIRD_PARTY_LICENSES.test(entry))
+        .sort()
+        .flatMap((entry) => filesUnder(join(folder, entry), entry, LICENSE_FOLDER_DEPTH));
+    const files = [...new Set([...entries.filter((entry) => LICENSE_FILE.test(entry)).sort(), ...thirdParty, ...inside])];
     const texts: string[] = [];
     for (const file of files) {
         const path = join(folder, ...file.split('/'));
