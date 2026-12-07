@@ -905,8 +905,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tab and the Records page narrow to either kind or both with an **Access** filter beside the status filter, or with
   `--access-restricted`, `--incomplete` and `--missing <group>`, or `accessRestricted=true`, `incomplete=true` and
   `missing=<group>` ([Restricted until complete](osdu/docs/reference/flow/mapping-restricted-access.md)).
+- **An assistant asked for a diagram answers with a picture.** The MCP server's `render_diagram` takes the diagram the
+  model writes in Mermaid and draws it as SVG with merman, in the GUI's colours and dark unless light is asked for. A
+  client that shows MCP Apps views shows it in the chat (the tool's view, `ui://sqlflow/diagram`); over stdio it is
+  also saved under `~/.sqlflow/osdu-delivery-mcp-diagrams/`, whose path a client without views is given. Over HTTP a
+  client without views, as the GUI chat and the Slack bot are, is not offered the tool
+  ([diagrams from the MCP server](sqlflow/docs/reference/guides/mcp-diagrams.md)).
 
 ### Changed
+- **Building the MCP servers needs Rust 1.95.** merman, which draws `render_diagram`'s diagrams, builds with nothing
+  older, so a build with Rust 1.94 stops at it; the images (`osdu/deploy/docker/mcp.Dockerfile`, SQLFlow's
+  `Dockerfile.mcp`) build on `rust:1.95-slim-bookworm` ([diagrams from the MCP server](sqlflow/docs/reference/guides/mcp-diagrams.md)).
 - **The MCP server's `validate_flow` asks the loader as well.** Beside the key census's check, it validates the document
   with the loader a run uses, through the `sqlflow` command line packaged beside the server (`sqlflow validate --stdio`),
   so an assistant sees what a run would refuse a flow for across keys (two keys that exclude each other, a key another

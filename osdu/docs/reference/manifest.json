@@ -8744,7 +8744,9 @@
         "operator action",
         "gui links",
         "osdu id link",
-        "explorer link"
+        "explorer link",
+        "diagram",
+        "render_diagram"
       ],
       "related": [
         "delivery-concept-explorer",
