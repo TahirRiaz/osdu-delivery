@@ -4241,7 +4241,11 @@
         "view",
         "picture",
         "chart",
-        "dark theme"
+        "dark theme",
+        "zoom",
+        "pan",
+        "full screen",
+        "keep_direction"
       ],
       "related": [
         "guide-chat-assistant",
@@ -4256,7 +4260,9 @@
         "tools/sqlflow-mcp/src/control_plane.rs",
         "src/SqlFlow.ControlPlane/Api/ChatEndpoints.cs",
         "src/SqlFlow.Assistant/AssistantSettings.cs",
-        "gui/src/features/chat/DiagramEmbed.tsx"
+        "gui/src/features/chat/DiagramEmbed.tsx",
+        "gui/src/features/chat/DiagramCanvas.tsx",
+        "gui/src/features/chat/diagramView.ts"
       ]
     },
     {
@@ -5033,7 +5039,10 @@
         "mermaid-rs-renderer",
         "dark theme",
         "chat diagram",
-        "diagram block"
+        "diagram block",
+        "zoom",
+        "pan",
+        "keep_direction"
       ],
       "related": [
         "wiki-the-mcp-server-is-the-assistants-one-definition"
@@ -5046,7 +5055,9 @@
         "tools/sqlflow-mcp/Cargo.toml",
         "Dockerfile.mcp",
         "src/SqlFlow.ControlPlane/Api/ChatEndpoints.cs",
-        "gui/src/features/chat/DiagramEmbed.tsx"
+        "gui/src/features/chat/DiagramEmbed.tsx",
+        "gui/src/features/chat/DiagramCanvas.tsx",
+        "gui/src/features/chat/diagramView.ts"
       ]
     },
     {
