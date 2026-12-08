@@ -913,7 +913,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the conversation does ([the chat assistant](sqlflow/docs/reference/guides/chat-assistant.md#diagrams)). A client
   that shows MCP Apps views shows it in the chat (the tool's view, `ui://sqlflow/diagram`); over stdio it is also saved
   under `~/.sqlflow/osdu-delivery-mcp-diagrams/`, whose path a client without views is given. The Slack bot is not
-  offered the tool ([diagrams from the MCP server](sqlflow/docs/reference/guides/mcp-diagrams.md)).
+  offered the tool ([diagrams from the MCP server](sqlflow/docs/reference/guides/mcp-diagrams.md)). A flowchart too
+  wide for a chat column is drawn top down, and the answer says so (`keep_direction` keeps a direction the person asked
+  for, [fitted to the chat](sqlflow/docs/reference/guides/mcp-diagrams.md#fitted-to-the-chat)); in the chat and in the
+  view the picture zooms (Ctrl and the wheel, or a pinch), pans and opens full screen
+  ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
 - **Building the MCP servers needs Rust 1.95.** merman, which draws `render_diagram`'s diagrams, builds with nothing

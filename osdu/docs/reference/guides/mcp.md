@@ -261,7 +261,9 @@ Asked for a diagram, the assistant answers with a picture: it writes the diagram
 inline in the answer: the server stores the drawing with the chat's conversation and the answer places it (SQLFlow's
 [chat assistant](../../../../sqlflow/docs/reference/guides/chat-assistant.md#diagrams)). A client that shows MCP Apps
 views shows it in the chat; this server, run over stdio, also saves it under `~/.sqlflow/osdu-delivery-mcp-diagrams/`
-and gives a client without views that path. The Slack bot is not offered the tool and answers in words.
+and gives a client without views that path. The Slack bot is not offered the tool and answers in words. A flowchart
+too wide for a chat column is drawn top down, and the picture zooms, pans and opens full screen (SQLFlow's
+[zoom and pan](../../../../sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ## Installing it for a person
 
