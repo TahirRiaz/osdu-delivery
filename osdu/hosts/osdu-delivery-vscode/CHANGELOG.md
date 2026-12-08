@@ -3,6 +3,16 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [1.0.13]
+
+### The assistants
+
+- **A diagram fills the chat's width, and you can zoom and pan it.** A flowchart too wide for the chat is drawn top
+  down, so it is shown at full size instead of as a thin strip (the assistant keeps left to right when you ask for it).
+  In the OSDU Delivery chat and in a chat that shows MCP Apps views, hold Ctrl and turn the wheel (or pinch) to zoom
+  where the pointer is, drag to pan, and open it full screen from the control in its corner
+  ([zoom and pan](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
+
 ## [1.0.12]
 
 ### The assistants
