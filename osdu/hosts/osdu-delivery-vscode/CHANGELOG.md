@@ -9,7 +9,8 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 - **Ask for a diagram and you get a picture.** The MCP server the extension registers has a `render_diagram` tool: the
   assistant writes the diagram in Mermaid and the server draws it as SVG in the GUI's colours, dark unless you ask for
-  light. The OSDU Delivery chat shows the picture in the answer, with **Download SVG**, and so does a chat that shows MCP
+  light, in a layered layout with right-angle edges (ELK or Mermaid's classic layout when you ask). The OSDU Delivery
+  chat shows the picture in the answer, with **Download SVG**, and so does a chat that shows MCP
   Apps views; every diagram the editor's assistant draws is also saved under `~/.sqlflow/osdu-delivery-mcp-diagrams/`,
   and in a chat without views the assistant gives you that file's path
   ([diagrams from the MCP server](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/mcp-diagrams.md)).

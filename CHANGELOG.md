@@ -906,7 +906,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--access-restricted`, `--incomplete` and `--missing <group>`, or `accessRestricted=true`, `incomplete=true` and
   `missing=<group>` ([Restricted until complete](osdu/docs/reference/flow/mapping-restricted-access.md)).
 - **An assistant asked for a diagram answers with a picture.** The MCP server's `render_diagram` takes the diagram the
-  model writes in Mermaid and draws it as SVG with merman, in the GUI's colours and dark unless light is asked for. The
+  model writes in Mermaid and draws it as SVG with merman, in the GUI's colours and dark unless light is asked for, laid
+  out by Shoal with right-angle edges unless its `layout` argument asks for `elk` or `dagre`. The
   GUI chat shows it inline in the answer, with **Download SVG**: the server stores the drawing with its conversation
   (`catalog.ChatDiagram`, through `POST /api/v1/chat/conversations/{id}/diagrams`) and the answer places it, and it goes
   when the conversation does ([the chat assistant](sqlflow/docs/reference/guides/chat-assistant.md#diagrams)). A client
