@@ -104,6 +104,79 @@ test.describe.serial("pipelines", () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test("the dialog asks once what bringing records up to date would send, and keeps the answer while the flow's runs move on", async ({ adminPage }) => {
+    // The plan run the check queues is a run of the flow, and the page reads the flow's views again whenever one of its runs
+    // moves on. The check is still asked once for each opening, and its answer stays. The flow's staged records are not
+    // delivered, so the check and its plan run are stubbed, and the plan run moves on in the flow's listing, as a real one
+    // would, only once the dialog is open.
+    const plan = "0193f2a4-0000-7000-8000-00000000c0de";
+    let previews = 0;
+    let open = false;
+    let listedOpen = 0;
+    let template: string | null = null;
+    await adminPage.route("**/api/v1/delivery/flows/*/rerender/preview**", (route) => {
+      previews += 1;
+      return route.fulfill({ status: 202, json: { runId: plan, checked: 1, selected: 1, selectedCapped: false } });
+    });
+    await adminPage.route(/\/api\/v1\/runs\?.*pipelineId=/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json() as { items: Record<string, unknown>[] };
+      const real = body.items[0];
+      if (real === undefined) {
+        return route.fulfill({ response });
+      }
+
+      template = String(real.runId);
+      if (open) {
+        listedOpen += 1;
+      }
+
+      // Running until the dialog has been open for a listing, then done: a move the page follows.
+      const status = open && listedOpen > 1 ? "succeeded" : "running";
+      return route.fulfill({ response, json: { ...body, items: [{ ...real, runId: plan, status, success: status === "succeeded" }, ...body.items] } });
+    });
+    await adminPage.route(`**/api/v1/runs/${plan}`, async (route) => {
+      const response = await route.fetch({ url: route.request().url().replace(plan, template ?? plan) });
+      const detail = await response.json() as Record<string, unknown>;
+      return route.fulfill({
+        response,
+        json: {
+          ...detail,
+          runId: plan,
+          status: "succeeded",
+          success: true,
+          operation: "plan",
+          error: null,
+          resultJson: JSON.stringify({ operation: "plan", records: 1, deliveries: 1, metadata: 1, payload: 0, skips: 0, holds: 0, blocked: 0, sample: [] }),
+        },
+      });
+    });
+
+    await adminPage.getByTestId("nav-pipelines").click();
+    await adminPage.getByTestId("filter-name").fill(DELIVERY_FLOW);
+    await adminPage.getByTestId("repo-pipeline").filter({ hasText: DELIVERY_FLOW }).first().click();
+    await adminPage.getByTestId("pipeline-tabs").getByRole("tab", { name: /records/i }).click();
+    await expect.poll(() => template, { timeout: 30_000 }).not.toBeNull();
+    await adminPage.getByTestId("delivery-records-table").getByTestId("row-select").first().check({ timeout: 30_000 });
+    await adminPage.getByTestId("delivery-redeliver-selected").click();
+    await expect(adminPage.getByTestId("redeliver-preview-sends")).toContainText("1", { timeout: 30_000 });
+    open = true;
+
+    // The plan run ends in the flow's listing, and the page reads the flow's views again; the dialog asks nothing again.
+    await expect.poll(() => listedOpen, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
+    await expect(adminPage.getByTestId("redeliver-preview")).toBeVisible();
+    expect(previews).toBe(1);
+
+    // Opened again, it asks again, once.
+    await adminPage.getByTestId("redeliver-cancel").click();
+    await expect(adminPage.getByTestId("redeliver-dialog")).toHaveCount(0);
+    await adminPage.getByTestId("delivery-redeliver-selected").click();
+    await expect(adminPage.getByTestId("redeliver-preview")).toBeVisible({ timeout: 30_000 });
+    expect(previews).toBe(2);
+    await adminPage.getByTestId("redeliver-cancel").click();
+    await adminPage.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("a run an action queues opens its trace at once, which leads to the run's page and stays open there", async ({ adminPage }) => {
     await adminPage.getByTestId("nav-pipelines").click();
     await adminPage.getByTestId("filter-name").fill(DELIVERY_FLOW);

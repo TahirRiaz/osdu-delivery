@@ -1523,11 +1523,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **Redeliver's check of what bringing records up to date would send stays on screen.** The dialog asked its plan run
+  again each time one of the flow's runs moved on, that plan run among them, so each answer showed for a few seconds before
+  the next plan run took its place, for as long as the dialog was open. It is asked once each time the dialog opens
+  ([redelivering records](osdu/docs/reference/concepts/removal-and-reversal.md#redelivering-records)).
 - **A run of a source brings each interface's records up to date, sends them again or reads their content back, as it
   asks.** A run of a source that named no interface passed `rerender`, `redeliver` and `content` to none of its
   interfaces, so it ran as an ordinary deliver or verify run and said nothing of it. Each interface now does what the run
   asks, in its own ledger, and the preflight refuses a `redeliver` part that one of the routes does not send before
   anything is sent ([running part of a source](osdu/docs/reference/flow/interfaces.md#running-part-of-a-source)).
+- **The run dialog says an ordinary deliver run renders only the rows that changed.** Its **Send again** and **Force**
+  said such a run sends whatever renders differently, when a row that did not change is passed over without being
+  rendered, so a fix to the engine reaches no record already delivered. They now say so, and point to bringing the
+  records up to date ([change detection](osdu/docs/reference/concepts/change-detection.md)).
 - **The assistant rides out Azure AI Foundry's passing failures.** A question failed at Foundry's first 500, dropped
   connection or streamed `server_error`, even when Foundry's message asked the caller to retry. A throttle or server error
   (429, 500, 502, 503, 504) and a request that got no answer are now sent again, up to four times with a backoff, and a

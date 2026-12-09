@@ -142,7 +142,7 @@ function listed(names: readonly string[]): string {
 const OWNED_KEYS = new Set(["force", "submissionId", "recordKeys", "maxRecords", "redeliver", "rerender", "interface", "interfaces", "types"]);
 
 const FORCE_HINTS: Record<string, string> = {
-  delivery: "Look at every record even when no source row changed, re-plan a completed submission, verify records verified recently. A record that renders and hashes as it was delivered is still not sent: Send again does that.",
+  delivery: "Plan the run's window even when no source row in it changed, re-plan a completed submission, verify records verified recently. A record whose row did not change is still passed over without rendering it: Send again brings it up to date, or sends it again.",
   retrieval: "Start again at the declared start instead of continuing from the last run's watermark.",
 };
 
@@ -374,7 +374,7 @@ export function DeliveryTriggerFields({ flowKind, pipelineId, operation, initial
               : recordKeys.length > 0
                 ? "What of the records named below is sent again, changed or not: the record and its payload files, or one of them."
                 : sendAgain === "changed"
-                  ? "Only records whose rendering or payload changed are sent."
+                  ? "Only rows that changed since the last run are read, and only records that render differently from what was delivered are sent. A change to the mapping, its template or its parameters reads every row once; a fix to the engine does not, and reaches the records already delivered only when Send again brings them up to date."
                   : `Every record this flow has delivered${partition !== null ? ` in ${partition}` : ""} is sent again, changed or not: a new version of each in OSDU. The run plans them all, ${PLANNED_PER_PASS.toLocaleString()} to a pass.`}
           </p>
         </div>
