@@ -1523,6 +1523,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A decimal column's value reaches OSDU as the number it states.** A value read from a high-scale decimal column, such
+  as `decimal(38,20)`, could land one step off the nearest double, so a depth of `4656.2772` was delivered as
+  `4656.2771999999995`; every decimal that becomes a number is now read as the nearest double, in a record, a mapping's
+  literal, a proof value, an expression and an ETP array alike. A record delivered with such a value renders differently
+  once, so its next run sends it again with the value corrected ([number](osdu/docs/reference/flow/mapping-modifiers.md#number)).
 - **The editor knows every key the loaders read, and only those.** The key census the GUI's editor, VS Code and the MCP
   server check a flow against had fallen behind the loaders: it warned that 194 keys they read would be ignored (an
   ingestion flow's `target.desiredIndexes`, `transform:` and `healthCheck:`, an api flow's `items[]`, a translate flow's

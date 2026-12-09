@@ -1036,7 +1036,7 @@ internal static partial class MappingMapper
         double number => JsonValue.Create(number),
         float number when !float.IsFinite(number) => throw NonFiniteStatic(number, where),
         float number => JsonValue.Create(Rendering.NumberValues.Widen(number)),
-        decimal number => JsonValue.Create((double)number),
+        decimal number => JsonValue.Create(Rendering.NumberValues.ToDouble(number)),
         IDictionary<object, object> map => LiteralObject(map.Select(kv => new KeyValuePair<string, JsonNode?>(
             Convert.ToString(kv.Key, CultureInfo.InvariantCulture) ?? string.Empty,
             StaticValue(kv.Value, where) ?? throw new FlowValidationException($"{where}: the literal's '{kv.Key}' has no value."))), where),

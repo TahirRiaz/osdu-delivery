@@ -229,7 +229,7 @@ public static class CanonicalJson
             ulong ul => JsonValue.Create((double)ul),
             float f => IntegralOrDouble(f),
             double d => IntegralOrDouble(d),
-            decimal m => IntegralOrDouble((double)m),
+            decimal m => IntegralOrDouble(Rendering.NumberValues.ToDouble(m)),
             _ => value,
         };
     }

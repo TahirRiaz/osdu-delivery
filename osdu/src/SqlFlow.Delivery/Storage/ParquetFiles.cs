@@ -478,7 +478,7 @@ public static class ParquetFiles
         byte or sbyte or short or ushort or int or uint or long or ulong => Convert.ToDouble(value, CultureInfo.InvariantCulture),
         float f when float.IsFinite(f) => f,
         double d when double.IsFinite(d) => d,
-        decimal m => (double)m,
+        decimal m => Rendering.NumberValues.ToDouble(m),
         _ => null,
     };
 

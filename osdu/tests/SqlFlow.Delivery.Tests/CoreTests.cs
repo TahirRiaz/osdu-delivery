@@ -43,6 +43,24 @@ public class CanonicalJsonTests
     }
 
     [Fact]
+    public void A_decimal_hashes_as_the_double_it_states_whatever_its_scale()
+    {
+        // A decimal(38,20) column's value: the cast to double landed one step off these, so the hash moved with the scale.
+        foreach (var (column, clean, text) in new[]
+        {
+            (4656.27720000000000000000m, 4656.2772d, "4656.2772"),
+            (519.98890000000000000000m, 519.9889d, "519.9889"),
+            (2381.25010000000000000000m, 2381.2501d, "2381.2501"),
+        })
+        {
+            Assert.Equal(text, CanonicalJson.ToString(JsonValue.Create(column)));
+            Assert.Equal(
+                Hashing.ContentHash.Of(CanonicalJson.ToBytes(new JsonObject { ["v"] = clean })),
+                Hashing.ContentHash.Of(CanonicalJson.ToBytes(new JsonObject { ["v"] = column })));
+        }
+    }
+
+    [Fact]
     public void Keeps_array_order()
     {
         var canonical = CanonicalJson.Canonicalize("""[{"b":1,"a":2},{"a":1}]""");
@@ -642,7 +660,7 @@ public class MappingRendererTests
         const string Weight = "Weight: { $from: v }";
         Assert.Equal("12.3", Written(Renderer(Weight).Render(Valued(12.3f)), "Weight"));
         Assert.Equal("12.5", Written(Renderer(Weight).Render(Valued(12.50m)), "Weight"));
-        Assert.Equal(CanonicalJson.FormatDouble((double)1234567890.123456789m), Written(Renderer(Weight).Render(Valued(1234567890.123456789m)), "Weight"));
+        Assert.Equal(CanonicalJson.FormatDouble(1234567890.123456789d), Written(Renderer(Weight).Render(Valued(1234567890.123456789m)), "Weight"));
         Assert.Equal("9007199254740993", Written(Renderer(Weight).Render(Valued(9007199254740993L)), "Weight"));
 
         const string Symbol = "Symbol: { $from: v }";
@@ -657,6 +675,22 @@ public class MappingRendererTests
             Assert.True(infinite.IsHeld);
             Assert.Contains(infinite.Holds, h => h.Contains("NaN and Infinity are not numbers", StringComparison.Ordinal));
         }
+    }
+
+    [Theory]
+    [InlineData("4656.27720000000000000000", "4656.2772")]
+    [InlineData("519.98890000000000000000", "519.9889")]
+    [InlineData("2381.25010000000000000000", "2381.2501")]
+    [InlineData("519.9889", "519.9889")]
+    [InlineData("-0.25", "-0.25")]
+    [InlineData("4656.00000000000000000000", "4656")]
+    [InlineData("12", "12")]
+    public void A_decimal_from_the_drop_is_written_as_the_nearest_double_whatever_its_scale(string column, string expected)
+    {
+        // Parsed so the decimal keeps the scale it is written with, as a decimal(38,20) column's value does.
+        var value = decimal.Parse(column, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(expected, Written(Renderer("Weight: { $from: v }").Render(Valued(value)), "Weight"));
+        Assert.Equal(double.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), NumberValues.ToDouble(value));
     }
 
     [Theory]
