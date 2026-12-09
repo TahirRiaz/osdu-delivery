@@ -1523,6 +1523,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **The assistant rides out Azure AI Foundry's passing failures.** A question failed at Foundry's first 500, dropped
+  connection or streamed `server_error`, even when Foundry's message asked the caller to retry. A throttle or server error
+  (429, 500, 502, 503, 504) and a request that got no answer are now sent again, up to four times with a backoff, and a
+  stream that breaks before the answer starts is run again; once a tool call or answer text has reached the chat it is
+  not, since a second run could repeat an action, and the error says so. A streamed error shows its message alone
+  ([when the provider fails](sqlflow/docs/reference/guides/chat-assistant.md#when-the-provider-fails)).
 - **A decimal column's value reaches OSDU as the number it states.** A value read from a high-scale decimal column, such
   as `decimal(38,20)`, could land one step off the nearest double, so a depth of `4656.2772` was delivered as
   `4656.2771999999995`; every decimal that becomes a number is now read as the nearest double, in a record, a mapping's
