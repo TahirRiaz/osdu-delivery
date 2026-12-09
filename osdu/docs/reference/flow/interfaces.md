@@ -425,9 +425,9 @@ and releases are on [record lifecycle](../concepts/record-lifecycle.md).
 ## When an interface stops
 
 A run of the source first checks every interface it selected, before anything is planned or sent: the ledger, each
-mapping with its template and cache, each route against the kind its mapping renders, the order, each record table's
-shape, and, for the operations that use them, each route's service and credentials and each mapping's legal tags. Every
-finding is reported at once and nothing runs:
+mapping with its template and cache, each route against the kind its mapping renders and against the part a payload's
+`redeliver` sends again, the order, each record table's shape, and, for the operations that use them, each route's service
+and credentials and each mapping's legal tags. Every finding is reported at once and nothing runs:
 
 ```text
 The preflight of 'welldb-03-delivery' found 2 problem(s), so nothing was planned or sent: interface 'wellbores': ... | interface 'welllogs': ...
@@ -461,6 +461,15 @@ The run ends failed, and its outcome lists every interface with its route, wave,
 
 ```bash
 sqlflow run flows/welldb-03-delivery.yaml --set partition=dev --payload '{"interfaces":["welllogs"]}'
+```
+
+What a run asks of the source, each interface it runs does in its own ledger, as a run of that interface alone would:
+`force`, `maxRecords`, bringing its delivered records up to date (`rerender`), sending them again (`redeliver`, a part
+every route the run takes sends; the preflight refuses one that some route does not) and a verify's read of their content
+(`content`) ([redelivering records](../concepts/removal-and-reversal.md#redelivering-records)).
+
+```bash
+sqlflow run flows/welldb-03-delivery.yaml --set partition=dev --payload '{"rerender":true}'
 ```
 
 A run on records, on fan-out slices, or a reversal works in one interface's ledger and names it with `interface`. The
