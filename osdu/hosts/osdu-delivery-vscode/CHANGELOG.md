@@ -13,6 +13,16 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   where the pointer is, drag to pan, and open it full screen from the control in its corner
   ([zoom and pan](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
+### A flow's pages
+
+- **Redeliver's check of what bringing records up to date would send stays on screen.** It was asked again each time one
+  of the flow's runs moved on, its own plan run among them, so each answer showed for a few seconds before the next took
+  its place. It is asked once each time the dialog opens
+  ([redelivering records](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/removal-and-reversal.md#redelivering-records)).
+- **The run dialog says an ordinary deliver run renders only the rows that changed**, so a fix to the engine reaches the
+  records already delivered when **Send again** brings them up to date
+  ([change detection](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/change-detection.md)).
+
 ## [1.0.12]
 
 ### The assistants

@@ -441,7 +441,8 @@ The request is the ledger's (`PlanRequestedUtc`), so whichever run meets the rec
 it, 5,000 records a pass. In the GUI, **Redeliver** (a flow's Records tab selection, a flow's Delivery tab for every
 delivered record, a record's page) offers both ways, first asking a `plan` run what bringing the records up to date would
 send (the selection's delivered records when they are 1,000 or fewer, else the first 1,000 as a sample), and queues a
-deliver run once confirmed. A deliver run from **Run** asks the same through **Send again**: **What renders
+deliver run once confirmed. The plan run is asked once each time the dialog opens: its answer stays while the flow's runs
+move on, that plan run among them. A deliver run from **Run** asks the same through **Send again**: **What renders
 differently (bring up to date)**, or a part to send again, for every interface of a source the run takes
 ([running part of a source](../flow/interfaces.md#running-part-of-a-source)). Each request is an activity (`rerender` or
 `redeliver`) naming every record it reached.

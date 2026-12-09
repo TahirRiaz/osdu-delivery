@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Info, Loader2, RefreshCcw, Send } from "lucide-react";
@@ -142,14 +142,29 @@ export function RedeliverDialog({ open, onClose, pipelineId, flowId, flowScope, 
   });
   const offered = offeredParts(parts.data?.redeliverParts ?? ["all", "record"]);
 
-  const preview = useQuery({
-    queryKey: ["delivery", "rerender-preview", pipelineId, flowScope?.interfaceName ?? null, flowScope?.partition ?? null, selectionKey],
-    queryFn: () => deliveryApi.previewRerender(pipelineId, requestFor(selection, true), flowScope),
-    enabled: open,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
+  // Asking what bringing the records up to date would send queues a plan run, so it is an action rather than a read: it is
+  // asked once for each opening, and again only when the records or the ledger it names change. As a query it was asked
+  // again whenever the page read the flow's delivery views again, which it does each time one of the flow's runs moves on,
+  // the plan run the preview queued among them: every preview that finished queued the next, and its answer showed for a
+  // few seconds before the next one's took its place.
+  const previewOf = JSON.stringify([pipelineId, flowScope?.interfaceName ?? null, flowScope?.partition ?? null, selectionKey]);
+  const preview = useMutation({
+    mutationFn: () => deliveryApi.previewRerender(pipelineId, requestFor(selection, true), flowScope),
   });
+  const { mutate: askPreview, reset: forgetPreview } = preview;
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) {
+      asked.current = null;
+      forgetPreview();
+      return;
+    }
+
+    if (asked.current !== previewOf) {
+      asked.current = previewOf;
+      askPreview();
+    }
+  }, [open, previewOf, askPreview, forgetPreview]);
   const runId = preview.data?.runId ?? null;
   const planRun = useQuery({
     queryKey: ["runs", runId],
