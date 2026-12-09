@@ -214,7 +214,10 @@ token, so it can do what the person can, operator actions and pipeline proposals
 Both limits start unset, as every limit on the Maintenance page does: nothing goes until an admin sets one
 ([SQLFlow's Maintenance page](../../../../sqlflow/docs/reference/concepts/maintenance.md#the-assistants-conversations-and-query-results)).
 A chat answer whose query result was removed says so, and that running the query again shows it. The logs carry a failed
-run's conversation id and a provider's throttling or truncation; they carry no prompt or token count per request.
+run's conversation id, a provider's truncation, and each retry of a provider's failure that passes (a throttle, a server
+error, a request that got no answer, a stream that broke before anything reached the chat) with its status or reason,
+the attempt and the wait ([when the provider fails](../../../../sqlflow/docs/reference/guides/chat-assistant.md#when-the-provider-fails));
+they carry no prompt, bearer, request body or token count per request.
 
 ## What a person is told
 
