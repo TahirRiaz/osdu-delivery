@@ -255,7 +255,7 @@ public sealed class SourceRuntime
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         ArgumentNullException.ThrowIfNull(payload);
         var selected = _source.Select(payload.Interfaces);
-        var (runtimes, planned) = await PreflightAsync(selected, operation, ct).ConfigureAwait(false);
+        var (runtimes, planned) = await PreflightAsync(selected, operation, payload, ct).ConfigureAwait(false);
 
         // Deleting the ledger takes records out of OSDU, so it goes the other way: what refers to a record goes before it.
         var order = operation == DeliveryOperations.DeleteLedger ? planned.Reversed() : planned;
@@ -320,12 +320,12 @@ public sealed class SourceRuntime
     /// <summary>
     /// Opens a runtime for every selected interface and checks, before anything is planned or sent, everything that would
     /// otherwise fail an interface halfway (osdu/docs/reference/flow/interfaces.md, When an interface stops): the
-    /// ledger, each mapping, template and cache, each route against the kind its mapping renders, the order the
-    /// interfaces run in, each record table's shape, each route's service and the credentials, and each mapping's legal
-    /// tags. Every finding is reported at once.
+    /// ledger, each mapping, template and cache, each route against the kind its mapping renders and against the part the
+    /// payload's <c>redeliver</c> sends again, the order the interfaces run in, each record table's shape, each route's
+    /// service and the credentials, and each mapping's legal tags. Every finding is reported at once.
     /// </summary>
     private async Task<(Dictionary<string, FlowRuntime> Runtimes, InterfaceOrderPlan Order)> PreflightAsync(
-        IReadOnlyList<FlowDefinition> selected, string operation, CancellationToken ct)
+        IReadOnlyList<FlowDefinition> selected, string operation, DeliveryRunPayload payload, CancellationToken ct)
     {
         var findings = new List<string>();
         var runtimes = new Dictionary<string, FlowRuntime>(StringComparer.OrdinalIgnoreCase);
@@ -350,6 +350,12 @@ public sealed class SourceRuntime
                     runtime.SourceDocument = _source;
                     runtimes[name] = runtime;
                     await runtime.CheckRouteAsync(readsSource ? runtime.Mapping.Mapping.Kind : runtime.Mappings.Load(flow.Render.Mapping).Kind, ct).ConfigureAwait(false);
+                    if (payload.Redeliver is not null)
+                    {
+                        // Every interface sends the part again, so one whose route does not send it refuses the run here,
+                        // before an interface ahead of it in the waves sends anything again.
+                        _ = DeliveryExecutor.RedeliverScopeOf(payload, flow);
+                    }
                 }
                 catch (Exception ex) when (Found(ex, ct))
                 {
@@ -523,8 +529,18 @@ public sealed class SourceRuntime
         log.LogInformation("Interface started: {Operation} by the {Route} route ({Reason}).", operation, route, flow.RouteReason);
         await EmitAsync(flow, "interface.started", $"{operation} by the {route} route").ConfigureAwait(false);
 
-        // What the run asked of the source applies to the interface as a run of it alone takes it.
-        var own = new DeliveryRunPayload { Force = payload.Force, MaxRecords = payload.MaxRecords, Interface = flow.Interface, Confirm = payload.Confirm };
+        // What the run asked of the source applies to the interface as a run of it alone takes it: bringing its delivered
+        // records up to date or sending them again, and a verify's read of their content, each in the interface's own ledger.
+        var own = new DeliveryRunPayload
+        {
+            Force = payload.Force,
+            MaxRecords = payload.MaxRecords,
+            Rerender = payload.Rerender,
+            Redeliver = payload.Redeliver,
+            Content = payload.Content,
+            Interface = flow.Interface,
+            Confirm = payload.Confirm,
+        };
         try
         {
             var result = await DeliveryExecutor.GuardedAsync(

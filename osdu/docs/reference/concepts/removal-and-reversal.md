@@ -441,15 +441,18 @@ The request is the ledger's (`PlanRequestedUtc`), so whichever run meets the rec
 it, 5,000 records a pass. In the GUI, **Redeliver** (a flow's Records tab selection, a flow's Delivery tab for every
 delivered record, a record's page) offers both ways, first asking a `plan` run what bringing the records up to date would
 send (the selection's delivered records when they are 1,000 or fewer, else the first 1,000 as a sample), and queues a
-deliver run once confirmed. Each request is an activity (`rerender` or `redeliver`) naming every record it reached.
+deliver run once confirmed. A deliver run from **Run** asks the same through **Send again**: **What renders
+differently (bring up to date)**, or a part to send again, for every interface of a source the run takes
+([running part of a source](../flow/interfaces.md#running-part-of-a-source)). Each request is an activity (`rerender` or
+`redeliver`) naming every record it reached.
 
 ```bash
 sqlflow run flows/welldb-wellbore-03-delivery.yaml --set partition=dev --payload '{"rerender":true}'
 sqlflow run flows/welldb-wellbore-03-delivery.yaml --set partition=dev --payload '{"recordKeys":["6f1c2a9e-4b7d-4c1e-9a3f-2d8e5b7c1a40"],"redeliver":"record"}'
 ```
 
-Without `recordKeys` a payload's `rerender` or `redeliver` reaches every delivered record of the flow; a run scoped to
-`recordKeys` with neither sends those records again whole.
+Without `recordKeys` a payload's `rerender` or `redeliver` reaches every delivered record of the flow, in each interface
+a run of a source takes; a run scoped to `recordKeys` with neither sends those records again whole.
 
 ## Records the source no longer holds
 

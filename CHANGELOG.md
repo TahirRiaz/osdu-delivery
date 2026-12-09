@@ -1523,6 +1523,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A run of a source brings each interface's records up to date, sends them again or reads their content back, as it
+  asks.** A run of a source that named no interface passed `rerender`, `redeliver` and `content` to none of its
+  interfaces, so it ran as an ordinary deliver or verify run and said nothing of it. Each interface now does what the run
+  asks, in its own ledger, and the preflight refuses a `redeliver` part that one of the routes does not send before
+  anything is sent ([running part of a source](osdu/docs/reference/flow/interfaces.md#running-part-of-a-source)).
 - **The assistant rides out Azure AI Foundry's passing failures.** A question failed at Foundry's first 500, dropped
   connection or streamed `server_error`, even when Foundry's message asked the caller to retry. A throttle or server error
   (429, 500, 502, 503, 504) and a request that got no answer are now sent again, up to four times with a backoff, and a

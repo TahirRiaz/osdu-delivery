@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlFlow.Core.Runs;
@@ -81,8 +82,9 @@ public sealed class MemoryEstate : IIngestionSourceFactory
 /// A run of a source (osdu/docs/reference/flow/interfaces.md) through the executor the platform calls: every
 /// interface planned and delivered in the waves of its dependencies under a ledger of its own, the preflight that stops a run
 /// before anything is sent, an interface that stops taking only the interfaces waiting for it along, a selection of
-/// interfaces, a run of one interface, a fan-out member told which interface it plans, and a flow in the single form
-/// stopped by an outage.
+/// interfaces, what a run of the source asks of every interface (its first records, bringing its records up to date,
+/// sending them again, reading their content back), a run of one interface, a fan-out member told which interface it
+/// plans, and a flow in the single form stopped by an outage.
 /// </summary>
 [Collection(SqlServerSuite.Name)]
 [Trait("Category", "Integration")]
@@ -467,6 +469,97 @@ public sealed class SourceRuntimeTests : IDisposable
         Assert.True(whole.Success, whole.Error);
         Assert.Equal(2, _protocols["wellbores"].Deliveries.Count);
         Assert.Equal(5, _protocols["welllogs"].Deliveries.Count);
+    }
+
+    [Fact]
+    public async Task A_run_of_a_source_that_brings_its_records_up_to_date_renders_each_interface_s_records_and_sends_what_renders_differently()
+    {
+        var source = Load(SourceYaml());
+        var engine = Engine(await EstateAsync());
+        var first = await RunAsync(engine, source);
+        Assert.True(first.Success, first.Error);
+        var wellbore = _protocols["wellbores"].Deliveries[0].Key.Value;
+        var welllog = _protocols["welllogs"].Deliveries[0].Key.Value;
+
+        // One record of each interface OSDU holds as an older render did: what a fix to the engine leaves behind, which no
+        // row, mapping or cache change reaches, so a run of the source passes both as unchanged without rendering them.
+        await using (var db = _db.CreateDbContext())
+        {
+            await db.DeliveryRecords.Where(r => r.DeliveryKey == wellbore || r.DeliveryKey == welllog)
+                .ExecuteUpdateAsync(set => set.SetProperty(r => r.MetadataHash, "rendered-by-an-older-engine"));
+        }
+
+        _protocols["wellbores"].Deliveries.Clear();
+        _protocols["welllogs"].Deliveries.Clear();
+        var ordinary = await RunAsync(engine, source);
+        Assert.True(ordinary.Success, ordinary.Error);
+        Assert.Empty(_protocols["wellbores"].Deliveries);
+        Assert.Empty(_protocols["welllogs"].Deliveries);
+
+        // Brought up to date, each interface renders every record it delivered again, in its own ledger, and sends the one
+        // that renders differently, its document alone.
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var result = await RunAsync(engine, source, payload: new DeliveryRunPayload { Rerender = true });
+
+        Assert.True(result.Success, result.Error);
+        // Each interface read its records by key in one pass of the requests, and planned the one that renders differently.
+        var interfaces = Outcome(result).Interfaces.Select(i => Assert.IsType<DeliverOutcome>(i.Result)).ToList();
+        Assert.Equal([(1, 1L), (1, 1L)], interfaces.Select(i => (i.RequestedPasses, i.RequestedRecords)));
+        foreach (var (name, key) in new[] { ("wellbores", wellbore), ("welllogs", welllog) })
+        {
+            var sent = Assert.Single(_protocols[name].Deliveries);
+            Assert.Equal(key, sent.Key.Value);
+            Assert.True(sent.DeliverMetadata);
+            Assert.False(sent.DeliverPayload);
+            Assert.Single(await engine.Ledger!.ListActivitiesAsync(new ActivityQuery { FlowId = FlowId.Of($"wells/{name}"), Kind = "rerender", Max = 10 }));
+        }
+    }
+
+    [Fact]
+    public async Task A_run_of_a_source_sends_again_the_part_it_names_in_every_interface_and_refuses_a_part_one_route_does_not_send()
+    {
+        var source = Load(SourceYaml());
+        var engine = Engine(await EstateAsync());
+        var first = await RunAsync(engine, source);
+        Assert.True(first.Success, first.Error);
+        _protocols["wellbores"].Deliveries.Clear();
+        _protocols["welllogs"].Deliveries.Clear();
+
+        // The wellbores go by the storage route, which sends the record alone: sending bulk data again is refused before any
+        // interface sends anything, the well logs' ddms route included.
+        var refused = await RunAsync(engine, source, payload: new DeliveryRunPayload { Redeliver = "bulk" });
+
+        Assert.False(refused.Success);
+        Assert.Contains("The preflight of 'wells' found 1 problem(s), so nothing was planned or sent", refused.Error, StringComparison.Ordinal);
+        Assert.Contains("interface 'wellbores': 'wells/wellbores' is delivered by the storage route", refused.Error, StringComparison.Ordinal);
+        Assert.Empty(_protocols["wellbores"].Deliveries);
+        Assert.Empty(_protocols["welllogs"].Deliveries);
+
+        // The record, which every route sends: each interface sends every record it delivered again, changed or not, and
+        // the well logs' bulk data stays as OSDU holds it.
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var again = await RunAsync(engine, source, payload: new DeliveryRunPayload { Redeliver = "record" });
+
+        Assert.True(again.Success, again.Error);
+        Assert.Equal(2, _protocols["wellbores"].Deliveries.Count);
+        Assert.Equal(5, _protocols["welllogs"].Deliveries.Count);
+        Assert.All(_protocols["welllogs"].Deliveries, work => Assert.False(work.DeliverPayload));
+    }
+
+    [Fact]
+    public async Task A_verify_of_a_source_that_reads_content_back_reads_back_each_interface_s_records()
+    {
+        var source = Load(SourceYaml());
+        var engine = Engine(await EstateAsync());
+        var first = await RunAsync(engine, source);
+        Assert.True(first.Success, first.Error);
+
+        var result = await RunAsync(engine, source, DeliveryOperations.Verify, new DeliveryRunPayload { Content = true });
+
+        Assert.True(result.Success, result.Error);
+        Assert.All(Outcome(result).Interfaces, i => Assert.True(Assert.IsType<VerifyRunOutcome>(i.Result).Content));
+        Assert.Equal(2, _protocols["wellbores"].ContentChecks.Count);
+        Assert.Equal(5, _protocols["welllogs"].ContentChecks.Count);
     }
 
     [Fact]
