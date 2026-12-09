@@ -1528,6 +1528,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `4656.2771999999995`; every decimal that becomes a number is now read as the nearest double, in a record, a mapping's
   literal, a proof value, an expression and an ETP array alike. A record delivered with such a value renders differently
   once, so its next run sends it again with the value corrected ([number](osdu/docs/reference/flow/mapping-modifiers.md#number)).
+- **The chat assistant rides out Azure AI Foundry's transient failures.** A Foundry `500 Internal Server Error` ("The
+  service hit an internal server error, please retry"), a stream dropped before the answer ("The response ended
+  prematurely (ResponseEnded)") or a streamed `server_error` failed the answer at once; only a 429 or 503 was retried.
+  Each is now retried on the provider's own wait or a short backoff, as long as nothing of the run has reached the person;
+  after a tool call or answer text the run fails rather than repeat what the model did, and the error says so
+  ([AI in OSDU Delivery](osdu/docs/reference/concepts/ai-features.md#what-is-kept)).
 - **The editor knows every key the loaders read, and only those.** The key census the GUI's editor, VS Code and the MCP
   server check a flow against had fallen behind the loaders: it warned that 194 keys they read would be ignored (an
   ingestion flow's `target.desiredIndexes`, `transform:` and `healthCheck:`, an api flow's `items[]`, a translate flow's

@@ -214,7 +214,10 @@ token, so it can do what the person can, operator actions and pipeline proposals
 Both limits start unset, as every limit on the Maintenance page does: nothing goes until an admin sets one
 ([SQLFlow's Maintenance page](../../../../sqlflow/docs/reference/concepts/maintenance.md#the-assistants-conversations-and-query-results)).
 A chat answer whose query result was removed says so, and that running the query again shows it. The logs carry a failed
-run's conversation id and a provider's throttling or truncation; they carry no prompt or token count per request.
+run's conversation id, each retry of a provider's throttling or transient failure (a 5xx, a stream cut before the answer,
+the provider's own streamed `server_error`), and a truncation; they carry no prompt or token count per request. A
+transient failure is retried only while nothing of the run has reached the person: once a tool call or answer text has,
+the run fails rather than repeat what the model did, and the error says so.
 
 ## What a person is told
 
