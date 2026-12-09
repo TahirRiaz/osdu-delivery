@@ -1,19 +1,28 @@
 import type { ReactNode } from "react";
-import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Lock, ShieldCheck } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { RelativeTime } from "@/components/RelativeTime";
+import { RichTooltip } from "@/components/RichTooltip";
 import { cn } from "@/lib/utils";
 import type { DeliveryFlowStats } from "../../api/delivery";
 import { percentOf, statusShares } from "./flowHealth";
+import { restrictedExplanation, restrictedFigure } from "./recordAccess";
 import { STATUS_LOOK } from "./statusLook";
 
 /**
  * Where a flow's records stand, as one bar: the whole is every record the ledger holds for the flow, each segment a
  * status, drawn in the tone the record badges give it. The legend names the statuses that hold records, with their counts,
- * so a flow whose records are all delivered reads as one line rather than a row of zeros; drift since the last verify
- * sits beside them. The headline and the flow's actions ride on the first line.
+ * so a flow whose records are all delivered reads as one line rather than a row of zeros; the records whose access in OSDU
+ * is restricted, which the Delivery page's card counts too, and drift since the last verify sit beside them. The headline
+ * and the flow's actions ride on the first line.
  */
-export function FlowStatusBar({ stats, actions }: { stats: DeliveryFlowStats; actions: ReactNode }) {
+export function FlowStatusBar({ stats, actions, restrictedHref }: {
+  stats: DeliveryFlowStats;
+  actions: ReactNode;
+  /** The Records tab narrowed to the restricted records, which the Restricted figure opens. */
+  restrictedHref: string;
+}) {
   const parts = statusShares(stats).map((share) => ({ ...share, ...STATUS_LOOK[share.key] }));
   const shown = parts.filter((part) => part.count > 0);
   return (
@@ -64,11 +73,38 @@ export function FlowStatusBar({ stats, actions }: { stats: DeliveryFlowStats; ac
                   </span>
                 );
               })}
+              <Restricted stats={stats} href={restrictedHref} />
               <Drift stats={stats} />
             </div>
           </>
         )}
     </div>
+  );
+}
+
+/**
+ * The records whose access in OSDU is restricted, by an operator or until complete, each once, as the Delivery page's card
+ * counts them. Each is counted under its status too, so the figure stands beside the statuses rather than among them, and
+ * like them it is named only when it counts any. It opens the records on the Records tab.
+ */
+function Restricted({ stats, href }: { stats: DeliveryFlowStats; href: string }) {
+  const figure = restrictedFigure(stats);
+  if (figure.total === 0) {
+    return null;
+  }
+
+  return (
+    <RichTooltip title="Restricted" body={`${restrictedExplanation(figure)} Click to list them.`}>
+      <Link
+        to={href}
+        className="inline-flex items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+        data-testid="delivery-kpi-restricted"
+      >
+        <Lock className="size-3.5 text-muted-foreground" aria-hidden="true" />
+        <span className="font-mono tabular-nums">{figure.total.toLocaleString()}</span>
+        <span className="text-muted-foreground">restricted</span>
+      </Link>
+    </RichTooltip>
   );
 }
 

@@ -19,6 +19,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   of the flow's runs moved on, its own plan run among them, so each answer showed for a few seconds before the next took
   its place. It is asked once each time the dialog opens
   ([redelivering records](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/removal-and-reversal.md#redelivering-records)).
+- **A flow's Delivery tab counts its restricted records**, beside the statuses, as the Delivery page's card counts them;
+  the count opens them on the Records tab
+  ([the GUI](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/gui.md)).
 - **The run dialog says an ordinary deliver run renders only the rows that changed**, so a fix to the engine reaches the
   records already delivered when **Send again** brings them up to date
   ([change detection](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/change-detection.md)).

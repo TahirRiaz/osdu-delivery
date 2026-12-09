@@ -160,7 +160,9 @@ ran (**Runs**, **Submissions**, **Schedules**; a run coordinates the submissions
 renders (**Preview**, **YAML**). A source that delivers several interfaces is read one interface at a time, through an
 interface picker whose choice is in the address; a flow that names its partitions is read in the title bar's partition.
 
-- **Delivery**: the source's counts and status bar, with **Probe target**, **Release blocked (N)** (N counts the blocked
+- **Delivery**: the source's counts and status bar, the records whose access in OSDU is restricted beside the statuses
+  (each once, as the [Delivery page's cards](gui-ledger.md#delivery) count them; a count of some opens them on the Records
+  tab), with **Probe target**, **Release blocked (N)** (N counts the blocked
   records and the held ones nothing moves, what the release reaches), **Adopt (N)** while records are held because OSDU
   already holds a record at the ids their keys make (N counts them over every interface; it asks them all to adopt those
   records once the partition is typed back, and can queue a deliver run of the source straight after,
