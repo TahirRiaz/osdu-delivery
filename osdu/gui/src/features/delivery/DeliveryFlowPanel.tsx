@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { isApiError } from "@/api/client";
 import {
-  DELIVERY_RECORD_STATUSES, deliveryApi, deliveryRecordRoute, ledgerLabel,
+  DELIVERY_RECORD_STATUSES, deliveryApi, deliveryRecordRoute, flowLedgerRoute, ledgerLabel,
   type DeliveryFlowStats, type DeliveryInterface, type DeliveryRecord, type DeliveryRecordFilter, type DeliveryRecordStatus,
   type DeliverySubmission, type DeliverySyncRequest,
 } from "../../api/delivery";
@@ -362,6 +362,9 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
             <Card className="gap-3 rounded-lg p-3" data-testid="delivery-overview">
               <FlowStatusBar
                 stats={s}
+                // The counts are the whole source's, so the figure opens the source's restricted records in the partition,
+                // as the Delivery page's card does, rather than the interface picked above them.
+                restrictedHref={flowLedgerRoute(pipelineId, { partition: scope.partition }, { tab: "records", accessRestricted: "true" })}
                 actions={(
                   <>
                     <Button variant="outline" size="sm" onClick={() => probeTarget.mutate()} disabled={probeTarget.isPending} data-testid="delivery-probe">

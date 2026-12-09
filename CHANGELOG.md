@@ -1532,6 +1532,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   interfaces, so it ran as an ordinary deliver or verify run and said nothing of it. Each interface now does what the run
   asks, in its own ledger, and the preflight refuses a `redeliver` part that one of the routes does not send before
   anything is sent ([running part of a source](osdu/docs/reference/flow/interfaces.md#running-part-of-a-source)).
+- **A flow's Delivery tab counts its restricted records.** The records whose access in OSDU is restricted, by an operator
+  or until complete, are counted beside the statuses as the Delivery page's card counts them, and open on the Records tab
+  ([the GUI](osdu/docs/reference/concepts/gui.md)).
 - **The run dialog says an ordinary deliver run renders only the rows that changed.** Its **Send again** and **Force**
   said such a run sends whatever renders differently, when a row that did not change is passed over without being
   rendered, so a fix to the engine reaches no record already delivered. They now say so, and point to bringing the
