@@ -255,5 +255,5 @@ internal static class ExpressionValues
     private static int CompareNumbers(object x, object y)
         => x is decimal a && y is decimal b ? a.CompareTo(b) : ToDouble(x).CompareTo(ToDouble(y));
 
-    private static double ToDouble(object number) => number is decimal exact ? (double)exact : (double)number;
+    private static double ToDouble(object number) => number is decimal exact ? Rendering.NumberValues.ToDouble(exact) : (double)number;
 }

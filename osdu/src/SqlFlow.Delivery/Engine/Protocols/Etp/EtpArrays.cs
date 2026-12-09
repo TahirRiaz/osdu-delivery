@@ -262,7 +262,7 @@ public static class EtpArrays
                 AnyArrayType.ArrayOfInt => AnyArray.Of(Assemble<int>(chunks, elements, v => System.Convert.ToInt32(v, CultureInfo.InvariantCulture))),
                 AnyArrayType.ArrayOfLong => AnyArray.Of(Assemble<long>(chunks, elements, v => System.Convert.ToInt64(v, CultureInfo.InvariantCulture))),
                 AnyArrayType.ArrayOfFloat => AnyArray.Of(Assemble<float>(chunks, elements, v => System.Convert.ToSingle(v, CultureInfo.InvariantCulture))),
-                AnyArrayType.ArrayOfDouble => AnyArray.Of(Assemble<double>(chunks, elements, v => System.Convert.ToDouble(v, CultureInfo.InvariantCulture))),
+                AnyArrayType.ArrayOfDouble => AnyArray.Of(Assemble<double>(chunks, elements, v => v is decimal exact ? Rendering.NumberValues.ToDouble(exact) : System.Convert.ToDouble(v, CultureInfo.InvariantCulture))),
                 _ => AnyArray.OfBytes(Assemble<byte>(chunks, elements, v => System.Convert.ToByte(v, CultureInfo.InvariantCulture))),
             };
         }

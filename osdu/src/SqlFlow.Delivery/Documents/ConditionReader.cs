@@ -305,7 +305,7 @@ internal static partial class ConditionReader
         double d => d,
         // A single as the text it writes back as, which is what the document wrote: 0.0005 stays 0.0005, as Scalar reads it.
         float f => double.Parse(f.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture),
-        decimal m => (double)m,
+        decimal m => Rendering.NumberValues.ToDouble(m),
         byte or sbyte or short or ushort or int or uint or long or ulong => Convert.ToDouble(declared, CultureInfo.InvariantCulture),
         _ => double.NaN,
     };

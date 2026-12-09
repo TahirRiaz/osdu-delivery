@@ -43,6 +43,24 @@ internal static class NumberValues
         => float.IsFinite(value) ? double.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture) : value;
 
     /// <summary>
+    /// A decimal as the nearest double. The cast <c>(double)value</c> is not correctly rounded: at a high scale, such as
+    /// the 20 of a <c>decimal(38,20)</c> column, it can land one step off, so <c>4656.27720000000000000000</c> became
+    /// <c>4656.2771999999995</c>. Reading the decimal's own digits as a double is correctly rounded (IEEE 754), so
+    /// <c>4656.2772</c> stays <c>4656.2772</c> whatever the scale. Every decimal that becomes a double goes through here.
+    /// </summary>
+    public static double ToDouble(decimal value)
+    {
+        // A decimal's invariant text is at most 29 digits, a sign and a point.
+        Span<char> digits = stackalloc char[32];
+        if (!value.TryFormat(digits, out var written, default, CultureInfo.InvariantCulture))
+        {
+            throw new InvalidOperationException($"The decimal {value.ToString(CultureInfo.InvariantCulture)} did not fit the {digits.Length} characters a decimal's text takes.");
+        }
+
+        return double.Parse(digits[..written], NumberStyles.Float, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
     /// A number's shortest invariant text: a double or a float the shortest text that reads back as the same value, a
     /// decimal every digit it holds without trailing zeros, and never an exponent for a decimal.
     /// </summary>
@@ -106,7 +124,7 @@ internal static class NumberValues
         {
             long whole => JsonValue.Create(whole),
             decimal exact when decimal.Truncate(exact) == exact && exact >= long.MinValue && exact <= long.MaxValue => JsonValue.Create(decimal.ToInt64(exact)),
-            decimal exact => JsonValue.Create((double)exact),
+            decimal exact => JsonValue.Create(ToDouble(exact)),
             double real => JsonValue.Create(real),
             _ => throw new InvalidOperationException($"A number was read as a {number.GetType().Name}; a number is a long, a decimal or a double."),
         };

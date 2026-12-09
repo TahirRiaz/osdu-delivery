@@ -177,7 +177,7 @@ public sealed class StagedQueries
         bool flag => ExpectedValue.OfBoolean(flag),
         byte or sbyte or short or ushort or int or uint or long or ulong
             => ExpectedValue.OfNumber(Convert.ToDouble(value, CultureInfo.InvariantCulture), Convert.ToString(value, CultureInfo.InvariantCulture)!),
-        decimal number => ExpectedValue.OfNumber((double)number, number.ToString("0.############################", CultureInfo.InvariantCulture)),
+        decimal number => ExpectedValue.OfNumber(Rendering.NumberValues.ToDouble(number), number.ToString("0.############################", CultureInfo.InvariantCulture)),
         double number when double.IsFinite(number) => ExpectedValue.OfNumber(number),
         float number when float.IsFinite(number) => ExpectedValue.OfNumber(number),
         double or float => ExpectedValue.OfText(Convert.ToString(value, CultureInfo.InvariantCulture)!),
