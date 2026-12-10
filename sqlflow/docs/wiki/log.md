@@ -484,3 +484,13 @@ with why a flowchart that would be shown as a strip in a chat column is drawn th
 measured on four pipelines drawn both ways), why `keep_direction` exists, and why the chat's canvas zooms and pans
 (`DiagramCanvas.tsx`, `diagramView.ts`, `diagram_view.html`) with the wheel left to the chat. What was built is
 documented in `guide-mcp-diagrams`.
+
+## [2026-12-10] ingest | A flow keeps its procedures, functions and views in .sql files beside it
+
+Added [A flow keeps its procedures, functions and views in .sql files beside it](decisions/sql-modules-kept-in-the-repository.md):
+why `sqlModules` lists files and never inline SQL, why a module goes to the flow's own target, why a list on the flow
+beat a deploying flow kind, why the run compares with `sys.sql_modules` (and what SQL Server rewrites there) instead of
+a marker, why the repository wins with a warning, when each kind deploys, why nothing is dropped, and why such a flow
+runs from its commit's checkout. What was built is documented in `flow-sql-modules`. Updated
+[chaining-flows-through-the-lake](narratives/chaining-flows-through-the-lake.md): a procedure a flow keeps under
+`sqlModules:` has its lineage edges offline, without `--connect`.
