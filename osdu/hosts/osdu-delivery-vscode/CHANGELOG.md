@@ -5,6 +5,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [1.0.13]
 
+### Writing documents
+
+- **`sqlModules` is a key the editor knows.** A file, ingestion or stored-procedure flow lists the `.sql` files beside
+  it that define the procedures, functions and views it keeps on its target; the editor checks the key and describes
+  it on hover, and `validate` reads each file
+  ([SQL modules](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/sql-modules.md)).
+
 ### The assistants
 
 - **A diagram fills the chat's width, and you can zoom and pan it.** A flowchart too wide for the chat is drawn top

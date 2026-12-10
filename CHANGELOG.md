@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A flow keeps the procedures, functions and views it calls in its repository.** A file flow, an ingestion flow
+  and a stored-procedure flow take `sqlModules:`, a list of `.sql` files beside the document, each one procedure,
+  function or view (as SQL Server Management Studio scripts it, without its `USE`). Every run keeps them on the
+  flow's own target: created when missing, replaced with `CREATE OR ALTER` when the database holds another definition
+  (the replaced one kept in the run's SQL trace, with a warning), left alone when it holds this one, so nothing is
+  created by hand when a flow moves from test to production. `validate` checks the files, lineage reads them, and
+  editing one changes the flow ([SQL modules](sqlflow/docs/reference/flow/sql-modules.md)).
 - **OSDU can be read with each person's own rights.** With `Osdu:UserRights:Enabled` on, the explorer, its builders'
   previews and a record's OSDU tab read OSDU with a token Microsoft Entra gives the GUI for the person signed in, so each
   person sees what their own entitlements let them see; writes, operator actions, runs and schedules keep the
