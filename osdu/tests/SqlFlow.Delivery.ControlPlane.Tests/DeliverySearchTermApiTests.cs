@@ -117,11 +117,16 @@ public sealed class DeliverySearchTermApiTests
             var types = await ReadAsync<List<DeliverySearchTermTypeDto>>(await SendAsync(client, reader, HttpMethod.Get, "/api/v1/delivery/search-terms/entity-types"));
             Assert.Contains(types, t => t.EntityType == WellLog && t.Terms > 10);
 
-            // Refining is an author action, which every signed-in user may take and no anonymous caller may; an unknown term is
-            // not found, and a name two terms would share is refused.
+            // Refining is an author action, which takes the author scope and no anonymous caller may; an unknown term is not
+            // found, and a name two terms would share is refused.
             using (var anonymous = await client.PutAsJsonAsync(new Uri($"/api/v1/delivery/search-terms/{IdOf("wellbore_uwi")}", UriKind.Relative), new { name = "Wellbore name" }, Web))
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            }
+
+            using (var noAuthor = await SendAsync(client, reader, HttpMethod.Put, $"/api/v1/delivery/search-terms/{IdOf("wellbore_uwi")}", new { name = "Wellbore name" }))
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, noAuthor.StatusCode);
             }
 
             using (var unknown = await SendAsync(client, author, HttpMethod.Put, $"/api/v1/delivery/search-terms/{Guid.NewGuid()}", new { name = "Nothing" }))

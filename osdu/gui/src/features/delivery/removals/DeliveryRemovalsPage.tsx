@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, ChevronsUpDown, CircleAlert, ListX, Play, ShieldAlert } from "lucide-react";
@@ -99,6 +100,8 @@ export default function DeliveryRemovalsPage() {
   const navigate = useNavigate();
   const [active] = useActivePartition();
   const [launching, setLaunching] = useState(false);
+  // Running the removal's pipeline is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   const list = useQuery({
     queryKey: ["delivery", "removals", "list", active],
     queryFn: () => removalApi.list(),
@@ -178,14 +181,14 @@ export default function DeliveryRemovalsPage() {
               {flow.partition !== undefined && <span>{`in ${flow.partition}`}</span>}
             </span>
           )}
-          actions={(
+          actions={canOperate ? (
             <RichTooltip body={`Runs ${flow.name} with this removal picked: it reads the source's keys whole, compares them with the ledger, and takes out of OSDU what it has not taken out before. The dialog can pick a plan, which writes nothing.`}>
               <Button size="sm" onClick={() => setLaunching(true)} data-testid="removal-run">
                 <Play />
                 Run pipeline
               </Button>
             </RichTooltip>
-          )}
+          ) : undefined}
         />
         <RemovalEntryView key={`${flow.pipelineId}:${entry.name}`} flow={flow} entry={entry} view={view} state={state} onShow={show} omitName />
         {launching && (

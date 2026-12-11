@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
+import { scopeNeeded } from "@/auth/scopes";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -162,6 +164,8 @@ export default function SearchTermsPage() {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // Deleting and restoring terms changes what every reader searches by, an author action.
+  const canAuthor = useAuth().hasScope("author");
   const frame = useRef<HTMLDivElement>(null);
   useWindowFit(frame, BELOW, MIN_HEIGHT, undefined, "height");
 
@@ -445,13 +449,13 @@ export default function SearchTermsPage() {
               <div className="flex h-9 shrink-0 items-center gap-2 border-b bg-muted/40 px-3 text-[12px]" data-testid="search-terms-selection">
                 <span className="font-medium" data-testid="search-terms-picked">{pickedShown.length} of {shown.length} selected</span>
                 <div className="grow" />
-                {deletable.length > 0 && (
+                {canAuthor && deletable.length > 0 && (
                   <Button size="xs" variant="outline" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => setConfirming(true)} data-testid="search-terms-delete">
                     <Trash2 />
                     Delete {deletable.length}
                   </Button>
                 )}
-                {restorable.length > 0 && (
+                {canAuthor && restorable.length > 0 && (
                   <Button size="xs" variant="outline" disabled={busy} onClick={() => restore.mutate(restorable.map((term) => term.id))} data-testid="search-terms-restore">
                     <Undo2 />
                     Restore {restorable.length}
@@ -505,6 +509,8 @@ function TermEditor({ term, onSaved }: { term: SearchTermView; onSaved: () => vo
     onSuccess: onSaved,
   });
   const reset = useMutation({ mutationFn: () => searchTermsApi.reset(term.id), onSuccess: onSaved });
+  // Refining a term changes what every reader searches by, an author action; a session without it reads the term.
+  const canAuthor = useAuth().hasScope("author");
   const changed = (term.renamed ? term.name : "") !== name.trim() || (term.note ?? "") !== note.trim() || term.excluded !== excluded || term.pickedRoute !== picked;
   const refined = term.renamed || term.note !== null || term.excluded || term.pickedRoute !== null;
   const failure = save.error ?? reset.error;
@@ -593,13 +599,16 @@ function TermEditor({ term, onSaved }: { term: SearchTermView; onSaved: () => vo
         {failure && <p className="text-[12px] text-destructive" data-testid="search-term-error">{failureText(failure)}</p>}
       </div>
       <div className="flex items-center gap-2 border-t px-4 py-2.5">
-        {refined && (
+        {!canAuthor && (
+          <p className="text-[12px] text-muted-foreground" data-testid="search-term-no-scope">{scopeNeeded("Refining a search term", "author")}</p>
+        )}
+        {canAuthor && refined && (
           <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => reset.mutate()} disabled={reset.isPending} data-testid="search-term-reset">
             <Undo2 />
             {term.orphan ? "Remove" : "Reset"}
           </Button>
         )}
-        {!term.orphan && (
+        {canAuthor && !term.orphan && (
           <Button size="sm" className="ml-auto" onClick={() => save.mutate()} disabled={!changed || save.isPending} data-testid="search-term-save">
             Save
           </Button>

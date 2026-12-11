@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { scopeNeeded } from "@/auth/scopes";
 import { useHref, useNavigate } from "react-router-dom";
 import { AppWindow, BookOpenCheck, Telescope } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -78,7 +79,7 @@ export function RecordOsduView({ record, deliveryRef, pipelineId, flowScope, can
         onClick={osdu.readAgain}
         disabled={disabled || reading || !canRead || !canOperate}
         title={!canOperate
-          ? "Reading what OSDU holds takes a signed-in session."
+          ? scopeNeeded("Reading what OSDU holds", "operate")
           : record.status === "deleted"
             ? "Asks OSDU for this id now, through its flow's route and credentials, to check that it holds no record there. Nothing is written."
             : "Reads the record as OSDU holds it now, through its flow's route and credentials. Nothing is written."}

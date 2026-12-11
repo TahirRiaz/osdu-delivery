@@ -437,7 +437,8 @@ export function DuplicateKeyBuilder({ inventory, served, draft, downloaded, onCh
     // The explorer's own key for a record at its latest, so a record read there or in the inventory's panel is read once.
     queryKey: ["explorer", "read", partition, shownId, null],
     queryFn: () => explorerApi.read(partition, shownId!),
-    enabled: shownId !== null,
+    // Reading OSDU takes the operate scope, which a disabled builder (a session without it) does not hold.
+    enabled: shownId !== null && !disabled,
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 60_000,
     retry: false,
@@ -446,7 +447,7 @@ export function DuplicateKeyBuilder({ inventory, served, draft, downloaded, onCh
   const record = read.data?.found === true ? read.data.record ?? null : null;
   const root = useMemo(() => (record === null ? null : documentNode(record)), [record]);
 
-  const fields = useExplorerFields(partition, inventory.kind, true);
+  const fields = useExplorerFields(partition, inventory.kind, !disabled);
   const listed = useMemo(() => {
     const answer = fields.data?.answer;
     return answer === undefined ? null : new Set(answer.fields.map((field) => field.path));

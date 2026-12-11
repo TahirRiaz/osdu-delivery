@@ -85,9 +85,9 @@ module registers, grouped by area, with the policy it is mapped under, its param
 
 ## How the routes behave
 
-**Policies.** The module registers no policy of its own: it maps its routes into SQLFlow's policy groups. `read`,
-`operate` and `author` are names only, each resolving to "a signed-in user", so any valid token, whatever scopes it
-carries, reaches every route of those three groups. Only `admin` checks the token, for the `admin` scope, on sixteen routes
+**Policies.** The module registers no policy of its own: it maps its routes into SQLFlow's policy groups, each of which
+checks its scope on the token: `read` (every role), `operate` and `author` (an operator, an admin), `admin` (an admin) on
+sixteen routes. A token without the scope a route needs is answered 403 `Scope required`, naming the scope
 ([authentication and identity](authentication-and-identity.md)). The Policy column says which group a route is in.
 
 **Addressing.** A flow's routes take the catalog's pipeline id (`/flows/{pipelineId}/...`). A record's routes take the

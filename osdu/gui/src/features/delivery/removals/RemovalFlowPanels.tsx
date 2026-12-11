@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleAlert, ShieldCheck } from "lucide-react";
@@ -31,6 +32,8 @@ export function RemovalsPanel({ pipelineId }: { pipelineId: string }) {
   const queryClient = useQueryClient();
   const [active] = useActivePartition();
   const [approving, setApproving] = useState<RemovalEntry | null>(null);
+  // Approving what a guard held is an operate action; a viewer reads the count without the button.
+  const canOperate = useAuth().hasScope("operate");
   const flow = useQuery({
     queryKey: ["delivery", "removals", "flow", pipelineId, active],
     queryFn: () => removalApi.flow(pipelineId),
@@ -93,7 +96,7 @@ export function RemovalsPanel({ pipelineId }: { pipelineId: string }) {
       align: "right",
       render: (row) => (
         <span className="inline-flex items-center gap-1">
-          {row.awaitingApproval > 0 && data.partition !== undefined && (
+          {canOperate && row.awaitingApproval > 0 && data.partition !== undefined && (
             <Button
               variant="outline"
               size="xs"

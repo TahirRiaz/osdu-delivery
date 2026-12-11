@@ -41,7 +41,7 @@ public sealed class DeliveryRetentionApiTests
         await using var factory = Factory(cs);
         using var client = factory.CreateClient();
         var operate = await TokenAsync(client, ["read", "operate"]);
-        var admin = await TokenAsync(client, ["admin"]);
+        var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
         // Every table of the osdu schema is described: none of it is listed as a table nobody describes.
         using (var response = await SendAsync(client, operate, HttpMethod.Get, "/api/v1/maintenance/storage"))
@@ -124,7 +124,7 @@ public sealed class DeliveryRetentionApiTests
 
             await using var factory = Factory(cs);
             using var client = factory.CreateClient();
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
             // The preview counts at least this flow's two superseded tries and two settled logs; the database is shared, so
             // other suites' rows may count too.

@@ -142,8 +142,8 @@ Nothing in the vendored `sqlflow/` names OSDU. Each point below is generic, and 
 ## What runs where
 
 **The control plane** holds the delivery API under `/api/v1/delivery` on SQLFlow's authorization groups: reads in
-`read`, running something (a redelivery, a removal) in `operate`, refining a search term in `author`. All three admit any signed-in user; only the `admin` routes (partitions, central configuration, pruning a
-cache's history, removing a dimension or a dimension view) check a scope ([authentication and identity](authentication-and-identity.md)).
+`read`, running something (a redelivery, a removal) in `operate`, refining a search term in `author`, and the `admin` routes (partitions, central configuration, pruning a
+cache's history, removing a dimension or a dimension view) in `admin`; each checks its scope, so a viewer reads, an operator also runs and refines, and an admin also administers ([authentication and identity](authentication-and-identity.md)).
 It runs the module's background services: the cache update rollout
 (`Osdu:CacheRollout`, on by default), the cache warm-up (`Osdu:CacheWarmup`, on by default), the scheduled target probe
 (`Osdu:TargetProbe`, off by default), the OSDU data definitions copy the Templates page browses

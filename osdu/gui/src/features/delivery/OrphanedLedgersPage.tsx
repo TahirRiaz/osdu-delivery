@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRightLeft, Link2, RefreshCw, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +68,8 @@ export default function OrphanedLedgersPage() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [bulk, setBulk] = useState<OrphanedDocument[] | null>(null);
   const [deletion, setDeletion] = useState<OrphanDeletion | null>(null);
+  // Taking a ledger over and deleting what it left behind are operate actions; a viewer reads what was left without them.
+  const canOperate = useAuth().hasScope("operate");
   const documents = useQuery({
     queryKey: ["delivery", "orphaned-ledgers", active],
     queryFn: () => deliveryApi.orphanedDocuments(active),
@@ -118,11 +121,11 @@ export default function OrphanedLedgersPage() {
       ),
     },
     { id: "by", header: "Taken over by", render: (row) => <TakenOverBy document={row} /> },
-    {
+    ...(!canOperate ? [] : [{
       id: "action",
       header: "",
-      align: "right",
-      render: (row) => (
+      align: "right" as const,
+      render: (row: OrphanedDocument) => (
         <span className="flex items-center justify-end gap-1">
           <Button
             variant="outline"
@@ -159,7 +162,7 @@ export default function OrphanedLedgersPage() {
           </Tooltip>
         </span>
       ),
-    },
+    }]),
   ];
 
   const toolbar = picked.length > 0 && (
@@ -230,7 +233,7 @@ export default function OrphanedLedgersPage() {
         columns={columns}
         rows={documents.isSuccess ? shown : undefined}
         rowKey={documentKey}
-        selection={{ selected, onChange: setSelected }}
+        selection={canOperate ? { selected, onChange: setSelected } : undefined}
         toolbar={toolbar}
         emptyMessage="No missing document matches the search."
         data-testid="orphaned-ledgers-table"
@@ -257,7 +260,7 @@ export default function OrphanedLedgersPage() {
               tone: sums.claimed > 0 ? "warning" : undefined,
               testId: "orphaned-summary-claimed",
             },
-            { label: "Suggested takeovers", value: `${sums.suggested} of ${sums.documents}`, caption: "select rows to take over or delete together", testId: "orphaned-summary-suggested" },
+            { label: "Suggested takeovers", value: `${sums.suggested} of ${sums.documents}`, caption: canOperate ? "select rows to take over or delete together" : "an operator takes them over", testId: "orphaned-summary-suggested" },
           ]}
         />
       )}

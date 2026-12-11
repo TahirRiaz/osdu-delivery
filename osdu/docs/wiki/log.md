@@ -891,3 +891,9 @@ Amended decision 0022 with why a removal flow's run may give itself a guard (`gu
 setting, why such a run releases what earlier runs held when everything fits, and the rejected `{parameter}` token in
 `guard.maxPercent`. The reference page `delivery-flow-removal-guard` now holds the guard, its approval and a run's own
 guard, split from `delivery-flow-removal`.
+
+## [2026-12-11] ingest | Each role reaches what its scopes allow
+
+The control plane now checks the read, operate and author scopes, and an Entra user's role is the app role Entra assigns
+them. Updated [the pattern catalog](maps/pattern-catalog.md): the explorer is an operator's or an admin's, no longer
+any signed-in user's. What each role may do on the delivery routes is in `delivery-concept-authentication-and-identity`.

@@ -96,7 +96,7 @@ public sealed class ConfiguredPartitionsApiTests
             await WaitUntilStartedAsync(client);
 
             var token = await TokenAsync(client, ["read"]);
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
             // Ready means there: both partitions registered from the configuration, the configured one the default.
             var listed = (await JsonAsync(client, token, "/api/v1/delivery/partitions")).EnumerateArray()

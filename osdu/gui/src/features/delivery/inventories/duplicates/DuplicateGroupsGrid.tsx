@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { GitCompare, Loader2, Pin, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -204,6 +205,8 @@ export function DuplicateGroupsGrid({ inventory, check, outcome, total, leading,
   // The copies ticked for a comparison, by their group: a tick in another group starts afresh, since only copies of one group compare.
   const [ticked, setTicked] = useState<{ group: number; rows: number[] } | null>(null);
   const [comparing, setComparing] = useState<{ group: DuplicateGroup; pair: [DuplicateCopy, DuplicateCopy] } | null>(null);
+  // A comparison reads both copies from OSDU through the partition's connection, which takes the operate scope.
+  const canCompare = useAuth().hasScope("operate");
   const tick = (group: DuplicateGroup, copy: DuplicateCopy, on: boolean) => {
     const row = copy.record.inventoryRecordId;
     setTicked((was) => {
@@ -526,7 +529,7 @@ export function DuplicateGroupsGrid({ inventory, check, outcome, total, leading,
           </span>
         )}
         <span className="ml-auto flex shrink-0 items-center gap-0.5" onClick={(event) => event.stopPropagation()}>
-          {pair !== null && (
+          {canCompare && pair !== null && (
             <Button
               variant="ghost"
               size="sm"

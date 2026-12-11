@@ -20,7 +20,7 @@ namespace SqlFlow.ControlPlane.Tests;
 
 /// <summary>
 /// The access restriction registry as the control plane serves it (osdu/docs/reference/concepts/access-restriction.md, The
-/// registry): read by anyone signed in, kept by administrators, refusing what storage would not take in an ACL, a name taken
+/// registry): read by anyone holding the read scope, kept by administrators, refusing what storage would not take in an ACL, a name taken
 /// in its partition and a partition the registry does not hold, and saying what a restriction is for without touching its
 /// groups.
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class AccessRestrictionApiTests
     private const string Hold = "data.restricted.owners@dev.dataservices.energy";
 
     [Fact]
-    public async Task Administrators_keep_the_registry_and_anyone_signed_in_reads_it()
+    public async Task Administrators_keep_the_registry_and_every_role_reads_it()
     {
         var cs = OsduTestServer.Require();
         await CatalogDatabase.MigrateAsync(cs);
@@ -53,7 +53,7 @@ public sealed class AccessRestrictionApiTests
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
             var operate = await TokenAsync(client, ["read", "operate"]);
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
             var hold = new DeliveryAccessRestrictionAddRequest(partition, "legal-hold", "Records under legal review", [Hold], [Hold]);
 
             using (var refused = await SendAsync(client, operate, HttpMethod.Post, "/api/v1/delivery/access-restrictions", hold))

@@ -190,5 +190,5 @@ delivered again before delivering ([running an OSDU flow](../cli/run.md)).
 | Compare two versions of a kind, each change weighed against the synced mappings | Templates, Browse OSDU, Compare versions | `GET /templates/osdu/compare` |
 | Take the report on moving from one to the other | Compare versions, Report | `GET /templates/osdu/compare/report` |
 
-Both are reads, open to any signed-in user ([authentication and identity](authentication-and-identity.md)). Where a
+Both are reads, open to every role (the `read` scope; [authentication and identity](authentication-and-identity.md)). Where a
 template comes from and how a document settles its version is on [templates](templates.md).

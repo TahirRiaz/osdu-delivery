@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link } from "react-router-dom";
 import { ChevronsUpDown, CircleX, Info, Loader2, PencilLine, Play, Shapes } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -53,7 +54,8 @@ function ViewName({ view, children }: { view: DimensionView; children: ReactNode
 }
 
 /** What the dimension's newest build or its declaration asks of the reader, when anything does. */
-function Attention({ entry, onBuild, onRemoved }: { entry: DimensionEntry; onBuild: () => void; onRemoved?: () => void }) {
+/** What needs a look about the dimension; `onBuild` absent, it offers no run (a session without the operate scope). */
+function Attention({ entry, onBuild, onRemoved }: { entry: DimensionEntry; onBuild?: () => void; onRemoved?: () => void }) {
   const { dimension } = entry;
   const latest = dimension.latest;
   if (latest?.status === "failed") {
@@ -64,7 +66,7 @@ function Attention({ entry, onBuild, onRemoved }: { entry: DimensionEntry; onBui
         <AlertDescription className="flex flex-col gap-1.5">
           <span className="break-words">{latest.error ?? "The build kept no reason."}</span>
           <span className="text-muted-foreground">It wrote nothing: what the dimension holds is what the build before it wrote.</span>
-          {dimension.declared && (
+          {dimension.declared && onBuild !== undefined && (
             <Button size="xs" variant="outline" className="self-start" onClick={onBuild} data-testid="dimension-rebuild">
               <Play />
               Run pipeline
@@ -92,10 +94,12 @@ function Attention({ entry, onBuild, onRemoved }: { entry: DimensionEntry; onBui
         <AlertTitle>The declaration changed since these values were read</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>The kind, query, path, label or clean steps are not the ones the last build read with. Run the pipeline to read with them.</span>
-          <Button size="xs" variant="outline" onClick={onBuild} data-testid="dimension-rebuild">
-            <Play />
-            Run pipeline
-          </Button>
+          {onBuild !== undefined && (
+            <Button size="xs" variant="outline" onClick={onBuild} data-testid="dimension-rebuild">
+              <Play />
+              Run pipeline
+            </Button>
+          )}
         </AlertDescription>
       </Alert>
     );
@@ -202,6 +206,8 @@ export function DimensionWorkspace({ entry, siblings, view, onView, value, onVal
   const covered = current === null ? null : coverage(current);
   const labelled = dimension.label.length > 0;
   const build = () => onLaunch({ pipelineId: flow.pipelineId, repoId: flow.repoId, flowName: flow.name, dimensions: [dimension.name] });
+  // Running the flow's pipeline is an operate action, as every run is; a viewer reads the dimension without it.
+  const canOperate = useAuth().hasScope("operate");
   const dot = <span className="text-muted-foreground/50" aria-hidden>·</span>;
   const changes = current === null ? 0 : current.changes.keysAdded + current.changes.keysRemoved + current.changes.keysMoved + current.changes.keysRestored;
 
@@ -287,7 +293,7 @@ export function DimensionWorkspace({ entry, siblings, view, onView, value, onVal
             {dimension.dimensionId !== null && (
               <DimensionExportMenu dimensionId={dimension.dimensionId} flowName={flow.name} partition={flow.partition} name={dimension.name} />
             )}
-            {dimension.declared && (
+            {canOperate && dimension.declared && (
               <RichTooltip body={`Runs ${flow.name} with this dimension picked: it reads the dimension's keys, labels and attributes again and rewrites what changed. The dialog can pick the flow's other dimensions too.`}>
                 <Button size="sm" onClick={build} disabled={dimension.latest?.status === "running"} data-testid="dimension-build">
                   <Play />
@@ -299,7 +305,7 @@ export function DimensionWorkspace({ entry, siblings, view, onView, value, onVal
         )}
       />
 
-      <Attention entry={entry} onBuild={build} onRemoved={onRemoved} />
+      <Attention entry={entry} onBuild={canOperate ? build : undefined} onRemoved={onRemoved} />
 
       {dimension.dimensionId === null
         ? (
@@ -309,7 +315,7 @@ export function DimensionWorkspace({ entry, siblings, view, onView, value, onVal
                 icon={<Shapes />}
                 title={`${dimension.name} has not been built in this partition`}
                 description="A build reads every distinct key of the path from the OSDU search, paging past the search's limit on distinct values, reads each key's label from the record it names when the dimension asks for one, and cleans it into its value, keeping every key beside its value. Below is how its YAML builds it. Run the flow's pipeline to see its values."
-                action={dimension.declared
+                action={canOperate && dimension.declared
                   ? <Button size="sm" onClick={build} data-testid="dimension-build-first"><Play />Run pipeline</Button>
                   : undefined}
                 data-testid="dimension-not-built"

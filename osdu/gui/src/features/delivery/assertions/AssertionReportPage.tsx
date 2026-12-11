@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -98,6 +99,8 @@ export default function AssertionReportPage() {
   const valid = Number.isSafeInteger(assertionRunId) && assertionRunId > 0;
   const [shown, setShown] = useState<string | null>(null);
   const [launch, setLaunch] = useState<AssertionLaunch | null>(null);
+  // Running the assertions again is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   const detail = useQuery({
     queryKey: ["delivery", "assertions", "run", assertionRunId],
     queryFn: () => deliveryApi.assertionRun(assertionRunId),
@@ -169,16 +172,18 @@ export default function AssertionReportPage() {
         actions={(
           <>
             {run.runId !== null && <IdChip label="run" value={run.runId} display={shortId(run.runId)} to={`/runs/${run.runId}`} testId="assertion-report-run" />}
-            {notPassing.length > 0 && (
+            {canOperate && notPassing.length > 0 && (
               <Button size="sm" onClick={() => again(notPassing, [])} disabled={!launchable} data-testid="assertion-report-rerun-failing">
                 <RotateCcw />
                 Run the {counted(notPassing.length, "assertion")} not passing again
               </Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => again(selection.tests, selection.tags)} disabled={!launchable} data-testid="assertion-report-rerun">
-              <Play />
-              Run again
-            </Button>
+            {canOperate && (
+              <Button size="sm" variant="outline" onClick={() => again(selection.tests, selection.tags)} disabled={!launchable} data-testid="assertion-report-rerun">
+                <Play />
+                Run again
+              </Button>
+            )}
             <ReportDownloads assertionRunId={run.assertionRunId} flowName={run.flowName} partition={run.partition} testId="assertion-report-downloads" />
           </>
         )}

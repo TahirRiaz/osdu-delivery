@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "@/auth/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -119,6 +120,8 @@ function DimensionCard({ entry, onOpen }: { entry: DimensionEntry; onOpen: () =>
 
 /** A flow's heading over its cards: its name (to its pipeline), what it is for, and a run of its pipeline, which builds every dimension it declares. */
 function FlowHeading({ flow, onBuild }: { flow: DeliveryDimensionFlow; onBuild: () => void }) {
+  // Running the flow's pipeline is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <RichTooltip body={flow.description ?? "A dimension flow."}>
@@ -136,12 +139,14 @@ function FlowHeading({ flow, onBuild }: { flow: DeliveryDimensionFlow; onBuild: 
           <span className="shrink-0 text-[12px] text-muted-foreground" data-testid="dimension-flow-incremental">{flow.incremental.fullLoad ? "full loads" : "incremental"}</span>
         </RichTooltip>
       )}
-      <RichTooltip body="Runs the flow's pipeline, which builds every dimension it declares; the dialog can pick some of them.">
-        <Button variant="outline" size="xs" className="ml-auto" onClick={onBuild} data-testid="dimension-flow-build">
-          <Play />
-          Run pipeline
-        </Button>
-      </RichTooltip>
+      {canOperate && (
+        <RichTooltip body="Runs the flow's pipeline, which builds every dimension it declares; the dialog can pick some of them.">
+          <Button variant="outline" size="xs" className="ml-auto" onClick={onBuild} data-testid="dimension-flow-build">
+            <Play />
+            Run pipeline
+          </Button>
+        </RichTooltip>
+      )}
     </div>
   );
 }

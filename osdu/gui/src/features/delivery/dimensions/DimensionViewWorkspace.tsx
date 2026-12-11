@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDown, CircleDashed, CircleSlash, CircleX, Info, PencilLine, Play } from "lucide-react";
@@ -259,6 +260,8 @@ export function DimensionViewWorkspace({ name, tab, onTab, onOpen, onBack, onOpe
   flows: DeliveryDimensionFlow[];
   onLaunch: (launch: DimensionLaunch) => void;
 }) {
+  // Running the flow's pipeline is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   const detail = useQuery({
     queryKey: ["delivery", "dimensions", "views", "detail", name],
     queryFn: () => deliveryApi.dimensionView(name),
@@ -341,7 +344,7 @@ export function DimensionViewWorkspace({ name, tab, onTab, onOpen, onBack, onOpe
             </div>
           </div>
         )}
-        actions={view.declared && flow !== undefined
+        actions={canOperate && view.declared && flow !== undefined
           ? (
             <RichTooltip body={`Runs ${flow.name}: a build writes the flow's views after its dimensions, whichever it builds, and checks them in the run's partition. The dialog picks the dimensions it builds.`}>
               <Button size="sm" onClick={() => onLaunch({ pipelineId: flow.pipelineId, repoId: flow.repoId, flowName: flow.name, dimensions: [] })} data-testid="dimension-view-build">

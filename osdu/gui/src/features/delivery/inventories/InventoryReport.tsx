@@ -432,8 +432,8 @@ export function InventoryReport({
   const [active] = useActivePartition();
   const queryClient = useQueryClient();
   const { hasScope } = useAuth();
-  // The panel reads OSDU through the partition's own connection, as the explorer does, under the operate policy, which
-  // every signed-in user holds (only admin checks a scope).
+  // The panel reads OSDU through the partition's own connection, as the explorer does, under the operate policy: a session
+  // without the operate scope reads the inventory's own figures and records, and opens, removes or repairs nothing.
   const canReadOsdu = hasScope("operate");
   const detail = useQuery({
     queryKey: ["delivery", "inventories", "detail", reference.partition, reference.inventoryId],
@@ -492,7 +492,8 @@ export function InventoryReport({
   const dot = <span className="text-muted-foreground/50" aria-hidden>·</span>;
   const latest = inventory.latest;
   const failedAfter = latest !== undefined && latest.status === "failed" && latest.inventoryRunId !== inventory.lastReconcileRunId ? latest : undefined;
-  const canRun = data.pipelineId !== undefined && data.repoId !== undefined && data.declared !== false;
+  // Running the inventory's pipeline is an operate action, as every run is.
+  const canRun = canReadOsdu && data.pipelineId !== undefined && data.repoId !== undefined && data.declared !== false;
   const built = inventory.lastBuiltUtc !== undefined || inventory.lastReconcileRunId !== undefined;
   const reconciled = data.lastReconcile !== undefined || inventory.lastReconciledUtc !== undefined;
   const underWay = (removals.data ?? []).find((r) => r.status === "running");

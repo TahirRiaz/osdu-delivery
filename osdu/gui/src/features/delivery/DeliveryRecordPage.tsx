@@ -287,15 +287,15 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
           {record.incompleteRestrictionId != null && <RestrictedUntilCompleteBadge missing={record.incompleteMissing} />}
           {record.blocked && <BlockedBadge />}
           <div className="grow" />
+          {/* Every action here is an operate action: a session without the operate scope reads the record without them. */}
+          {canOperate && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => sync.mutate()}
-              disabled={busy || detail.pipelineId === null || !canOperate}
-              title={canOperate
-                ? "Read the record's row from its ingestion table and consolidate the ledger with it: its arrival, a change the ledger never saw (planned by the next run), a row that is gone. Nothing is sent."
-                : "A sync runs on a node, which takes a signed-in session."}
+              disabled={busy || detail.pipelineId === null}
+              title="Read the record's row from its ingestion table and consolidate the ledger with it: its arrival, a change the ledger never saw (planned by the next run), a row that is gone. Nothing is sent."
               data-testid="record-sync"
             >
               <RefreshCw />
@@ -347,7 +347,7 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
                 variant="outline"
                 size="sm"
                 onClick={() => setAdoptOpen(true)}
-                disabled={busy || !canOperate}
+                disabled={busy}
                 title="Take over the record OSDU already holds at the id this record's key makes, written by another system or another instance of the delivery: the next run claims it and writes this row there. To adopt many, use Adopt on the flow's Delivery tab or Issues tab"
                 data-testid="record-adopt"
               >
@@ -377,6 +377,7 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
               Remove
             </Button>
           </div>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {record.targetId && (
