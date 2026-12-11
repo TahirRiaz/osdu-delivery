@@ -23,7 +23,8 @@ spec:
     spec:
       containers:
         - name: mcp
-          image: osdu-delivery-mcp:latest # replace with your registry tag
+          # Replace with your registry's image, by its digest: <registry>/osdu-delivery-mcp@sha256:<digest>.
+          image: osdu-delivery-mcp:latest
           ports:
             - containerPort: 8080
           env:

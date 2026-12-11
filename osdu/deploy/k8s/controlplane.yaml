@@ -32,7 +32,8 @@ spec:
     spec:
       containers:
         - name: controlplane
-          image: osdu-delivery-control-plane:latest # replace with your registry tag
+          # Replace with your registry's image, by its digest: <registry>/osdu-delivery-control-plane@sha256:<digest>.
+          image: osdu-delivery-control-plane:latest
           ports:
             - containerPort: 8080
           env:

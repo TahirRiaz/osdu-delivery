@@ -35,7 +35,8 @@ spec:
       terminationGracePeriodSeconds: 600
       containers:
         - name: worker
-          image: osdu-delivery-worker:latest # replace with your registry tag
+          # Replace with your registry's image, by its digest: <registry>/osdu-delivery-worker@sha256:<digest>.
+          image: osdu-delivery-worker:latest
           env:
             # The node polls the control plane's dispatcher for work over the node protocol; the run queue lives
             # there, never in the catalog. The token is a personal access token minted with the `node` scope.

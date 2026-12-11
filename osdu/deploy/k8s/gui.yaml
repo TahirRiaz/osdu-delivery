@@ -19,7 +19,8 @@ spec:
     spec:
       containers:
         - name: gui
-          image: osdu-delivery-gui:latest # replace with your registry tag
+          # Replace with your registry's image, by its digest: <registry>/osdu-delivery-gui@sha256:<digest>.
+          image: osdu-delivery-gui:latest
           ports:
             - containerPort: 8080
           env:
