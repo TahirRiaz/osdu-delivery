@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "14441628509413775129"
+      "templateHash": "14649118084855480140"
     }
   },
   "definitions": {
@@ -89,6 +89,13 @@
       "defaultValue": "",
       "metadata": {
         "description": "The private ranges (CIDR, comma separated) the nodes may reach, for an environment integrated into a VNet whose OSDU, storage accounts or proxy resolve to private addresses (SQLFLOW_DELIVERY_PRIVATE_NETWORKS). Empty reaches public addresses only; loopback, link-local and cloud metadata addresses are never reachable."
+      }
+    },
+    "gitCredentialHosts": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The git hosts besides github.com a git credential may be sent to (SQLFLOW_GIT_CREDENTIAL_HOSTS, comma separated), as the control plane has them: a node checking out the commit a run is pinned to sends the repository's credential only there. Empty sends one to github.com alone."
       }
     },
     "secretEnv": {
@@ -180,6 +187,7 @@
       }
     ],
     "privateNetworksEnv": "[if(empty(parameters('privateNetworks')), createArray(), createArray(createObject('name', 'SQLFLOW_DELIVERY_PRIVATE_NETWORKS', 'value', parameters('privateNetworks'))))]",
+    "gitCredentialHostsEnv": "[if(empty(parameters('gitCredentialHosts')), createArray(), createArray(createObject('name', 'SQLFLOW_GIT_CREDENTIAL_HOSTS', 'value', parameters('gitCredentialHosts'))))]",
     "scaleRules": [
       {
         "name": "replica-target",
@@ -280,7 +288,7 @@
                 "cpu": "[json(parameters('cpu'))]",
                 "memory": "[parameters('memory')]"
               },
-              "env": "[concat(createArray(createObject('name', 'SQLFLOW_URL', 'value', parameters('controlPlaneUrl')), createObject('name', 'SQLFLOW_WORKER_POOL', 'value', parameters('pool')), createObject('name', 'SQLFLOW_AZURE_AUTH', 'value', 'mi'), createObject('name', 'AZURE_CLIENT_ID', 'value', reference('identity').clientId), createObject('name', 'SQLFLOW_TOKEN', 'secretRef', 'node-token')), variables('privateNetworksEnv'), variables('secretEnvVars'))]"
+              "env": "[concat(createArray(createObject('name', 'SQLFLOW_URL', 'value', parameters('controlPlaneUrl')), createObject('name', 'SQLFLOW_WORKER_POOL', 'value', parameters('pool')), createObject('name', 'SQLFLOW_AZURE_AUTH', 'value', 'mi'), createObject('name', 'AZURE_CLIENT_ID', 'value', reference('identity').clientId), createObject('name', 'SQLFLOW_TOKEN', 'secretRef', 'node-token')), variables('privateNetworksEnv'), variables('gitCredentialHostsEnv'), variables('secretEnvVars'))]"
             }
           ],
           "scale": {

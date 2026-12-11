@@ -56,6 +56,12 @@ variable "private_networks" {
   default     = ""
 }
 
+variable "git_credential_hosts" {
+  description = "The git hosts besides github.com a git credential may be sent to (SQLFLOW_GIT_CREDENTIAL_HOSTS, comma separated), as the control plane has them: a node checking out the commit a run is pinned to sends the repository's credential only there. Empty sends one to github.com alone."
+  type        = string
+  default     = ""
+}
+
 variable "secret_env" {
   description = "Environment variables a node itself reads from the vault, beside its node token: SQLFLOW_CATALOG_DB, the catalog's connection, which the node reads and writes the ledger in the `osdu` schema through. Everything a run reads besides is handed to the run by the control plane."
   type = list(object({

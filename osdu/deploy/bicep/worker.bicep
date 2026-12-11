@@ -62,6 +62,9 @@ param pool string = ''
 @description('The private ranges (CIDR, comma separated) the nodes may reach, for an environment integrated into a VNet whose OSDU, storage accounts or proxy resolve to private addresses (SQLFLOW_DELIVERY_PRIVATE_NETWORKS). Empty reaches public addresses only; loopback, link-local and cloud metadata addresses are never reachable.')
 param privateNetworks string = ''
 
+@description('The git hosts besides github.com a git credential may be sent to (SQLFLOW_GIT_CREDENTIAL_HOSTS, comma separated), as the control plane has them: a node checking out the commit a run is pinned to sends the repository\'s credential only there. Empty sends one to github.com alone.')
+param gitCredentialHosts string = ''
+
 @description('Environment variables a node itself reads from the vault, beside its node token: SQLFLOW_CATALOG_DB, the catalog\'s connection, which the node reads and writes the ledger in the `osdu` schema through. Everything a run reads besides is handed to the run by the control plane.')
 param secretEnv secretEnvironmentVariable[] = []
 
@@ -182,6 +185,14 @@ var privateNetworksEnv = empty(privateNetworks) ? [] : [
   }
 ]
 
+// The git hosts besides github.com a pinned checkout may send a repository's credential to, as the control plane has them.
+var gitCredentialHostsEnv = empty(gitCredentialHosts) ? [] : [
+  {
+    name: 'SQLFLOW_GIT_CREDENTIAL_HOSTS'
+    value: gitCredentialHosts
+  }
+]
+
 // The OSDU module database connection, and any other variable a node itself needs from the vault.
 var secretEnvVars = [for (entry, i) in secretEnv: {
   name: entry.name
@@ -255,7 +266,7 @@ resource app 'Microsoft.App/containerApps@2025-01-01' = {
             cpu: json(cpu)
             memory: memory
           }
-          env: concat(baseEnv, privateNetworksEnv, secretEnvVars)
+          env: concat(baseEnv, privateNetworksEnv, gitCredentialHostsEnv, secretEnvVars)
         }
       ]
       scale: {

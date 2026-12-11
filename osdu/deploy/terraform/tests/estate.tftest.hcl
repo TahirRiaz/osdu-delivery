@@ -894,6 +894,53 @@ run "a_github_app_reads_the_estates_github_repositories_that_name_no_token" {
     condition     = local.worker_secret_env == [{ name = "SQLFLOW_CATALOG_DB", secret_name = "osdu-delivery-catalog-db" }]
     error_message = "A worker needs nothing new for the App: the credential reference reaches it with each run."
   }
+
+  assert {
+    condition = (
+      local.git_credential_hosts == "" &&
+      !contains(keys(local.control_plane_settings), "SQLFLOW_GIT_CREDENTIAL_HOSTS")
+    )
+    error_message = "Every repository read with a credential is on github.com, where a credential goes without SQLFLOW_GIT_CREDENTIAL_HOSTS."
+  }
+}
+
+run "a_credential_reaches_the_hosts_of_the_repositories_read_with_one" {
+  command = apply
+
+  variables {
+    github_app = {
+      app_id                  = "Iv23liEstateApp"
+      private_key_secret_name = "github-app-private-key"
+      api_url                 = "https://ghe.example.com/api/v3"
+    }
+    repositories = {
+      enterprise = {
+        remote_url = "https://ghe.example.com/example/welldb-metadata.git"
+      }
+      bitbucket = {
+        remote_url             = "https://x-token-auth@Bitbucket.org/example/flows.git"
+        credential_secret_name = "bitbucket-token"
+        credential_username    = "x-token-auth"
+      }
+      tokened = {
+        remote_url             = "https://github.com/example/other-metadata.git"
+        credential_secret_name = "github-other-token"
+      }
+      public = {
+        remote_url = "https://gitlab.example.org/example/public-flows.git"
+      }
+    }
+  }
+
+  assert {
+    condition     = local.control_plane_settings["SQLFLOW_GIT_CREDENTIAL_HOSTS"] == "bitbucket.org,ghe.example.com"
+    error_message = "A credential may go to the host of each repository read with one, and to the GitHub the App's api_url names; github.com needs no listing, and a public repository's host gets none."
+  }
+
+  assert {
+    condition     = local.git_credential_hosts == "bitbucket.org,ghe.example.com"
+    error_message = "The worker is given the same hosts as the control plane, for the commits runs are pinned to."
+  }
 }
 
 run "external_triggers_are_trusted_as_the_configuration_names_them" {

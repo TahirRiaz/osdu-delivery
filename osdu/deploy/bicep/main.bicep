@@ -1281,6 +1281,15 @@ var repositoryCredentials = toObject(items(repositoriesChecked), r => r.key, r =
       ? githubAppReference
       : '')
 
+// The hosts besides github.com a git credential may be sent to (SQLFLOW_GIT_CREDENTIAL_HOSTS, on the control plane and the
+// worker alike): each repository's read with a credential, and the GitHub the App's apiUrl names, since the App's signed
+// token goes to its API. A credential goes nowhere else, and to github.com without the setting, so an estate whose
+// credentialed repositories are all there sets nothing.
+var gitCredentialHosts = join(sort(filter(union(
+  map(filter(items(repositoriesChecked), r => !empty(repositoryCredentials[r.key])), r => remoteHost(r.value.remoteUrl)),
+  empty(githubAppReference) || empty(githubAppApiUrl) ? [] : [githubAppWebHost]
+), host => host != 'github.com' && host != 'www.github.com'), (a, b) => a < b), ',')
+
 // The repositories the control plane syncs, written at its start and kept as configured.
 var repositorySettings = reduce(map(items(repositoriesChecked), r => union(
   {
@@ -1350,6 +1359,7 @@ var controlPlaneSettings = union(
   {
     ControlPlane__Bootstrap__NodeTokenReference: vaultReference(keyVaultName, nodeTokenSecretName)
   },
+  empty(gitCredentialHosts) ? {} : { SQLFLOW_GIT_CREDENTIAL_HOSTS: gitCredentialHosts },
   // Reads of OSDU with each person's own rights, when turned on (osduUserRights).
   (osduUserRightsChecked.?enabled ?? false) ? { Osdu__UserRights__Enabled: 'true' } : {}
 )
@@ -1445,6 +1455,7 @@ module worker 'worker.bicep' = {
     controlPlaneUrl: controlPlaneUrl
     nodeTokenSecretName: nodeTokenSecretName
     privateNetworks: privateNetworks
+    gitCredentialHosts: gitCredentialHosts
     secretEnv: [
       {
         name: 'SQLFLOW_CATALOG_DB'

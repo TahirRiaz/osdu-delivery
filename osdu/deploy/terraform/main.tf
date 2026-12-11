@@ -663,6 +663,17 @@ locals {
     )
   ) }
 
+  # The hosts besides github.com a git credential may be sent to (SQLFLOW_GIT_CREDENTIAL_HOSTS, on the control plane and the
+  # worker alike): each repository's read with a credential, and the GitHub an App's api_url names, since the App's signed
+  # token goes to its API. A credential goes nowhere else, and to github.com without the setting, so an estate whose
+  # credentialed repositories are all there sets nothing.
+  git_credential_hosts = join(",", sort(distinct([
+    for host in concat(
+      [for name, r in var.repositories : lower(regex("^https://(?:[^@/]+@)?([^/:]+)", r.remote_url)[0]) if local.repository_credential[name] != null],
+      local.github_app_reference == null || try(var.github_app.api_url, null) == null ? [] : [local.github_app_web_host],
+    ) : host if !contains(["github.com", "www.github.com"], host)
+  ])))
+
   # The repositories the control plane syncs, written at its start and kept as configured.
   repository_settings = merge([for name, r in var.repositories : merge(
     {
@@ -720,6 +731,7 @@ locals {
     local.environment_settings,
     # The node credential the workers present, which the control plane makes the admin's one node-scope token at start.
     { "ControlPlane__Bootstrap__NodeTokenReference" = local.vault_reference[local.node_token_secret_name] },
+    local.git_credential_hosts == "" ? {} : { "SQLFLOW_GIT_CREDENTIAL_HOSTS" = local.git_credential_hosts },
     # Reads of OSDU with each person's own rights, when turned on (osdu_user_rights).
     var.osdu_user_rights.enabled ? { "Osdu__UserRights__Enabled" = "true" } : {},
   )
@@ -819,6 +831,7 @@ module "worker" {
   control_plane_url            = local.control_plane_url
   node_token_secret_name       = local.node_token_secret_name
   private_networks             = var.private_networks
+  git_credential_hosts         = local.git_credential_hosts
   secret_env                   = local.worker_secret_env
   acr_id                       = local.acr_id
   acr_login_server             = local.acr_login_server

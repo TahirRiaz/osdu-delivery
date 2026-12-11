@@ -47,6 +47,10 @@ locals {
     var.private_networks == "" ? [] : [
       { name = "SQLFLOW_DELIVERY_PRIVATE_NETWORKS", value = var.private_networks, secret = null },
     ],
+    # The git hosts besides github.com a pinned checkout may send a repository's credential to, as the control plane has them.
+    var.git_credential_hosts == "" ? [] : [
+      { name = "SQLFLOW_GIT_CREDENTIAL_HOSTS", value = var.git_credential_hosts, secret = null },
+    ],
     # The OSDU module database connection, and any other variable a node itself needs from the vault.
     [for i, entry in var.secret_env : { name = entry.name, value = null, secret = "secret-env-${i}" }],
   )

@@ -110,6 +110,9 @@ services:
       SQLFLOW_GITHUB_APP_ID: ${SQLFLOW_GITHUB_APP_ID:-}
       SQLFLOW_GITHUB_APP_PRIVATE_KEY: ${SQLFLOW_GITHUB_APP_PRIVATE_KEY:-}
       SQLFLOW_GIT_TOKEN: ${SQLFLOW_GIT_TOKEN:-}
+      # The git hosts besides github.com a credential may be sent to (bitbucket.org, comma separated); empty sends one
+      # to github.com alone. Keep the worker's the same.
+      SQLFLOW_GIT_CREDENTIAL_HOSTS: ${SQLFLOW_GIT_CREDENTIAL_HOSTS:-}
     ports:
       - "5000:8080"
     healthcheck:
@@ -173,6 +176,7 @@ services:
       SQLFLOW_GITHUB_APP_ID: ${SQLFLOW_GITHUB_APP_ID:-}
       SQLFLOW_GITHUB_APP_PRIVATE_KEY: ${SQLFLOW_GITHUB_APP_PRIVATE_KEY:-}
       SQLFLOW_GIT_TOKEN: ${SQLFLOW_GIT_TOKEN:-}
+      SQLFLOW_GIT_CREDENTIAL_HOSTS: ${SQLFLOW_GIT_CREDENTIAL_HOSTS:-}
       # The private ranges the delivery engine may reach (CIDR, comma separated); empty reaches public addresses only.
       SQLFLOW_DELIVERY_PRIVATE_NETWORKS: ${SQLFLOW_DELIVERY_PRIVATE_NETWORKS:-}
     restart: unless-stopped
