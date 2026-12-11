@@ -251,6 +251,10 @@ var privateNetworksEnv = empty(privateNetworks) ? [] : [
     name: 'SQLFLOW_DELIVERY_PRIVATE_NETWORKS'
     value: privateNetworks
   }
+  {
+    name: 'SQLFLOW_ACQUIRE_PRIVATE_NETWORKS'
+    value: privateNetworks
+  }
 ]
 
 var corsEnv = [for (origin, i) in corsAllowedOrigins: {

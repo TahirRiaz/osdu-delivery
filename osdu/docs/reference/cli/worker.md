@@ -150,6 +150,10 @@ environment (and from the CLI's and control plane's, which run the engine too):
 | `SQLFLOW_DELIVERY_ALLOW_INSECURE_TLS` | `true` lets a flow that declares `reliability.verifyTls: false` run on this node. Off by default, so a repository document cannot take a node off TLS on its own. |
 
 Link-local and cloud metadata addresses and the Azure wireserver address are never reachable, whatever the list says.
+The HTTP requests of the SQLFlow flows a node runs (an api or translation flow, a `dataverse` source) are held to the
+same rules by SQLFlow's own settings, `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS`, `SQLFLOW_ACQUIRE_ALLOW_LOOPBACK` and
+`SQLFLOW_ACQUIRE_ALLOW_INSECURE_TLS`; the deployment templates give `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` the same ranges
+([SQLFlow's acquisition network settings](../../../../sqlflow/docs/reference/concepts/environment-variables.md#acquisition-network-settings)).
 The variables are described with the rest in [Environment variables](../concepts/environment-variables.md).
 
 ## Metrics

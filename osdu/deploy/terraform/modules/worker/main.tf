@@ -46,6 +46,7 @@ locals {
     # The private ranges the delivery engine may connect to; without them it refuses every private address.
     var.private_networks == "" ? [] : [
       { name = "SQLFLOW_DELIVERY_PRIVATE_NETWORKS", value = var.private_networks, secret = null },
+      { name = "SQLFLOW_ACQUIRE_PRIVATE_NETWORKS", value = var.private_networks, secret = null },
     ],
     # The git hosts besides github.com a pinned checkout may send a repository's credential to, as the control plane has them.
     var.git_credential_hosts == "" ? [] : [

@@ -230,7 +230,8 @@ address is then expected ([Azure Storage endpoints](../../../../sqlflow/docs/ref
 
 An OSDU, storage account or proxy that resolves to a private address must also be listed in
 `SQLFLOW_DELIVERY_PRIVATE_NETWORKS` (both on the control plane and on the worker); empty, a flow reaches public
-addresses only.
+addresses only. Give `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` the same ranges on both: it holds the HTTP requests of the
+SQLFlow flows (an api or translation flow, a `dataverse` source) to them.
 
 ## 10. Capacity
 

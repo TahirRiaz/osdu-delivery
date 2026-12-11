@@ -183,6 +183,10 @@ var privateNetworksEnv = empty(privateNetworks) ? [] : [
     name: 'SQLFLOW_DELIVERY_PRIVATE_NETWORKS'
     value: privateNetworks
   }
+  {
+    name: 'SQLFLOW_ACQUIRE_PRIVATE_NETWORKS'
+    value: privateNetworks
+  }
 ]
 
 // The git hosts besides github.com a pinned checkout may send a repository's credential to, as the control plane has them.

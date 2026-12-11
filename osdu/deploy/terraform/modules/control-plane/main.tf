@@ -84,6 +84,7 @@ locals {
     ],
     var.private_networks == "" ? [] : [
       { name = "SQLFLOW_DELIVERY_PRIVATE_NETWORKS", value = var.private_networks, secret = null },
+      { name = "SQLFLOW_ACQUIRE_PRIVATE_NETWORKS", value = var.private_networks, secret = null },
     ],
     [for name in sort(keys(var.settings)) : { name = name, value = var.settings[name], secret = null }],
   )
