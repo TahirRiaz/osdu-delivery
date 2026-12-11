@@ -26,7 +26,9 @@
 #
 #   docker build -f osdu/deploy/docker/worker.Dockerfile -t osdu-delivery-worker:latest .
 
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+# Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
+# pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
+FROM mcr.microsoft.com/dotnet/sdk:9.0@sha256:1dfdb27e9c2c345cb598925ccf6b13719ecfebea8467bd4745c23a3c108cdf84 AS build
 WORKDIR /src
 COPY . .
 # Framework-dependent publish; building inside the linux SDK image restores the linux-x64 native assets the engine
@@ -34,7 +36,7 @@ COPY . .
 RUN dotnet publish osdu/hosts/SqlFlow.Delivery.Worker.Host/SqlFlow.Delivery.Worker.Host.csproj \
     -c Release -o /app /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/runtime:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:9.0@sha256:aa21f09894760dc31b207e29256fcf9a74fb14da4384b81ba49b1f038604087f AS runtime
 # LibGit2Sharp's bundled native git needs OpenSSL present on the Debian runtime image for HTTPS remotes.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libssl3 \

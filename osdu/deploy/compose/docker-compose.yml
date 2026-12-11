@@ -32,8 +32,10 @@
 name: osdu-delivery
 
 services:
+  # SQL Server's 2022 line, pinned by its digest as the images' base images are, so the stack starts on the server it
+  # was pinned to and not on whatever 2022-latest names next; Dependabot moves the digest (.github/dependabot.yml).
   mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
@@ -128,7 +130,7 @@ services:
   # tables inside a database but never a database, so this one is created here, once. Running it again changes
   # nothing.
   dbinit:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     depends_on:
       mssql:
         condition: service_healthy

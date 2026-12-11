@@ -10,7 +10,10 @@ Three images, built from the OSDU Delivery hosts in `osdu/hosts`:
 
 **All three build from the repository root.** The .NET images publish hosts that reference both `osdu/src` and
 `sqlflow/src`, and the GUI image compiles `osdu/gui` together with the vendored `sqlflow/gui` sources it imports,
-so no image can be built from a narrower context. The root `.dockerignore` keeps the context small.
+so no image can be built from a narrower context. The root `.dockerignore` keeps the context small. Each Dockerfile
+names its base images by tag and pins them by digest (`node:22-alpine@sha256:...`), so a build takes the base image the
+pin names however the tag has moved since; Dependabot's weekly docker pull request moves the digests
+([CONTRIBUTING.md](../../CONTRIBUTING.md#dependencies)).
 
 ```bash
 docker build -f osdu/deploy/docker/control-plane.Dockerfile -t osdu-delivery-control-plane:latest .
