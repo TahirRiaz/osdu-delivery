@@ -109,6 +109,11 @@ run:
 
 A record is still identified: its OSDU id, source key, label and source file name are how it is found and traced.
 
+The control plane holds the cache changes to it as well: every call this server makes carries its surface marker
+(below), and the cache changes route (`GET /api/v1/delivery/cache/tags`) answers a marked call, or an assistant run's
+token, with `oldValue` and `newValue` null and a `summary` that names the type, the record and the path without the
+values. `delivery_cache_changes` leaves the three out besides.
+
 A `!` question is answered from the data an approved AI context opens. SQLFlow's semantic layer tools
 (`get_semantic_layer`, `search_semantic_layer`, `list_semantic_tables`, `describe_semantic_table`) answer from the AI
 contexts an admin approved (`*.ai-context.yaml` files in a synced repository, see SQLFlow's

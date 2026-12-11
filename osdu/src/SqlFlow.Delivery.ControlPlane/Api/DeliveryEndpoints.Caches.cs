@@ -65,7 +65,8 @@ public sealed record DeliveryCacheDto(
 /// <summary>
 /// One cache change and what happens about it: the partition, the cached record and path that moved, the value before and
 /// after, how many delivered manifest rows it reaches, how many are marked for redelivery (<c>Processed</c>), and how many,
-/// of which flows, are still built from the old value (<c>Waiting</c>, <c>WaitingFlows</c>): the flows yet to run.
+/// of which flows, are still built from the old value (<c>Waiting</c>, <c>WaitingFlows</c>): the flows yet to run. An AI
+/// client is given no value: <c>OldValue</c> and <c>NewValue</c> are null and <c>Summary</c> says the change without them.
 /// </summary>
 public sealed record DeliveryUpdateTagDto(
     long TagId, string Kind, string Scope, string TypeName, string ItemId, string Path, string Change, string? OldValue, string? NewValue,
@@ -604,16 +605,19 @@ public static partial class DeliveryEndpoints
     /// <summary>
     /// The cache changes delivered records were built from: one row per change with what it reaches, filtered by
     /// status (pending, approved, rolling, rejected, applied) and, with <c>scope</c>, narrowed to the changes found in one
-    /// partition's cache.
+    /// partition's cache. An AI client (an MCP server's call, an assistant run) is answered without the cached values, so
+    /// what reaches a model is metadata whichever client it uses.
     /// </summary>
     private static async Task<Ok<PagedResult<DeliveryUpdateTagDto>>> ListUpdateTagsAsync(
-        string? status, string? scope, int? page, int? pageSize, CatalogDbContext db, OsduDbContext osdu, ILedgerCacheSets ledger, CancellationToken ct)
+        string? status, string? scope, int? page, int? pageSize, CatalogDbContext db, OsduDbContext osdu, ILedgerCacheSets ledger,
+        HttpContext http, CancellationToken ct)
     {
         var (p, size) = PageRequest.Normalize(page, pageSize);
         var tags = await ledger.ListTagsAsync(status, size, (p - 1) * size, scope, ct).ConfigureAwait(false);
         var total = await ledger.CountTagsAsync(status, scope, ct).ConfigureAwait(false);
         var pipelines = await DeliveryPipelines.ForLedgersAsync(db, osdu, tags.SelectMany(t => t.WaitingByFlow.Keys).Distinct().ToList(), ct).ConfigureAwait(false);
-        return TypedResults.Ok(new PagedResult<DeliveryUpdateTagDto>(tags.Select(t => ToDto(t, pipelines)).ToList(), p, size, total));
+        var withValues = !AssistantScope.IsAiClient(http);
+        return TypedResults.Ok(new PagedResult<DeliveryUpdateTagDto>(tags.Select(t => ToDto(t, pipelines, withValues)).ToList(), p, size, total));
     }
 
     /// <summary>
@@ -675,9 +679,11 @@ public static partial class DeliveryEndpoints
             .ToList());
     }
 
-    private static DeliveryUpdateTagDto ToDto(UpdateTag t, IReadOnlyDictionary<Guid, LedgerPipeline> pipelines) => new(
-        t.TagId, t.Kind, t.Scope, t.TypeName, t.ItemId, t.Path, t.Change, t.OldValue, t.NewValue, t.FromVersion, t.ToVersion, t.Mode,
-        t.Status, t.Describe(), t.AffectedRecords, t.Processed, t.Remaining, t.Waiting,
+    /// <summary>A change as the listing answers it; without <paramref name="withValues"/>, its values left out.</summary>
+    private static DeliveryUpdateTagDto ToDto(UpdateTag t, IReadOnlyDictionary<Guid, LedgerPipeline> pipelines, bool withValues) => new(
+        t.TagId, t.Kind, t.Scope, t.TypeName, t.ItemId, t.Path, t.Change, withValues ? t.OldValue : null, withValues ? t.NewValue : null,
+        t.FromVersion, t.ToVersion, t.Mode,
+        t.Status, withValues ? t.Describe() : t.DescribeWithoutValues(), t.AffectedRecords, t.Processed, t.Remaining, t.Waiting,
         t.WaitingByFlow
             .Select(f => pipelines.TryGetValue(f.Key, out var found)
                 ? new DeliveryUpdateTagFlowDto(f.Key, found.Pipeline.Id, NamedFlow(found), f.Value)

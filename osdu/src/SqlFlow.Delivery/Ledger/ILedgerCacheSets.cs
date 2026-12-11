@@ -118,6 +118,22 @@ public sealed record UpdateTag
         _ => $"{TypeName} '{ItemId}': {Path} changed from '{OldValue}' to '{NewValue}'",
     };
 
+    /// <summary>
+    /// What <see cref="Describe"/> says without the values that moved (<see cref="OldValue"/> and <see cref="NewValue"/>):
+    /// the cached type, the record and the path, and how it moved. Given to a caller that reads metadata only, an AI client,
+    /// which is never handed a cached value.
+    /// </summary>
+    public string DescribeWithoutValues() => Change switch
+    {
+        "removed" => $"{TypeName} '{ItemId}' is no longer in the cache (it held a value at {Path})",
+        "unmatched" => $"{TypeName} '{ItemId}' no longer matches by {Path}",
+        "found" => Describe(),
+        "listed" => $"{TypeName} now lists '{ItemId}' by {Path}, which delivered records found no row for",
+        "relisted" => $"{TypeName} rows whose {Path} holds '{ItemId}' are now other rows",
+        _ when OldValue is null => $"{TypeName} '{ItemId}': {Path} gave no value and now gives one",
+        _ => $"{TypeName} '{ItemId}': {Path} changed",
+    };
+
     /// <summary>The rows a listing names, as a description reads them.</summary>
     private static string Rows(string? ids) => string.IsNullOrEmpty(ids) ? "none" : ids;
 }
