@@ -897,3 +897,16 @@ guard, split from `delivery-flow-removal`.
 The control plane now checks the read, operate and author scopes, and an Entra user's role is the app role Entra assigns
 them. Updated [the pattern catalog](maps/pattern-catalog.md): the explorer is an operator's or an admin's, no longer
 any signed-in user's. What each role may do on the delivery routes is in `delivery-concept-authentication-and-identity`.
+
+## [2026-12-11] ingest | An AI client and removals, decision 0064; the Azure estate's hardening defaults, decision 0065
+
+Sources: the human's word that removing records on a schedule is a general operation for every developer; the questions
+put to the human on the estate's defaults (purge protection, private networking, image signing) while the threat model's
+fixes were planned; the commits that built them (`f122ccca`, `ab6f0dec`, `3ec6b1e0`, `3e16499b`, `4f6a1cb6`, `fdd9cdfa`,
+`b477b836`) and the code as built.
+
+Added decision 0064, what the delivery module marks destructive and why a scheduled removal still fires for an AI
+client, beside SQLFlow's `wiki-ai-clients-start-nothing-destructive`; and decision 0065, the Azure estate's hardening
+defaults. Decision 0022 lists 0064 as related, and 0026 lists 0065, whose server audit covers the ledger 0026 places in
+the catalog's database. What was built is documented in `delivery-guide-mcp`, `delivery-flow-removal-guard`,
+`delivery-guide-estate-security` and `delivery-guide-deployment`.

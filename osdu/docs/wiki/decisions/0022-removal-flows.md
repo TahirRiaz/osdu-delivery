@@ -24,6 +24,7 @@ related:
   - delivery-wiki-0014-inventory-removals
   - delivery-wiki-0002-client-supplied-ids
   - delivery-wiki-0024-scope-value-lists
+  - delivery-wiki-0064-ai-clients-and-removals
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/RemovalFlowKind.cs
   - osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs

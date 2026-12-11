@@ -12642,7 +12642,8 @@
         "delivery-wiki-0043-removal-marks-the-ingestion-table",
         "delivery-wiki-0014-inventory-removals",
         "delivery-wiki-0002-client-supplied-ids",
-        "delivery-wiki-0024-scope-value-lists"
+        "delivery-wiki-0024-scope-value-lists",
+        "delivery-wiki-0064-ai-clients-and-removals"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Documents/RemovalFlowKind.cs",
@@ -12795,7 +12796,9 @@
         "node connection",
         "control plane owns the osdu schema"
       ],
-      "related": [],
+      "related": [
+        "delivery-wiki-0065-azure-estate-hardening-defaults"
+      ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Hosting/OsduModuleDatabase.cs",
         "osdu/src/SqlFlow.Delivery.ControlPlane/DeliveryControlPlaneModule.cs",
@@ -14023,6 +14026,68 @@
         "osdu/gui/src/api/osduRights.ts",
         "sqlflow/gui/src/auth/entraAccess.ts",
         "osdu/deploy/terraform/modules/entra-app/main.tf"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0064-ai-clients-and-removals",
+      "corpus": "wiki",
+      "path": "decisions/0064-ai-clients-and-removals.md",
+      "title": "Decision 0064: an AI client starts no removal, reversal or ledger deletion of its own, and a scheduled removal still fires",
+      "type": "decision",
+      "summary": "Which delivery operations and routes are marked destructive, why approving held removals is one of them, and why a scheduled removal fires for an AI client.",
+      "keywords": [
+        "ai client",
+        "destructive operation",
+        "removal flow",
+        "reverse",
+        "delete ledger",
+        "approve removals",
+        "run_schedule",
+        "removal guard",
+        "prompt injection"
+      ],
+      "related": [
+        "delivery-wiki-0022-removal-flows"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/DeliveryFlowKind.cs",
+        "osdu/src/SqlFlow.Delivery/Documents/InventoryFlowKind.cs",
+        "osdu/src/SqlFlow.Delivery/Documents/RemovalFlowKind.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Configuration/DeliveryAssistantAccess.cs",
+        "osdu/hosts/osdu-delivery-mcp/src/instructions.rs",
+        "sqlflow/src/SqlFlow.ControlPlane/Security/DestructiveOperations.cs",
+        "sqlflow/src/SqlFlow.ControlPlane/Background/ScheduleFire.cs"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0065-azure-estate-hardening-defaults",
+      "corpus": "wiki",
+      "path": "decisions/0065-azure-estate-hardening-defaults.md",
+      "title": "Decision 0065: an Azure estate gets purge protection and audit logs by default, private networking when it asks, and images run by digest rather than signed",
+      "type": "decision",
+      "summary": "Why purge protection is on except in dev, why private networking is opt-in, and why images run by digest and are scanned rather than signed.",
+      "keywords": [
+        "key vault purge protection",
+        "private networking",
+        "private endpoints",
+        "audit logs",
+        "sql auditing",
+        "per-secret grants",
+        "image signing",
+        "deploy by digest",
+        "sbom",
+        "trivy"
+      ],
+      "related": [],
+      "sourceRefs": [
+        "osdu/deploy/terraform/variables.tf",
+        "osdu/deploy/terraform/main.tf",
+        "osdu/deploy/terraform/modules/control-plane/main.tf",
+        "osdu/deploy/terraform/modules/worker/main.tf",
+        "osdu/deploy/terraform/environments/dev.tfvars",
+        "osdu/deploy/bicep/main.bicep",
+        "deploy.ps1",
+        ".github/workflows/ci.yml"
       ]
     },
     {
