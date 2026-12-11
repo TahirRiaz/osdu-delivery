@@ -28,9 +28,9 @@ concurrency:
 # the same with bash tools/test.sh --full before opening a pull request. Container images runs on a pull request only
 # when what the images are built from changes.
 #
-# Conventions, Power BI extractor, Build and test, Container images and Terraform checks are the checks the main ruleset
-# requires (.github/rulesets/main.json): renaming a job renames its check, so a rename changes both files together. A
-# required job its condition skips counts as passed.
+# Conventions, Power BI extractor, Build and test, Container images and Terraform checks are the checks of this workflow
+# the main ruleset requires (.github/rulesets/main.json), beside CodeQL's (codeql.yml): renaming a job renames its check,
+# so a rename changes both files together. A required job its condition skips counts as passed.
 #
 # Every action is taken at a commit, its release beside it as a comment, never by a tag that can be moved; Dependabot's
 # github-actions pull request moves the commits (.github/dependabot.yml).

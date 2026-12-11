@@ -198,9 +198,12 @@ GitHub marks the pull request merged. If `main` moved in the meantime, start the
    vendored-SQLFlow guard, no em dash added outside `sqlflow/`, no AI attribution in the commits), **Power BI
    extractor**, **Build and test** (the unit tier: the warning-free build, the tests that need no SQL Server or host,
    both GUIs, and the MCP server's crates when the pull request changes them), **Container images** (built only when what the images are built from changes; skipped, it counts as
-   passed) and **Terraform checks**. **Full test suite** is not required on a pull request: add the `full-tests` label
-   to run it there. A job's name is its check's name, so renaming
-   a job in `.github/workflows/ci.yml` changes `.github/rulesets/main.json` in the same pull request.
+   passed) and **Terraform checks**; and CodeQL's three analyses, **CodeQL (csharp)**, **CodeQL
+   (javascript-typescript)** and **CodeQL (rust)** (`.github/workflows/codeql.yml`: the solution built with `-m:1` and
+   analysed, the TypeScript and Rust analysed without a build; its alerts are on the Security tab, and the pull
+   request's code scanning check names those it brings). **Full test suite** is not required on a pull request: add the
+   `full-tests` label to run it there. A job's name is its check's name, so renaming a job in a workflow changes
+   `.github/rulesets/main.json` in the same pull request.
 5. One approving review from someone other than the author, with every conversation resolved. A push after the
    approval dismisses it.
 6. The pull request lands with **Rebase and merge**, the only merge method allowed: each commit reaches `main` as
@@ -224,8 +227,8 @@ sample under `osdu/deploy/radix` that a deployer copies into `.github/workflows`
 ## Forks
 
 A fork that builds, tests and deploys with workflows of its own leaves this repository's workflows as they are and
-turns them off with repository variables: `CI_ENABLED` set to `false` skips every job of CI, and the Deploy workflow
-runs only where `DEPLOY_METHOD` is `terraform`, so a fork that leaves it unset deploys nothing.
+turns them off with repository variables: `CI_ENABLED` set to `false` skips every job of CI and of CodeQL, and the
+Deploy workflow runs only where `DEPLOY_METHOD` is `terraform`, so a fork that leaves it unset deploys nothing.
 
 ```bash
 gh variable set CI_ENABLED --body false --repo <owner>/<fork>

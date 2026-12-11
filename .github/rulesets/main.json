@@ -65,6 +65,18 @@
           {
             "context": "Terraform checks",
             "integration_id": 15368
+          },
+          {
+            "context": "CodeQL (csharp)",
+            "integration_id": 15368
+          },
+          {
+            "context": "CodeQL (javascript-typescript)",
+            "integration_id": 15368
+          },
+          {
+            "context": "CodeQL (rust)",
+            "integration_id": 15368
           }
         ]
       }

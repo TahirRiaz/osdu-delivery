@@ -1,0 +1,96 @@
+name: CodeQL
+
+# Code scanning with CodeQL over the code the repository ships: the C# of the solution (the OSDU module, its hosts and the
+# vendored SQLFlow it builds), the TypeScript and JavaScript of both GUIs, the VS Code extension and the tooling, and the
+# Rust of the MCP servers. Its alerts are on the repository's Security tab, and a pull request's checks name the ones it
+# brings.
+#
+# It runs on every pull request into main, so each pull request is scanned against what main holds; on every push to
+# main, so that comparison is with what landed; and weekly, so the newest queries reach code that has not changed.
+#
+# C# is built for the analysis (build mode manual, the solution one project at a time with -m:1, as the test tiers build
+# it), so the analysis sees the code the compiler sees. TypeScript, JavaScript and Rust need no build (build mode none):
+# for Rust, CodeQL's rust-analyzer runs the crates' build scripts and macros through the runner's cargo.
+#
+# Each language's job is a check of its own, CodeQL (<language>), and the main ruleset requires all three
+# (.github/rulesets/main.json): renaming a job renames its check, so a rename changes both files together. A fork that
+# turns CI off with the repository variable CI_ENABLED set to false turns this off too (CONTRIBUTING.md, Forks).
+#
+# Every action is taken at a commit, its release beside it as a comment; Dependabot's github-actions pull request moves
+# the commits.
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  schedule:
+    # Mondays at 04:23 UTC.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a pull request's branch makes the older analysis moot; on main every commit's analysis completes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    if: vars.CI_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read # Required to check out the repository
+      security-events: write # Required to upload the results to code scanning
+      actions: read # Required by the CodeQL action to read the run it reports for, in a private fork
+    strategy:
+      # One language failing says nothing of the others, and their results are still worth having.
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+          - language: rust
+            build-mode: none
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A clean build of the solution and its database fill the runner's disk unless the runner's unused toolchains go
+      # first, as in CI.
+      - name: Free disk space
+        if: matrix.language == 'csharp'
+        run: bash tools/github/free-runner-disk.sh
+
+      - name: Setup .NET
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # The tracer CodeQL started watches this build and turns off the compiler server itself, so the build is the
+      # solution's own; warnings are CI's Build and test's to judge, not this job's.
+      - name: Build the solution
+        if: matrix.build-mode == 'manual'
+        run: |
+          set -euo pipefail
+          dotnet restore OsduDelivery.sln
+          dotnet build OsduDelivery.sln --no-restore -c Release -m:1
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}
