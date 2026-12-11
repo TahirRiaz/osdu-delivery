@@ -948,6 +948,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **OSDU Delivery runs on .NET 10,** the long-term support release, supported to November 2028; .NET 9 left support on
+  2026-11-10. A local run needs the .NET 10 SDK, which `dev.bat` and `./dev.sh` offer to install, and the images build
+  on the .NET 10 bases (Ubuntu 24.04) ([run it locally](osdu/docs/reference/guides/run-locally.md#what-you-need)).
+- **A personal access token lives at most a year** (`ControlPlane:Auth:MaxTokenDays`, default 365): a longer expiry is
+  refused, one asked for with none (`sqlflow login --no-expiry`, the Access tokens page's old default) is given the
+  year, and the page starts at 90 days. Set it to 0 to allow tokens that never expire; tokens made before keep their
+  expiry ([personal access tokens](sqlflow/docs/reference/concepts/authentication-and-identity.md)).
 - **Each role does what its scopes allow, and no more.** Read, operate and author routes now check their scope, as admin
   routes did: a viewer reads, an operator also runs, syncs and authors, an admin also administers, and registering,
   editing or removing a repository source is an admin's. A viewer no longer runs report queries, compute tasks or
@@ -956,7 +963,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An Entra user's role is the app role Entra assigns them,** `SqlFlow.Admin`, `SqlFlow.Operator` or `SqlFlow.Viewer`,
   applied at every sign-in; anyone with none of them, `SqlFlow.User` included, is a viewer, and the Users page no longer
   edits it. Before deploying, assign the roles to groups (`azure_ad_role_group_object_ids`)
-  ([assigning the Entra app roles](osdu/docs/reference/concepts/authentication-and-identity.md#assigning-the-entra-app-roles)).
+  ([assigning the Entra app roles](osdu/docs/reference/concepts/authentication-and-identity.md#assigning-the-entra-app-roles)); a registration the deployment does not
+  create (`provision_entra_app = false`) is given the three roles by hand first
+  ([a registration the deployment does not create](osdu/docs/reference/concepts/authentication-and-identity.md#a-registration-the-deployment-does-not-create)).
 - **While Entra signs people in, password sign-in is the break-glass admin's alone,** and no other account is given a
   password; `ControlPlane:Auth:LocalSignIn: all` reopens it
   ([break-glass only](sqlflow/docs/reference/concepts/authentication-and-identity.md#password-sign-in-is-break-glass-only-with-entra)).
@@ -1591,6 +1600,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **`./dev.sh` on a Mac installs the .NET SDK the repository builds with.** It offered Homebrew's `dotnet-sdk` cask,
+  which now installs .NET 11, which `global.json` refuses; it offers `dotnet-sdk@10`, as the setup's advice does
+  ([run it locally](osdu/docs/reference/guides/run-locally.md#what-you-need)).
 - **A file flow loads a field into a column the table spells in another case.** A field such as `NewValue` bound for a
   table whose column is `Newvalue` stopped the run at `target.load` with `The given ColumnName 'NewValue' does not match
   up with any column in data source.`: the schema step matched the two names ignoring case and added no column, while
@@ -2048,6 +2060,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Deployment](sqlflow/docs/reference/guides/deployment.md)).
 
 ### Security
+- **A deactivated or demoted account's session stops at its next request.** A sign-in, device or assistant token is
+  held to its account as it stands, as a personal access token is, rather than until its session next renews, up to
+  12 hours later ([sessions roll](sqlflow/docs/reference/concepts/authentication-and-identity.md#sessions-roll-they-do-not-expire-under-the-user)).
+- **`Microsoft.Bcl.Cryptography` resolves at 10.0.16** on .NET 10, past GHSA-jhxf-6qff-p2jg, where the IdentityModel
+  stack asked for 10.0.2.
 - **A token carrying only the node scope reaches the node protocol and nothing else,** so the configured node token
   can no longer act as the initial admin on other routes
   ([authentication and identity](sqlflow/docs/reference/concepts/authentication-and-identity.md#tokens-scopes-and-roles)).
