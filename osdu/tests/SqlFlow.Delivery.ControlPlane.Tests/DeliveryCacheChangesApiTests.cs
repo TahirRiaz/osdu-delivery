@@ -52,13 +52,16 @@ public sealed class DeliveryCacheChangesApiTests
             using var client = factory.CreateClient();
             var issuer = factory.Services.GetRequiredService<TokenIssuer>();
             var nowUtc = DateTime.UtcNow;
-            var session = issuer.Issue("cache-user", ["read", "operate"], nowUtc, "Operator", Guid.NewGuid(), nowUtc).Token;
+            // A session acts with its account as the catalog holds it, so the person and the chat run's person are accounts there.
+            var personId = await factory.AddAccountAsync("cache-user", RoleNames.Operator);
+            var chatPersonId = await factory.AddAccountAsync("chat-user", RoleNames.Operator);
+            var session = issuer.Issue("cache-user", ["read", "operate"], nowUtc, RoleNames.Operator, personId, nowUtc).Token;
             var delegated = issuer.IssueAssistantDelegation(
                 new ClaimsPrincipal(new ClaimsIdentity(
                 [
                     new Claim(JwtRegisteredClaimNames.Sub, "chat-user"),
-                    new Claim("uid", Guid.NewGuid().ToString("D")),
-                    new Claim("role", "Operator"),
+                    new Claim("uid", chatPersonId.ToString("D")),
+                    new Claim("role", RoleNames.Operator),
                     new Claim("scope", "read operate"),
                 ], "test")),
                 TimeSpan.FromMinutes(4),
