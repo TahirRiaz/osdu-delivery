@@ -33,7 +33,9 @@ related:
   - delivery-table-removed-key
   - delivery-concept-removal-and-reversal
   - delivery-wiki-0022-removal-flows
+  - delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read
   - flow-ing-load
+  - flow-ing-match-keys-threshold
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Model/RemovalFlowDefinition.cs
   - osdu/src/SqlFlow.Delivery/Documents/RemovalDocumentMapper.cs
@@ -129,6 +131,23 @@ A run given a guard of its own:
 A `plan` given a guard says whether that guard would hold what it finds (`wouldHold`) and how many held keys it would approve
 (`Approved` in its tally), and writes nothing. A run being repeated opens with the guard it was given in its Run settings, for
 the operator to keep or reset.
+
+## A removal of the marks alone
+
+A removal that declares neither `keys` nor `removed` takes its removed keys from the record table's deleted marks
+([the ingestion table's marks](removal-marks.md#a-removal-of-the-marks-alone)), which the ingestion flow's key match writes.
+That key match has a guard of its own, `matchKeys.thresholdPercent`, and it holds first: when more of the table would be
+marked than it allows, it marks nothing, so the removal finds nothing to guard, whatever its own guard allows. The removal
+says so, naming the key match's run ([When the key match withheld its marks](removal-marks.md#when-the-key-match-withheld-its-marks)).
+
+A large removal of the marks alone goes through in two runs, each given its own threshold for that run alone:
+
+1. the ingestion flow, with **Key match threshold, %** under its Trigger run dialog's Run settings (or
+   `--match-keys-threshold 100`), which marks what left the source;
+2. the removal flow, with **Guard, % of compared keys** (`guardPercent`) when what it finds is more than its guard allows.
+
+A section or node run gives neither: a group takes no single-flow override, and a schedule's runs keep both documents'
+values.
 
 ## Validation errors
 

@@ -20,6 +20,7 @@ public static partial class DeliveryModel
             e.Property(r => r.Status).HasMaxLength(16).IsRequired();
             e.Property(r => r.ApprovedBy).HasMaxLength(200);
             e.Property(r => r.Error).HasMaxLength(4000);
+            e.Property(r => r.KeyMatchNote).HasMaxLength(MaxKeyMatchNoteLength);
             // A removal's runs, newest first: the flow's page lists them, and a run closes the earlier ones its process left open.
             e.HasIndex(r => new { r.PartitionId, r.FlowName, r.Entry, r.RemovalRunId });
             // A delivery flow's removal runs, newest first: its page says what removal flows took out of its ledger.

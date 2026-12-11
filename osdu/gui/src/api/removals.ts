@@ -84,6 +84,33 @@ export interface RemovalRun {
   approvedBy?: string;
   activityId?: number;
   error?: string;
+  /** The note of a withheld key match the run found on the record table whose marks it reads; absent when it found none. */
+  keyMatch?: RemovalKeyMatch;
+}
+
+/**
+ * The note SQLFlow's key match left on a removal's record table when it withheld its action: the rows it left unmarked carry no
+ * mark the removal could read (osdu/docs/reference/flow/removal-marks.md, SQLFlow's key match beside a removal).
+ */
+export interface RemovalKeyMatch {
+  /** The ingestion flow whose key match withheld its action. */
+  flow: string;
+  /** Its run. */
+  runId: string;
+  atUtc: string;
+  /** `tag` or `delete`. */
+  action: string;
+  /** `threshold`, or `empty-source` when the run's own threshold met a source read that landed no key. */
+  reason: string;
+  /** The rows it left unmarked. */
+  withheld: number;
+  /** The rows the table held. */
+  rows: number;
+  thresholdPercent: number;
+  /** True when that run gave itself the threshold. */
+  thresholdFromRun: boolean;
+  /** What the removal run said of it, and what to do. */
+  message: string;
 }
 
 /** One of a delivery ledger's deletions: a key its source removed, and how far taking it out has come. */

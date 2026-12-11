@@ -15,6 +15,7 @@ using SqlFlow.Delivery.Catalog;
 using SqlFlow.Delivery.Data;
 using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Engine;
+using SqlFlow.Delivery.Engine.Removals;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Model;
@@ -27,11 +28,23 @@ public sealed record DeliveryRemovalTallyDto(
     long RowsRead, long SourceKeys, long ListedKeys, long IngestionKeys, long Compared, long Detected, long AwaitingApproval, long Approved,
     long Removed, long AlreadyGone, long Settled, long KeptOut, long Referenced, long Shared, long Busy, long Failed, long CameBack, long Lifted, long Marked, long Unmarked);
 
-/// <summary>One run of one removal of a removal flow, as the ledger of the delivery flow it wrote to keeps it.</summary>
+/// <summary>
+/// One run of one removal of a removal flow, as the ledger of the delivery flow it wrote to keeps it. <see cref="KeyMatch"/> is the note
+/// of a withheld key match the run found on the record table whose marks it reads; null when it found none.
+/// </summary>
 public sealed record DeliveryRemovalRunDto(
     string Partition, long RemovalRunId, string FlowName, string Entry, Guid LedgerFlowId, string DeliveryFlow, Guid? RunId, string Operation, string Actor,
     string Status, DateTime StartedUtc, DateTime? CompletedUtc, DateTime? SourceReadUtc, DeliveryRemovalTallyDto Tally, int GuardPercent, long? GuardRecords,
-    string? ApprovedBy, long? ActivityId, string? Error);
+    string? ApprovedBy, long? ActivityId, string? Error, DeliveryRemovalKeyMatchDto? KeyMatch = null);
+
+/// <summary>
+/// The note SQLFlow's key match left on a removal's record table when it withheld its action (osdu/docs/reference/flow/removal-marks.md,
+/// SQLFlow's key match beside a removal): the ingestion flow and its run, when, the rows it withheld of the rows the table held,
+/// the threshold it was held to (<see cref="ThresholdFromRun"/> when that run gave itself one), why (<c>threshold</c> or
+/// <c>empty-source</c>), and what the removal run said of it.
+/// </summary>
+public sealed record DeliveryRemovalKeyMatchDto(
+    string Flow, Guid RunId, DateTime AtUtc, string Action, string Reason, long Withheld, long Rows, int ThresholdPercent, bool ThresholdFromRun, string Message);
 
 /// <summary>
 /// One of a delivery ledger's deletions: a key a source removed, why and as of when, the file and row that said so, how far
@@ -469,7 +482,12 @@ public static class DeliveryRemovalEndpoints
             run.Tally.RowsRead, run.Tally.SourceKeys, run.Tally.ListedKeys, run.Tally.IngestionKeys, run.Tally.Compared, run.Tally.Detected, run.Tally.AwaitingApproval,
             run.Tally.Approved, run.Tally.Removed, run.Tally.AlreadyGone, run.Tally.Settled, run.Tally.KeptOut, run.Tally.Referenced, run.Tally.Shared, run.Tally.Busy,
             run.Tally.Failed, run.Tally.CameBack, run.Tally.Lifted, run.Tally.Marked, run.Tally.Unmarked),
-        run.GuardPercent, run.GuardRecords, run.ApprovedBy, run.ActivityId, run.Error);
+        run.GuardPercent, run.GuardRecords, run.ApprovedBy, run.ActivityId, run.Error,
+        run.KeyMatch is { } note
+            ? new DeliveryRemovalKeyMatchDto(
+                note.Flow, note.RunId, DateTime.SpecifyKind(note.AtUtc, DateTimeKind.Utc), note.Action, note.Reason, note.CandidateRows, note.TotalRows,
+                note.ThresholdPercent, note.ThresholdFromRun, WithheldMarks.Sentence(note))
+            : null);
 
     internal static DeliveryRemovedKeyDto ToDto(RemovedKeyState key) => new(
         key.Key.Value, key.SourceKeyJson, key.Reason, key.RemovedUtc, key.FileName, key.RowNumber, key.State, key.Outcome, key.Detail, key.Tries, key.RemovalFlow,

@@ -6,6 +6,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
 using SqlFlow.Catalog;
 using SqlFlow.Core;
+using SqlFlow.Core.Ingestion;
 using SqlFlow.Core.Runs;
 using SqlFlow.Core.Secrets;
 using SqlFlow.Delivery.Documents;
@@ -1250,6 +1251,23 @@ public sealed partial class SqlServerIngestionSource : IIngestionSource
         }
 
         return written;
+    }
+
+    public async Task<KeyMatchNoteRead> KeyMatchNoteAsync(CancellationToken ct = default)
+    {
+        await using var connection = await IngestionConnection.OpenAsync(_flow.Source.Connection, _flow.Name, _secrets, ct).ConfigureAwait(false);
+        var layout = await BuildLayoutAsync(connection, ct, guardScope: false).ConfigureAwait(false);
+        await using var command = Command(connection, IngestionSql.KeyMatchNote(layout));
+        command.Parameters.Add(new SqlParameter(IngestionSql.NoteObjectParameter, SqlDbType.NVarChar, 776) { Value = layout.Record.Quoted });
+        command.Parameters.Add(new SqlParameter(IngestionSql.NoteNameParameter, SqlDbType.NVarChar, 128) { Value = MatchKeyNote.PropertyName });
+        if (await ExecuteScalarAsync(command, "read the note of the key match", ct).ConfigureAwait(false) is not string text)
+        {
+            return KeyMatchNoteRead.None;
+        }
+
+        return MatchKeyNote.TryParse(text, out var note, out var problem)
+            ? new KeyMatchNoteRead(note, null)
+            : new KeyMatchNoteRead(null, $"{layout.Record} carries {problem}, so whether its deleted marks are complete is not known");
     }
 
     private static void BindKeys(SqlCommand command, IReadOnlyList<KeyTuple> keys)

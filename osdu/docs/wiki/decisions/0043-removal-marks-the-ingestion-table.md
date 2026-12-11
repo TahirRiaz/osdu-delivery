@@ -28,6 +28,7 @@ referenceRefs:
   - flow-ing-load
 related:
   - delivery-wiki-0022-removal-flows
+  - delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read
 ---
 # 0043: A removal flow extends SQLFlow's key match, and a delivery leaves marked rows out with a filter
 

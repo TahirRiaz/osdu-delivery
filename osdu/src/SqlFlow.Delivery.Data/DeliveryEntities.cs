@@ -105,6 +105,10 @@ public static partial class DeliveryModel
     /// </summary>
     public const int MaxRemovalNameLength = 300;
 
+    /// <summary>The longest note of a withheld key match a removal run keeps (<c>RemovalRun.KeyMatchNote</c>): SQLFlow's note, a
+    /// flow name of at most 400 characters and a few figures as JSON.</summary>
+    public const int MaxKeyMatchNoteLength = 1000;
+
     /// <summary>The longest query an inventory narrows a search with.</summary>
     public const int MaxInventoryQueryLength = 4000;
 

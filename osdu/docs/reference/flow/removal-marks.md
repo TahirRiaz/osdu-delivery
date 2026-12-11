@@ -33,9 +33,12 @@ related:
   - delivery-table-removal-run
   - delivery-wiki-0022-removal-flows
   - delivery-wiki-0043-removal-marks-the-ingestion-table
+  - delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read
   - flow-ing-load
+  - flow-ing-match-keys-threshold
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs
+  - osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Removal.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs
   - osdu/src/SqlFlow.Delivery/Source/IngestionSql.cs
@@ -158,3 +161,24 @@ the removal's sources lack. Where they disagree, the last to run wins until the 
 holds a key unmarks the row the key match marked, and the key match marks it again. Give a record table one source of
 truth: the removal's `keys`, the ingestion flow's key match read by a removal of the marks alone, or both reading the same
 source.
+
+### When the key match withheld its marks
+
+The key match marks nothing when more of the table would be marked than its `matchKeys.thresholdPercent` allows (20% by
+default), since a mass disappearance is more often a broken read; its run succeeds with a warning and leaves a note on the
+table, `SqlFlow_MatchKeysWithheld`, until a key match marks again
+([the key match's threshold](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md)). A removal of the marks
+alone then finds none of those rows removed: they carry no mark. So a removal that reads no `keys` reads the note
+through the delivery flow's source connection, and when the table carries one:
+
+- its run warns, and its outcome, the Removals tab (beside the removal's last run), `sqlflow removal runs` and the MCP
+  server's `delivery_removals` say which run withheld how many marks:
+  `the key match of welllogtemplate-02-ing run 01a2628c-... at 2026-12-11 00:25 UTC withheld 21 of 25 marks (84%) above its 20% threshold, so this removal read no mark of them: raise matchKeys.thresholdPercent of welllogtemplate-02-ing, or give one run of it its own threshold (Trigger run, Run settings: Key match threshold, %), then run this removal again`;
+- the removal run keeps it (`MarksWithheld` and `KeyMatchNote` on [the removal run](../tables/removal-run.md));
+- a plan says it the same way.
+
+To take out what the key match withheld, run the ingestion flow once with a key match threshold of its own (its Trigger
+run dialog's Run settings, `--match-keys-threshold`), then the removal; when what it finds is more than its own
+[guard](removal-guard.md#a-removal-of-the-marks-alone) allows, give that run a guard of its own too. A schedule's runs
+keep both documents' thresholds. A removal with `keys` of its own finds the keys the source lost through them, whatever the
+marks say, and reads no note. A note that does not read (edited by hand) is a warning, and the removal goes on.

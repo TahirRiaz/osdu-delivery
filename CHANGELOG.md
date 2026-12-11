@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **An ingestion run can give its key match a threshold of its own.** A key match withholds its marks when more of the
+  table would be marked than `matchKeys.thresholdPercent` allows (20% by default); one run of the flow now takes
+  `matchKeysThresholdPercent` (0 to 100) in place of it, from the Trigger run dialog's Run settings (**Key match
+  threshold, %**, beside the flow's value), `POST /api/v1/runs` or `--match-keys-threshold` on `sqlflow run` and `sqlflow
+  trigger`. Schedules keep the flow's threshold, the run keeps who gave it, an AI client is refused it, and a source read
+  that lands no key is still withheld
+  ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md)).
+- **A removal of the marks alone says when the key match withheld them.** A removal flow that reads only the record
+  table's deleted marks found nothing when the ingestion flow's key match had withheld them, and said nothing. It now
+  reads the note the key match leaves on the table, warns, and its run, the Removals tab, `sqlflow removal runs` and the
+  MCP server's `delivery_removals` name the key match's run, how many marks it withheld and how to let them through
+  (`MarksWithheld` and `KeyMatchNote` on `osdu.RemovalRun`)
+  ([when the key match withheld its marks](osdu/docs/reference/flow/removal-marks.md#when-the-key-match-withheld-its-marks)).
 - **Every sign-in and access change is kept in an access audit.** Sign-ins (by password, Entra ID, the bootstrap
   secret or a device, succeeded, refused or locked out), personal access tokens, device approvals, every user and role
   change, the configured node credential and external trigger exchanges are recorded with who, to what, how and from
@@ -948,6 +961,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A key match that withholds its marks is a run warning.** The ingestion run still succeeds, now with a warning its
+  warning count includes, keeps what it withheld in `run.json` (`result.matchKeys`), and leaves the note
+  `SqlFlow_MatchKeysWithheld` on its table until a key match marks again; leaving or dropping the note needs `ALTER` on
+  the table, and a refusal is a warning
+  ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-withheld-action)).
 - **OSDU Delivery runs on .NET 10,** the long-term support release, supported to November 2028; .NET 9 left support on
   2026-11-10. A local run needs the .NET 10 SDK, which `dev.bat` and `./dev.sh` offer to install, and the images build
   on the .NET 10 bases (Ubuntu 24.04) ([run it locally](osdu/docs/reference/guides/run-locally.md#what-you-need)).

@@ -588,6 +588,33 @@ public static class IngestionSql
     /// incremental read meets the row again (osdu/docs/reference/flow/removal-marks.md). Only rows of
     /// the scope, and only rows not already so, are written; the statement answers how many it wrote.
     /// </summary>
+    /// <summary>The parameter <see cref="KeyMatchNote"/> names the record table by, as OBJECT_ID reads it.</summary>
+    public const string NoteObjectParameter = "@noteObject";
+
+    /// <summary>The parameter <see cref="KeyMatchNote"/> names the note's extended property by.</summary>
+    public const string NoteNameParameter = "@noteName";
+
+    /// <summary>
+    /// The note SQLFlow's key match left on the record table when it withheld its action (an extended property, read in the record
+    /// table's own database), or on a table the record view reads; at most one row, its text. A reader of the table sees its
+    /// extended properties, so the read needs nothing beyond what reading the table does.
+    /// </summary>
+    public static string KeyMatchNote(IngestionLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var database = SourceObjectName.Quote(layout.Record.Database);
+        return $"""
+            SET NOCOUNT ON;
+            SELECT TOP (1) CAST(ep.value AS nvarchar(4000))
+            FROM {database}.sys.extended_properties AS ep
+            WHERE ep.class = 1 AND ep.minor_id = 0 AND ep.name = {NoteNameParameter}
+              AND (ep.major_id = OBJECT_ID({NoteObjectParameter})
+                   OR ep.major_id IN (SELECT d.referenced_id FROM {database}.sys.sql_expression_dependencies AS d
+                                      WHERE d.referencing_id = OBJECT_ID({NoteObjectParameter}) AND d.referenced_id IS NOT NULL))
+            ORDER BY CASE WHEN ep.major_id = OBJECT_ID({NoteObjectParameter}) THEN 0 ELSE 1 END, ep.major_id;
+            """;
+    }
+
     public static string MarkDeleted(IngestionLayout layout, bool deleted)
     {
         ArgumentNullException.ThrowIfNull(layout);

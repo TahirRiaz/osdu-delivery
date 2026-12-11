@@ -62,6 +62,15 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **A removal flow's run dialog asks nothing about its removals.** The partition and the checkbox list of removals, each
   with its delivery flow, are gone: a run carries out every removal the flow declares, as its schedule does
   ([a removal flow's run](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal.md#a-run)).
+- **An ingestion flow's run dialog changes its key match threshold for one run.** Its Run settings hold **Key match
+  threshold, %** beside the flow's own `matchKeys.thresholdPercent`, so marks the key match withheld for a large removal
+  go through on that run without editing the flow; a re-run opens with the threshold it was given, and the run's page
+  shows it
+  ([the key match's threshold](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).
+- **A run whose key match withheld its marks ends with a warning,** shown in its run list row and on its page.
+- **A removal flow's Removals tab says when the key match withheld the marks it reads,** naming the ingestion flow's run
+  and how many marks, with a link to that run; the removal run's page counts them as **Marks withheld**
+  ([when the key match withheld its marks](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-marks.md#when-the-key-match-withheld-its-marks)).
 
 ## [1.0.12]
 

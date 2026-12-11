@@ -53,6 +53,8 @@ public sealed partial class OsduLedger
             GuardPercent = start.GuardPercent,
             GuardRecords = start.GuardRecords,
             ApprovedBy = start.ApprovedBy is null ? null : Bounded(start.ApprovedBy, 200),
+            MarksWithheld = start.KeyMatch?.CandidateRows,
+            KeyMatchNote = start.KeyMatch is { } note ? Bounded(note.ToJson(), DeliveryModel.MaxKeyMatchNoteLength) : null,
         };
         db.DeliveryRemovalRuns.Add(run);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -632,6 +634,7 @@ public sealed partial class OsduLedger
         ApprovedBy = row.ApprovedBy,
         ActivityId = row.ActivityId,
         Error = row.Error,
+        KeyMatch = SqlFlow.Core.Ingestion.MatchKeyNote.TryParse(row.KeyMatchNote, out var note, out _) ? note : null,
     };
 
     private static RemovedKeyState RemovedKey(DeliveryRemovedKey row, string? recordStatus) => new()

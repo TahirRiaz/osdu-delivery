@@ -5,6 +5,7 @@ using SqlFlow.Cli.Hosting;
 using SqlFlow.Core;
 using SqlFlow.Core.Runs;
 using SqlFlow.Delivery.Engine;
+using SqlFlow.Delivery.Engine.Removals;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Json;
 using SqlFlow.Delivery.Ledger;
@@ -213,6 +214,11 @@ internal static class DeliveryRemovalVerbs
             {
                 context.Out.WriteLine("          " + error);
             }
+
+            if (run.KeyMatch is { } keyMatch)
+            {
+                context.Out.WriteLine("          marks withheld: " + WithheldMarks.Sentence(keyMatch));
+            }
         }
     }
 
@@ -255,6 +261,21 @@ internal static class DeliveryRemovalVerbs
         ["guardRecords"] = run.GuardRecords,
         ["approvedBy"] = run.ApprovedBy,
         ["error"] = run.Error,
+        ["keyMatch"] = run.KeyMatch is { } note
+            ? new JsonObject
+            {
+                ["flow"] = note.Flow,
+                ["runId"] = note.RunId.ToString(),
+                ["atUtc"] = Stamp(DateTime.SpecifyKind(note.AtUtc, DateTimeKind.Utc)),
+                ["action"] = note.Action,
+                ["reason"] = note.Reason,
+                ["withheld"] = note.CandidateRows,
+                ["rows"] = note.TotalRows,
+                ["thresholdPercent"] = note.ThresholdPercent,
+                ["thresholdFromRun"] = note.ThresholdFromRun,
+                ["message"] = WithheldMarks.Sentence(note),
+            }
+            : null,
     };
 
     private static JsonObject Described(RemovedKeyState key) => new()

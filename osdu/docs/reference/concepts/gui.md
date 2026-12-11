@@ -340,6 +340,10 @@ run **Records at most** (the first 1 to 1,000 records of the scope, or 0 for the
 the whole scope goes; the document's `source.record.maxRecords` is its default, and the run's page shows it as a chip),
 and for a removal flow's remove or plan run its **Guard** (`guardPercent` and `guardRecords`: how much each removal may
 take out without an approval, the document's `guard` its default; [a run's own guard](../flow/removal-guard.md#a-runs-own-guard)).
+An ingestion flow that runs SQLFlow's key match shows **Key match threshold, %** under its Run settings, with the flow's
+`matchKeys.thresholdPercent` beside it: the share of the table the run's key match may mark before it withholds the marks
+([the key match's threshold](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md)); a removal of the marks
+alone reads what it marked.
 The control plane checks the run as the fields are filled in. The kind adds the **Partition** a run writes to (the title
 bar's), and per operation: **Force** and **Send again** (Nothing, What renders differently, or a part) for a deliver run,
 **Redeliver these records** (delivery keys), a submission to work on or drain, and the **Interfaces** of a source a run
@@ -363,7 +367,9 @@ how long it took, its window, location, counts and outcome); a cache flow **Cach
 its cache, with a **Cache page** link); an assertion flow **Assertions**, **History** (its assertions against recent
 runs, each with its pass rate and how often it flipped) and **Reports**; a dimension flow **Dimensions**; an inventory flow
 **Inventories**; a removal flow **Removals** (each removal with its delivery flow, that ledger's deletions by state and its
-last run, **Approve** for what a guard held, and **Open** to the Removals page); a download flow **Downloads** (each download
+last run, a warning mark and count beside the run when the key match withheld the marks a removal of the marks alone
+reads (the removal opened names the ingestion flow's run, with **Open its run**), **Approve** for what a guard held, and
+**Open** to the Removals page); a download flow **Downloads** (each download
 with its kind, its records by state, the bytes its files hold and its last run, its folder on hover of its name; a row opens
 the download in place, on its records in a grid that fills the window, one tab per state with its count, found by any part
 of an id or file name, and on its runs, each with what its listing changed, the files it wrote and why it wrote every record

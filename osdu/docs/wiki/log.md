@@ -910,3 +910,13 @@ client, beside SQLFlow's `wiki-ai-clients-start-nothing-destructive`; and decisi
 defaults. Decision 0022 lists 0064 as related, and 0026 lists 0065, whose server audit covers the ledger 0026 places in
 the catalog's database. What was built is documented in `delivery-guide-mcp`, `delivery-flow-removal-guard`,
 `delivery-guide-estate-security` and `delivery-guide-deployment`.
+
+## [2026-12-11] ingest | A withheld key match is said where its marks are read, decision 0066
+
+Source: an operator's bulk removal of reference records by deleting their files (22 of 25 keys at once), which the
+ingestion flow's key match withheld above its 20% threshold while its run ended succeeded with no warning, and which the
+removal of the marks alone then found nothing of; the code as built for it.
+
+Added decision 0066 and SQLFlow's reference page `flow-ing-match-keys-threshold`; updated `delivery-flow-removal-marks`,
+`delivery-flow-removal-guard`, `delivery-table-removal-run`, `delivery-concept-gui`, `delivery-cli-removal` and
+`delivery-guide-rows-deleted-in-the-source`.

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using SqlFlow.Core;
+using SqlFlow.Core.Ingestion;
 using SqlFlow.Core.Runs;
 using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Engine.Snapshots;
@@ -48,6 +49,13 @@ public sealed record RemovalEntryOutcome
     /// <summary>Why the removal stopped, or what its guard held; null for one that completed.</summary>
     public string? Error { get; init; }
 
+    /// <summary>
+    /// For a removal that reads the record table's deleted marks and no current keys of its own: the note SQLFlow's key match left
+    /// on the table when it withheld its action, whose rows carry no mark the removal could read (<see cref="WithheldMarks"/>);
+    /// null when the table carried none.
+    /// </summary>
+    public MatchKeyNote? KeyMatch { get; init; }
+
     public string Describe()
     {
         var t = Tally;
@@ -55,11 +63,12 @@ public sealed record RemovalEntryOutcome
             $"{Entry} ({DeliveryFlow}): {t.SourceKeys} source key(s), {t.ListedKeys} listed removed, {t.Compared} compared, {t.Detected} found removed");
         var done = string.Create(CultureInfo.InvariantCulture,
             $"{t.Removed} removed from OSDU, {t.Settled} settled, {t.KeptOut} kept out, {t.AlreadyGone} already gone, {t.Referenced + t.Shared + t.Busy + t.Failed} left for the next run, {t.Lifted} lifted, {t.CameBack} came back");
+        var withheld = KeyMatch is { } note ? "; " + WithheldMarks.Sentence(note) : string.Empty;
         return Status switch
         {
-            SourceRemovals.Failure => $"{found}; failed: {Error}",
-            SourceRemovals.Guarded => $"{found}; {done}; {AwaitingApproval} wait for approval: {Error}",
-            _ => $"{found}; {done}",
+            SourceRemovals.Failure => $"{found}; failed: {Error}{withheld}",
+            SourceRemovals.Guarded => $"{found}; {done}; {AwaitingApproval} wait for approval: {Error}{withheld}",
+            _ => $"{found}; {done}{withheld}",
         };
     }
 }
@@ -286,6 +295,20 @@ public sealed class RemovalRunner
                     + "the keys it lists as removed (removed), or mark the table's rows deleted with SQLFlow's key match (matchKeys in its ingestion flow).");
             }
 
+            // A removal that learns of a removed key from the marks alone (it reads no current keys of its own) cannot see the rows a
+            // withheld key match left unmarked. What SQLFlow left on the table says so: the run keeps it, warns, and says it.
+            MatchKeyNote? keyMatch = null;
+            if (entry.Keys is null && markColumn is not null)
+            {
+                var read = await ingestion.KeyMatchNoteAsync(ct).ConfigureAwait(false);
+                if (read.Problem is { } problem)
+                {
+                    _log.LogWarning("removal '{Entry}': {Problem}", entry.Name, problem);
+                }
+
+                keyMatch = read.Note;
+            }
+
             await runtime.EnsureLedgerAsync(ct).ConfigureAwait(false);
             run = await ledger.StartRemovalRunAsync(delivery.Id, new RemovalRunStart
             {
@@ -301,8 +324,13 @@ public sealed class RemovalRunner
                 // Who answers for what the run makes pending beyond the document's guard: the approval's operator, or whoever gave
                 // the run its own guard. A plan makes nothing pending.
                 ApprovedBy = operation == DeliveryOperations.Remove && (approval is not null || guard.GivenBy is not null) ? _actor : null,
+                KeyMatch = keyMatch,
             }, ct).ConfigureAwait(false);
             _log.LogInformation("removal '{Entry}' of {Delivery} in {Partition}: run {Run}", entry.Name, delivery.Label, Partition, run);
+            if (keyMatch is not null)
+            {
+                _log.LogWarning("removal '{Entry}': {Withheld}", entry.Name, WithheldMarks.Sentence(keyMatch));
+            }
 
             if (approval is not null && operation == DeliveryOperations.Remove)
             {
@@ -384,6 +412,7 @@ public sealed class RemovalRunner
                     AwaitingApproval = detection.AwaitingApproval,
                     WouldHold = detection.Guarded,
                     Error = held,
+                    KeyMatch = keyMatch,
                 };
             }
 
@@ -440,6 +469,7 @@ public sealed class RemovalRunner
                 Undone = summary.Undone,
                 CacheAfter = summary.CacheAfter,
                 Error = held,
+                KeyMatch = keyMatch,
             };
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using SqlFlow.Core;
+using SqlFlow.Core.Ingestion;
 using SqlFlow.Delivery.Model;
 using SqlFlow.Delivery.Rendering;
 
@@ -327,6 +328,14 @@ public interface IIngestionSource
     Task<long> MarkDeletedAsync(IReadOnlyList<KeyTuple> keys, bool deleted, CancellationToken ct = default);
 
     /// <summary>
+    /// The note SQLFlow's key match leaves on the record table, or on a table the record view reads, while its deleted marks are
+    /// incomplete: the key match of the ingestion flow that writes it withheld its action above its threshold
+    /// (<see cref="MatchKeyNote"/>, osdu/docs/reference/flow/removal-marks.md). <see cref="KeyMatchNoteRead.None"/> when the table
+    /// carries none; a note that does not read is answered with the problem, not refused, so the removal goes on and says so.
+    /// </summary>
+    Task<KeyMatchNoteRead> KeyMatchNoteAsync(CancellationToken ct = default);
+
+    /// <summary>
     /// One page of the rows staged in this source's scope, as a person goes through them: each row's key, the columns asked for,
     /// where it came from and how many child rows each dataset holds of it, in the order a read pages in, resuming after the
     /// last page. It reads the record table for the page alone and counts the child rows, so a page costs the same however
@@ -351,6 +360,15 @@ public interface IIngestionSource
     /// <see cref="SourceProofQuery.Limit"/> rows are read, and the answer says when there are more.
     /// </summary>
     Task<ProofRows> ReadProofAsync(SourceProofQuery query, CancellationToken ct = default);
+}
+
+/// <summary>What <see cref="IIngestionSource.KeyMatchNoteAsync"/> found: the key match's note, or why the one there does not read.</summary>
+/// <param name="Note">The note; null when the table carries none, or carries one that does not read.</param>
+/// <param name="Problem">Why the note there does not read; null when it reads or there is none.</param>
+public sealed record KeyMatchNoteRead(MatchKeyNote? Note, string? Problem)
+{
+    /// <summary>The table carries no note: its deleted marks are as complete as its key match made them.</summary>
+    public static KeyMatchNoteRead None { get; } = new(null, null);
 }
 
 /// <summary>Which statement of a finding's proof to read, with what, and how much of it.</summary>
