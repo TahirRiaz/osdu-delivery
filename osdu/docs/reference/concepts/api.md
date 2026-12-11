@@ -112,6 +112,13 @@ every resolved secret redacted. A value check is a compute task for a node: 202 
 poll. A redelivery, a sync, a verify, a removal, a reversal and a ledger deletion are runs: 202 with `/api/v1/runs/{runId}`
 to follow. The control plane never delivers.
 
+**AI clients.** A call the MCP server marks as its own (`X-SqlFlow-Surface`, which every call it makes carries), or one
+made with an assistant run's token, is refused with 403 `Not available to an AI client` on the routes that destroy or
+reverse what earlier runs wrote: removing, deleting or purging records, reversing a run, deleting a ledger or what a
+missing document left, an inventory's removals and restores, approving a removal flow's held removals, pruning a cache's
+history and removing a dimension (`DeliveryAssistantAccess.Destructive`). A person's own call is unchanged
+([what an AI client cannot start](../guides/mcp.md#what-an-ai-client-cannot-start)).
+
 **Paging.** `page`/`pageSize` lists use the platform's pages (50 by default, at most 200). Cursor lists take `after` and
 `limit` and answer `next`, the value to pass as `after`.
 

@@ -60,6 +60,20 @@ public sealed class DeliveryAssistantAccessRoutesTests
     }
 
     [Fact]
+    public void NoToolOfTheTable_CallsAnEndpointThatDestroysWhatRunsWrote()
+    {
+        // The control plane refuses every MCP client on these (DeliveryAssistantAccess.Destructive), so a tool calling one
+        // would only ever be refused: a removal, a reversal or a deletion is the person's to make, in the GUI.
+        var called = DeliveryToolRoutes.Tools.SelectMany(tool => tool.Value.Select(route => (Tool: tool.Key, route.Name)))
+            .Where(call => DeliveryAssistantAccess.Destructive.Contains(call.Name))
+            .Select(call => $"{call.Tool} calls {call.Name}")
+            .ToList();
+
+        Assert.True(called.Count == 0, "A delivery tool calls an endpoint refused to every AI client: " + string.Join(", ", called));
+        Assert.Empty(DeliveryAssistantAccess.Destructive.Intersect(DeliveryAssistantAccess.Reads.Concat(DeliveryAssistantAccess.Previews), StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void EveryOperatorAction_PostsWhatItDoes()
     {
         // A tool that only reads is a reader: kept from the chat as an action, it would be refused for nothing.

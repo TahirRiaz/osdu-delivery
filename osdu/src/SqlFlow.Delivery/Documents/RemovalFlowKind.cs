@@ -67,7 +67,7 @@ public sealed class RemovalFlowKind : IFlowDocumentKind
 
     public IReadOnlyList<FlowKindOperation> Operations { get; } =
     [
-        new(DeliveryOperations.Remove, "Remove", "Read every removal's key sources, compare them with its delivery flow's ledger, and take out of OSDU (reversibly) the records whose keys the source no longer holds, unless the guard stops the run for an operator's approval.", WritesTarget: true),
+        new(DeliveryOperations.Remove, "Remove", "Read every removal's key sources, compare them with its delivery flow's ledger, and take out of OSDU (reversibly) the records whose keys the source no longer holds, unless the guard stops the run for an operator's approval.", WritesTarget: true, Destructive: true),
         new(DeliveryOperations.Plan, "Plan", "Read the key sources and compare them with the ledgers as a removal does, and report what it would take out, changing nothing in OSDU or a ledger.", WritesTarget: false),
     ];
 

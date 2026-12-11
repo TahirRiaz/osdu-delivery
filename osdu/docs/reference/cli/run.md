@@ -197,6 +197,14 @@ interface is checked first, then they run in waves of their dependencies, and an
 interfaces waiting for it along ([Interfaces](../flow/interfaces.md)). What each operation does to the ledger is on
 [Submissions](../concepts/submissions.md) and [Removal and reversal](../concepts/removal-and-reversal.md).
 
+Seven operations destroy or reverse what earlier runs wrote, and `GET /api/v1/kinds` lists them as `destructive`: a
+delivery flow's `reverse`, `undo`, `remove` and `delete-ledger`, an inventory flow's `remove` and `restore`, and a removal
+flow's `remove`. `sqlflow run` and `sqlflow trigger` run them as any other. An AI client does not: the control plane
+refuses a trigger of one that the MCP server marked as its call (or an assistant run's), with 403
+`Not available to an AI client`, and so a removal flow's trigger naming no operation, whose default is its `remove`
+([what an AI client cannot start](../guides/mcp.md#what-an-ai-client-cannot-start)). A schedule's run is not refused:
+a schedule that removes records fires for an MCP client as for a person.
+
 ## The payload
 
 Everything that scopes or forces a run beyond its operation travels in the `--payload` JSON object, because SQLFlow's

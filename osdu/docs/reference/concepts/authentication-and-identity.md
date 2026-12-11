@@ -100,7 +100,9 @@ refused those reads ([reading OSDU with your own rights](user-rights.md)).
 - **The MCP server** holds the session of the person who approved its sign-in, in the browser and through the GUI's sign-in, so
   an Entra account approves one as it signs in anywhere ([signing in](../guides/vscode.md#signing-in)), and renews it as the GUI renews its own,
   or, run as a service, forwards each request's own bearer token after checking it with `GET /api/v1/me`. Its tools can
-  do what that token can do ([the MCP server](../guides/mcp.md)).
+  do what that token can do, except start what destroys or reverses what earlier runs wrote: it marks every call it makes,
+  and the control plane refuses a marked call a removal, a reversal, an undo, a ledger's deletion or an inventory's
+  restore ([what an AI client cannot start](../guides/mcp.md#what-an-ai-client-cannot-start)).
 - **The GUI chat assistant** runs each question under a token delegated from the signed-in user, issued for that one
   run, never renewable and without `admin` or `node` ([SQLFlow's assistant run tokens](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#assistant-run-tokens)).
   The control plane refuses that token on every route not opened to it. Of the delivery routes, the module opens

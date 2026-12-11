@@ -8801,6 +8801,8 @@
         "chat assistant",
         "sqlflow_control_plane_url",
         "operator action",
+        "destructive operation",
+        "mcp surface marker",
         "gui links",
         "osdu id link",
         "explorer link",
