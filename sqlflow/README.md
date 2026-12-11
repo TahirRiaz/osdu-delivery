@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/TahirRiaz/SQLFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/TahirRiaz/SQLFlow/actions/workflows/ci.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4.svg)](https://dotnet.microsoft.com/)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
 
 **Metadata-driven, self-evolving incremental ETL for SQL Server - pipelines as YAML, no hand-written T-SQL.**
 
@@ -10,7 +10,7 @@ SQLFlow reads your source, looks at the live target schema, and **generates the 
 the `CREATE`/`ALTER` to evolve the schema and the bulk load to move the data. You describe *what*
 you want in a small YAML file; SQLFlow figures out the SQL.
 
-> This is the v3 rebuild: a clean, modern .NET 9 engine. A single flow file runs standalone with
+> This is the v3 rebuild: a clean, modern .NET 10 engine. A single flow file runs standalone with
 > no setup (`sqlflow plan` / `sqlflow run`, no control database required). The same repository of
 > flows can also be synced into a shadow catalog (`sqlflow db`, `sqlflow catalog sync`) to unlock
 > lineage (`sqlflow lineage`), scheduling, and a queued-run control plane with worker nodes
@@ -102,7 +102,7 @@ dotnet build
 dotnet test
 ```
 
-Requires the [.NET 9 SDK](https://dotnet.microsoft.com/download).
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ### Integration tests against a real SQL Server
 
