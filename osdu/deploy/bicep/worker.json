@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "13920167279850362306"
+      "templateHash": "16816822970264560052"
     }
   },
   "definitions": {
@@ -62,6 +62,18 @@
       "type": "string",
       "metadata": {
         "description": "Name of an existing Key Vault holding the node token and the secrets secretEnv names; the app identity is granted Key Vault Secrets User on it."
+      }
+    },
+    "keyVaultSecretNames": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [
+        "*"
+      ],
+      "metadata": {
+        "description": "The vault secrets this app's identity may read, each granted Key Vault Secrets User on its own: the ones it reads at start and every one the references it resolves name. ['*'] (the default) grants the whole vault, for an app whose flows name secrets nobody lists."
       }
     },
     "controlPlaneUrl": {
@@ -178,6 +190,8 @@
     ],
     "keyVaultSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6",
     "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+    "keyVaultWide": "[contains(parameters('keyVaultSecretNames'), '*')]",
+    "keyVaultSecretList": "[if(variables('keyVaultWide'), createArray(), parameters('keyVaultSecretNames'))]",
     "vaultUri": "[format('https://{0}{1}/', parameters('keyVaultName'), environment().suffixes.keyvaultDns)]",
     "nodeTokenSecrets": [
       {
@@ -224,10 +238,39 @@
       "name": "[parameters('keyVaultName')]"
     },
     "keyVaultAccess": {
+      "condition": "[variables('keyVaultWide')]",
       "type": "Microsoft.Authorization/roleAssignments",
       "apiVersion": "2022-04-01",
       "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
       "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
+        "principalId": "[reference('identity').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "identity"
+      ]
+    },
+    "keyVaultSecrets": {
+      "copy": {
+        "name": "keyVaultSecrets",
+        "count": "[length(variables('keyVaultSecretList'))]"
+      },
+      "existing": true,
+      "type": "Microsoft.KeyVault/vaults/secrets",
+      "apiVersion": "2023-07-01",
+      "name": "[format('{0}/{1}', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]"
+    },
+    "keyVaultSecretAccess": {
+      "copy": {
+        "name": "keyVaultSecretAccess",
+        "count": "[length(variables('keyVaultSecretList'))]"
+      },
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]",
+      "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'), variables('keyVaultSecretList')[copyIndex()])]",
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
         "principalId": "[reference('identity').principalId]",
@@ -304,7 +347,8 @@
         "acr",
         "acrPull",
         "identity",
-        "keyVaultAccess"
+        "keyVaultAccess",
+        "keyVaultSecretAccess"
       ]
     }
   },
@@ -329,6 +373,16 @@
         "description": "Name of the node identity: the user to create in each database it uses under Entra authentication (CREATE USER [<name>] FROM EXTERNAL PROVIDER)."
       },
       "value": "[format('{0}-id', parameters('name'))]"
+    },
+    "keyVaultAccess": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "metadata": {
+        "description": "What of the vault the app's identity may read: the secrets it is granted one by one, or ['*'] for the whole vault."
+      },
+      "value": "[if(variables('keyVaultWide'), createArray('*'), variables('keyVaultSecretList'))]"
     }
   }
 }

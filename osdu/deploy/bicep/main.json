@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "1645307508910276063"
+      "templateHash": "9289002063164253852"
     }
   },
   "definitions": {
@@ -717,6 +717,25 @@
             "description": "Whether name says it is a secret: ending in SECRET, PASSWORD or TOKEN, or naming an API key, in any case."
           }
         },
+        "vaultSecretOf": {
+          "parameters": [
+            {
+              "type": "string",
+              "name": "value"
+            },
+            {
+              "type": "string",
+              "name": "vault"
+            }
+          ],
+          "output": {
+            "type": "string",
+            "value": "[if(and(and(startsWith(toLower(trim(parameters('value'))), toLower(format('${{keyvault:{0}/', parameters('vault')))), endsWith(trim(parameters('value')), '}')), not(contains(substring(trim(parameters('value')), length(format('${{keyvault:{0}/', parameters('vault')))), '/'))), substring(trim(parameters('value')), length(format('${{keyvault:{0}/', parameters('vault'))), sub(sub(length(trim(parameters('value'))), length(format('${{keyvault:{0}/', parameters('vault')))), 1)), '')]"
+          },
+          "metadata": {
+            "description": "The secret a whole ${keyvault:<vault>/<secret>} reference into vault names, or an empty string when value is no such reference."
+          }
+        },
         "isWholeReference": {
           "parameters": [
             {
@@ -1026,6 +1045,16 @@
         "description": "SKU name of each database sqlConnections creates, e.g. S1 (ignored when existingSqlServer is set). They carry the record data, so they are sized apart from the metadata."
       }
     },
+    "flowVaultSecrets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "defaultValue": [],
+      "metadata": {
+        "description": "Further secrets of the estate's vault the flows name directly (a ${keyvault:<vault>/<secret>} reference in a flow, mapping or cache document, or in a property set with sqlflow config), which the control plane and the worker are each granted on its own. Every other secret either app reads is one this template names (the connections, each partition's client secret, the repositories' credentials, the GitHub App's key, a reference in properties), and each app is granted those it reads and nothing else of the vault: a worker never reads the JWT signing key or the initial admin's password. ['*'] grants both apps the whole vault instead, as before, for an estate whose flows name secrets nobody lists."
+      }
+    },
     "repositories": {
       "type": "object",
       "properties": {},
@@ -1330,6 +1359,8 @@
     "entraRoleGroupsWithoutGuid": "[filter(concat(coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'viewer'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'operator'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'admin'), createArray())), lambda('id', not(__bicep.isGuid(lambdaVariables('id')))))]",
     "entraRoleGroupsChecked": "[if(not(empty(variables('entraRoleGroupsWithoutGuid'))), fail(format('Each group in azureAdRoleGroupObjectIds is named by its object id, a GUID. Not so: {0}.', join(variables('entraRoleGroupsWithoutGuid'), ', '))), parameters('azureAdRoleGroupObjectIds'))]",
     "entraRoleGroupCount": "[length(concat(coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'viewer'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'operator'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'admin'), createArray())))]",
+    "flowVaultSecretsMisnamed": "[filter(parameters('flowVaultSecrets'), lambda('name', and(not(equals(lambdaVariables('name'), '*')), or(or(less(length(lambdaVariables('name')), 1), greater(length(lambdaVariables('name')), 127)), not(empty(filter(range(0, length(lambdaVariables('name'))), lambda('i', not(contains('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-', substring(lambdaVariables('name'), lambdaVariables('i'), 1)))))))))))]",
+    "flowVaultSecretsChecked": "[if(and(contains(parameters('flowVaultSecrets'), '*'), greater(length(parameters('flowVaultSecrets')), 1)), fail('flowVaultSecrets is [''*''] alone for the whole vault, or lists secret names.'), if(not(empty(variables('flowVaultSecretsMisnamed'))), fail(format('flowVaultSecrets lists Key Vault secret names: letters, digits and hyphens, at most 127 characters. Not so: {0}.', join(variables('flowVaultSecretsMisnamed'), ', '))), parameters('flowVaultSecrets')))]",
     "sqlAdminLoginChecked": "[if(and(equals(parameters('sqlAuthentication'), 'password'), empty(parameters('sqlAdminPassword'))), fail('sqlAdminPassword is required with sqlAuthentication password; set it, or use the default Entra authentication, where each app signs in as its own managed identity.'), parameters('sqlAdminLogin'))]",
     "catalogConnectionSecretName": "osdu-delivery-catalog-db",
     "jwtSigningKeySecretName": "osdu-delivery-jwt-signing-key",
@@ -1412,6 +1443,11 @@
     "gitCredentialHosts": "[join(sort(filter(union(map(filter(items(variables('repositoriesChecked')), lambda('r', not(empty(variables('repositoryCredentials')[lambdaVariables('r').key])))), lambda('r', __bicep.remoteHost(lambdaVariables('r').value.remoteUrl))), if(or(empty(variables('githubAppReference')), empty(variables('githubAppApiUrl'))), createArray(), createArray(variables('githubAppWebHost')))), lambda('host', and(not(equals(lambdaVariables('host'), 'github.com')), not(equals(lambdaVariables('host'), 'www.github.com'))))), lambda('a', 'b', less(lambdaVariables('a'), lambdaVariables('b')))), ',')]",
     "repositorySettings": "[reduce(map(items(variables('repositoriesChecked')), lambda('r', union(createObject(format('ControlPlane__Bootstrap__Repositories__{0}__RemoteUrl', lambdaVariables('r').key), lambdaVariables('r').value.remoteUrl, format('ControlPlane__Bootstrap__Repositories__{0}__Branch', lambdaVariables('r').key), coalesce(tryGet(lambdaVariables('r').value, 'branch'), 'main'), format('ControlPlane__Bootstrap__Repositories__{0}__SyncIntervalSeconds', lambdaVariables('r').key), string(coalesce(tryGet(lambdaVariables('r').value, 'syncIntervalSeconds'), 300))), if(equals(tryGet(lambdaVariables('r').value, 'autoSync'), null()), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__AutoSync', lambdaVariables('r').key), if(coalesce(tryGet(lambdaVariables('r').value, 'autoSync'), true()), 'true', 'false'))), if(empty(variables('repositoryCredentials')[lambdaVariables('r').key]), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__CredentialReference', lambdaVariables('r').key), variables('repositoryCredentials')[lambdaVariables('r').key])), if(empty(coalesce(tryGet(lambdaVariables('r').value, 'credentialUsername'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__CredentialUsername', lambdaVariables('r').key), coalesce(tryGet(lambdaVariables('r').value, 'credentialUsername'), ''))), toObject(range(0, length(coalesce(tryGet(lambdaVariables('r').value, 'excludedFlowPaths'), createArray()))), lambda('i', format('ControlPlane__Bootstrap__Repositories__{0}__ExcludedFlowPaths__{1}', lambdaVariables('r').key, lambdaVariables('i'))), lambda('i', coalesce(tryGet(lambdaVariables('r').value, 'excludedFlowPaths'), createArray())[lambdaVariables('i')]))))), createObject(), lambda('settings', 'repository', union(lambdaVariables('settings'), lambdaVariables('repository'))))]",
     "environmentSettings": "[if(equals(variables('environmentsChecked'), null()), createObject(), reduce(map(range(0, length(variables('environmentLinks'))), lambda('i', union(createObject(format('ControlPlane__Environments__Links__{0}__Name', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].name, format('ControlPlane__Environments__Links__{0}__Url', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].url), if(empty(coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')), createObject(), createObject(format('ControlPlane__Environments__Links__{0}__Description', lambdaVariables('i')), coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')))))), createObject('ControlPlane__Environments__Current', variables('environmentsChecked').current), lambda('settings', 'link', union(lambdaVariables('settings'), lambdaVariables('link')))))]",
+    "propertyVaultSecrets": "[filter(map(concat(map(items(variables('propertiesChecked')), lambda('property', lambdaVariables('property').value)), flatten(map(variables('osduPartitionsChecked'), lambda('p', map(items(coalesce(tryGet(lambdaVariables('p'), 'properties'), createObject())), lambda('property', lambdaVariables('property').value)))))), lambda('value', __bicep.vaultSecretOf(lambdaVariables('value'), parameters('keyVaultName')))), lambda('name', not(empty(lambdaVariables('name')))))]",
+    "sharedVaultSecrets": "[concat(createArray(variables('catalogConnectionSecretName'), variables('nodeTokenSecretName')), map(variables('sqlConnectionList'), lambda('c', lambdaVariables('c').secretName)), map(variables('osduPartitionsChecked'), lambda('p', variables('osduPartitionSecretNames')[lambdaVariables('p').id])), map(filter(items(variables('repositoriesChecked')), lambda('r', not(empty(coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), ''))))), lambda('r', coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), ''))), if(equals(variables('githubAppChecked'), null()), createArray(), createArray(coalesce(tryGet(variables('githubAppChecked'), 'privateKeySecretName'), ''))), variables('propertyVaultSecrets'), variables('flowVaultSecretsChecked'))]",
+    "vaultWideAccess": "[contains(variables('flowVaultSecretsChecked'), '*')]",
+    "controlPlaneVaultSecrets": "[if(variables('vaultWideAccess'), createArray('*'), sort(union(variables('sharedVaultSecrets'), createArray(variables('jwtSigningKeySecretName'), variables('adminPasswordSecretName')), map(filter(items(variables('externalTriggersChecked')), lambda('t', equals(tryGet(lambdaVariables('t').value, 'gitHub'), null()))), lambda('t', coalesce(tryGet(lambdaVariables('t').value, 'keySecretName'), '')))), lambda('a', 'b', less(lambdaVariables('a'), lambdaVariables('b')))))]",
+    "workerVaultSecrets": "[if(variables('vaultWideAccess'), createArray('*'), sort(union(variables('sharedVaultSecrets'), createArray()), lambda('a', 'b', less(lambdaVariables('a'), lambdaVariables('b')))))]",
     "effectiveAzureAdAllowedTenantIds": "[if(parameters('provisionEntraApp'), concat(createArray(subscription().tenantId), parameters('azureAdAdditionalAllowedTenantIds')), parameters('azureAdAllowedTenantIds'))]"
   },
   "resources": {
@@ -2313,6 +2349,9 @@
           "jwtSigningKeySecretName": {
             "value": "[variables('jwtSigningKeySecretName')]"
           },
+          "keyVaultSecretNames": {
+            "value": "[variables('controlPlaneVaultSecrets')]"
+          },
           "workerEnabled": {
             "value": false
           },
@@ -2374,7 +2413,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "17787294693984755461"
+              "templateHash": "10079363857318535364"
             }
           },
           "parameters": {
@@ -2408,6 +2447,18 @@
               "type": "string",
               "metadata": {
                 "description": "Name of an existing Key Vault holding the catalog connection, the JWT signing key and the initial admin's password; the app identity is granted Key Vault Secrets User on it."
+              }
+            },
+            "keyVaultSecretNames": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "defaultValue": [
+                "*"
+              ],
+              "metadata": {
+                "description": "The vault secrets this app's identity may read, each granted Key Vault Secrets User on its own: the ones it reads at start and every one the references it resolves name. ['*'] (the default) grants the whole vault, for an app whose flows name secrets nobody lists."
               }
             },
             "catalogConnectionSecretName": {
@@ -2643,6 +2694,8 @@
             "mcpServerUrlChecked": "[if(or(empty(parameters('assistantMcpServerUrl')), equals(take(parameters('assistantMcpServerUrl'), 8), 'https://')), parameters('assistantMcpServerUrl'), fail('assistantMcpServerUrl must be an https:// URL.'))]",
             "keyVaultSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6",
             "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+            "keyVaultWide": "[contains(parameters('keyVaultSecretNames'), '*')]",
+            "keyVaultSecretList": "[if(variables('keyVaultWide'), createArray(), parameters('keyVaultSecretNames'))]",
             "vaultUri": "[format('https://{0}{1}/', parameters('keyVaultName'), environment().suffixes.keyvaultDns)]",
             "baseSecrets": [
               {
@@ -2679,10 +2732,39 @@
               "name": "[parameters('keyVaultName')]"
             },
             "keyVaultAccess": {
+              "condition": "[variables('keyVaultWide')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
               "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "keyVaultSecrets": {
+              "copy": {
+                "name": "keyVaultSecrets",
+                "count": "[length(variables('keyVaultSecretList'))]"
+              },
+              "existing": true,
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]"
+            },
+            "keyVaultSecretAccess": {
+              "copy": {
+                "name": "keyVaultSecretAccess",
+                "count": "[length(variables('keyVaultSecretList'))]"
+              },
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'), variables('keyVaultSecretList')[copyIndex()])]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
                 "principalId": "[reference('identity').principalId]",
@@ -2778,7 +2860,8 @@
                 "acr",
                 "acrPull",
                 "identity",
-                "keyVaultAccess"
+                "keyVaultAccess",
+                "keyVaultSecretAccess"
               ]
             }
           },
@@ -2810,6 +2893,16 @@
                 "description": "Name of the app identity: the user to create in each database it uses under Entra authentication (CREATE USER [<name>] FROM EXTERNAL PROVIDER)."
               },
               "value": "[format('{0}-id', parameters('name'))]"
+            },
+            "keyVaultAccess": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "metadata": {
+                "description": "What of the vault the app's identity may read: the secrets it is granted one by one, or ['*'] for the whole vault."
+              },
+              "value": "[if(variables('keyVaultWide'), createArray('*'), variables('keyVaultSecretList'))]"
             }
           }
         }
@@ -2861,6 +2954,9 @@
           "nodeTokenSecretName": {
             "value": "[variables('nodeTokenSecretName')]"
           },
+          "keyVaultSecretNames": {
+            "value": "[variables('workerVaultSecrets')]"
+          },
           "privateNetworks": {
             "value": "[parameters('privateNetworks')]"
           },
@@ -2896,7 +2992,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "13920167279850362306"
+              "templateHash": "16816822970264560052"
             }
           },
           "definitions": {
@@ -2952,6 +3048,18 @@
               "type": "string",
               "metadata": {
                 "description": "Name of an existing Key Vault holding the node token and the secrets secretEnv names; the app identity is granted Key Vault Secrets User on it."
+              }
+            },
+            "keyVaultSecretNames": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "defaultValue": [
+                "*"
+              ],
+              "metadata": {
+                "description": "The vault secrets this app's identity may read, each granted Key Vault Secrets User on its own: the ones it reads at start and every one the references it resolves name. ['*'] (the default) grants the whole vault, for an app whose flows name secrets nobody lists."
               }
             },
             "controlPlaneUrl": {
@@ -3068,6 +3176,8 @@
             ],
             "keyVaultSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6",
             "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+            "keyVaultWide": "[contains(parameters('keyVaultSecretNames'), '*')]",
+            "keyVaultSecretList": "[if(variables('keyVaultWide'), createArray(), parameters('keyVaultSecretNames'))]",
             "vaultUri": "[format('https://{0}{1}/', parameters('keyVaultName'), environment().suffixes.keyvaultDns)]",
             "nodeTokenSecrets": [
               {
@@ -3114,10 +3224,39 @@
               "name": "[parameters('keyVaultName')]"
             },
             "keyVaultAccess": {
+              "condition": "[variables('keyVaultWide')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
               "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
               "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'))]",
+              "properties": {
+                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
+                "principalId": "[reference('identity').principalId]",
+                "principalType": "ServicePrincipal"
+              },
+              "dependsOn": [
+                "identity"
+              ]
+            },
+            "keyVaultSecrets": {
+              "copy": {
+                "name": "keyVaultSecrets",
+                "count": "[length(variables('keyVaultSecretList'))]"
+              },
+              "existing": true,
+              "type": "Microsoft.KeyVault/vaults/secrets",
+              "apiVersion": "2023-07-01",
+              "name": "[format('{0}/{1}', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]"
+            },
+            "keyVaultSecretAccess": {
+              "copy": {
+                "name": "keyVaultSecretAccess",
+                "count": "[length(variables('keyVaultSecretList'))]"
+              },
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults/secrets', parameters('keyVaultName'), variables('keyVaultSecretList')[copyIndex()])]",
+              "name": "[guid(resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', format('{0}-id', parameters('name'))), variables('keyVaultSecretsUserRoleId'), variables('keyVaultSecretList')[copyIndex()])]",
               "properties": {
                 "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('keyVaultSecretsUserRoleId'))]",
                 "principalId": "[reference('identity').principalId]",
@@ -3194,7 +3333,8 @@
                 "acr",
                 "acrPull",
                 "identity",
-                "keyVaultAccess"
+                "keyVaultAccess",
+                "keyVaultSecretAccess"
               ]
             }
           },
@@ -3219,6 +3359,16 @@
                 "description": "Name of the node identity: the user to create in each database it uses under Entra authentication (CREATE USER [<name>] FROM EXTERNAL PROVIDER)."
               },
               "value": "[format('{0}-id', parameters('name'))]"
+            },
+            "keyVaultAccess": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "metadata": {
+                "description": "What of the vault the app's identity may read: the secrets it is granted one by one, or ['*'] for the whole vault."
+              },
+              "value": "[if(variables('keyVaultWide'), createArray('*'), variables('keyVaultSecretList'))]"
             }
           }
         }
@@ -4277,6 +4427,16 @@
         "description": "The vault's URI."
       },
       "value": "[reference('keyVault').vaultUri]"
+    },
+    "keyVaultAccess": {
+      "type": "object",
+      "metadata": {
+        "description": "What of the vault each app's identity may read: the secrets it is granted one by one, or ['*'] for the whole vault (flowVaultSecrets ['*']). A secret a flow names directly that is not listed here is refused to the app that reads it: add it to flowVaultSecrets."
+      },
+      "value": {
+        "controlPlane": "[reference('controlPlane').outputs.keyVaultAccess.value]",
+        "worker": "[reference('worker').outputs.keyVaultAccess.value]"
+      }
     },
     "aiFoundryEndpoint": {
       "type": "string",

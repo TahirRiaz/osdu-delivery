@@ -8482,7 +8482,7 @@
       "id": "delivery-guide-estate-security",
       "corpus": "reference",
       "path": "guides/estate-security.md",
-      "title": "Securing an Azure estate: its audit logs, its vault and its landing storage",
+      "title": "Securing an Azure estate: its audit logs, its secrets and its landing storage",
       "type": "guide",
       "summary": "What an Azure estate records and keeps: audit logs in Log Analytics, the SQL audit guarding the ledger, purge protection and soft delete.",
       "keywords": [

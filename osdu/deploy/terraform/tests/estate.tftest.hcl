@@ -1576,3 +1576,101 @@ run "a_vault_retention_azure_refuses_is_refused" {
 
   expect_failures = [var.key_vault_soft_delete_retention_days]
 }
+
+run "each_app_reads_the_vault_secrets_it_needs_and_nothing_else" {
+  command = apply
+
+  variables {
+    sql_connections = {
+      OSDU_DATA_DB = { database = "OsduData" }
+      LEGACY_DB    = { secret_name = "legacy-warehouse-connection" }
+    }
+    repositories = {
+      flows = { remote_url = "https://github.com/example/flows.git", credential_secret_name = "github-flows-token" }
+    }
+    external_triggers = {
+      nightly = { repository = "flows", key_secret_name = "nightly-trigger-key" }
+    }
+    properties = {
+      PAYLOAD_SAS_TOKEN = "$${keyvault:osdu-kv-test/payload-sas-token}"
+      OTHER_VAULT_KEY   = "$${keyvault:another-vault/elsewhere}"
+    }
+    flow_vault_secrets = ["welldb-osdu-client-secret"]
+  }
+
+  assert {
+    condition = local.worker_vault_secrets == tolist([
+      "github-flows-token",
+      "legacy-warehouse-connection",
+      "osdu-delivery-catalog-db",
+      "osdu-delivery-conn-osdu-data-db",
+      "osdu-delivery-node-token",
+      "osdu-dev-client-secret",
+      "welldb-osdu-client-secret",
+    ])
+    error_message = "A worker reads the catalog's connection, its node credential, every connection, the partition's client secret, the repository's token and the secrets the flows name: never the JWT signing key, the admin's password or a trigger's key."
+  }
+
+  assert {
+    condition = alltrue([for name in concat(local.worker_vault_secrets, [
+      "osdu-delivery-jwt-signing-key",
+      "osdu-delivery-admin-password",
+      "nightly-trigger-key",
+    ]) : contains(local.control_plane_vault_secrets, name)])
+    error_message = "The control plane reads what a worker reads, and the JWT signing key, the initial admin's password and the triggers' keys besides."
+  }
+
+  assert {
+    condition     = !contains(local.worker_vault_secrets, "osdu-delivery-jwt-signing-key") && !contains(local.worker_vault_secrets, "osdu-delivery-admin-password")
+    error_message = "A worker can never read what signs the control plane's tokens or the admin's password."
+  }
+
+  assert {
+    condition     = output.key_vault_access.worker == local.worker_vault_secrets && output.key_vault_access.control_plane == local.control_plane_vault_secrets
+    error_message = "The deployment reports what each app may read."
+  }
+}
+
+run "a_reference_in_a_property_into_the_estates_vault_is_granted_to_both_apps" {
+  command = apply
+
+  variables {
+    key_vault_name = "osdu-kv-test"
+    properties = {
+      PAYLOAD_SAS_TOKEN = "$${keyvault:OSDU-KV-TEST/payload-sas-token}"
+      OTHER_VAULT_KEY   = "$${keyvault:another-vault/elsewhere}"
+      PLAIN_SETTING     = "abfss://landing@example.dfs.core.windows.net"
+    }
+  }
+
+  assert {
+    condition = (
+      contains(local.worker_vault_secrets, "payload-sas-token") && contains(local.control_plane_vault_secrets, "payload-sas-token") &&
+      !contains(local.worker_vault_secrets, "elsewhere")
+    )
+    error_message = "A property's reference into this vault is granted to both apps; one into another vault is that vault's owner's to grant."
+  }
+}
+
+run "flow_vault_secrets_star_grants_the_whole_vault_as_before" {
+  command = apply
+
+  variables {
+    flow_vault_secrets = ["*"]
+  }
+
+  assert {
+    condition     = local.worker_vault_secrets == null && local.control_plane_vault_secrets == null && output.key_vault_access.control_plane == tolist(["*"]) && output.key_vault_access.worker == tolist(["*"])
+    error_message = "With [\"*\"] both apps read the whole vault."
+  }
+}
+
+run "the_whole_vault_beside_named_secrets_is_refused" {
+  command = plan
+
+  variables {
+    flow_vault_secrets = ["*", "welldb-osdu-client-secret"]
+  }
+
+  expect_failures = [var.flow_vault_secrets]
+}

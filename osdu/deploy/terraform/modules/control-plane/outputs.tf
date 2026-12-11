@@ -17,3 +17,8 @@ output "identity_name" {
   description = "Name of the app identity: the user to create in each database it uses under Entra authentication (CREATE USER [<name>] FROM EXTERNAL PROVIDER)."
   value       = azurerm_user_assigned_identity.this.name
 }
+
+output "key_vault_access" {
+  description = "What of the vault the app's identity may read: the secrets it is granted one by one, or [\"*\"] for the whole vault."
+  value       = var.key_vault_secret_names == null ? tolist(["*"]) : sort(var.key_vault_secret_names)
+}

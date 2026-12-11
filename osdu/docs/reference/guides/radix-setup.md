@@ -127,8 +127,11 @@ the Terraform estate sets, so every `UPDATE` and `DELETE` on the ledger is recor
 
 One vault per environment, named in `radixconfig.yaml` (`<dev key vault>` and so on), with RBAC authorization, purge
 protection on (except in an environment that is torn down and made again), a diagnostic setting sending its
-`AuditEvent` logs to a Log Analytics workspace, both identities as `Key Vault Secrets User`, and these secrets
-(the controls the Terraform and Bicep estates set are in [securing an Azure estate](estate-security.md)):
+`AuditEvent` logs to a Log Analytics workspace, and these secrets, each identity granted `Key Vault Secrets User` on
+the secrets its column names and nothing else of the vault, so a worker never reads `jwt-signing-key` or
+`admin-password` (`az role assignment create --role "Key Vault Secrets User" --assignee <identity> --scope <vault
+resource id>/secrets/<secret>`, once per secret; the controls the Terraform and Bicep estates set are in
+[securing an Azure estate](estate-security.md)):
 
 | Secret | Read by | How | Content |
 | --- | --- | --- | --- |
