@@ -418,7 +418,9 @@ or a `.tfvars` file other than an environment's, which holds no secret (`.gitign
 deploying identity needs the same rights as for the Bicep: Contributor on the resource group, create role
 assignments, write vault secrets (Key Vault Secrets Officer), and, with `provision_entra_app`, directory write for the
 app registration (where it may not have it, set `provision_entra_app = false` and `azure_ad_client_id` to an existing
-registration).
+registration, which gets no app role from the deployment: add `SqlFlow.Viewer`, `SqlFlow.Operator` and `SqlFlow.Admin` to
+it and assign them before deploying, or every Entra user signs in as a viewer,
+[a registration the deployment does not create](../docs/reference/concepts/authentication-and-identity.md#a-registration-the-deployment-does-not-create)).
 
 An estate made by an earlier version of this configuration moves to this one with a plain apply: the secrets it wrote
 from variables stay in the vault (the configuration forgets them without deleting them, and the setup step keeps a
@@ -528,7 +530,8 @@ The GitHub environment holds one secret, `TF_VAR_OSDU_PARTITIONS` (the partition
 run that plans and applies the Terraform reads it. A managed identity has no right in
 the directory, so for the Terraform to create the sign-in registration it needs Microsoft Graph's
 `Application.ReadWrite.OwnedBy`, granted by a directory administrator; otherwise the environment uses an existing
-registration (`provision_entra_app = false`).
+registration (`provision_entra_app = false`), given its app roles by hand
+([a registration the deployment does not create](../docs/reference/concepts/authentication-and-identity.md#a-registration-the-deployment-does-not-create)).
 
 ## Kubernetes: `k8s/`
 
