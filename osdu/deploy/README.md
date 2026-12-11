@@ -265,7 +265,8 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   worker) and the node credential as the scaler's credential. Add a pool with another deployment of it
   (`-p name=osdu-delivery-worker-<pool> pool=<pool>`).
 - **Secrets live in Key Vault, read by managed identity**: no secret value appears in the templates, the parameters or
-  app configuration, and the same identities resolve `${keyvault:...}` references at run time
+  app configuration, and the same identities resolve `${keyvault:...}` references at run time, each reading only the
+  secrets it is granted
   (`SQLFLOW_AZURE_AUTH=mi`). Every run is given the values its flows read by the control plane: the metadata database
   as `SQLFLOW_CATALOG_DB`, each of `sqlConnections` by its name, the landing storage as `LANDING_URL`, and
   `properties` (a further value, or a `${keyvault:...}` reference to a secret you put in the vault). A person's reads
@@ -296,6 +297,14 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   addresses (Azure Private Link) needs their ranges in `privateNetworks` (`SQLFLOW_DELIVERY_PRIVATE_NETWORKS`, CIDR
   ranges, comma separated), which the apps are also given as SQLFlow's `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` for the
   HTTP requests of the SQLFlow flows. Loopback, link-local and cloud metadata addresses stay unreachable whatever it lists.
+- **Each app reads only its own secrets**: each app's identity is granted Key Vault Secrets User on each secret it
+  reads (the connections, the node credential, each partition's client secret, the repositories' credentials and the
+  GitHub App's key, a secret a property names, and for the control plane alone the JWT signing key, the initial
+  admin's password and the triggers' keys), never on the whole vault, so a worker cannot read what signs the control
+  plane's tokens. A secret a flow names directly goes in `flowVaultSecrets`; `["*"]` there grants the whole vault, as
+  before. The `keyVaultAccess` output lists each app's secrets. A Bicep deployment leaves an earlier grant on the whole
+  vault in place: remove it as [Securing an Azure estate](../docs/reference/guides/estate-security.md#who-reads-which-secret)
+  says.
 - **Audit logs, the vault and soft delete**: the vault, a landing account created here, the SQL server created here (its
   audit: every sign-in, every use of a table's permission, so every `UPDATE` and `DELETE` on the ledger, and every change
   to objects and permissions) and the AI Foundry account send their audit logs to the Log Analytics workspace, which
@@ -412,7 +421,7 @@ places the whole estate, so pick one SQL may use, or bring an existing server.
 generated secrets and the grants the setup steps are given, the SQL connections, repositories, landing storage and
 properties every run is given, the assistant and Managed Instance switches, the setup script for an existing server,
 the images at the tag and the image an apply leaves alone, the app roles and their groups, the audit logs and what the
-vault and the landing account keep, and the refusals (password authentication without a
+vault and the landing account keep, the secrets each app may read, and the refusals (password authentication without a
 password, a connection named as an estate database, a literal secret in a property, a repository over plain HTTP, a
 deployment without a partition).
 

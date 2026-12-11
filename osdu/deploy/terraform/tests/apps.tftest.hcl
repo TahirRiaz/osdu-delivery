@@ -292,12 +292,82 @@ run "a_node_reads_the_vault_under_the_vault_s_own_subscription" {
   }
 
   assert {
-    condition     = azurerm_role_assignment.key_vault_secrets_user.role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6"
+    condition     = azurerm_role_assignment.key_vault_secrets_user[0].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6"
     error_message = "Key Vault Secrets User is assigned under the vault's subscription."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.key_vault_secrets_user[0].scope == var.key_vault_id && length(azurerm_role_assignment.key_vault_secret) == 0 && output.key_vault_access == tolist(["*"])
+    error_message = "Given no list of secrets, a standalone node reads the whole vault, as before."
   }
 
   assert {
     condition     = length(azurerm_role_assignment.acr_pull) == 0 && length(azurerm_container_app.this.registry) == 0
     error_message = "Without a registry nothing is granted and the image is pulled anonymously."
   }
+}
+
+run "a_node_given_its_secrets_reads_those_and_nothing_else_of_the_vault" {
+  command = apply
+
+  module {
+    source = "./modules/worker"
+  }
+
+  variables {
+    image                  = "osdutest.azurecr.io/osdu-delivery-worker:abc1234"
+    control_plane_url      = "https://osdu-delivery-control-plane.calm-sea.westeurope.azurecontainerapps.io"
+    node_token_secret_name = "osdu-delivery-node-token"
+    secret_env             = [{ name = "SQLFLOW_CATALOG_DB", secret_name = "osdu-delivery-catalog-db" }]
+    key_vault_secret_names = ["osdu-delivery-catalog-db", "osdu-delivery-node-token", "osdu-dev-client-secret"]
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.key_vault_secrets_user) == 0
+    error_message = "A node given its secrets holds no role on the whole vault."
+  }
+
+  assert {
+    condition = (
+      keys(azurerm_role_assignment.key_vault_secret) == ["osdu-delivery-catalog-db", "osdu-delivery-node-token", "osdu-dev-client-secret"] &&
+      azurerm_role_assignment.key_vault_secret["osdu-dev-client-secret"].scope == "${var.key_vault_id}/secrets/osdu-dev-client-secret" &&
+      azurerm_role_assignment.key_vault_secret["osdu-dev-client-secret"].role_definition_id == "/subscriptions/00000000-0000-0000-0000-000000000000/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6"
+    )
+    error_message = "Each secret the node reads is granted on its own, as Key Vault Secrets User under the vault's subscription."
+  }
+}
+
+run "a_control_plane_given_its_secrets_reads_those_and_nothing_else_of_the_vault" {
+  command = apply
+
+  module {
+    source = "./modules/control-plane"
+  }
+
+  variables {
+    image                  = "osdutest.azurecr.io/osdu-delivery-control-plane:abc1234"
+    key_vault_secret_names = ["osdu-delivery-catalog-db", "osdu-delivery-jwt-signing-key"]
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.key_vault_secrets_user) == 0 && keys(azurerm_role_assignment.key_vault_secret) == ["osdu-delivery-catalog-db", "osdu-delivery-jwt-signing-key"]
+    error_message = "The control plane given its secrets is granted each of them and not the vault."
+  }
+}
+
+run "a_secret_named_against_the_vaults_rules_is_refused" {
+  command = plan
+
+  module {
+    source = "./modules/worker"
+  }
+
+  variables {
+    image                  = "osdutest.azurecr.io/osdu-delivery-worker:abc1234"
+    control_plane_url      = "https://osdu-delivery-control-plane.calm-sea.westeurope.azurecontainerapps.io"
+    node_token_secret_name = "osdu-delivery-node-token"
+    key_vault_secret_names = ["osdu_client_secret"]
+  }
+
+  expect_failures = [var.key_vault_secret_names]
 }

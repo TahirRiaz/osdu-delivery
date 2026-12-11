@@ -111,6 +111,14 @@ output "external_trigger_key_secrets" {
   value       = { for name, t in var.external_triggers : name => t.key_secret_name if t.github == null }
 }
 
+output "key_vault_access" {
+  description = "What of the vault each app's identity may read: the secrets it is granted one by one, or [\"*\"] for the whole vault (flow_vault_secrets = [\"*\"]). A secret a flow names directly that is not listed here is refused to the app that reads it: add it to flow_vault_secrets."
+  value = {
+    control_plane = module.control_plane.key_vault_access
+    worker        = module.worker.key_vault_access
+  }
+}
+
 output "key_vault_uri" {
   description = "The vault's URI."
   value       = azurerm_key_vault.this.vault_uri

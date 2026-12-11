@@ -856,6 +856,36 @@ locals {
   worker_secret_env = [
     { name = "SQLFLOW_CATALOG_DB", secret_name = local.catalog_connection_secret_name },
   ]
+
+  # The vault secrets each app reads, so each identity is granted those and nothing else of the vault (Key Vault Secrets
+  # User on each secret). Both read the catalog's connection, the node credential, every SQL connection, each partition's
+  # client secret, the repositories' credentials and the GitHub App's key (a worker checks out the commit a run is pinned
+  # to), and every secret of this vault a property names; only the control plane reads the JWT signing key, the initial
+  # admin's password and the external triggers' keys. A secret the flows name directly is listed in flow_vault_secrets,
+  # and ["*"] there grants the whole vault, as before.
+  vault_reference_pattern = "^\\$\\{keyvault:([^/}]+)/([^/}]+)\\}$"
+  property_vault_secrets = distinct(compact([
+    for value in concat(values(var.properties), flatten([for p in values(var.osdu_partitions) : values(p.properties)])) :
+    can(regex(local.vault_reference_pattern, trimspace(value))) ? (
+      lower(regex(local.vault_reference_pattern, trimspace(value))[0]) == lower(local.key_vault_name) ? regex(local.vault_reference_pattern, trimspace(value))[1] : ""
+    ) : ""
+  ]))
+  shared_vault_secrets = concat(
+    [local.catalog_connection_secret_name, local.node_token_secret_name],
+    values(local.connection_secret_names),
+    values(local.partition_secret_names),
+    [for r in values(var.repositories) : r.credential_secret_name if r.credential_secret_name != null],
+    var.github_app == null ? [] : [var.github_app.private_key_secret_name],
+    local.property_vault_secrets,
+    var.flow_vault_secrets,
+  )
+  vault_wide_access = contains(var.flow_vault_secrets, "*")
+  control_plane_vault_secrets = local.vault_wide_access ? null : sort(distinct(concat(
+    local.shared_vault_secrets,
+    [local.jwt_signing_key_secret_name, local.admin_password_secret_name],
+    [for t in values(var.external_triggers) : t.key_secret_name if t.key_secret_name != null],
+  )))
+  worker_vault_secrets = local.vault_wide_access ? null : sort(distinct(local.shared_vault_secrets))
 }
 
 module "entra_app" {
@@ -891,6 +921,7 @@ module "control_plane" {
 
   catalog_connection_secret_name = local.catalog_connection_secret_name
   jwt_signing_key_secret_name    = local.jwt_signing_key_secret_name
+  key_vault_secret_names         = local.control_plane_vault_secrets
 
   # Compute belongs to the worker app; the API replica does API + scheduler + sync work only.
   worker_enabled = false
@@ -946,6 +977,7 @@ module "worker" {
   pool                         = var.worker_pool
   control_plane_url            = local.control_plane_url
   node_token_secret_name       = local.node_token_secret_name
+  key_vault_secret_names       = local.worker_vault_secrets
   private_networks             = var.private_networks
   git_credential_hosts         = local.git_credential_hosts
   secret_env                   = local.worker_secret_env

@@ -348,6 +348,12 @@ func isStorageAccountPath(segments string[]) bool =>
 func namesASecret(name string) bool =>
   endsWith(toUpper(name), 'SECRET') || endsWith(toUpper(name), 'PASSWORD') || endsWith(toUpper(name), 'TOKEN') || contains(toUpper(name), 'APIKEY') || contains(toUpper(name), 'API_KEY')
 
+@description('The secret a whole \${keyvault:<vault>/<secret>} reference into vault names, or an empty string when value is no such reference.')
+func vaultSecretOf(value string, vault string) string =>
+  startsWith(toLower(trim(value)), toLower('\${keyvault:${vault}/')) && endsWith(trim(value), '}') && !contains(substring(trim(value), length('\${keyvault:${vault}/')), '/')
+    ? substring(trim(value), length('\${keyvault:${vault}/'), length(trim(value)) - length('\${keyvault:${vault}/') - 1)
+    : ''
+
 @description('Whether value, trimmed, is one whole \${env:...} or \${keyvault:...} reference.')
 func isWholeReference(value string) bool =>
   ((take(trim(value), 6) == '\${env:' && length(trim(value)) > 7) || (take(trim(value), 11) == '\${keyvault:' && length(trim(value)) > 12)) && indexOf(trim(value), '}') == length(trim(value)) - 1
@@ -472,6 +478,9 @@ param sqlConnections { *: sqlConnection } = {
 
 @description('SKU name of each database sqlConnections creates, e.g. S1 (ignored when existingSqlServer is set). They carry the record data, so they are sized apart from the metadata.')
 param sqlConnectionSku string = 'S1'
+
+@description('Further secrets of the estate\'s vault the flows name directly (a \${keyvault:<vault>/<secret>} reference in a flow, mapping or cache document, or in a property set with sqlflow config), which the control plane and the worker are each granted on its own. Every other secret either app reads is one this template names (the connections, each partition\'s client secret, the repositories\' credentials, the GitHub App\'s key, a reference in properties), and each app is granted those it reads and nothing else of the vault: a worker never reads the JWT signing key or the initial admin\'s password. [\'*\'] grants both apps the whole vault instead, as before, for an estate whose flows name secrets nobody lists.')
+param flowVaultSecrets string[] = []
 
 @description('The flow repositories the control plane syncs, by name (ControlPlane:Bootstrap:Repositories): { remoteUrl (https), branch (main), syncIntervalSeconds (300, at least 30), autoSync (unset: left to an administrator; false syncs only when a trigger or a person asks), credentialSecretName: for a private remote the vault secret a person puts its token in (a GitHub fine-grained token with read access to the repository\'s contents), credentialUsername where the host needs one, excludedFlowPaths }. The control plane registers them at start and keeps them as configured; nobody registers them by hand.')
 param repositories { *: repository } = {}
@@ -727,6 +736,13 @@ var entraRoleGroupsChecked = !empty(entraRoleGroupsWithoutGuid)
   ? fail('Each group in azureAdRoleGroupObjectIds is named by its object id, a GUID. Not so: ${join(entraRoleGroupsWithoutGuid, ', ')}.')
   : azureAdRoleGroupObjectIds
 var entraRoleGroupCount = length(concat(azureAdRoleGroupObjectIds.?viewer ?? [], azureAdRoleGroupObjectIds.?operator ?? [], azureAdRoleGroupObjectIds.?admin ?? []))
+
+var flowVaultSecretsMisnamed = filter(flowVaultSecrets, name => name != '*' && (length(name) < 1 || length(name) > 127 || !empty(filter(range(0, length(name)), i => !contains('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-', substring(name, i, 1))))))
+var flowVaultSecretsChecked = contains(flowVaultSecrets, '*') && length(flowVaultSecrets) > 1
+  ? fail('flowVaultSecrets is [\'*\'] alone for the whole vault, or lists secret names.')
+  : !empty(flowVaultSecretsMisnamed)
+      ? fail('flowVaultSecrets lists Key Vault secret names: letters, digits and hyphens, at most 127 characters. Not so: ${join(flowVaultSecretsMisnamed, ', ')}.')
+      : flowVaultSecrets
 
 // Under password authentication the SQL login signs in, so it needs its password; a server created here would be
 // created without one.
@@ -1520,6 +1536,33 @@ var controlPlaneSettings = union(
   (osduUserRightsChecked.?enabled ?? false) ? { Osdu__UserRights__Enabled: 'true' } : {}
 )
 
+// The vault secrets each app reads, so each identity is granted those and nothing else of the vault (Key Vault Secrets
+// User on each secret). Both read the catalog's connection, the node credential, every SQL connection, each
+// partition's client secret, the repositories' credentials and the GitHub App's key (a worker checks out the commit a
+// run is pinned to), and every secret of this vault a property names; only the control plane reads the JWT signing key,
+// the initial admin's password and the external triggers' keys. A secret the flows name directly is listed in
+// flowVaultSecrets, and ['*'] there grants the whole vault, as before. The same lists as osdu/deploy/terraform.
+var propertyVaultSecrets = filter(map(
+  concat(map(items(propertiesChecked), property => property.value), flatten(map(osduPartitionsChecked, p => map(items(p.?properties ?? {}), property => property.value)))),
+  value => vaultSecretOf(value, keyVaultName)
+), name => !empty(name))
+var sharedVaultSecrets = concat(
+  [catalogConnectionSecretName, nodeTokenSecretName],
+  map(sqlConnectionList, c => c.secretName),
+  map(osduPartitionsChecked, p => osduPartitionSecretNames[p.id]),
+  map(filter(items(repositoriesChecked), r => !empty(r.value.?credentialSecretName ?? '')), r => r.value.?credentialSecretName ?? ''),
+  githubAppChecked == null ? [] : [githubAppChecked.?privateKeySecretName ?? ''],
+  propertyVaultSecrets,
+  flowVaultSecretsChecked
+)
+var vaultWideAccess = contains(flowVaultSecretsChecked, '*')
+var controlPlaneVaultSecrets = vaultWideAccess ? ['*'] : sort(union(
+  sharedVaultSecrets,
+  [jwtSigningKeySecretName, adminPasswordSecretName],
+  map(filter(items(externalTriggersChecked), t => t.value.?gitHub == null), t => t.value.?keySecretName ?? '')
+), (a, b) => a < b)
+var workerVaultSecrets = vaultWideAccess ? ['*'] : sort(union(sharedVaultSecrets, []), (a, b) => a < b)
+
 // The Entra app users sign in with: created and owned here (App Roles + assignment required) when
 // provisionEntraApp is on, otherwise an externally managed registration referenced by the azureAd* params.
 // The GUI origin is the SPA redirect URI, known up front from the environment's default domain.
@@ -1558,6 +1601,7 @@ module controlPlane 'control-plane.bicep' = {
     keyVaultName: keyVault.name
     catalogConnectionSecretName: catalogConnectionSecretName
     jwtSigningKeySecretName: jwtSigningKeySecretName
+    keyVaultSecretNames: controlPlaneVaultSecrets
     // Compute belongs to the worker app; the API replica does API + scheduler + sync work only.
     workerEnabled: false
     // The GUI is a separate origin on Container Apps (one ingress FQDN per app).
@@ -1611,6 +1655,7 @@ module worker 'worker.bicep' = {
     pool: workerPool
     controlPlaneUrl: controlPlaneUrl
     nodeTokenSecretName: nodeTokenSecretName
+    keyVaultSecretNames: workerVaultSecrets
     privateNetworks: privateNetworks
     gitCredentialHosts: gitCredentialHosts
     secretEnv: [
@@ -1789,6 +1834,12 @@ output externalTriggerKeySecrets { *: string } = toObject(filter(items(externalT
 
 @description('The vault\'s URI.')
 output keyVaultUri string = keyVault.properties.vaultUri
+
+@description('What of the vault each app\'s identity may read: the secrets it is granted one by one, or [\'*\'] for the whole vault (flowVaultSecrets [\'*\']). A secret a flow names directly that is not listed here is refused to the app that reads it: add it to flowVaultSecrets.')
+output keyVaultAccess object = {
+  controlPlane: controlPlane.outputs.keyVaultAccess
+  worker: worker.outputs.keyVaultAccess
+}
 
 @description('The AI Foundry endpoint, or empty when aiFoundryName was not set.')
 output aiFoundryEndpoint string = aiFoundryEnabled ? aiFoundry!.outputs.endpoint : ''

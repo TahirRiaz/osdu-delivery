@@ -76,8 +76,9 @@ worker off inside it. `osdu-delivery-worker`: no ingress at all, 0 to 10 replica
 metrics-api rule against `/api/v1/node/scale-target`, 600 seconds to finish a run on scale-in. `osdu-delivery-gui`:
 nginx serving the single-page app, 1 to 3 replicas on 200 concurrent requests. `osdu-delivery-mcp`: optional
 (`mcp_enabled`), exactly one replica, since MCP sessions live in its memory. The GUI is its own origin; the control
-plane allows it by CORS. A node reaches the control plane at its external address. The control plane reads the vault
-too (Key Vault Secrets User), and every app writes its logs to Log Analytics through the environment. The vault, the
+plane allows it by CORS. A node reaches the control plane at its external address. Each app reads only the vault
+secrets it needs (Key Vault Secrets User on each), and every app writes its logs to Log Analytics through the
+environment. The vault, the
 landing account, the SQL server's audit and the AI Foundry account send their audit logs there too, under the
 diagnostic setting `osdu-delivery-audit`; no app identity has a right on the workspace.
 
@@ -86,8 +87,8 @@ diagnostic setting `osdu-delivery-audit`; no app identity has a right on the wor
 | Identity | Grants |
 | --- | --- |
 | Setup (`osdu-delivery-setup`) | Key Vault Secrets Officer; the SQL server's Entra administrator. No app runs as it |
-| Control plane | Key Vault Secrets User, AcrPull, Storage Blob Data Reader on the landing account, `db_owner` on `OsduDelivery`, `db_datareader` on `OsduData`, Cognitive Services User (and OpenAI User with the assistant on) |
-| Worker | Key Vault Secrets User, AcrPull, Storage Blob Data Contributor, on `OsduDelivery` the `osdu` schema only (select, insert, update, delete, execute, alter, references, create table and view), on `OsduData` `db_ddladmin`, `db_datareader` and `db_datawriter`, Cognitive Services User |
+| Control plane | Key Vault Secrets User on each secret it reads (the worker's, and the JWT signing key, the first admin's password and the triggers' keys), AcrPull, Storage Blob Data Reader on the landing account, `db_owner` on `OsduDelivery`, `db_datareader` on `OsduData`, Cognitive Services User (and OpenAI User with the assistant on) |
+| Worker | Key Vault Secrets User on each secret it reads (the catalog's connection, the node token, the connections, the partitions' client secrets, the repositories' credentials and the secrets the flows name), AcrPull, Storage Blob Data Contributor, on `OsduDelivery` the `osdu` schema only (select, insert, update, delete, execute, alter, references, create table and view), on `OsduData` `db_ddladmin`, `db_datareader` and `db_datawriter`, Cognitive Services User |
 | GUI, MCP server | AcrPull |
 | The estate's SQL administrators | `db_owner` on every database |
 

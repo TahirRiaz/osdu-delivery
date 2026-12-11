@@ -282,6 +282,18 @@ variable "osdu_partitions" {
   }
 }
 
+variable "flow_vault_secrets" {
+  description = "Further secrets of the estate's vault the flows name directly (a $${keyvault:<vault>/<secret>} reference in a flow, mapping or cache document, or in a property set with sqlflow config), which the control plane and the worker are each granted on its own. Every other secret either app reads is one this configuration names (the connections, each partition's client secret, the repositories' credentials, the GitHub App's key, a reference in properties), and each app is granted those it reads and nothing else of the vault: a worker never reads the JWT signing key or the initial admin's password. [\"*\"] grants both apps the whole vault instead, as before, for an estate whose flows name secrets nobody lists."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = contains(var.flow_vault_secrets, "*") ? length(var.flow_vault_secrets) == 1 : alltrue([for name in var.flow_vault_secrets : can(regex("^[0-9A-Za-z-]{1,127}$", name))])
+    error_message = "flow_vault_secrets lists Key Vault secret names (letters, digits and hyphens, at most 127 characters), or is [\"*\"] alone for the whole vault."
+  }
+}
+
 variable "properties" {
   description = "Further values set for no partition (Osdu:Properties:<NAME>), by the name a flow spells in $${env:NAME}: what every run of every kind resolves with, beside the SQL connections and the landing storage this configuration sets itself. A value is a setting or a $${keyvault:<vault>/<secret>} reference to a secret put in the vault by hand, never the secret itself."
   type        = map(string)

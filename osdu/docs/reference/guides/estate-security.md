@@ -1,6 +1,6 @@
 ---
 id: delivery-guide-estate-security
-title: "Securing an Azure estate: its audit logs, its vault and its landing storage"
+title: "Securing an Azure estate: its audit logs, its secrets and its landing storage"
 type: guide
 summary: "What an Azure estate records and keeps: audit logs in Log Analytics, the SQL audit guarding the ledger, purge protection and soft delete."
 keywords:
@@ -25,7 +25,7 @@ sourceRefs:
   - osdu/deploy/bicep/main.bicep
 ---
 
-# Securing an Azure estate: its audit logs, its vault and its landing storage
+# Securing an Azure estate: its audit logs, its secrets and its landing storage
 
 The Terraform configuration (`osdu/deploy/terraform`) and the Bicep templates (`osdu/deploy/bicep`) build the same
 estate with the same controls. This page says what each control records or keeps, which variable sets it, and what an
@@ -102,6 +102,34 @@ back with `az keyvault secret recover`. Once on, Azure never lets it be turned o
 its name taken until its retention ends. An environment that is torn down and created again under the same names, as
 the shipped dev environment is (`environments/dev.tfvars`), turns it off.
 
+## Who reads which secret
+
+Each app's identity is granted Key Vault Secrets User on each secret it reads, one by one, and on nothing else of the
+vault. The deployment knows every secret the estate's configuration names, so it grants them itself:
+
+| Secret | Control plane | Worker |
+| --- | --- | --- |
+| `osdu-delivery-catalog-db`, `osdu-delivery-node-token` | yes | yes |
+| Each SQL connection's (`osdu-delivery-conn-<name>`, or the `secret_name` of one elsewhere) | yes | yes |
+| Each partition's client secret (`osdu-<id>-client-secret`, or its `client_secret_name`) | yes | yes |
+| Each repository's token (`credential_secret_name`) and the GitHub App's key (`github_app`) | yes | yes: a worker checks out the commit a run is pinned to |
+| A secret of this vault a property names (`${keyvault:<this vault>/<secret>}` in `properties` or a partition's `properties`) | yes | yes |
+| `osdu-delivery-jwt-signing-key`, `osdu-delivery-admin-password` | yes | never |
+| Each external trigger's key (`key_secret_name`) | yes | never |
+| Each of `flow_vault_secrets` | yes | yes |
+
+So a worker, which runs the flows, can never read the key that signs the control plane's tokens or the initial
+admin's password. A secret put in the vault by hand is granted by name before it is there, and the app reads it once a
+person puts it in. The `key_vault_access` output lists what each app may read.
+
+A flow, a mapping or a cache document may also name a secret of the vault directly
+(`${keyvault:<vault>/<secret>}`, rather than through a property the configuration names), as may a property set at run
+time with `sqlflow config`. The deployment cannot see those, so list them in `flow_vault_secrets`; an app asked for a
+secret it is not granted is refused by the vault, and the run or the start-up step that asked says which secret. An
+estate whose flows name secrets nobody lists sets `flow_vault_secrets = ["*"]`, which grants both apps the whole vault,
+as earlier versions did. A secret in another vault is that vault's owner's to grant, to the identities the
+`control_plane_identity_client_id` and `worker_identity_client_id` outputs name.
+
 ## The landing storage
 
 A landing account created here keeps a deleted file, and a deleted container, for
@@ -112,12 +140,17 @@ its owner set.
 
 ## What an earlier estate gains
 
-An estate made by an earlier version gains every control above on its next deployment, with three things to know:
+An estate made by an earlier version gains every control above on its next deployment, with these things to know:
 
 - **Purge protection turns on** in an environment that does not set `key_vault_purge_protection_enabled = false`, and
   stays on for good. Set it to false first in any environment that is torn down and made again.
 - **The vault's retention stays** what the vault was created with; the variable's default, 90, is Azure's default.
 - **The SQL audit starts** recording at once, and the workspace's ingestion grows by what the queries above count.
+- **Each app reads only its own secrets.** A Terraform apply replaces each app's grant on the whole vault with one per
+  secret. A secret the flows name directly stops resolving until it is listed in `flow_vault_secrets`: list them before
+  the apply, or set `["*"]` to keep the whole vault. A Bicep deployment adds the grants per secret and, being
+  incremental, leaves the old grant on the whole vault in place: remove it once, for each app's identity, with
+  `az role assignment delete --assignee <identity principal id> --role "Key Vault Secrets User" --scope <vault resource id>`.
 
 ## See also
 

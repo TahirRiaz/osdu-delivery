@@ -25,7 +25,7 @@ variable "image" {
 }
 
 variable "key_vault_id" {
-  description = "Resource id of the Key Vault holding the secrets; the app identity is granted Key Vault Secrets User on it."
+  description = "Resource id of the Key Vault holding the secrets; the app identity is granted Key Vault Secrets User on the secrets key_vault_secret_names lists, or on the whole vault without a list."
   type        = string
 }
 
@@ -187,4 +187,15 @@ variable "tags" {
   description = "Tags set on the app and its identity."
   type        = map(string)
   default     = {}
+}
+
+variable "key_vault_secret_names" {
+  description = "The vault secrets this app's identity may read, each granted Key Vault Secrets User on its own: the ones it reads at start and every one the references it resolves name. Null grants the whole vault, for an app whose flows name secrets nobody lists."
+  type        = list(string)
+  default     = null
+
+  validation {
+    condition     = var.key_vault_secret_names == null ? true : alltrue([for name in var.key_vault_secret_names : can(regex("^[0-9A-Za-z-]{1,127}$", name))])
+    error_message = "Each of key_vault_secret_names is a Key Vault secret name: letters, digits and hyphens, at most 127 characters."
+  }
 }
