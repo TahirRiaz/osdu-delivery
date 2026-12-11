@@ -934,6 +934,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A removal flow's Trigger run dialog asks nothing about its removals.** It listed the partition and every removal
+  with its delivery flow under a checkbox, which read as a choice of which delivery flow to remove from, though the
+  flow's document names it and nothing ticked ran them all. A run from the dialog carries out every removal the document
+  declares, in the title bar's partition, as a schedule's run does; a run of some is `sqlflow run` with `entries` in its
+  payload ([a removal flow's run](osdu/docs/reference/flow/removal.md#a-run)).
 - **Building the MCP servers needs Rust 1.95.** merman, which draws `render_diagram`'s diagrams, builds with nothing
   older, so a build with Rust 1.94 stops at it; the images (`osdu/deploy/docker/mcp.Dockerfile`, SQLFlow's
   `Dockerfile.mcp`) build on `rust:1.95-slim-bookworm` ([diagrams from the MCP server](sqlflow/docs/reference/guides/mcp-diagrams.md)).
