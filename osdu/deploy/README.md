@@ -192,7 +192,7 @@ editing a template.
 | `entra-app.bicep` | The Entra app registration users sign in with (app roles, assignment required), when `provisionEntraApp` is on. |
 
 `mcp.bicep` and `ai-foundry.bicep` are SQLFlow's own (`sqlflow/deploy/bicep`), with the MCP server's host allowlist
-added, kept here so the estate deploys from this directory alone.
+and the Foundry account's `publicNetworkAccess` added, kept here so the estate deploys from this directory alone.
 
 ```bash
 az group create -n osdu-delivery -l <region>
@@ -305,6 +305,14 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   before. The `keyVaultAccess` output lists each app's secrets. A Bicep deployment leaves an earlier grant on the whole
   vault in place: remove it as [Securing an Azure estate](../docs/reference/guides/estate-security.md#who-reads-which-secret)
   says.
+- **Private networking** (`privateNetworking`, off by default): with `enabled`, a private endpoint subnet and a subnet
+  for the setup steps beside `infrastructureSubnetId`, the vault, the SQL server and landing account created here and
+  the AI Foundry account answer only on private endpoints, their public access off and the SQL server's
+  `AllowAllWindowsAzureIps` rule not made; private DNS zones are created and linked unless `privateDnsZoneIds` names
+  them, and `deployerIpRanges` keeps the vault and the landing account open to the deploying machine. The apps' ingress
+  stays public. A deployment from outside the network cannot read the vault, and turning it on for an existing estate
+  means a new Container Apps environment and new addresses: [private networking](../docs/reference/guides/estate-security.md#private-networking)
+  says what to do.
 - **Audit logs, the vault and soft delete**: the vault, a landing account created here, the SQL server created here (its
   audit: every sign-in, every use of a table's permission, so every `UPDATE` and `DELETE` on the ledger, and every change
   to objects and permissions) and the AI Foundry account send their audit logs to the Log Analytics workspace, which
@@ -421,7 +429,7 @@ places the whole estate, so pick one SQL may use, or bring an existing server.
 generated secrets and the grants the setup steps are given, the SQL connections, repositories, landing storage and
 properties every run is given, the assistant and Managed Instance switches, the setup script for an existing server,
 the images at the tag and the image an apply leaves alone, the app roles and their groups, the audit logs and what the
-vault and the landing account keep, the secrets each app may read, and the refusals (password authentication without a
+vault and the landing account keep, the secrets each app may read, private networking, and the refusals (password authentication without a
 password, a connection named as an estate database, a literal secret in a property, a repository over plain HTTP, a
 deployment without a partition).
 

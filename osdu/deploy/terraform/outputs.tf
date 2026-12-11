@@ -119,6 +119,11 @@ output "key_vault_access" {
   }
 }
 
+output "private_endpoints" {
+  description = "With private_networking, the private endpoint of each service the estate reaches privately, by service (vault, sql, blob, dfs, ai_foundry); empty otherwise."
+  value       = merge({ for name, endpoint in azurerm_private_endpoint.this : name => endpoint.id }, { for endpoint in azurerm_private_endpoint.ai_foundry : "ai_foundry" => endpoint.id })
+}
+
 output "key_vault_uri" {
   description = "The vault's URI."
   value       = azurerm_key_vault.this.vault_uri

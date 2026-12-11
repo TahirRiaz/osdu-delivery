@@ -20,9 +20,10 @@ resource "azurerm_cognitive_account" "this" {
   kind                = "AIServices"
   sku_name            = "S0"
   # The custom subdomain is what makes Entra (token) auth and project APIs addressable.
-  custom_subdomain_name         = var.name
-  project_management_enabled    = true
-  public_network_access_enabled = true
+  custom_subdomain_name      = var.name
+  project_management_enabled = true
+  # Off with the estate's private networking: the account answers its private endpoint alone.
+  public_network_access_enabled = var.public_network_access
   local_auth_enabled            = !var.disable_local_auth
   tags                          = var.tags
 

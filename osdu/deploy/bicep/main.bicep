@@ -298,6 +298,25 @@ type environmentsOptions = {
   links: environmentLink[]?
 }
 
+@sealed()
+@description('Private networking: the estate\'s data services reached over private endpoints in your virtual network, their public access off.')
+type privateNetworkingOptions = {
+  @description('Turns it on. Off by default.')
+  enabled: bool?
+
+  @description('The subnet the private endpoints are placed in, in the same virtual network as infrastructureSubnetId.')
+  privateEndpointSubnetId: string?
+
+  @description('The subnet the setup steps run in, in the same virtual network: delegated to Microsoft.ContainerInstance/containerGroups, with the Microsoft.Storage service endpoint and outbound access to Microsoft Entra ID and Azure Resource Manager.')
+  deploymentScriptSubnetId: string?
+
+  @description('Existing private DNS zones by zone name, for a network whose zones live in a hub; a zone not named is created here and linked to the virtual network.')
+  privateDnsZoneIds: { *: string }?
+
+  @description('Public addresses (an address, or a range up to /30) the vault and the landing account still admit: the machine the deployment or a person\'s upload runs on, when it is not inside the network.')
+  deployerIpRanges: string[]?
+}
+
 @description('What the deployment reports of a partition.')
 type osduPartitionReport = {
   @description('Whether it is the partition a run that names none runs in.')
@@ -402,6 +421,9 @@ param existingSqlServer string = ''
 
 @description('Resource id of a VNet subnet to integrate the Container Apps environment into: a workload-profiles environment needs a subnet of at least /27 delegated to Microsoft.App/environments. Empty deploys the environment without VNet integration.')
 param infrastructureSubnetId string = ''
+
+@description('Private networking, off by default: { enabled, privateEndpointSubnetId, deploymentScriptSubnetId, privateDnsZoneIds, deployerIpRanges }. On, the estate\'s data services are reached only over private endpoints in your virtual network, and their public access is off: the SQL server created here (and its AllowAllWindowsAzureIps rule is not made), the vault, a landing account created here (blob and dfs) and the AI Foundry account. The Container Apps environment runs in infrastructureSubnetId, which must be set, the setup steps run in deploymentScriptSubnetId with their files in a storage account only that subnet reaches, and each app\'s SQLFLOW_DELIVERY_PRIVATE_NETWORKS takes the private endpoints\' subnet. A zone privateDnsZoneIds does not name is created here and linked to the network. The apps\' own ingress stays public. An environment cannot change its network: turning it on for an existing estate means deleting the Container Apps environment and its apps first, which changes every app\'s address.')
+param privateNetworking privateNetworkingOptions = {}
 
 @description('The private ranges (CIDR, comma separated) the apps may reach: with infrastructureSubnetId set, the VNet ranges an OSDU, a storage account or a proxy behind a private endpoint resolves to. Empty reaches public addresses only.')
 param privateNetworks string = ''
@@ -744,6 +766,29 @@ var flowVaultSecretsChecked = contains(flowVaultSecrets, '*') && length(flowVaul
       ? fail('flowVaultSecrets lists Key Vault secret names: letters, digits and hyphens, at most 127 characters. Not so: ${join(flowVaultSecretsMisnamed, ', ')}.')
       : flowVaultSecrets
 
+// Private networking runs the estate in one virtual network: three subnets of it, each named.
+var privateOn = privateNetworking.?enabled ?? false
+var privateEndpointSubnetId = privateNetworking.?privateEndpointSubnetId ?? ''
+var deploymentScriptSubnetId = privateNetworking.?deploymentScriptSubnetId ?? ''
+// Read through toObject, so a zone is looked up by a name computed at deployment time.
+var privateDnsZoneIdsGiven = toObject(items(privateNetworking.?privateDnsZoneIds ?? {}), zone => zone.key, zone => zone.value)
+var deployerIpRanges = privateNetworking.?deployerIpRanges ?? []
+var privateSubnetIds = [infrastructureSubnetId, privateEndpointSubnetId, deploymentScriptSubnetId]
+var privateNetworkIds = map(privateSubnetIds, id => toLower(contains(toLower(id), '/subnets/') ? substring(id, 0, lastIndexOf(toLower(id), '/subnets/')) : id))
+var privateNetworkingChecked = privateOn && (empty(infrastructureSubnetId) || empty(privateEndpointSubnetId) || empty(deploymentScriptSubnetId))
+  ? fail('privateNetworking.enabled runs the estate in your virtual network: set infrastructureSubnetId (the Container Apps environment\'s subnet), privateNetworking.privateEndpointSubnetId (the private endpoints\') and privateNetworking.deploymentScriptSubnetId (the setup steps\').')
+  : privateOn && !empty(filter(privateSubnetIds, id => length(split(id, '/')) != 11 || toLower(split(id, '/')[9]) != 'subnets'))
+      ? fail('infrastructureSubnetId, privateNetworking.privateEndpointSubnetId and privateNetworking.deploymentScriptSubnetId are subnets\' resource ids: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Network/virtualNetworks/<network>/subnets/<subnet>.')
+      : privateOn && length(union(privateNetworkIds, [])) != 1
+          ? fail('infrastructureSubnetId, privateNetworking.privateEndpointSubnetId and privateNetworking.deploymentScriptSubnetId are subnets of one virtual network, which the private DNS zones are linked to.')
+          : !privateOn && (!empty(privateEndpointSubnetId) || !empty(deploymentScriptSubnetId) || !empty(privateDnsZoneIdsGiven) || !empty(deployerIpRanges))
+              ? fail('privateNetworking names subnets, zones or deployer addresses, and privateNetworking.enabled is off: turn it on, or leave them out.')
+              : !empty(filter(items(privateDnsZoneIdsGiven), zone => !contains(flatten(map(items(privateDnsZoneNames), service => service.value)), zone.key) || !endsWith(toLower(zone.value), '/providers/microsoft.network/privatednszones/${zone.key}')))
+                  ? fail('privateNetworking.privateDnsZoneIds names each zone by its name (one of the privatelink zones the estate uses) and gives the resource id of the private DNS zone of that name.')
+                  : !empty(filter(deployerIpRanges, cidr => length(split(first(split(cidr, '/')), '.')) != 4 || !empty(filter(range(0, length(cidr)), i => !contains('0123456789./', substring(cidr, i, 1)))) || (contains(cidr, '/') && !contains(map(range(0, 31), bits => string(bits)), last(split(cidr, '/'))))))
+                      ? fail('privateNetworking.deployerIpRanges lists IPv4 addresses, or ranges up to /30 (the storage account takes no /31 or /32).')
+                      : privateNetworking
+
 // Under password authentication the SQL login signs in, so it needs its password; a server created here would be
 // created without one.
 var sqlAdminLoginChecked = sqlAuthentication == 'password' && empty(sqlAdminPassword)
@@ -832,6 +877,15 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enableSoftDelete: true
     softDeleteRetentionInDays: keyVaultSoftDeleteRetentionDays
     enablePurgeProtection: keyVaultPurgeProtectionEnabled ? true : null
+    // With private networking the vault answers its private endpoint, and on its public address only the deployer's
+    // addresses; Azure's trusted services keep their access.
+    publicNetworkAccess: !privateOn || !empty(deployerIpRanges) ? 'Enabled' : 'Disabled'
+    networkAcls: {
+      // Read from the checked options, so the checks above run in every deployment.
+      defaultAction: (privateNetworkingChecked.?enabled ?? false) ? 'Deny' : 'Allow'
+      bypass: 'AzureServices'
+      ipRules: privateOn ? map(deployerIpRanges, cidr => { value: cidr }) : []
+    }
   }
 }
 
@@ -862,8 +916,25 @@ resource setupSecretsOfficer 'Microsoft.Authorization/roleAssignments@2022-04-01
 // The secrets the deployment generates, when the vault does not hold them yet; one it holds is never changed, so a
 // value rotated by hand stays. Run before the apps, which read them when they are created, and at every deployment,
 // so a secret deleted from the vault is generated again. Only the names travel: no generated value leaves the script.
+// With private networking the setup steps run in deploymentScriptSubnetId, which reaches the vault and the SQL server
+// over their private endpoints, and keep their files in a storage account only that subnet reaches.
+var setupScriptNetwork = privateOn
+  ? {
+      containerSettings: {
+        subnetIds: [
+          {
+            id: deploymentScriptSubnetId
+          }
+        ]
+      }
+      storageAccountSettings: {
+        storageAccountName: setupScriptStorageName
+      }
+    }
+  : {}
+
 resource setupSecrets 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
-  name: 'osdu-delivery-setup-secrets'
+  name: 'osdu-delivery-estate-secrets'
   location: location
   tags: tags
   kind: 'AzurePowerShell'
@@ -873,7 +944,7 @@ resource setupSecrets 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
       '${setupIdentity.id}': {}
     }
   }
-  properties: {
+  properties: union(setupScriptNetwork, {
     azPowerShellVersion: '11.0'
     arguments: '-Step Secrets'
     scriptContent: setupScript
@@ -895,9 +966,12 @@ resource setupSecrets 'Microsoft.Resources/deploymentScripts@2023-08-01' = {
     cleanupPreference: 'OnSuccess'
     timeout: 'PT30M'
     forceUpdateTag: forceUpdateTag
-  }
+  })
   dependsOn: [
     setupSecretsOfficer
+    setupScriptStorageAccess
+    privateEndpoints
+    privateDnsZoneLinks
   ]
 }
 
@@ -944,14 +1018,15 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = if (createSql) {
       : null
     version: '12.0'
     minimalTlsVersion: '1.2'
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: privateOn ? 'Disabled' : 'Enabled'
   }
 }
 
 // 0.0.0.0 is Azure's "allow Azure services" switch: the Container Apps consumption plan and the deployment scripts have
-// no fixed outbound address for a narrower rule. To close the databases to the public internet, run the environment in
-// a VNet and reach SQL over a private endpoint instead (then disable public access and drop this rule).
-resource sqlAllowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = if (createSql) {
+// no fixed outbound address for a narrower rule. With private networking the server takes no public traffic at all and
+// the apps reach it over its private endpoint, so the rule is not made (a deployment leaves one made earlier, which
+// public access being off makes inert; delete it once with az sql server firewall-rule delete).
+resource sqlAllowAzureServices 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = if (createSql && !privateOn) {
   parent: sqlServer
   name: 'AllowAllWindowsAzureIps'
   properties: {
@@ -1135,7 +1210,7 @@ var sqlSetupScript = sqlEntraAuth && !createSql ? '${join(sqlSetupScriptLines, '
 // The grants, inside every deployment, once the apps' identities exist: an app that starts before them retries its
 // first connection until they hold.
 resource setupGrants 'Microsoft.Resources/deploymentScripts@2023-08-01' = if (grantsHere) {
-  name: 'osdu-delivery-setup-grants'
+  name: 'osdu-delivery-estate-grants'
   location: location
   tags: tags
   kind: 'AzurePowerShell'
@@ -1145,7 +1220,7 @@ resource setupGrants 'Microsoft.Resources/deploymentScripts@2023-08-01' = if (gr
       '${setupIdentity.id}': {}
     }
   }
-  properties: {
+  properties: union(setupScriptNetwork, {
     azPowerShellVersion: '11.0'
     arguments: '-Step Grants'
     scriptContent: setupScript
@@ -1170,11 +1245,14 @@ resource setupGrants 'Microsoft.Resources/deploymentScripts@2023-08-01' = if (gr
     cleanupPreference: 'OnSuccess'
     timeout: 'PT30M'
     forceUpdateTag: forceUpdateTag
-  }
+  })
   dependsOn: [
     catalogDatabase
     connectionDatabases
     sqlAllowAzureServices
+    setupScriptStorageAccess
+    privateEndpoints
+    privateDnsZoneLinks
   ]
 }
 
@@ -1249,6 +1327,14 @@ resource landingAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = if (lan
     allowBlobPublicAccess: false
     allowCrossTenantReplication: false
     defaultToOAuthAuthentication: true
+    // With private networking the account answers its blob and dfs private endpoints, and on its public address only
+    // the deployer's addresses (a person uploading source files from outside the network).
+    publicNetworkAccess: !privateOn || !empty(deployerIpRanges) ? 'Enabled' : 'Disabled'
+    networkAcls: {
+      defaultAction: privateOn ? 'Deny' : 'Allow'
+      bypass: 'AzureServices'
+      ipRules: privateOn ? map(deployerIpRanges, cidr => { value: cidr, action: 'Allow' }) : []
+    }
   }
 }
 
@@ -1387,6 +1473,199 @@ resource sqlAuditing 'Microsoft.Sql/servers/auditingSettings@2023-08-01-preview'
     sqlAuditDiagnostics
   ]
 }
+
+// ---------------------------------------------------------------------------------------------- private networking ---
+
+// With privateNetworking on, the vault, the SQL server and the landing account created here, and the AI Foundry
+// account, answer only on private endpoints in privateEndpointSubnetId, each with its private DNS zone (given, or
+// created here and linked to that subnet's network), and the setup steps run in deploymentScriptSubnetId.
+var privateNetworkId = privateOn ? substring(privateEndpointSubnetId, 0, lastIndexOf(toLower(privateEndpointSubnetId), '/subnets/')) : ''
+
+// The zones of the services the estate reaches privately, by the sub-resource each private endpoint connects to.
+var privateDnsZoneNames = {
+  sql: ['privatelink${environment().suffixes.sqlServerHostname}']
+  vault: ['privatelink.vaultcore.azure.net']
+  blob: ['privatelink.blob.${environment().suffixes.storage}']
+  dfs: ['privatelink.dfs.${environment().suffixes.storage}']
+  aiFoundry: ['privatelink.cognitiveservices.azure.com', 'privatelink.openai.azure.com', 'privatelink.services.ai.azure.com']
+}
+var privateEndpointList = !privateOn
+  ? []
+  : concat(
+      [{ name: 'vault', resourceId: keyVault.id, subresource: 'vault' }],
+      createSql ? [{ name: 'sql', resourceId: sqlServer.id, subresource: 'sqlServer' }] : [],
+      landingCreated
+        ? [
+            { name: 'blob', resourceId: landingAccount.id, subresource: 'blob' }
+            { name: 'dfs', resourceId: landingAccount.id, subresource: 'dfs' }
+          ]
+        : []
+    )
+var aiFoundryPrivate = privateOn && aiFoundryEnabled
+var privateDnsZonesNeeded = union(
+  flatten(map(privateEndpointList, endpoint => privateDnsZoneNames[endpoint.name])),
+  aiFoundryPrivate ? privateDnsZoneNames.aiFoundry : []
+)
+var privateDnsZonesCreated = filter(privateDnsZonesNeeded, zone => !contains(privateDnsZoneIdsGiven, zone))
+var privateDnsZoneIds = toObject(privateDnsZonesNeeded, zone => zone, zone => privateDnsZoneIdsGiven[?zone] ?? resourceId('Microsoft.Network/privateDnsZones', zone))
+
+resource privateDnsZones 'Microsoft.Network/privateDnsZones@2024-06-01' = [for zone in privateDnsZonesCreated: {
+  name: zone
+  location: 'global'
+  tags: tags
+}]
+
+resource privateDnsZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2024-06-01' = [for (zone, i) in privateDnsZonesCreated: {
+  parent: privateDnsZones[i]
+  name: 'osdu-delivery'
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: {
+      id: privateNetworkId
+    }
+  }
+}]
+
+resource privateEndpoints 'Microsoft.Network/privateEndpoints@2024-05-01' = [for endpoint in privateEndpointList: {
+  name: 'osdu-delivery-${toLower(endpoint.name)}-pe'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: privateNetworkingChecked.?privateEndpointSubnetId ?? ''
+    }
+    privateLinkServiceConnections: [
+      {
+        name: 'osdu-delivery-${toLower(endpoint.name)}'
+        properties: {
+          privateLinkServiceId: endpoint.resourceId
+          groupIds: [
+            endpoint.subresource
+          ]
+        }
+      }
+    ]
+  }
+}]
+
+resource privateDnsZoneGroups 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01' = [for (endpoint, i) in privateEndpointList: {
+  parent: privateEndpoints[i]
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: map(privateDnsZoneNames[endpoint.name], zone => {
+      name: replace(zone, '.', '-')
+      properties: {
+        privateDnsZoneId: privateDnsZoneIds[zone]
+      }
+    })
+  }
+  dependsOn: [
+    privateDnsZones
+  ]
+}]
+
+// The AI Foundry account's private endpoint, apart from the others: the account is created after the apps' identities,
+// which the setup steps come before, so the setup steps cannot wait on it.
+resource aiFoundryPrivateEndpoint 'Microsoft.Network/privateEndpoints@2024-05-01' = if (aiFoundryPrivate) {
+  name: 'osdu-delivery-ai-foundry-pe'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: privateEndpointSubnetId
+    }
+    privateLinkServiceConnections: [
+      {
+        name: 'osdu-delivery-ai-foundry'
+        properties: {
+          privateLinkServiceId: resourceId('Microsoft.CognitiveServices/accounts', aiFoundryName)
+          groupIds: [
+            'account'
+          ]
+        }
+      }
+    ]
+  }
+  dependsOn: [
+    aiFoundry
+  ]
+}
+
+resource aiFoundryPrivateDnsZoneGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01' = if (aiFoundryPrivate) {
+  parent: aiFoundryPrivateEndpoint
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: map(privateDnsZoneNames.aiFoundry, zone => {
+      name: replace(zone, '.', '-')
+      properties: {
+        privateDnsZoneId: privateDnsZoneIds[zone]
+      }
+    })
+  }
+  dependsOn: [
+    privateDnsZones
+  ]
+}
+
+// The setup steps' files, with private networking: a deployment script mounts its file share in its container instance
+// with the account's key, the only way Azure Container Instances mounts one, so this account keeps shared keys on and
+// admits nothing but the setup steps' subnet (and Azure's trusted services). It holds no data of the estate.
+var setupScriptStorageName = 'osduscripts${take(uniqueString(resourceGroup().id), 13)}'
+
+resource setupScriptStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = if (privateOn) {
+  name: setupScriptStorageName
+  location: location
+  tags: tags
+  kind: 'StorageV2'
+  sku: {
+    name: 'Standard_LRS'
+  }
+  properties: {
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: true
+    networkAcls: {
+      defaultAction: 'Deny'
+      bypass: 'AzureServices'
+      virtualNetworkRules: [
+        {
+          id: deploymentScriptSubnetId
+          action: 'Allow'
+        }
+      ]
+    }
+  }
+}
+
+// The Storage File Data Privileged Contributor built-in role.
+var storageFileDataPrivilegedContributorRoleId = '69566ab7-960f-475b-8e7c-b3118f30c6bd'
+
+resource setupScriptStorageAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (privateOn) {
+  scope: setupScriptStorage
+  name: guid(setupScriptStorage.id, setupIdentity.id, storageFileDataPrivilegedContributorRoleId)
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageFileDataPrivilegedContributorRoleId)
+    principalId: setupIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// The private endpoints' subnet, read for its address ranges, in whichever subscription and group its network is: the
+// delivery engine refuses a private address it is not told about, and the landing account resolves to one of them.
+var privateEndpointSubnetPath = split(privateOn ? privateEndpointSubnetId : '/subscriptions/${subscription().subscriptionId}/resourceGroups/${resourceGroup().name}/providers/Microsoft.Network/virtualNetworks/none/subnets/none', '/')
+
+resource privateEndpointSubnet 'Microsoft.Network/virtualNetworks/subnets@2024-05-01' existing = if (privateOn) {
+  scope: resourceGroup(privateEndpointSubnetPath[2], privateEndpointSubnetPath[4])
+  name: '${privateEndpointSubnetPath[8]}/${privateEndpointSubnetPath[10]}'
+}
+
+var privateEndpointRanges = privateOn
+  ? (privateEndpointSubnet!.properties.?addressPrefixes ?? [privateEndpointSubnet!.properties.?addressPrefix ?? ''])
+  : []
+var appPrivateNetworks = join(filter(union(map(split(privateNetworks, ','), cidr => trim(cidr)), privateEndpointRanges), cidr => !empty(cidr)), ',')
 
 // -------------------------------------------------------------------------------------------------------- apps ---
 
@@ -1624,7 +1903,7 @@ module controlPlane 'control-plane.bicep' = {
     acrLoginServer: acrLoginServer
     minReplicas: controlPlaneMinReplicas
     maxReplicas: controlPlaneMaxReplicas
-    privateNetworks: privateNetworks
+    privateNetworks: appPrivateNetworks
     // The estate's configuration: partitions, the values every run resolves with, repositories, the node credential.
     settings: controlPlaneSettings
     tags: tags
@@ -1656,7 +1935,7 @@ module worker 'worker.bicep' = {
     controlPlaneUrl: controlPlaneUrl
     nodeTokenSecretName: nodeTokenSecretName
     keyVaultSecretNames: workerVaultSecrets
-    privateNetworks: privateNetworks
+    privateNetworks: appPrivateNetworks
     gitCredentialHosts: gitCredentialHosts
     secretEnv: [
       {
@@ -1725,6 +2004,7 @@ module aiFoundry 'ai-foundry.bicep' = if (aiFoundryEnabled) {
     modelSkuName: aiFoundryModelSkuName
     transcriptionModelName: aiFoundryTranscriptionModelName
     transcriptionModelVersion: aiFoundryTranscriptionModelVersion
+    publicNetworkAccess: privateOn ? 'Disabled' : 'Enabled'
     userPrincipalIds: [
       controlPlane.outputs.identityPrincipalId
       worker.outputs.identityPrincipalId

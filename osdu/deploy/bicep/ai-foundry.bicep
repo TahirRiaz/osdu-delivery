@@ -58,6 +58,13 @@ param transcriptionModelCapacity int = 30
 @description('Disable key-based auth so only Entra identities can call the endpoint.')
 param disableLocalAuth bool = false
 
+@description('Enabled (the default) lets the account answer on its public address; Disabled when the estate reaches it over a private endpoint alone (main.bicep\'s privateNetworking).')
+@allowed([
+  'Enabled'
+  'Disabled'
+])
+param publicNetworkAccess string = 'Enabled'
+
 @description('Tags set on the account and its project.')
 param tags { *: string } = {}
 
@@ -83,7 +90,7 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     // The custom subdomain is what makes Entra (token) auth and project APIs addressable.
     customSubDomainName: name
     allowProjectManagement: true
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: publicNetworkAccess
     disableLocalAuth: disableLocalAuth
   }
 }

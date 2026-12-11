@@ -93,8 +93,10 @@ diagnostic setting `osdu-delivery-audit`; no app identity has a right on the wor
 | The estate's SQL administrators | `db_owner` on every database |
 
 **Networking.** The SQL server takes Entra authentication only and allows Azure services (0.0.0.0), since the
-consumption plan has no fixed outbound address; to close it, run the environment in a VNet
-(`infrastructure_subnet_id`) and reach SQL over a private endpoint. The landing account has shared keys off. Created
+consumption plan has no fixed outbound address. With `private_networking` on, the environment runs in a VNet
+(`infrastructure_subnet_id`), the vault, the SQL server, the landing account and AI Foundry answer only on
+private endpoints with their public access off, the 0.0.0.0 rule is not made, and the setup scripts run in a
+subnet of their own. The landing account has shared keys off. Created
 by hand once: the resource group, the registry and the Terraform state account. Put in the vault by hand: each
 partition's client secret and the GitHub App's key.
 

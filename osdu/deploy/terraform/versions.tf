@@ -24,6 +24,12 @@ terraform {
       source  = "hashicorp/azuread"
       version = "~> 3.10"
     }
+    # The setup steps' deployment scripts, which azurerm cannot place in a subnet, and a read of a subnet in any
+    # subscription.
+    azapi = {
+      source  = "azure/azapi"
+      version = "~> 2.14"
+    }
   }
 
   backend "azurerm" {
@@ -42,6 +48,11 @@ provider "azurerm" {
   }
 
   # Null reads ARM_SUBSCRIPTION_ID instead; azurerm 4 requires one of the two.
+  subscription_id = var.subscription_id
+}
+
+# The deployment scripts and the private endpoints' subnet, read through Resource Manager with the same sign-in as azurerm.
+provider "azapi" {
   subscription_id = var.subscription_id
 }
 

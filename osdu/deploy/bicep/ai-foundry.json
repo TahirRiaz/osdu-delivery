@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "4865953497104263511"
+      "templateHash": "17598569475605183139"
     }
   },
   "parameters": {
@@ -123,6 +123,17 @@
         "description": "Disable key-based auth so only Entra identities can call the endpoint."
       }
     },
+    "publicNetworkAccess": {
+      "type": "string",
+      "defaultValue": "Enabled",
+      "allowedValues": [
+        "Enabled",
+        "Disabled"
+      ],
+      "metadata": {
+        "description": "Enabled (the default) lets the account answer on its public address; Disabled when the estate reaches it over a private endpoint alone (main.bicep's privateNetworking)."
+      }
+    },
     "tags": {
       "type": "object",
       "properties": {},
@@ -157,7 +168,7 @@
       "properties": {
         "customSubDomainName": "[parameters('name')]",
         "allowProjectManagement": true,
-        "publicNetworkAccess": "Enabled",
+        "publicNetworkAccess": "[parameters('publicNetworkAccess')]",
         "disableLocalAuth": "[parameters('disableLocalAuth')]"
       }
     },
