@@ -536,7 +536,10 @@ export const osduDeliveryModule: GuiModule = {
         label: "Admin",
         icon: ShieldCheck,
         requiresScope: "admin",
-        entries: ["/users", "/external-triggers", "/semantic-layer", "/delivery/access-restrictions", "/delivery/partitions", "/delivery/compute-usage"],
+        entries: [
+          "/users", "/access-audit", "/external-triggers", "/semantic-layer", "/delivery/access-restrictions", "/delivery/partitions",
+          "/delivery/compute-usage",
+        ],
       },
       { id: "settings", label: "Settings", icon: Settings, bottom: true, entries: ["/settings/tokens", "/settings/notifications"] },
     ],
