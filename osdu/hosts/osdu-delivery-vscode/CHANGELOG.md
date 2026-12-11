@@ -5,6 +5,21 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [1.0.13]
 
+### Access and safety
+
+- **Open Access Audit** opens the Access audit page for an admin: every sign-in, token, device approval and user
+  change, newest first, searchable and filterable
+  ([Access audit](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/access-audit.md)).
+- **A page offers only what your role allows.** A viewer sees no run, schedule, sync or delivery actions, and with Entra
+  sign-in the role is the app role Entra assigns you
+  ([what each role may do](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/authentication-and-identity.md#what-a-viewer-an-operator-and-an-admin-may-do)).
+- **A chat's agent starts nothing destructive.** The MCP server marks its calls, and a removal, reversal, undo or ledger
+  deletion is refused to it; run those from the GUI or the CLI. A schedule that removes records still fires from the chat
+  ([what an AI client cannot start](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/mcp.md#what-an-ai-client-cannot-start)).
+- **An api flow run from the extension's CLI against a local service needs `SQLFLOW_ACQUIRE_ALLOW_LOOPBACK=true`,** and
+  `verifyTls: false` needs `SQLFLOW_ACQUIRE_ALLOW_INSECURE_TLS=true` on the machine
+  ([acquisition network settings](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/environment-variables.md#acquisition-network-settings)).
+
 ### Writing documents
 
 - **`sqlModules` is a key the editor knows.** A file, ingestion or stored-procedure flow lists the `.sql` files beside
