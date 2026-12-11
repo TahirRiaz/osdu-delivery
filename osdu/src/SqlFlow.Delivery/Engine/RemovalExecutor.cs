@@ -15,7 +15,8 @@ namespace SqlFlow.Delivery.Engine;
 /// <summary>
 /// Runs one removal flow document as one platform run (osdu/docs/reference/flow/removal.md, A run). The run's parameters select
 /// the operation, remove (the default) or plan; the payload names the removals (none naming every one) and, for an approval, how
-/// many held keys the operator was shown and the partition it confirms; the partition run value names the partition, settled as
+/// many held keys the operator was shown and the partition it confirms, and the guard the run gives itself (guardPercent,
+/// guardRecords) in place of the document's; the partition run value names the partition, settled as
 /// every run of the module settles it. The engine's log becomes the run log and live trace, and the outcome becomes
 /// <c>run.json</c>. A run in which a removal failed, or held what it found for approval, ends failed, still carrying its outcome,
 /// with every other removal done.
@@ -54,6 +55,6 @@ public sealed class RemovalExecutor : KindExecutor<RemovalFlowDocument, RemovalF
         // the control plane supplied, the partition's own values first, before the node's own.
         var runContext = context.WithSuppliedReferences(payload.ReferencesFor(bound.Partition));
         var runner = new RemovalRunner(runContext, sources, bound, values, runId, actor, log);
-        return await runner.RunAsync(operation, payload.Entries, payload.Approve, payload.Confirm, ct).ConfigureAwait(false);
+        return await runner.RunAsync(operation, payload.Entries, payload.Approve, payload.Confirm, payload.RunGuard, ct).ConfigureAwait(false);
     }
 }

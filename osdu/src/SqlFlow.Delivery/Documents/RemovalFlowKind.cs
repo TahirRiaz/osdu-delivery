@@ -78,12 +78,13 @@ public sealed class RemovalFlowKind : IFlowDocumentKind
     }
 
     /// <summary>
-    /// What a removal flow's run may be given: its parameters, and the partition it removes in (<see cref="KindRunInputs"/>).
+    /// What a removal flow's run may be given: its parameters, the partition it removes in, and the guard it may give itself
+    /// (<see cref="KindRunInputs.Removal"/>).
     /// </summary>
     public FlowRunInputs DescribeRun(string yaml, string source)
     {
         ArgumentNullException.ThrowIfNull(yaml);
-        return KindRunInputs.Of(_loader.ParseRemoval(yaml, source).Parameters, partitioned: true, "removes in");
+        return KindRunInputs.Removal(_loader.ParseRemoval(yaml, source));
     }
 
     public void ValidateParameters(RunParameters parameters)
@@ -94,7 +95,8 @@ public sealed class RemovalFlowKind : IFlowDocumentKind
         var payload = DeliveryRunPayload.Parse(parameters);
         payload.RefuseOtherThan(
             RemovalFlowDefinition.FlowTypeName,
-            [DeliveryRunPayload.EntriesProperty, DeliveryRunPayload.ApproveProperty, DeliveryRunPayload.ConfirmProperty]);
+            [DeliveryRunPayload.EntriesProperty, DeliveryRunPayload.ApproveProperty, DeliveryRunPayload.ConfirmProperty,
+                DeliveryRunPayload.GuardPercentProperty, DeliveryRunPayload.GuardRecordsProperty]);
 
         var operation = Operation(parameters);
         if (payload.Approve is not null)

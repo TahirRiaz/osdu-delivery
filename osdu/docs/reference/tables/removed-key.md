@@ -34,7 +34,7 @@ sourceRefs:
 A delivery ledger's deletions ([The ledger's deletions](../flow/removal.md#the-ledgers-deletions)): one row per key a
 [removal flow](../flow/removal.md) found its source no longer holds, or its record table marks deleted, under the delivery flow's own ledger identity, whichever
 removal flow found it. A removal run adds the row once, `pending`, or `awaiting-approval` when the run's
-[guard](../flow/removal.md#the-guard) held what it found; taking deletions out of OSDU works through the `pending` rows
+[guard](../flow/removal-guard.md) held what it found; taking deletions out of OSDU works through the `pending` rows
 alone and makes each `removed` once its try finishes it, so a key taken out is never asked of OSDU again. While the row is
 `pending` or `removed`, the delivery flow's plan delivers no row of the key that is not newer than `RemovedUtc` (it skips
 it as removed by its source); a row `awaiting-approval` keeps nothing out. The row goes when the source holds the key again,
@@ -63,7 +63,7 @@ operator lifts it
 | `DetectedRunId` | `bigint` | no | The removal run that found it ([`osdu.RemovalRun`](removal-run.md)). |
 | `DoneRunId` | `bigint` | yes | The removal run that finished it; null while it is not `removed`. |
 | `RunId` | `uniqueidentifier` | yes | The platform run of the removal run that last acted on it. |
-| `ApprovedBy` | `nvarchar(200)` | yes | Who approved it, for a key the guard held. |
+| `ApprovedBy` | `nvarchar(200)` | yes | Who approved it: the operator who approved the count a guard held, or who gave the run that found it, or released it, a guard of its own ([A run's own guard](../flow/removal-guard.md#a-runs-own-guard)). |
 | `ApprovedUtc` | `datetime2` | yes | When it was approved. |
 | `CreatedUtc` | `datetime2` | no | When the removal run found it. |
 | `DoneUtc` | `datetime2` | yes | When it was finished; null while it is not `removed`. |

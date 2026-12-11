@@ -15,10 +15,11 @@ const PARTITION = "partition";
 const OWNED_KEY = "entries";
 
 /**
- * The payload keys a repeated run never carries over: an approval is given on the Removals tab, for the count shown there,
- * and repeating one would approve whatever waits now, unseen.
+ * The payload keys these fields never carry over from a repeated run: an approval is given on the Removals tab, for the
+ * count shown there, and repeating one would approve whatever waits now, unseen. The run's own guard (guardPercent,
+ * guardRecords) is the dialog's Run settings, which open with what the repeated run gave it, in view.
  */
-const NEVER_CARRIED = new Set([OWNED_KEY, "approve", "confirm"]);
+const NEVER_CARRIED = new Set([OWNED_KEY, "approve", "confirm", "guardPercent", "guardRecords"]);
 
 function stringsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
@@ -41,9 +42,9 @@ function partitionOf(flow: RemovalFlow | undefined, active: string | null): { pa
 
 /**
  * The trigger dialog's fields for a removal flow: the partition it removes in (the title bar's), and which of its removals
- * to run; nothing picked runs every one. Its parameters are the dialog's Flow parameters, read from the flow's document. A
- * run being repeated opens with the removals it was given, never with an approval, which is given on the flow's Removals
- * tab for the count shown there.
+ * to run; nothing picked runs every one. Its parameters are the dialog's Flow parameters and its guard the dialog's Run
+ * settings, both read from the flow's document. A run being repeated opens with the removals it was given, never with an
+ * approval, which is given on the flow's Removals tab for the count shown there.
  */
 export function RemovalTriggerFields({ pipelineId, operation, initialPayload, onChange }: TriggerFieldsProps) {
   const idPrefix = useId();
@@ -142,7 +143,7 @@ export function RemovalTriggerFields({ pipelineId, operation, initialPayload, on
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Pick removals to run only those. Each reads its source&apos;s keys whole, compares them with the delivery flow&apos;s ledger, and takes out of OSDU only what it has not taken out before; a run that finds more than the guard allows waits for approval on the Removals tab.
+          Pick removals to run only those. Each reads its source&apos;s keys whole, compares them with the delivery flow&apos;s ledger, and takes out of OSDU only what it has not taken out before; a run that finds more than the guard allows waits for approval on the Removals tab, unless the Guard under Run settings above lets it through.
         </p>
       </div>
     </div>

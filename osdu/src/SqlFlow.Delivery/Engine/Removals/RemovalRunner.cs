@@ -167,16 +167,30 @@ public sealed class RemovalRunner
     /// <summary>
     /// Runs <paramref name="operation"/> (remove or plan) over the removals <paramref name="names"/> names (every one when none).
     /// A removal that fails is recorded so and the next one runs; a run in which one failed, or (a remove run) one's guard held
-    /// what it found, ends failed with the whole outcome.
+    /// what it found, ends failed with the whole outcome. A <paramref name="runGuard"/> stands in for the document's guard on this
+    /// run, given by the run's actor (osdu/docs/reference/flow/removal.md, A run's own guard).
     /// </summary>
     /// <exception cref="RemovalRunFailedException">A removal failed, or held what it found for approval.</exception>
-    public async Task<RemovalRunOutcome> RunAsync(string operation, IReadOnlyCollection<string> names, RemovalApproval? approval, string? confirm, CancellationToken ct)
+    public async Task<RemovalRunOutcome> RunAsync(
+        string operation, IReadOnlyCollection<string> names, RemovalApproval? approval, string? confirm, RemovalRunGuard? runGuard, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(names);
         if (operation is not (DeliveryOperations.Remove or DeliveryOperations.Plan))
         {
             throw new DeliveryException($"A removal flow runs the {DeliveryOperations.Remove} and {DeliveryOperations.Plan} operations, not '{operation}'.");
         }
+
+        if (runGuard is { MaxPercent: < 0 or > 100 })
+        {
+            throw new DeliveryException($"A run's own guard is a share from 0 to 100 of the keys a removal compares, not {runGuard.MaxPercent}.");
+        }
+
+        if (runGuard is { MaxRecords: < 0 })
+        {
+            throw new DeliveryException($"A run's own guard is a count of 0 or more keys, not {runGuard.MaxRecords}.");
+        }
+
+        var guard = new RunGuard(_flow.Guard.For(runGuard), runGuard is null ? null : _actor);
 
         if (_context.Ledger is null)
         {
@@ -203,7 +217,7 @@ public sealed class RemovalRunner
         foreach (var entry in entries)
         {
             ct.ThrowIfCancellationRequested();
-            outcomes.Add(await RunEntryAsync(operation, entry, approval, removed, ct).ConfigureAwait(false));
+            outcomes.Add(await RunEntryAsync(operation, entry, approval, guard, removed, ct).ConfigureAwait(false));
         }
 
         var outcome = new RemovalRunOutcome { Operation = operation, Partition = Partition, Removals = outcomes };
@@ -215,7 +229,14 @@ public sealed class RemovalRunner
         return outcome;
     }
 
-    private async Task<RemovalEntryOutcome> RunEntryAsync(string operation, RemovalEntry entry, RemovalApproval? approval, HashSet<string> removed, CancellationToken ct)
+    /// <summary>
+    /// The guard a run is held to, and who gave it when it is the run's own (<see cref="RemovalRunGuard"/>); null when it is the
+    /// document's.
+    /// </summary>
+    private sealed record RunGuard(RemovalGuard Guard, string? GivenBy);
+
+    private async Task<RemovalEntryOutcome> RunEntryAsync(
+        string operation, RemovalEntry entry, RemovalApproval? approval, RunGuard guard, HashSet<string> removed, CancellationToken ct)
     {
         FlowDefinition delivery;
         try
@@ -275,9 +296,11 @@ public sealed class RemovalRunner
                 Operation = operation,
                 Actor = _actor,
                 StartedUtc = Now,
-                GuardPercent = _flow.Guard.MaxPercent,
-                GuardRecords = _flow.Guard.MaxRecords,
-                ApprovedBy = approval is null ? null : _actor,
+                GuardPercent = guard.Guard.MaxPercent,
+                GuardRecords = guard.Guard.MaxRecords,
+                // Who answers for what the run makes pending beyond the document's guard: the approval's operator, or whoever gave
+                // the run its own guard. A plan makes nothing pending.
+                ApprovedBy = operation == DeliveryOperations.Remove && (approval is not null || guard.GivenBy is not null) ? _actor : null,
             }, ct).ConfigureAwait(false);
             _log.LogInformation("removal '{Entry}' of {Delivery} in {Partition}: run {Run}", entry.Name, delivery.Label, Partition, run);
 
@@ -322,8 +345,9 @@ public sealed class RemovalRunner
                 RemovalFlow = _flow.Name,
                 Entry = entry.Name,
                 RunId = _runId,
-                GuardPercent = _flow.Guard.MaxPercent,
-                GuardRecords = _flow.Guard.MaxRecords,
+                GuardPercent = guard.Guard.MaxPercent,
+                GuardRecords = guard.Guard.MaxRecords,
+                GuardGivenBy = guard.GivenBy,
                 NowUtc = Now,
             }, ct).ConfigureAwait(false);
             tally = tally.Add(new RemovalTally
@@ -331,14 +355,21 @@ public sealed class RemovalRunner
                 Compared = detection.Compared,
                 Detected = detection.Detected,
                 AwaitingApproval = detection.Guarded ? detection.Detected : 0,
+                Approved = detection.Released,
                 CameBack = detection.CameBack,
                 Lifted = detection.Lifted,
             });
             _log.LogInformation(
                 "removal '{Entry}': {Compared} key(s) compared, {Detected} found removed{Held}, {CameBack} came back, {Lifted} lifted; {Pending} pending",
                 entry.Name, detection.Compared, detection.Detected, detection.Guarded ? " (held for approval)" : string.Empty, detection.CameBack, detection.Lifted, detection.Pending);
+            if (detection.Released > 0)
+            {
+                _log.LogInformation(
+                    "removal '{Entry}': {Released} removed key(s) earlier runs held for approval {Verb} by {Actor}, within the run's own guard",
+                    entry.Name, detection.Released, operation == DeliveryOperations.Plan ? "would be approved" : "approved", guard.GivenBy);
+            }
 
-            var held = detection.Guarded ? Held(detection, tally, entry.Keys is not null) : null;
+            var held = detection.Guarded ? Held(detection, tally, guard, entry.Keys is not null) : null;
             if (operation == DeliveryOperations.Plan)
             {
                 await CloseAsync(ledger, delivery, run.Value, tally, SourceRemovals.Completed, null, null, ct).ConfigureAwait(false);
@@ -380,7 +411,16 @@ public sealed class RemovalRunner
                     RemovedUtc = sourceRead ?? Now,
                 },
                 KeepReferenced = entry.KeepReferenced,
-                Parameters = new { removalFlow = _flow.Name, removal = entry.Name, removalRunId = run.Value, approvedBy = approval is null ? null : _actor },
+                Parameters = new
+                {
+                    removalFlow = _flow.Name,
+                    removal = entry.Name,
+                    removalRunId = run.Value,
+                    approvedBy = approval is null && detection.Released == 0 ? null : _actor,
+                    guardPercent = guard.Guard.MaxPercent,
+                    guardRecords = guard.Guard.MaxRecords,
+                    guardGivenBy = guard.GivenBy,
+                },
                 RemovedBefore = removed,
             }, ct).ConfigureAwait(false);
             removed.UnionWith(summary.RemovedIds);
@@ -698,17 +738,25 @@ public sealed class RemovalRunner
         }
     }
 
-    /// <summary>What a guard that held a removal's finds says: how many, and why they wait.</summary>
-    private string Held(RemovalDetection detection, RemovalTally tally, bool readsSource)
+    /// <summary>
+    /// What a guard that held a removal's finds says: how many, why they wait, and the ways on. A run given a guard of its own
+    /// names the keys earlier runs held, which it weighed with its own.
+    /// </summary>
+    private static string Held(RemovalDetection detection, RemovalTally tally, RunGuard guard, bool readsSource)
     {
-        var bound = _flow.Guard.MaxRecords is { } most
-            ? string.Create(CultureInfo.InvariantCulture, $"at most {most} key(s) and {_flow.Guard.MaxPercent}% of the {detection.Compared} compared")
-            : string.Create(CultureInfo.InvariantCulture, $"at most {_flow.Guard.MaxPercent}% of the {detection.Compared} compared");
-        var why = readsSource && tally.SourceKeys == 0 && detection.Detected > 0
+        var whose = guard.GivenBy is null ? "the guard" : "the run's own guard";
+        var weighed = detection.Detected + detection.HeldBefore;
+        var bound = guard.Guard.MaxRecords is { } most
+            ? string.Create(CultureInfo.InvariantCulture, $"at most {most} key(s) and {guard.Guard.MaxPercent}% of the {detection.Compared} compared")
+            : string.Create(CultureInfo.InvariantCulture, $"at most {guard.Guard.MaxPercent}% of the {detection.Compared} compared");
+        var why = readsSource && tally.SourceKeys == 0 && weighed > 0
             ? "the source's keys read none, which is more often a broken read than a source that removed everything"
-            : $"the guard allows {bound}";
+            : $"{whose} allows {bound}";
+        var found = detection.HeldBefore > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{detection.Detected} key(s) found removed, and {detection.HeldBefore} earlier runs held,")
+            : string.Create(CultureInfo.InvariantCulture, $"{detection.Detected} key(s) found removed");
         return string.Create(CultureInfo.InvariantCulture,
-            $"{detection.Detected} key(s) found removed wait for an operator's approval, since {why}; nothing of them was taken out or kept out. Approve them on the removal flow's page, or correct the source.");
+            $"{found} wait for an operator's approval, since {why}; nothing of them was taken out or kept out. Approve them on the removal flow's page, run the removal with a guard of its own that allows them (the run form's Run settings), or correct the source.");
     }
 
     private static RemovalEntryOutcome Failed(RemovalEntry entry, string delivery, long? run, RemovalTally tally, string error) => new()

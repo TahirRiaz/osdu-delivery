@@ -33,7 +33,7 @@ One run of one removal of a [removal flow](../flow/removal.md): the removal flow
 compared and wrote to, the platform run it ran as and who asked, what its sources held, what it found removed, and what
 taking the removed keys out came to. A removal flow keeps no ledger of its own, so its runs are kept under the ledger of the
 delivery flow whose records they are ([A run](../flow/removal.md#a-run)). A run is opened `running` when the removal's turn
-comes, adds to its counts as it goes, and is closed `completed`, `guarded` (its [guard](../flow/removal.md#the-guard) held
+comes, adds to its counts as it goes, and is closed `completed`, `guarded` (its [guard](../flow/removal-guard.md) held
 what it found for an operator's approval) or `failed`. A run of the same removal still `running` when the next one opens is
 closed `failed` (`the run ended without finishing: its process stopped before it did; what it recorded stands, and the next
 run decides again`), and the keys it staged are deleted.
@@ -62,7 +62,7 @@ run decides again`), and the keys it staged are deleted.
 | `Compared` | `bigint` | no | Distinct keys compared: the ledger's records in the scope that are not removed, and the record table's keys besides. The guard's share is of this. |
 | `Detected` | `bigint` | no | Keys the run found removed that the ledger held no deletion of yet: the rows it added to [`osdu.RemovedKey`](removed-key.md) (or, for a plan, would add). |
 | `AwaitingApproval` | `bigint` | no | Of them, the keys the guard held for an operator's approval. |
-| `Approved` | `bigint` | no | Deletions waiting for approval that an approval this run carried out made pending. |
+| `Approved` | `bigint` | no | Deletions waiting for approval that the run made pending: by an approval it carried out, or within a guard of its own ([A run's own guard](../flow/removal-guard.md#a-runs-own-guard)). A plan counts what it would. |
 | `Removed` | `bigint` | no | Records taken out of OSDU (the reversible record scope) and marked removed in the ledger. |
 | `AlreadyGone` | `bigint` | no | Records OSDU no longer held when the removal reached them, settled in the ledger as removals. |
 | `Settled` | `bigint` | no | Records the ledger held that OSDU held nothing of for the flow: settled in the ledger, nothing asked of OSDU. |
@@ -75,9 +75,9 @@ run decides again`), and the keys it staged are deleted.
 | `Lifted` | `bigint` | no | Deletions lifted: the source holds the key again, its row was loaded again or unmarked, or the record was delivered again since. |
 | `Marked` | `bigint` | no | Rows of the delivery flow's record table the run marked deleted, as its deletions say ([the ingestion table's marks](../flow/removal-marks.md)). |
 | `Unmarked` | `bigint` | no | Rows of the record table whose deleted mark the run took off, as back in the source, stamping their update column. |
-| `GuardPercent` | `int` | no | The guard's share, 0 to 100, the run was held to. |
-| `GuardRecords` | `bigint` | yes | The guard's count the run was held to; null for none. |
-| `ApprovedBy` | `nvarchar(200)` | yes | Who approved the deletions this run made pending, for a run that carried out an approval. |
+| `GuardPercent` | `int` | no | The guard's share, 0 to 100, the run was held to: the document's `guard.maxPercent`, or the run's own `guardPercent`. |
+| `GuardRecords` | `bigint` | yes | The guard's count the run was held to (the document's `guard.maxRecords`, or the run's own `guardRecords`); null for none. |
+| `ApprovedBy` | `nvarchar(200)` | yes | Who answers for what the run made pending beyond the document's guard: the operator who carried out an approval, or who gave the run a guard of its own. Null for any other run, and for a plan. |
 | `ActivityId` | `bigint` | yes | The activity on the delivery ledger the run's removals are recorded under ([`osdu.Activity`](activity.md), kind `source-remove`). |
 | `Error` | `nvarchar(4000)` | yes | Why the run stopped, or what its guard held, redacted; null for one that completed. |
 

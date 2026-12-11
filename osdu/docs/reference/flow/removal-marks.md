@@ -95,7 +95,7 @@ as of its mark, unless:
 A removed list and the current keys say first: a key `removed` lists is `listed`, one `keys` lacks is `absent`, and only
 a key neither says is gone is `marked`. A key the ledger already holds a deletion of is not found again, and one taken out
 is never asked of OSDU again ([What a run finds](removal.md#what-a-run-finds)): the run cross-matches the marks with the
-ledger, so marks written by many runs of the key match are each taken out once. The [guard](removal.md#the-guard) counts
+ledger, so marks written by many runs of the key match are each taken out once. The [guard](removal-guard.md) counts
 what the marks found with the rest.
 
 ## Marking and unmarking

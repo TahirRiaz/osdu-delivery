@@ -16,6 +16,7 @@ referenceRefs:
   - delivery-concept-removal-and-reversal
   - delivery-table-removed-key
   - delivery-table-removal-run
+  - delivery-flow-removal-guard
   - flow-ing-load
 related:
   - delivery-wiki-0013-inventory-flows
@@ -27,11 +28,13 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/RemovalFlowKind.cs
   - osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs
   - osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalKeySources.cs
+  - osdu/src/SqlFlow.Delivery/Engine/DeliveryRunPayload.cs
+  - osdu/src/SqlFlow.Delivery/Documents/KindRunInputs.cs
   - osdu/src/SqlFlow.Delivery/Engine/FlowRuntime.SourceRemoval.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Removal.cs
   - osdu/src/SqlFlow.Delivery/Engine/Planning/Planner.cs
   - osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.cs
-updated: 2026-11-02
+updated: 2026-12-11
 ---
 # 0022: A removal flow reads the source's keys whole and keeps its deletions in the delivery ledger
 
@@ -92,10 +95,22 @@ interface that scales to thousands of records.
   `matchKeys`'s own default), more than a count, or reads no key at all writes what it found `awaiting-approval`, keeps
   nothing out, and ends failed so it is noticed. An operator approves the count they were shown, with the partition typed
   back, and the run checks it again before it approves.
+- **A run may give itself a guard** (added 2026-12-11). Removing a large chunk on purpose meant a held run, then an
+  approval per removal, one at a time, or an edit of the flow's `guard` that also loosened every scheduled run until
+  someone put it back. A `remove` or `plan` run now takes `guardPercent` and `guardRecords` for itself, through the run
+  settings every kind already shows in the trigger dialog (a delivery flow's Records at most is the other), so the
+  schedule keeps the document's guard and the raise is one person's decision for one run, kept in the ledger as
+  `ApprovedBy` on the run and on each key it let through. Such a run also weighs the keys earlier runs hold for approval:
+  without that, raising the guard after a held run would complete while what was held still waited. An empty read of
+  `keys` is held whatever the guard, since no deliberate removal empties a source.
 - **A deletion can end.** It is lifted when the source holds the key again, when a newer row of it is delivered, or when an
   operator delivers the record again; the record then follows its source as any other.
 
 ## Rejected
+
+- **A `{parameter}` token in `guard.maxPercent`.** Each flow would have to declare a tolerance parameter before its run
+  form could offer one, and the guard would become text the loader parses twice; a run setting needs nothing in the
+  document and reads the same in the trigger dialog, the CLI payload and the run's page.
 
 - **`matchKeys` in the ingestion flow.** It compares with what one run loaded; on an incremental lake load every key the
   run did not read would look deleted. Running the ingestion in full every time to make it work would give up the

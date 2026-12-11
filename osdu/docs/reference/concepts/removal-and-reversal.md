@@ -473,8 +473,8 @@ ways:
   flow that leaves marked rows out with a filter never reads a removed row and reads it again once it is back
   ([the ingestion table's marks](../flow/removal-marks.md)).
 
-A run that finds more removed than its guard allows takes nothing out and waits for an operator's approval
-([The guard](../flow/removal.md#the-guard)).
+A run that finds more removed than its guard allows takes nothing out and waits for an operator's approval, or for a
+run given a guard of its own that lets it through ([The guard](../flow/removal-guard.md)).
 
 ## Syncing the ledger with the source
 

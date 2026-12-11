@@ -48,6 +48,8 @@ public sealed class RunPayloadPerKindTests
         [DeliveryRunPayload.SelectionProperty] = """{"selection":42}""",
         [DeliveryRunPayload.EntriesProperty] = """{"entries":["wellbores"]}""",
         [DeliveryRunPayload.ApproveProperty] = """{"approve":{"expected":3}}""",
+        [DeliveryRunPayload.GuardPercentProperty] = """{"guardPercent":100}""",
+        [DeliveryRunPayload.GuardRecordsProperty] = """{"guardRecords":5000}""",
         [DeliveryRunPayload.DownloadsProperty] = """{"downloads":["Logs"]}""",
     };
 
@@ -67,7 +69,11 @@ public sealed class RunPayloadPerKindTests
         [DimensionFlowDefinition.FlowTypeName] = [DeliveryRunPayload.DimensionsProperty, DeliveryRunPayload.RateShareProperty],
         [InventoryFlowDefinition.FlowTypeName] =
             [DeliveryRunPayload.InventoriesProperty, DeliveryRunPayload.RemovalProperty, DeliveryRunPayload.ConfirmProperty, DeliveryRunPayload.SelectionProperty],
-        [RemovalFlowDefinition.FlowTypeName] = [DeliveryRunPayload.EntriesProperty, DeliveryRunPayload.ApproveProperty, DeliveryRunPayload.ConfirmProperty],
+        [RemovalFlowDefinition.FlowTypeName] =
+        [
+            DeliveryRunPayload.EntriesProperty, DeliveryRunPayload.ApproveProperty, DeliveryRunPayload.ConfirmProperty,
+            DeliveryRunPayload.GuardPercentProperty, DeliveryRunPayload.GuardRecordsProperty,
+        ],
         [DownloadFlowDefinition.FlowTypeName] = [DeliveryRunPayload.DownloadsProperty, DeliveryRunPayload.ForceProperty],
     };
 
@@ -151,7 +157,7 @@ public sealed class RunPayloadPerKindTests
             Refusal(new CacheFlowKind(Loader), Payloads[DeliveryRunPayload.SubmissionIdProperty]));
 
         Assert.Equal(
-            "payload inventories does not apply to a removal flow: only an inventory flow's runs select inventories; a removal flow's payload names only entries, approve and confirm.",
+            "payload inventories does not apply to a removal flow: only an inventory flow's runs select inventories; a removal flow's payload names only entries, approve, confirm, guardPercent and guardRecords.",
             Refusal(new RemovalFlowKind(Loader), Payloads[DeliveryRunPayload.InventoriesProperty]));
         Assert.Equal(
             "payload inventories does not apply to a download flow: only an inventory flow's runs select inventories; a download flow's payload names only downloads and force.",
@@ -411,6 +417,49 @@ public sealed class RunPayloadPerKindTests
         Assert.Equal(
             "payload rateShare must be a whole number: how many runs of the fan-out share the rate limit.",
             Assert.Throws<SqlFlowException>(() => DeliveryRunPayload.Parse("""{"rateShare":"two"}""")).Message);
+    }
+
+    /// <summary>
+    /// A removal flow's run may give itself a guard (osdu/docs/reference/flow/removal.md, A run's own guard): a share from 0 to
+    /// 100 and a count of 0 or more, each standing in for the document's on that run, on a remove or a plan run, with or without
+    /// an approval; what it leaves out keeps the document's.
+    /// </summary>
+    [Fact]
+    public void A_removal_run_gives_itself_a_guard_of_a_share_from_0_to_100_and_a_count_of_0_or_more()
+    {
+        static string Refusal(string payload)
+            => Assert.Throws<SqlFlowException>(() => DeliveryRunPayload.Parse(payload)).Message;
+
+        var both = DeliveryRunPayload.Parse("""{"guardPercent":0,"guardRecords":0}""");
+        Assert.Equal<(int?, long?)>((0, 0L), (both.GuardPercent, both.GuardRecords));
+        Assert.Equal(new RemovalRunGuard { MaxPercent = 0, MaxRecords = 0 }, both.RunGuard);
+        Assert.Equal(new RemovalRunGuard { MaxPercent = 100 }, DeliveryRunPayload.Parse("""{"guardPercent":100}""").RunGuard);
+        Assert.Null(DeliveryRunPayload.Parse("""{"entries":["logs"]}""").RunGuard);
+
+        var guard = new RemovalGuard { MaxPercent = 20, MaxRecords = 500 };
+        Assert.Equal(new RemovalGuard { MaxPercent = 100, MaxRecords = 500 }, guard.For(new RemovalRunGuard { MaxPercent = 100 }));
+        Assert.Equal(new RemovalGuard { MaxPercent = 20, MaxRecords = 9000 }, guard.For(new RemovalRunGuard { MaxRecords = 9000 }));
+        Assert.Same(guard, guard.For(null));
+
+        var kind = new RemovalFlowKind(Loader);
+        kind.ValidateParameters(new RunParameters { Payload = """{"guardPercent":100,"guardRecords":5000}""" });
+        kind.ValidateParameters(new RunParameters { Operation = DeliveryOperations.Plan, Payload = """{"entries":["logs"],"guardPercent":60}""" });
+        kind.ValidateParameters(new RunParameters { Payload = """{"entries":["logs"],"approve":{"expected":3},"confirm":"dev","guardPercent":60}""" });
+
+        Assert.Equal(
+            "payload guardPercent is 101; it is the share of the keys a removal compares that the run may take out without an approval, a whole number from 0 to 100.",
+            Refusal("""{"guardPercent":101}"""));
+        Assert.StartsWith("payload guardPercent is -1;", Refusal("""{"guardPercent":-1}"""), StringComparison.Ordinal);
+        Assert.StartsWith("payload guardPercent is 12.5;", Refusal("""{"guardPercent":12.5}"""), StringComparison.Ordinal);
+        Assert.StartsWith("payload guardPercent is \"all\";", Refusal("""{"guardPercent":"all"}"""), StringComparison.Ordinal);
+        Assert.Equal(
+            "payload guardRecords is -5; it is how many keys one removal of the run may take out without an approval, a whole number of 0 or more.",
+            Refusal("""{"guardRecords":-5}"""));
+        Assert.StartsWith("payload guardRecords is true;", Refusal("""{"guardRecords":true}"""), StringComparison.Ordinal);
+
+        Assert.Equal(
+            "payload guardPercent does not apply to a delivery flow: only a removal flow's runs give themselves a guard of their own; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter and purgeLedger.",
+            Assert.Throws<SqlFlowException>(() => new DeliveryFlowKind(Loader).ValidateParameters(new RunParameters { Payload = """{"guardPercent":50}""" })).Message);
     }
 
     [Fact]

@@ -177,8 +177,9 @@ connection `UPDATE` on the record table: the removal writes the marks through it
 | A sync runs | | The record agrees with its source: nothing is written | |
 | The removal flow runs again | | The key holds a deletion: it is not found again, and OSDU is asked nothing | |
 
-A run that finds more removed than its [guard](../flow/removal.md#the-guard) allows (20% of what it compares by default)
-marks and takes out nothing of them, and waits for an operator to approve the count on the Removals page.
+A run that finds more removed than its [guard](../flow/removal-guard.md) allows (20% of what it compares by default)
+marks and takes out nothing of them, and waits for an operator to approve the count on the Removals page, or to start a
+run with a guard of its own (the run form's Run settings) that lets a large removal through.
 
 ## What happens when a row comes back
 
@@ -233,4 +234,4 @@ after the removal, or the removal did not take: its **OSDU** tab reads it, with 
 | `removals[0] declares neither keys nor removed, so the record table's deleted marks are its only source of removed keys, and ... carries no soft-delete column ...` | The record table has no `DeletedDate_DW`: turn on the ingestion flow's `systemColumns.deletedDate` or its key match, or declare `keys` or `removed`. |
 | A removal fails with `the source database refused to mark rows deleted for ...` | The delivery flow's source connection may not update the record table. Grant `UPDATE`; the deletions it found wait, `pending`, for the next run. |
 | A row is marked, unmarked and marked again, run after run | The ingestion flow's key match and the removal's `keys` read different sources and disagree about the key. Keep one source of truth ([SQLFlow's key match beside a removal](../flow/removal-marks.md#sqlflows-key-match-beside-a-removal)). |
-| A run waits for approval | More was found removed than the guard allows: check the source read (a truncated export, a wrong folder), then approve the count on the Removals page, or correct the source. |
+| A run waits for approval | More was found removed than the guard allows: check the source read (a truncated export, a wrong folder), then approve the count on the Removals page, run the removal with a guard of its own that allows it ([A run's own guard](../flow/removal-guard.md#a-runs-own-guard)), or correct the source. |

@@ -207,6 +207,25 @@ public sealed record RemovalGuard
 
     /// <summary>How many keys one removal may take out without an approval, whatever their share; null for no such bound.</summary>
     public long? MaxRecords { get; init; }
+
+    /// <summary>The guard a run is held to: this one, with what <paramref name="run"/> gives standing in for it; this one when it gives nothing.</summary>
+    public RemovalGuard For(RemovalRunGuard? run)
+        => run is null ? this : this with { MaxPercent = run.MaxPercent ?? MaxPercent, MaxRecords = run.MaxRecords ?? MaxRecords };
+}
+
+/// <summary>
+/// The guard a run gives itself (the run payload's <c>guardPercent</c> and <c>guardRecords</c>, the run form's Run settings;
+/// osdu/docs/reference/flow/removal.md, A run's own guard): what it gives stands in for the document's <c>guard</c> on that run
+/// alone, and what it leaves out keeps the document's. A run given one weighs the keys earlier runs of a removal hold for approval
+/// with what it finds, and approves them under its actor's name when all of them fit under its guard.
+/// </summary>
+public sealed record RemovalRunGuard
+{
+    /// <summary>The share, 0 to 100, of the keys a removal compares the run may take out without an approval; null keeps the document's.</summary>
+    public int? MaxPercent { get; init; }
+
+    /// <summary>How many keys one removal of the run may take out without an approval; null keeps the document's.</summary>
+    public long? MaxRecords { get; init; }
 }
 
 /// <summary>

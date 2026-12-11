@@ -201,7 +201,9 @@ internal static partial class SqlServerLedgerBulk
     /// is found removed unless its row arrived after the moment its removal stands for (it came back). Deletions whose key the
     /// source holds again, whose row was loaded again since, whose mark was taken off, or whose record was delivered again since
     /// they were found, are lifted; a deletion found again keeps the later moment; and what the ledger holds no deletion of yet becomes one, pending,
-    /// or waiting for approval when the guard holds what the run found. A plan counts all of it and writes nothing.
+    /// or waiting for approval when the guard holds what the run found. A run given a guard of its own weighs the deletions earlier
+    /// runs of the removal hold for approval with what it found, and when all of them fit under its guard, approves those under the
+    /// name of whoever gave it. A plan counts all of it and writes nothing.
     /// </summary>
     public static Task<RemovalDetection> DetectRemovalsAsync(
         OsduDbContext db, short partitionId, Guid flowId, long removalRunId, RemovalComparison comparison, CancellationToken ct)
@@ -369,12 +371,32 @@ internal static partial class SqlServerLedgerBulk
             DECLARE @sourceKeys bigint = CASE WHEN @readsSource = 1
                 THEN (SELECT COUNT_BIG(*) FROM [osdu].[RemovalKey] s WHERE s.[PartitionId] = @partitionId AND s.[RemovalRunId] = @run AND s.[Side] = 1)
                 ELSE NULL END;
+            -- A run given a guard of its own weighs what earlier runs of the removal hold for approval with what it found: when all
+            -- of it fits under the run's guard, what waits is approved under the name of whoever gave the guard. Any other run
+            -- weighs only what it found, and leaves what waits to an operator's approval.
+            DECLARE @held bigint = 0;
+            IF @guardGivenBy IS NOT NULL
+                SET @held = (SELECT COUNT_BIG(*) FROM [osdu].[RemovedKey] t
+                    WHERE t.[PartitionId] = @partitionId AND t.[FlowId] = @flowId AND t.[State] = N'awaiting-approval'
+                      AND t.[RemovalFlow] = @removalFlow AND t.[Entry] = @entry
+                      AND NOT EXISTS (SELECT 1 FROM #RemovalLifted x WHERE x.[DeliveryKey] = t.[DeliveryKey]));
+            DECLARE @weighed bigint = @detected + @held;
             DECLARE @guarded bit = CASE
-                WHEN @detected = 0 THEN 0
-                WHEN @guardRecords IS NOT NULL AND @detected > @guardRecords THEN 1
-                WHEN @compared > 0 AND @detected * 100 > CAST(@guardPercent AS bigint) * @compared THEN 1
+                WHEN @weighed = 0 THEN 0
+                WHEN @guardRecords IS NOT NULL AND @weighed > @guardRecords THEN 1
+                WHEN @compared > 0 AND @weighed * 100 > CAST(@guardPercent AS bigint) * @compared THEN 1
                 WHEN @readsSource = 1 AND @sourceKeys = 0 THEN 1
                 ELSE 0 END;
+            DECLARE @released bigint = CASE WHEN @guarded = 0 THEN @held ELSE 0 END;
+
+            IF @write = 1 AND @released > 0
+            BEGIN
+                UPDATE t SET t.[State] = N'pending', t.[ApprovedBy] = @guardGivenBy, t.[ApprovedUtc] = @now, t.[UpdatedUtc] = @now
+                FROM [osdu].[RemovedKey] t
+                WHERE t.[PartitionId] = @partitionId AND t.[FlowId] = @flowId AND t.[State] = N'awaiting-approval'
+                  AND t.[RemovalFlow] = @removalFlow AND t.[Entry] = @entry;
+                SET @released = @@ROWCOUNT;
+            END
 
             IF @write = 1
                 INSERT INTO [osdu].[RemovedKey]
@@ -382,19 +404,23 @@ internal static partial class SqlServerLedgerBulk
                      [RemovalFlow], [Entry], [DetectedRunId], [DoneRunId], [RunId], [ApprovedBy], [ApprovedUtc], [CreatedUtc], [DoneUtc], [UpdatedUtc])
                 SELECT @partitionId, @flowId, f.[DeliveryKey], f.[SourceKeyJson], f.[Reason], f.[RemovedUtc], f.[FileName], f.[RowNumber],
                        CASE WHEN @guarded = 1 THEN N'awaiting-approval' ELSE N'pending' END, NULL, NULL, 0,
-                       @removalFlow, @entry, @run, NULL, @runId, NULL, NULL, @now, NULL, @now
+                       @removalFlow, @entry, @run, NULL, @runId,
+                       -- What a run given a guard of its own lets through is approved by whoever gave it.
+                       CASE WHEN @guarded = 0 THEN @guardGivenBy END, CASE WHEN @guarded = 0 AND @guardGivenBy IS NOT NULL THEN @now END,
+                       @now, NULL, @now
                 FROM #RemovalFound f;
 
             DECLARE @pending bigint = (SELECT COUNT_BIG(*) FROM [osdu].[RemovedKey] t
                 WHERE t.[PartitionId] = @partitionId AND t.[FlowId] = @flowId AND t.[State] = N'pending'
                   AND (@write = 1 OR NOT EXISTS (SELECT 1 FROM #RemovalLifted x WHERE x.[DeliveryKey] = t.[DeliveryKey])))
-                + CASE WHEN @write = 0 AND @guarded = 0 THEN @detected ELSE 0 END;
+                + CASE WHEN @write = 0 AND @guarded = 0 THEN @detected + @released ELSE 0 END;
             DECLARE @awaiting bigint = (SELECT COUNT_BIG(*) FROM [osdu].[RemovedKey] t
                 WHERE t.[PartitionId] = @partitionId AND t.[FlowId] = @flowId AND t.[State] = N'awaiting-approval'
                   AND (@write = 1 OR NOT EXISTS (SELECT 1 FROM #RemovalLifted x WHERE x.[DeliveryKey] = t.[DeliveryKey])))
-                + CASE WHEN @write = 0 AND @guarded = 1 THEN @detected ELSE 0 END;
+                + CASE WHEN @write = 0 AND @guarded = 1 THEN @detected ELSE 0 END
+                - CASE WHEN @write = 0 THEN @released ELSE 0 END;
 
-            SELECT @compared, @detected, @guarded, @cameBack, @lifted, @pending, @awaiting;
+            SELECT @compared, @detected, @guarded, @cameBack, @lifted, @pending, @awaiting, @held, @released;
 
             DROP TABLE #RemovalLifted;
             DROP TABLE #RemovalFound;
@@ -423,6 +449,10 @@ internal static partial class SqlServerLedgerBulk
             command.Parameters.Add(new SqlParameter("@runId", SqlDbType.UniqueIdentifier) { Value = comparison.RunId is { } runId ? runId : DBNull.Value });
             command.Parameters.Add(new SqlParameter("@guardPercent", SqlDbType.Int) { Value = comparison.GuardPercent });
             command.Parameters.Add(new SqlParameter("@guardRecords", SqlDbType.BigInt) { Value = comparison.GuardRecords is { } records ? records : DBNull.Value });
+            command.Parameters.Add(new SqlParameter("@guardGivenBy", SqlDbType.NVarChar, 200)
+            {
+                Value = comparison.GuardGivenBy is { } givenBy ? givenBy : DBNull.Value,
+            });
             command.Parameters.Add(new SqlParameter("@now", SqlDbType.DateTime2) { Value = comparison.NowUtc });
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
             if (!await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -439,6 +469,8 @@ internal static partial class SqlServerLedgerBulk
                 Lifted = reader.GetInt64(4),
                 Pending = reader.GetInt64(5),
                 AwaitingApproval = reader.GetInt64(6),
+                HeldBefore = reader.GetInt64(7),
+                Released = reader.GetInt64(8),
             };
         }, ct);
     }
