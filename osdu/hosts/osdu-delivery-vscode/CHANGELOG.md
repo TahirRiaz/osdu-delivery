@@ -36,6 +36,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   **Guard, keys at most**, each showing the flow's own value (20% by default), so a large removal goes through without
   editing the flow; keys earlier runs held go with it when everything fits, approved under your name
   ([a run's own guard](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-guard.md#a-runs-own-guard)).
+- **A removal flow's run dialog asks nothing about its removals.** The partition and the checkbox list of removals, each
+  with its delivery flow, are gone: a run carries out every removal the flow declares, as its schedule does
+  ([a removal flow's run](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal.md#a-run)).
 
 ## [1.0.12]
 

@@ -236,7 +236,8 @@ The run's partition is the `partition` run value, settled as every run of the mo
 ([Approving what a guard held](removal-guard.md#approving-what-a-guard-held)); and a guard of the run's own, `guardPercent`
 and `guardRecords` ([A run's own guard](removal-guard.md#a-runs-own-guard)). The built-in run overrides (a full load, a backfill window, a file pattern, a source filter) are
 refused, since a removal reads every key its sources hold. The partition and each of the flow's own parameters take one
-value a run; a list of values is refused.
+value a run; a list of values is refused. The Trigger run dialog asks for no removal: a run from it carries out every
+removal the document declares, as a schedule's does, and a run of some is `sqlflow run` with `entries` in its payload.
 
 For each removal, in document order, the run:
 

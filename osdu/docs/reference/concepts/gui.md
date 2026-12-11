@@ -342,7 +342,8 @@ take out without an approval, the document's `guard` its default; [a run's own g
 The control plane checks the run as the fields are filled in. The kind adds the **Partition** a run writes to (the title
 bar's), and per operation: **Force** and **Send again** (Nothing, What renders differently, or a part) for a deliver run,
 **Redeliver these records** (delivery keys), a submission to work on or drain, and the **Interfaces** of a source a run
-takes. See [running an OSDU flow](../cli/run.md) for the
+takes. A removal flow adds nothing to fill in: its run carries out every removal its document declares, each on the
+delivery flow the document names for it, in the title bar's partition ([a removal flow's run](../flow/removal.md#a-run)). See [running an OSDU flow](../cli/run.md) for the
 operations.
 
 A run page gains, by kind:
