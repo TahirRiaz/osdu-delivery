@@ -15,6 +15,11 @@ names its base images by tag and pins them by digest (`node:22-alpine@sha256:...
 pin names however the tag has moved since; Dependabot's weekly docker pull request moves the digests
 ([CONTRIBUTING.md](../../CONTRIBUTING.md#dependencies)).
 
+The GUI image's nginx sends HSTS, `nosniff`, a strict referrer policy, same-origin framing and a
+Content-Security-Policy it writes when the container starts, from `SQLFLOW_API_BASE_URL`, `SQLFLOW_ENTRA_AUTHORITY`
+(`https://login.microsoftonline.com` unless set) and `SQLFLOW_GUI_DESIGN_ORIGINS`
+([the GUI's headers](../docs/reference/guides/estate-security.md#the-guis-headers)).
+
 ```bash
 docker build -f osdu/deploy/docker/control-plane.Dockerfile -t osdu-delivery-control-plane:latest .
 docker build -f osdu/deploy/docker/worker.Dockerfile       -t osdu-delivery-worker:latest .

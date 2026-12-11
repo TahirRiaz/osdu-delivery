@@ -80,7 +80,9 @@ Design System's own service, `https://cdn.eds.equinor.com`, the first time the E
 
 A browser that cannot reach that service (no internet, or a policy that blocks it) still shows the design's colours; the
 titles fall back to Inter, the interface's typeface in every design, and the title bar shows no mark beside the product
-name. The SQLFlow design loads nothing from outside the deployment.
+name. The SQLFlow design loads nothing from outside the deployment. The GUI image's Content-Security-Policy allows that
+service's origin for stylesheets, fonts and images through `SQLFLOW_GUI_DESIGN_ORIGINS`, which defaults to it; set it
+empty and the policy allows nothing from outside the deployment, as a browser that cannot reach the service.
 
 The Equinor colours are the Equinor Design System's own (`@equinor/eds-tokens` 2.3.2), each beside the EDS token it
 comes from in [the stylesheet](../../../gui/src/theme/equinor.css); every text and status colour is measured at 4.5:1

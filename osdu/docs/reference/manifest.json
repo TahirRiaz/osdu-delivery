@@ -8482,9 +8482,9 @@
       "id": "delivery-guide-estate-security",
       "corpus": "reference",
       "path": "guides/estate-security.md",
-      "title": "Securing an Azure estate: audit logs, secrets, storage and private networking",
+      "title": "Securing an Azure estate: audit logs, secrets, storage, private networking and the GUI's headers",
       "type": "guide",
-      "summary": "An Azure estate's controls: audit logs and the SQL audit guarding the ledger, purge protection, per-secret access, soft delete, private endpoints.",
+      "summary": "An Azure estate's controls: audit logs and the SQL audit on the ledger, the vault, per-secret access, private endpoints, the GUI's security headers.",
       "keywords": [
         "security",
         "audit",
@@ -8496,7 +8496,9 @@
         "soft delete",
         "landing storage",
         "private networking",
-        "private endpoints"
+        "private endpoints",
+        "content security policy",
+        "security headers"
       ],
       "related": [
         "delivery-guide-deployment",
@@ -8508,7 +8510,9 @@
       "sourceRefs": [
         "osdu/deploy/terraform/main.tf",
         "osdu/deploy/terraform/variables.tf",
-        "osdu/deploy/bicep/main.bicep"
+        "osdu/deploy/bicep/main.bicep",
+        "osdu/deploy/docker/nginx.conf",
+        "osdu/deploy/docker/40-runtime-config.sh"
       ]
     },
     {
