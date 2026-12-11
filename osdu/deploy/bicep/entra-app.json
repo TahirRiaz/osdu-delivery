@@ -6,7 +6,48 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "13535824206962058135"
+      "templateHash": "13759429860543356626"
+    }
+  },
+  "definitions": {
+    "roleGroups": {
+      "type": "object",
+      "properties": {
+        "viewer": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members read everything and change nothing: SqlFlow.Viewer."
+          }
+        },
+        "operator": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members also run, deliver, release, reverse and remove records, and author pipelines: SqlFlow.Operator."
+          }
+        },
+        "admin": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members also administer users, roles, configuration and partitions: SqlFlow.Admin."
+          }
+        }
+      },
+      "additionalProperties": false,
+      "metadata": {
+        "description": "The Entra security groups assigned each product role, by object id."
+      }
     }
   },
   "parameters": {
@@ -35,6 +76,13 @@
       "defaultValue": "",
       "metadata": {
         "description": "Object id of the Entra security group whose members may sign in. Its members are assigned the SqlFlow.User role. Empty leaves the app with assignment required but no members, so assign a group or users in the enterprise application before anyone can sign in. Only reaches users in THIS app's home tenant; a foreign tenant assigns its own users itself once it has consented (see redeploy notes above)."
+      }
+    },
+    "roleGroupObjectIds": {
+      "$ref": "#/definitions/roleGroups",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Object ids of the Entra security groups assigned each product role: { viewer, operator, admin }. A member of a group signs in with its role in the token's roles claim; a person in several groups holds each of their roles. Only reaches groups in THIS app's home tenant."
       }
     },
     "signInAudience": {
@@ -79,6 +127,30 @@
   },
   "variables": {
     "appRoleId": "[guid(parameters('uniqueName'), 'SqlFlow.User')]",
+    "productRoles": [
+      {
+        "key": "viewer",
+        "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'viewer'), createArray())]",
+        "value": "SqlFlow.Viewer",
+        "displayName": "OSDU Delivery Viewer",
+        "description": "Reads OSDU Delivery: pipelines, runs, lineage, the ledger and its records, mappings, templates, caches and the explorer. Starts, changes and removes nothing."
+      },
+      {
+        "key": "operator",
+        "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'operator'), createArray())]",
+        "value": "SqlFlow.Operator",
+        "displayName": "OSDU Delivery Operator",
+        "description": "Reads and operates OSDU Delivery: starts and cancels runs, delivers, releases, redelivers, reverses and removes records in OSDU, decides cache changes, and authors pipelines and schedules. Administers no user, role or configuration."
+      },
+      {
+        "key": "admin",
+        "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'admin'), createArray())]",
+        "value": "SqlFlow.Admin",
+        "displayName": "OSDU Delivery Administrator",
+        "description": "Everything an operator may do, and administers OSDU Delivery: its users and roles, the central configuration, the partitions, dimensions and cache retention."
+      }
+    ],
+    "roleGroupAssignments": "[flatten(map(variables('productRoles'), lambda('role', map(union(map(lambdaVariables('role').groups, lambda('id', toLower(lambdaVariables('id')))), createArray()), lambda('group', createObject('roleId', guid(parameters('uniqueName'), lambdaVariables('role').value), 'group', lambdaVariables('group')))))))]",
     "microsoftGraphAppId": "00000003-0000-0000-c000-000000000000",
     "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d",
     "delegatedApiOn": "[not(empty(parameters('delegatedApiAppId')))]",
@@ -117,18 +189,7 @@
             "[parameters('redirectUri')]"
           ]
         },
-        "appRoles": [
-          {
-            "id": "[variables('appRoleId')]",
-            "allowedMemberTypes": [
-              "User"
-            ],
-            "displayName": "OSDU Delivery User",
-            "description": "May sign in to OSDU Delivery. Assignment is required, so only members of this role reach the app.",
-            "value": "SqlFlow.User",
-            "isEnabled": true
-          }
-        ],
+        "appRoles": "[concat(createArray(createObject('id', variables('appRoleId'), 'allowedMemberTypes', createArray('User'), 'displayName', 'OSDU Delivery User', 'description', 'May sign in to OSDU Delivery, with the role the control plane gives a person whose token names no product role. Assignment is required, so only members of an app role reach the app.', 'value', 'SqlFlow.User', 'isEnabled', true())), map(variables('productRoles'), lambda('role', createObject('id', guid(parameters('uniqueName'), lambdaVariables('role').value), 'allowedMemberTypes', createArray('User'), 'displayName', lambdaVariables('role').displayName, 'description', lambdaVariables('role').description, 'value', lambdaVariables('role').value, 'isEnabled', true()))))]",
         "requiredResourceAccess": "[concat(createArray(createObject('resourceAppId', variables('microsoftGraphAppId'), 'resourceAccess', createArray(createObject('id', variables('userReadScopeId'), 'type', 'Scope')))), if(variables('delegatedApiOn'), createArray(createObject('resourceAppId', parameters('delegatedApiAppId'), 'resourceAccess', createArray(createObject('id', if(not(variables('delegatedApiOn')), '', if(not(empty(parameters('delegatedApiScopeId'))), parameters('delegatedApiScopeId'), coalesce(first(filter(reference('delegatedApi').oauth2PermissionScopes, lambda('scope', equals(lambdaVariables('scope').value, parameters('delegatedApiScopeName'))))), fail(format('The API''s service principal in this tenant lists no delegated scope named {0}, so there is no permission to ask for: check delegatedApiScopeName, or give the scope''s id as delegatedApiScopeId.', parameters('delegatedApiScopeName')))).id)), 'type', 'Scope')))), createArray()))]"
       },
       "dependsOn": [
@@ -178,6 +239,22 @@
       "dependsOn": [
         "servicePrincipal"
       ]
+    },
+    "roleGroupAssignment": {
+      "copy": {
+        "name": "roleGroupAssignment",
+        "count": "[length(variables('roleGroupAssignments'))]"
+      },
+      "import": "microsoftGraphV1",
+      "type": "Microsoft.Graph/appRoleAssignedTo@v1.0",
+      "properties": {
+        "appRoleId": "[variables('roleGroupAssignments')[copyIndex()].roleId]",
+        "principalId": "[variables('roleGroupAssignments')[copyIndex()].group]",
+        "resourceId": "[reference('servicePrincipal').id]"
+      },
+      "dependsOn": [
+        "servicePrincipal"
+      ]
     }
   },
   "outputs": {
@@ -198,9 +275,16 @@
     "appRoleValue": {
       "type": "string",
       "metadata": {
-        "description": "Value of the app role that gates sign-in; appears in the token roles claim for assigned users."
+        "description": "Value of the app role that signs a person in with the control plane's default role; appears in the token roles claim for users assigned it."
       },
       "value": "SqlFlow.User"
+    },
+    "productRoleValues": {
+      "type": "object",
+      "metadata": {
+        "description": "The value of each product role, by the key roleGroupObjectIds names it with, as a token's roles claim carries it."
+      },
+      "value": "[toObject(variables('productRoles'), lambda('role', lambdaVariables('role').key), lambda('role', lambdaVariables('role').value))]"
     },
     "delegatedApiConsentReminder": {
       "type": "string",

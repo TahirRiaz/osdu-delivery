@@ -97,12 +97,41 @@ by default). It is applied at every sign-in and at a GUI session's roll, and it 
 ([SQLFlow: roles from Entra app roles](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#roles-from-entra-app-roles)).
 The bundled Bicep (`entra-app.bicep`, on by default through `provisionEntraApp`) and its Terraform mirror
 (`modules/entra-app`, through `provision_entra_app`) create the app registration with assignment required, so nobody
-signs in until a group (`azureAdAllowedGroupObjectId`) or a user is assigned an app role.
+signs in until a group or a user is assigned one of its app roles
+([assigning the roles](#assigning-the-entra-app-roles)).
 
 While Entra signs people in, password sign-in is the administrator's break-glass account alone: the first admin the
 deployment configures (`Bootstrap:AdminUsername`), which the deployment scripts sign in as. Everyone else signs in with
 Microsoft, and no other account is given a password
 ([SQLFlow: password sign-in is break-glass only with Entra](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#password-sign-in-is-break-glass-only-with-entra)).
+
+## Assigning the Entra app roles
+
+The registration the deployment provisions carries four app roles. Entra puts the ones a person holds in the token's
+`roles` claim, and assignment is required, so a person holding none gets no token at all.
+
+| App role | Product role | What its holder may do |
+| --- | --- | --- |
+| `SqlFlow.Viewer` | `viewer` | Read pipelines, runs, lineage, the ledger and its records, mappings, templates, caches and the explorer. Starts, changes and removes nothing. |
+| `SqlFlow.Operator` | `operator` | Also start and cancel runs, deliver, release, redeliver, reverse and remove records in OSDU, decide cache changes, and author pipelines and schedules. |
+| `SqlFlow.Admin` | `admin` | Also administer users and roles, the central configuration, the partitions, dimensions and cache retention. |
+| `SqlFlow.User` | `ControlPlane:AzureAd:DefaultRole` | Sign in, with the default role. The role every estate signed people in with before the three above; it keeps its id, so the assignments made to it hold. |
+
+A customer assigns them one of two ways, and both can be used together:
+
+- **In the deployment**, by security group: `azureAdRoleGroupObjectIds` in the Bicep, `azure_ad_role_group_object_ids` in
+  the Terraform, `{ viewer, operator, admin }`, each a list of group object ids; `azureAdAllowedGroupObjectId`
+  (`azure_ad_allowed_group_object_id`) still assigns `SqlFlow.User`. Each deployment makes the assignments it names, and
+  the `entraAppRoles` output (`entra_app_roles`) lists the role values. Adding a person to a group, or taking them out,
+  changes their role at their next sign-in with no deployment.
+- **By hand**, in the Entra admin center: Enterprise applications, the registration's display name, Users and groups,
+  Add user/group, pick the users or groups and the role, Assign. This needs an Entra role that manages the application
+  (Cloud Application Administrator, or an owner of it).
+
+Assigning a group needs Microsoft Entra ID P1; without it, assign users one by one. A person in several groups holds each of their
+roles. A tenant named in `azureAdAdditionalAllowedTenantIds` assigns the roles to its own users in its own enterprise
+application, once its administrator has consented. Removing a person's assignment stops their next sign-in; a token
+already issued lasts until it expires.
 
 ## Reading OSDU with your own rights
 

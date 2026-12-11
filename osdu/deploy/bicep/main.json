@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "5101404911827714913"
+      "templateHash": "17436450907338063074"
     }
   },
   "definitions": {
@@ -430,6 +430,45 @@
       "additionalProperties": false,
       "metadata": {
         "description": "One environment of the estate, which the GUI's title bar names and opens."
+      }
+    },
+    "entraRoleGroups": {
+      "type": "object",
+      "properties": {
+        "viewer": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members read everything and change nothing: SqlFlow.Viewer."
+          }
+        },
+        "operator": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members also run, deliver, release, reverse and remove records, and author pipelines: SqlFlow.Operator."
+          }
+        },
+        "admin": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Groups whose members also administer users, roles, configuration and partitions: SqlFlow.Admin."
+          }
+        }
+      },
+      "additionalProperties": false,
+      "metadata": {
+        "description": "The Entra security groups assigned each product role on the registration this template provisions, by object id."
       }
     },
     "osduUserRightsOptions": {
@@ -872,7 +911,14 @@
       "type": "string",
       "defaultValue": "",
       "metadata": {
-        "description": "Object id of the Entra security group whose members may sign in when provisionEntraApp is on. Only its members are assigned the app role and can obtain a token. Empty still enforces assignment required, so no one signs in until a group or users are assigned in the enterprise application. Reaches only this app's home tenant (subscription().tenantId); a tenant named in azureAdAdditionalAllowedTenantIds assigns its own users itself. Ignored when provisionEntraApp is off."
+        "description": "Object id of the Entra security group whose members may sign in with the SqlFlow.User role when provisionEntraApp is on, with the role the control plane gives them, azureAdDefaultRole; name groups for the product roles in azureAdRoleGroupObjectIds. Only the members of an assigned group can obtain a token. Empty still enforces assignment required, so no one signs in until a group or users are assigned in the enterprise application. Reaches only this app's home tenant (subscription().tenantId); a tenant named in azureAdAdditionalAllowedTenantIds assigns its own users itself. Ignored when provisionEntraApp is off."
+      }
+    },
+    "azureAdRoleGroupObjectIds": {
+      "$ref": "#/definitions/entraRoleGroups",
+      "defaultValue": {},
+      "metadata": {
+        "description": "PROVISIONED app mode only (provisionEntraApp on): the Entra security groups (object ids) assigned each product role on the registration: { viewer: SqlFlow.Viewer, reads everything and changes nothing; operator: SqlFlow.Operator, also runs, delivers, releases, reverses and removes records, and authors pipelines; admin: SqlFlow.Admin, also users, roles, configuration and partitions }. A member signs in with the role of each group they are in in the token's roles claim, and the control plane takes their role from it. azureAdAllowedGroupObjectId stays beside it: its members sign in with azureAdDefaultRole. Groups in this deployment's own tenant only; assigning a group needs Entra ID P1."
       }
     },
     "entraAppDisplayName": {
@@ -896,7 +942,7 @@
       },
       "defaultValue": [],
       "metadata": {
-        "description": "PROVISIONED app mode only (provisionEntraApp on): further Entra tenant (directory) ids, beyond this deployment's own home tenant (always trusted), whose users may also sign in. A non-empty list makes the app registration multi-tenant automatically; each named tenant's own admin must still consent to the app once and then assign the SqlFlow.User role to their own users/groups (this template has no directory access into a tenant it does not own); see the entraForeignTenantReminder output for that step. Empty keeps the app single-tenant."
+        "description": "PROVISIONED app mode only (provisionEntraApp on): further Entra tenant (directory) ids, beyond this deployment's own home tenant (always trusted), whose users may also sign in. A non-empty list makes the app registration multi-tenant automatically; each named tenant's own admin must still consent to the app once and then assign its roles to their own users/groups (this template has no directory access into a tenant it does not own); see the entraForeignTenantReminder output for that step. Empty keeps the app single-tenant."
       }
     },
     "azureAdAllowedTenantIds": {
@@ -1249,6 +1295,9 @@
     "userRightsPermission": "[coalesce(tryGet(parameters('osduUserRights'), 'delegatedPermission'), false())]",
     "userRightsConsent": "[coalesce(tryGet(parameters('osduUserRights'), 'grantAdminConsent'), false())]",
     "osduUserRightsChecked": "[if(and(variables('userRightsConsent'), not(variables('userRightsPermission'))), fail('osduUserRights.grantAdminConsent consents to the permission delegatedPermission lists, so it needs delegatedPermission on.'), if(and(variables('userRightsPermission'), not(parameters('provisionEntraApp'))), fail('osduUserRights.delegatedPermission lists the scope on the registration this template provisions, and provisionEntraApp is off: give the permission on your own registration instead.'), if(and(and(variables('userRightsEnabled'), not(parameters('provisionEntraApp'))), or(empty(parameters('azureAdAllowedTenantIds')), empty(parameters('azureAdClientId')))), fail('osduUserRights.enabled reads OSDU with each person''s own rights, which come from their Microsoft sign-in: turn provisionEntraApp on, or name an external registration with azureAdAllowedTenantIds and azureAdClientId.'), if(and(and(variables('userRightsEnabled'), parameters('provisionEntraApp')), not(variables('userRightsPermission'))), fail('osduUserRights.enabled needs the registration this template provisions to list the platform''s scope: turn osduUserRights.delegatedPermission on (and give consent) first.'), parameters('osduUserRights')))))]",
+    "entraRoleGroupsWithoutGuid": "[filter(concat(coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'viewer'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'operator'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'admin'), createArray())), lambda('id', not(__bicep.isGuid(lambdaVariables('id')))))]",
+    "entraRoleGroupsChecked": "[if(not(empty(variables('entraRoleGroupsWithoutGuid'))), fail(format('Each group in azureAdRoleGroupObjectIds is named by its object id, a GUID. Not so: {0}.', join(variables('entraRoleGroupsWithoutGuid'), ', '))), parameters('azureAdRoleGroupObjectIds'))]",
+    "entraRoleGroupCount": "[length(concat(coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'viewer'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'operator'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'admin'), createArray())))]",
     "sqlAdminLoginChecked": "[if(and(equals(parameters('sqlAuthentication'), 'password'), empty(parameters('sqlAdminPassword'))), fail('sqlAdminPassword is required with sqlAuthentication password; set it, or use the default Entra authentication, where each app signs in as its own managed identity.'), parameters('sqlAdminLogin'))]",
     "catalogConnectionSecretName": "osdu-delivery-catalog-db",
     "jwtSigningKeySecretName": "osdu-delivery-jwt-signing-key",
@@ -1740,6 +1789,9 @@
           "allowedGroupObjectId": {
             "value": "[parameters('azureAdAllowedGroupObjectId')]"
           },
+          "roleGroupObjectIds": {
+            "value": "[variables('entraRoleGroupsChecked')]"
+          },
           "signInAudience": {
             "value": "[variables('entraSignInAudience')]"
           },
@@ -1762,7 +1814,48 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "13535824206962058135"
+              "templateHash": "13759429860543356626"
+            }
+          },
+          "definitions": {
+            "roleGroups": {
+              "type": "object",
+              "properties": {
+                "viewer": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "metadata": {
+                    "description": "Groups whose members read everything and change nothing: SqlFlow.Viewer."
+                  }
+                },
+                "operator": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "metadata": {
+                    "description": "Groups whose members also run, deliver, release, reverse and remove records, and author pipelines: SqlFlow.Operator."
+                  }
+                },
+                "admin": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true,
+                  "metadata": {
+                    "description": "Groups whose members also administer users, roles, configuration and partitions: SqlFlow.Admin."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "metadata": {
+                "description": "The Entra security groups assigned each product role, by object id."
+              }
             }
           },
           "parameters": {
@@ -1791,6 +1884,13 @@
               "defaultValue": "",
               "metadata": {
                 "description": "Object id of the Entra security group whose members may sign in. Its members are assigned the SqlFlow.User role. Empty leaves the app with assignment required but no members, so assign a group or users in the enterprise application before anyone can sign in. Only reaches users in THIS app's home tenant; a foreign tenant assigns its own users itself once it has consented (see redeploy notes above)."
+              }
+            },
+            "roleGroupObjectIds": {
+              "$ref": "#/definitions/roleGroups",
+              "defaultValue": {},
+              "metadata": {
+                "description": "Object ids of the Entra security groups assigned each product role: { viewer, operator, admin }. A member of a group signs in with its role in the token's roles claim; a person in several groups holds each of their roles. Only reaches groups in THIS app's home tenant."
               }
             },
             "signInAudience": {
@@ -1835,6 +1935,30 @@
           },
           "variables": {
             "appRoleId": "[guid(parameters('uniqueName'), 'SqlFlow.User')]",
+            "productRoles": [
+              {
+                "key": "viewer",
+                "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'viewer'), createArray())]",
+                "value": "SqlFlow.Viewer",
+                "displayName": "OSDU Delivery Viewer",
+                "description": "Reads OSDU Delivery: pipelines, runs, lineage, the ledger and its records, mappings, templates, caches and the explorer. Starts, changes and removes nothing."
+              },
+              {
+                "key": "operator",
+                "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'operator'), createArray())]",
+                "value": "SqlFlow.Operator",
+                "displayName": "OSDU Delivery Operator",
+                "description": "Reads and operates OSDU Delivery: starts and cancels runs, delivers, releases, redelivers, reverses and removes records in OSDU, decides cache changes, and authors pipelines and schedules. Administers no user, role or configuration."
+              },
+              {
+                "key": "admin",
+                "groups": "[coalesce(tryGet(parameters('roleGroupObjectIds'), 'admin'), createArray())]",
+                "value": "SqlFlow.Admin",
+                "displayName": "OSDU Delivery Administrator",
+                "description": "Everything an operator may do, and administers OSDU Delivery: its users and roles, the central configuration, the partitions, dimensions and cache retention."
+              }
+            ],
+            "roleGroupAssignments": "[flatten(map(variables('productRoles'), lambda('role', map(union(map(lambdaVariables('role').groups, lambda('id', toLower(lambdaVariables('id')))), createArray()), lambda('group', createObject('roleId', guid(parameters('uniqueName'), lambdaVariables('role').value), 'group', lambdaVariables('group')))))))]",
             "microsoftGraphAppId": "00000003-0000-0000-c000-000000000000",
             "userReadScopeId": "e1fe6dd8-ba31-4d61-89e7-88639da4683d",
             "delegatedApiOn": "[not(empty(parameters('delegatedApiAppId')))]",
@@ -1873,18 +1997,7 @@
                     "[parameters('redirectUri')]"
                   ]
                 },
-                "appRoles": [
-                  {
-                    "id": "[variables('appRoleId')]",
-                    "allowedMemberTypes": [
-                      "User"
-                    ],
-                    "displayName": "OSDU Delivery User",
-                    "description": "May sign in to OSDU Delivery. Assignment is required, so only members of this role reach the app.",
-                    "value": "SqlFlow.User",
-                    "isEnabled": true
-                  }
-                ],
+                "appRoles": "[concat(createArray(createObject('id', variables('appRoleId'), 'allowedMemberTypes', createArray('User'), 'displayName', 'OSDU Delivery User', 'description', 'May sign in to OSDU Delivery, with the role the control plane gives a person whose token names no product role. Assignment is required, so only members of an app role reach the app.', 'value', 'SqlFlow.User', 'isEnabled', true())), map(variables('productRoles'), lambda('role', createObject('id', guid(parameters('uniqueName'), lambdaVariables('role').value), 'allowedMemberTypes', createArray('User'), 'displayName', lambdaVariables('role').displayName, 'description', lambdaVariables('role').description, 'value', lambdaVariables('role').value, 'isEnabled', true()))))]",
                 "requiredResourceAccess": "[concat(createArray(createObject('resourceAppId', variables('microsoftGraphAppId'), 'resourceAccess', createArray(createObject('id', variables('userReadScopeId'), 'type', 'Scope')))), if(variables('delegatedApiOn'), createArray(createObject('resourceAppId', parameters('delegatedApiAppId'), 'resourceAccess', createArray(createObject('id', if(not(variables('delegatedApiOn')), '', if(not(empty(parameters('delegatedApiScopeId'))), parameters('delegatedApiScopeId'), coalesce(first(filter(reference('delegatedApi').oauth2PermissionScopes, lambda('scope', equals(lambdaVariables('scope').value, parameters('delegatedApiScopeName'))))), fail(format('The API''s service principal in this tenant lists no delegated scope named {0}, so there is no permission to ask for: check delegatedApiScopeName, or give the scope''s id as delegatedApiScopeId.', parameters('delegatedApiScopeName')))).id)), 'type', 'Scope')))), createArray()))]"
               },
               "dependsOn": [
@@ -1934,6 +2047,22 @@
               "dependsOn": [
                 "servicePrincipal"
               ]
+            },
+            "roleGroupAssignment": {
+              "copy": {
+                "name": "roleGroupAssignment",
+                "count": "[length(variables('roleGroupAssignments'))]"
+              },
+              "import": "microsoftGraphV1",
+              "type": "Microsoft.Graph/appRoleAssignedTo@v1.0",
+              "properties": {
+                "appRoleId": "[variables('roleGroupAssignments')[copyIndex()].roleId]",
+                "principalId": "[variables('roleGroupAssignments')[copyIndex()].group]",
+                "resourceId": "[reference('servicePrincipal').id]"
+              },
+              "dependsOn": [
+                "servicePrincipal"
+              ]
             }
           },
           "outputs": {
@@ -1954,9 +2083,16 @@
             "appRoleValue": {
               "type": "string",
               "metadata": {
-                "description": "Value of the app role that gates sign-in; appears in the token roles claim for assigned users."
+                "description": "Value of the app role that signs a person in with the control plane's default role; appears in the token roles claim for users assigned it."
               },
               "value": "SqlFlow.User"
+            },
+            "productRoleValues": {
+              "type": "object",
+              "metadata": {
+                "description": "The value of each product role, by the key roleGroupObjectIds names it with, as a token's roles claim carries it."
+              },
+              "value": "[toObject(variables('productRoles'), lambda('role', lambdaVariables('role').key), lambda('role', lambdaVariables('role').value))]"
             },
             "delegatedApiConsentReminder": {
               "type": "string",
@@ -3835,16 +3971,23 @@
     "entraAssignmentReminder": {
       "type": "string",
       "metadata": {
-        "description": "Next step for Bicep-owned SSO: assignment is required, so no one can sign in until members are assigned. Set azureAdAllowedGroupObjectId to a security group to grant its members access, or assign users/groups in the enterprise application. Empty when a group was already assigned or SSO is off."
+        "description": "Next step for Bicep-owned SSO: assignment is required, so no one can sign in until members are assigned. Name security groups for the roles in azureAdRoleGroupObjectIds (or azureAdAllowedGroupObjectId), or assign users/groups in the enterprise application. Empty when a group was already assigned or SSO is off."
       },
-      "value": "[if(and(parameters('provisionEntraApp'), empty(parameters('azureAdAllowedGroupObjectId'))), 'Assign a group via azureAdAllowedGroupObjectId (or in the enterprise application) so members can sign in; assignment is required and none are assigned yet.', '')]"
+      "value": "[if(and(and(parameters('provisionEntraApp'), empty(parameters('azureAdAllowedGroupObjectId'))), equals(variables('entraRoleGroupCount'), 0)), 'Assign groups to the roles via azureAdRoleGroupObjectIds (or azureAdAllowedGroupObjectId, or in the enterprise application) so members can sign in; assignment is required and none are assigned yet.', '')]"
+    },
+    "entraAppRoles": {
+      "type": "object",
+      "metadata": {
+        "description": "The app roles a person is assigned on the registration, by product role, as a token's roles claim carries them; user signs a person in with azureAdDefaultRole. Empty when the registration is not provisioned here."
+      },
+      "value": "[if(parameters('provisionEntraApp'), union(createObject('user', reference('entraApp').outputs.appRoleValue.value), reference('entraApp').outputs.productRoleValues.value), createObject())]"
     },
     "entraForeignTenantReminder": {
       "type": "string",
       "metadata": {
-        "description": "Next step for each tenant named in azureAdAdditionalAllowedTenantIds: this template cannot grant role assignments outside its own home tenant, so an admin in that tenant must consent to the app (creates their own local enterprise application object) and then assign the SqlFlow.User role to their own users or groups on it. Empty when no additional tenant was configured or SSO is off."
+        "description": "Next step for each tenant named in azureAdAdditionalAllowedTenantIds: this template cannot grant role assignments outside its own home tenant, so an admin in that tenant must consent to the app (creates their own local enterprise application object) and then assign the app's roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users or groups on it. Empty when no additional tenant was configured or SSO is off."
       },
-      "value": "[if(and(parameters('provisionEntraApp'), not(empty(parameters('azureAdAdditionalAllowedTenantIds')))), format('For each tenant in azureAdAdditionalAllowedTenantIds: an admin there must consent to app {0}, then assign the SqlFlow.User role to their own users/groups in their own enterprise application view.', if(parameters('provisionEntraApp'), reference('entraApp').outputs.clientId.value, parameters('azureAdClientId'))), '')]"
+      "value": "[if(and(parameters('provisionEntraApp'), not(empty(parameters('azureAdAdditionalAllowedTenantIds')))), format('For each tenant in azureAdAdditionalAllowedTenantIds: an admin there must consent to app {0}, then assign its roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users/groups in their own enterprise application view.', if(parameters('provisionEntraApp'), reference('entraApp').outputs.clientId.value, parameters('azureAdClientId'))), '')]"
     },
     "controlPlaneBaseUrl": {
       "type": "string",

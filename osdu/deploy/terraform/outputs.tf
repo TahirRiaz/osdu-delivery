@@ -20,7 +20,15 @@ output "entra_redirect_uri" {
 
 output "entra_assignment_reminder" {
   description = "Next step for owned SSO: assignment is required, so no one can sign in until members are assigned."
-  value       = (var.provision_entra_app && var.azure_ad_allowed_group_object_id == "") ? "Assign a group via azure_ad_allowed_group_object_id (or in the enterprise application) so members can sign in; assignment is required and none are assigned yet." : ""
+  value = (
+    var.provision_entra_app && var.azure_ad_allowed_group_object_id == "" &&
+    length(concat(var.azure_ad_role_group_object_ids.viewer, var.azure_ad_role_group_object_ids.operator, var.azure_ad_role_group_object_ids.admin)) == 0
+  ) ? "Assign groups to the roles via azure_ad_role_group_object_ids (or azure_ad_allowed_group_object_id, or in the enterprise application) so members can sign in; assignment is required and none are assigned yet." : ""
+}
+
+output "entra_app_roles" {
+  description = "The app roles a person is assigned on the registration, by product role, as a token's roles claim carries them; user signs a person in with azure_ad_default_role. Empty when the registration is not provisioned here."
+  value       = var.provision_entra_app ? merge({ user = module.entra_app[0].app_role_value }, module.entra_app[0].product_role_values) : {}
 }
 
 output "osdu_user_rights_consent_reminder" {
@@ -29,8 +37,8 @@ output "osdu_user_rights_consent_reminder" {
 }
 
 output "entra_foreign_tenant_reminder" {
-  description = "Next step for each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to the app and assign the SqlFlow.User role to their own users or groups."
-  value       = (var.provision_entra_app && length(var.azure_ad_additional_allowed_tenant_ids) > 0) ? "For each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to app ${local.effective_entra_client}, then assign the SqlFlow.User role to their own users/groups in their own enterprise application view." : ""
+  description = "Next step for each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to the app and assign its roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users or groups."
+  value       = (var.provision_entra_app && length(var.azure_ad_additional_allowed_tenant_ids) > 0) ? "For each tenant in azure_ad_additional_allowed_tenant_ids: an admin there must consent to app ${local.effective_entra_client}, then assign its roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users/groups in their own enterprise application view." : ""
 }
 
 output "control_plane_base_url" {

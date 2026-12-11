@@ -74,7 +74,7 @@
 <text x="874.7" y="140.6" font-size="10.5" fill="#58A6FF" font-weight="bold" text-anchor="middle">view inside ›</text>
 </g>
 </a>
-<g><title>Microsoft Entra ID: Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration&#x27;s one role, SqlFlow.User, with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU.</title>
+<g><title>Microsoft Entra ID: Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration&#x27;s roles, SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin (and SqlFlow.User, with the default role), with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU.</title>
 <rect x="975.0" y="137.0" width="200.0" height="86.0" rx="12" fill="#6B7280" stroke="#8B929D" stroke-width="1.2"/>
 <rect x="987.0" y="154.0" width="26.0" height="26.0" rx="6.2" fill="#EAF2FB"/>
 <use href="#i-lucide-shield-check" xlink:href="#i-lucide-shield-check" x="991.0" y="158.0" width="18.0" height="18.0" color="#4B5563" style="color:#4B5563"/>

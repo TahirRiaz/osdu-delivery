@@ -751,6 +751,7 @@ module "entra_app" {
   unique_name             = var.entra_app_unique_name
   redirect_uri            = local.gui_url
   allowed_group_object_id = var.azure_ad_allowed_group_object_id
+  role_group_object_ids   = var.azure_ad_role_group_object_ids
   sign_in_audience        = local.entra_sign_in_audience
 
   # The platform's delegated scope, for reads of OSDU with each person's own rights (osdu_user_rights).
