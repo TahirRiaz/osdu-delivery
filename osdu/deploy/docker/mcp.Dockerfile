@@ -23,7 +23,7 @@
 #
 # Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
 # pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
-FROM rust:1.95-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS build
+FROM rust:1.100-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS build
 WORKDIR /src
 # The server compiles its documentation and the key census into the binary through repository-relative paths, so the
 # build keeps the repository's shape: SQLFlow's server and language engine with the reference pages they embed, and
