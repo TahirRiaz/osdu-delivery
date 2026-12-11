@@ -46,7 +46,7 @@
 <text x="348.0" y="182.4" font-size="11.0" fill="#E5E7EB" font-weight="normal" text-anchor="start">[Software System: GitHub]</text>
 <text x="348.0" y="203.4" font-size="12.0" fill="#E5E7EB" font-weight="normal" text-anchor="start">The estate&#x27;s documents.</text>
 </g>
-<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
+<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only, purge protection on (off in dev), a deleted secret kept 90 days, its audit events sent to Log Analytics. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
 <rect x="540.0" y="137.0" width="200.0" height="86.0" rx="12" fill="#161B22" stroke="#484F58" stroke-width="1.2"/>
 <rect x="552.0" y="154.0" width="26.0" height="26.0" rx="6.2" fill="#DCE3EB"/>
 <use href="#i-azure-key-vault" xlink:href="#i-azure-key-vault" x="556.0" y="158.0" width="18.0" height="18.0" color="#334155" style="color:#334155"/>

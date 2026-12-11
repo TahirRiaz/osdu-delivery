@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "17436450907338063074"
+      "templateHash": "1645307508910276063"
     }
   },
   "definitions": {
@@ -396,6 +396,13 @@
           "nullable": true,
           "metadata": {
             "description": "The name a flow spells its location by in ${env:NAME}. Default LANDING_URL."
+          }
+        },
+        "softDeleteRetentionDays": {
+          "type": "int",
+          "nullable": true,
+          "metadata": {
+            "description": "How many days an account created here keeps a deleted file or container: 1 to 365. Default 7."
           }
         }
       },
@@ -1201,7 +1208,16 @@
       "type": "string",
       "defaultValue": "osdu-delivery-logs",
       "metadata": {
-        "description": "Name of the Log Analytics workspace receiving container logs."
+        "description": "Name of the Log Analytics workspace receiving the apps' logs and the estate's audit logs: the vault's, the landing storage's, the SQL server's audit and the AI Foundry account's."
+      }
+    },
+    "logAnalyticsRetentionInDays": {
+      "type": "int",
+      "defaultValue": 30,
+      "minValue": 30,
+      "maxValue": 730,
+      "metadata": {
+        "description": "How many days the Log Analytics workspace keeps what it receives, the SQL audit and the vault's audit events among it: 30 (the default) to 730. Set it to the audit retention the estate's owner must meet; a longer retention costs more per GB kept."
       }
     },
     "keyVaultName": {
@@ -1211,6 +1227,22 @@
       "maxLength": 24,
       "metadata": {
         "description": "Key Vault name (globally unique, 3-24 alphanumerics and hyphens). Defaults to one derived from the resource group."
+      }
+    },
+    "keyVaultPurgeProtectionEnabled": {
+      "type": "bool",
+      "defaultValue": true,
+      "metadata": {
+        "description": "Turn on the vault's purge protection (the default): a deleted vault or secret is kept for keyVaultSoftDeleteRetentionDays and nobody can purge it before then, not even an owner. Once on, Azure never lets it be turned off again, and a vault deleted with it on keeps its name taken until its retention ends. Off only where an estate is torn down and created again under the same names, as a dev environment is."
+      }
+    },
+    "keyVaultSoftDeleteRetentionDays": {
+      "type": "int",
+      "defaultValue": 90,
+      "minValue": 7,
+      "maxValue": 90,
+      "metadata": {
+        "description": "How many days a deleted vault or secret is kept before it is gone for good: 7 to 90 (the default). Azure takes it when the vault is created and never changes it after, so an estate's vault keeps the value it was created with."
       }
     },
     "sqlServerName": {
@@ -1290,7 +1322,7 @@
     "environmentsUnreachable": "[map(filter(variables('environmentLinks'), lambda('l', not(__bicep.isGuiAddress(lambdaVariables('l').url)))), lambda('l', lambdaVariables('l').name))]",
     "environmentsOverDescribed": "[map(filter(variables('environmentLinks'), lambda('l', or(or(greater(length(coalesce(tryGet(lambdaVariables('l'), 'description'), '')), 400), contains(coalesce(tryGet(lambdaVariables('l'), 'description'), ''), '\n')), contains(coalesce(tryGet(lambdaVariables('l'), 'description'), ''), '\r')))), lambda('l', lambdaVariables('l').name))]",
     "environmentsChecked": "[if(equals(parameters('environments'), null()), null(), if(not(empty(variables('environmentsMisnamed'))), fail(format('An environment is named with letters, digits, underscore, hyphen and dot, starting with a letter or digit, at most 64 characters. Not so: {0}.', join(variables('environmentsMisnamed'), ', '))), if(greater(length(variables('environmentLinks')), 20), fail('environments.links lists at most 20 environments.'), if(not(empty(variables('environmentsListedTwice'))), fail(format('environments.links lists each environment once, ignoring case. Listed again: {0}.', join(variables('environmentsListedTwice'), ', '))), if(and(not(empty(variables('environmentLinks'))), not(contains(map(variables('environmentNames'), lambda('n', toLower(lambdaVariables('n')))), toLower(parameters('environments').current)))), fail(format('environments.current names this deployment''s environment, one of those environments.links lists ({0}).', join(variables('environmentNames'), ', '))), if(not(empty(variables('environmentsUnreachable'))), fail(format('An environment''s url is the http or https address of its GUI, at most 2000 characters, with no user name, password, query or fragment. Not so: {0}.', join(variables('environmentsUnreachable'), ', '))), if(not(empty(variables('environmentsOverDescribed'))), fail(format('An environment''s description is one line of at most 400 characters. Not so: {0}.', join(variables('environmentsOverDescribed'), ', '))), parameters('environments'))))))))]",
-    "landingStorageChecked": "[if(equals(parameters('landingStorage'), null()), null(), if(not(__bicep.isContainerName(coalesce(tryGet(parameters('landingStorage'), 'container'), 'landing'))), fail('landingStorage.container is a container name: 3 to 63 lowercase letters, digits and hyphens.'), if(not(__bicep.isEnvironmentName(coalesce(tryGet(parameters('landingStorage'), 'referenceName'), 'LANDING_URL'))), fail('landingStorage.referenceName is named as a flow spells it in ${env:NAME}: a letter or underscore, then letters, digits and underscores, at most 64 characters.'), if(and(not(empty(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''))), if(equals(length(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/')), 9), not(__bicep.isStorageAccountPath(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/'))), true())), fail('landingStorage.existingAccountId is a storage account''s resource id: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<name>.'), parameters('landingStorage')))))]",
+    "landingStorageChecked": "[if(equals(parameters('landingStorage'), null()), null(), if(not(__bicep.isContainerName(coalesce(tryGet(parameters('landingStorage'), 'container'), 'landing'))), fail('landingStorage.container is a container name: 3 to 63 lowercase letters, digits and hyphens.'), if(not(__bicep.isEnvironmentName(coalesce(tryGet(parameters('landingStorage'), 'referenceName'), 'LANDING_URL'))), fail('landingStorage.referenceName is named as a flow spells it in ${env:NAME}: a letter or underscore, then letters, digits and underscores, at most 64 characters.'), if(and(not(empty(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''))), if(equals(length(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/')), 9), not(__bicep.isStorageAccountPath(split(coalesce(tryGet(parameters('landingStorage'), 'existingAccountId'), ''), '/'))), true())), fail('landingStorage.existingAccountId is a storage account''s resource id: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<name>.'), if(or(less(coalesce(tryGet(parameters('landingStorage'), 'softDeleteRetentionDays'), 7), 1), greater(coalesce(tryGet(parameters('landingStorage'), 'softDeleteRetentionDays'), 7), 365)), fail('landingStorage.softDeleteRetentionDays is a whole number of days from 1 to 365.'), parameters('landingStorage'))))))]",
     "userRightsEnabled": "[coalesce(tryGet(parameters('osduUserRights'), 'enabled'), false())]",
     "userRightsPermission": "[coalesce(tryGet(parameters('osduUserRights'), 'delegatedPermission'), false())]",
     "userRightsConsent": "[coalesce(tryGet(parameters('osduUserRights'), 'grantAdminConsent'), false())]",
@@ -1352,6 +1384,22 @@
     "landingSubscriptionId": "[if(variables('landingAdopted'), split(variables('landingAdoptedId'), '/')[2], subscription().subscriptionId)]",
     "landingResourceGroupName": "[if(variables('landingAdopted'), split(variables('landingAdoptedId'), '/')[4], resourceGroup().name)]",
     "landingUrl": "[if(variables('landingEnabled'), format('abfss://{0}@{1}.dfs.{2}', variables('landingContainer'), variables('landingAccountName'), environment().suffixes.storage), '')]",
+    "diagnosticSettingName": "osdu-delivery-audit",
+    "sqlAuditActionGroups": [
+      "SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP",
+      "FAILED_DATABASE_AUTHENTICATION_GROUP",
+      "SCHEMA_OBJECT_ACCESS_GROUP",
+      "SCHEMA_OBJECT_CHANGE_GROUP",
+      "DATABASE_OBJECT_CHANGE_GROUP",
+      "DATABASE_PERMISSION_CHANGE_GROUP",
+      "DATABASE_OBJECT_PERMISSION_CHANGE_GROUP",
+      "SCHEMA_OBJECT_PERMISSION_CHANGE_GROUP",
+      "DATABASE_ROLE_MEMBER_CHANGE_GROUP",
+      "DATABASE_PRINCIPAL_CHANGE_GROUP",
+      "DATABASE_PRINCIPAL_IMPERSONATION_GROUP",
+      "DATABASE_OBJECT_OWNERSHIP_CHANGE_GROUP",
+      "SCHEMA_OBJECT_OWNERSHIP_CHANGE_GROUP"
+    ],
     "imagesFromTag": "[or(or(or(empty(parameters('controlPlaneImage')), empty(parameters('workerImage'))), empty(parameters('guiImage'))), and(variables('mcpOn'), empty(parameters('mcpImage'))))]",
     "entraSignInAudience": "[if(empty(parameters('azureAdAdditionalAllowedTenantIds')), 'AzureADMyOrg', 'AzureADMultipleOrgs')]",
     "propertySettings": "[union(createObject('Osdu__Properties__SQLFLOW_CATALOG_DB', __bicep.vaultReference(parameters('keyVaultName'), variables('catalogConnectionSecretName'))), toObject(variables('sqlConnectionList'), lambda('c', format('Osdu__Properties__{0}', lambdaVariables('c').name)), lambda('c', __bicep.vaultReference(parameters('keyVaultName'), lambdaVariables('c').secretName))), if(variables('landingEnabled'), createObject(format('Osdu__Properties__{0}', variables('landingReferenceName')), variables('landingUrl')), createObject()), toObject(items(variables('propertiesChecked')), lambda('property', format('Osdu__Properties__{0}', lambdaVariables('property').key)), lambda('property', lambdaVariables('property').value)))]",
@@ -1377,7 +1425,7 @@
         "sku": {
           "name": "PerGB2018"
         },
-        "retentionInDays": 30
+        "retentionInDays": "[parameters('logAnalyticsRetentionInDays')]"
       }
     },
     "managedEnvironment": {
@@ -1418,7 +1466,10 @@
           "family": "A",
           "name": "standard"
         },
-        "enableRbacAuthorization": true
+        "enableRbacAuthorization": true,
+        "enableSoftDelete": true,
+        "softDeleteRetentionInDays": "[parameters('keyVaultSoftDeleteRetentionDays')]",
+        "enablePurgeProtection": "[if(parameters('keyVaultPurgeProtectionEnabled'), true(), null())]"
       }
     },
     "setupIdentity": {
@@ -1654,6 +1705,16 @@
       "type": "Microsoft.Storage/storageAccounts/blobServices",
       "apiVersion": "2023-05-01",
       "name": "[format('{0}/{1}', variables('landingAccountName'), 'default')]",
+      "properties": {
+        "deleteRetentionPolicy": {
+          "enabled": true,
+          "days": "[coalesce(tryGet(variables('landingStorageChecked'), 'softDeleteRetentionDays'), 7)]"
+        },
+        "containerDeleteRetentionPolicy": {
+          "enabled": true,
+          "days": "[coalesce(tryGet(variables('landingStorageChecked'), 'softDeleteRetentionDays'), 7)]"
+        }
+      },
       "dependsOn": [
         "landingAccount"
       ]
@@ -1670,12 +1731,127 @@
         "landingBlobService"
       ]
     },
+    "keyVaultDiagnostics": {
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName'))]",
+      "name": "[variables('diagnosticSettingName')]",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsName'))]",
+        "logs": [
+          {
+            "category": "AuditEvent",
+            "enabled": true
+          }
+        ]
+      },
+      "dependsOn": [
+        "keyVault",
+        "logAnalytics"
+      ]
+    },
+    "landingDiagnostics": {
+      "condition": "[variables('landingCreated')]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts/blobServices', variables('landingAccountName'), 'default')]",
+      "name": "[variables('diagnosticSettingName')]",
+      "properties": {
+        "copy": [
+          {
+            "name": "logs",
+            "count": "[length(createArray('StorageRead', 'StorageWrite', 'StorageDelete'))]",
+            "input": {
+              "category": "[createArray('StorageRead', 'StorageWrite', 'StorageDelete')[copyIndex('logs')]]",
+              "enabled": true
+            }
+          }
+        ],
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsName'))]"
+      },
+      "dependsOn": [
+        "landingBlobService",
+        "logAnalytics"
+      ]
+    },
+    "sqlMasterDatabase": {
+      "condition": "[variables('createSql')]",
+      "existing": true,
+      "type": "Microsoft.Sql/servers/databases",
+      "apiVersion": "2023-08-01-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerName'), 'master')]",
+      "dependsOn": [
+        "sqlServer"
+      ]
+    },
+    "sqlAuditDiagnostics": {
+      "condition": "[variables('createSql')]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.Sql/servers/databases', parameters('sqlServerName'), 'master')]",
+      "name": "[variables('diagnosticSettingName')]",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsName'))]",
+        "logs": [
+          {
+            "category": "SQLSecurityAuditEvents",
+            "enabled": true
+          }
+        ]
+      },
+      "dependsOn": [
+        "logAnalytics",
+        "sqlServer"
+      ]
+    },
+    "sqlAuditing": {
+      "condition": "[variables('createSql')]",
+      "type": "Microsoft.Sql/servers/auditingSettings",
+      "apiVersion": "2023-08-01-preview",
+      "name": "[format('{0}/{1}', parameters('sqlServerName'), 'default')]",
+      "properties": {
+        "state": "Enabled",
+        "isAzureMonitorTargetEnabled": true,
+        "auditActionsAndGroups": "[variables('sqlAuditActionGroups')]"
+      },
+      "dependsOn": [
+        "sqlAuditDiagnostics",
+        "sqlServer"
+      ]
+    },
     "registry": {
       "condition": "[not(empty(parameters('acrName')))]",
       "existing": true,
       "type": "Microsoft.ContainerRegistry/registries",
       "apiVersion": "2023-07-01",
       "name": "[parameters('acrName')]"
+    },
+    "aiFoundryAccount": {
+      "condition": "[variables('aiFoundryEnabled')]",
+      "existing": true,
+      "type": "Microsoft.CognitiveServices/accounts",
+      "apiVersion": "2025-06-01",
+      "name": "[parameters('aiFoundryName')]"
+    },
+    "aiFoundryDiagnostics": {
+      "condition": "[variables('aiFoundryEnabled')]",
+      "type": "Microsoft.Insights/diagnosticSettings",
+      "apiVersion": "2021-05-01-preview",
+      "scope": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('aiFoundryName'))]",
+      "name": "[variables('diagnosticSettingName')]",
+      "properties": {
+        "workspaceId": "[resourceId('Microsoft.OperationalInsights/workspaces', parameters('logAnalyticsName'))]",
+        "logs": [
+          {
+            "categoryGroup": "allLogs",
+            "enabled": true
+          }
+        ]
+      },
+      "dependsOn": [
+        "aiFoundry",
+        "logAnalytics"
+      ]
     },
     "landingAccess": {
       "condition": "[variables('landingEnabled')]",

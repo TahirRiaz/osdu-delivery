@@ -445,14 +445,15 @@ elements:
     icon: azure:key-vault
     description: "Every secret a ${keyvault:...} reference names."
     brief: Secrets by reference.
-    detail: "osdu-kv-<suffix>, RBAC only. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin's password and the node token when missing; a person puts in each partition's client secret and the GitHub App's key."
+    detail: "osdu-kv-<suffix>, RBAC only, purge protection on (off in dev), a deleted secret kept 90 days, its audit events sent to Log Analytics. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin's password and the node token when missing; a person puts in each partition's client secret and the GitHub App's key."
     ref: osdu/deploy/README.md
   logs:
     kind: infra
     name: Log Analytics
     tech: osdu-delivery-logs
     icon: azure:log-analytics
-    description: "The apps' logs, kept 30 days."
+    description: "Logs and audit logs, kept 30 days."
+    detail: "osdu-delivery-logs: the apps' logs, and the audit logs of the vault (AuditEvent), the landing account (reads, writes and deletes), the SQL server (its audit: sign-ins, every use of a table's permission, every change to objects and permissions) and the AI Foundry account, kept log_analytics_retention_in_days (30 by default). No app identity has a right on it."
     ref: osdu/deploy/README.md
   identities:
     kind: infra
@@ -1009,7 +1010,9 @@ views:
       nginx serving the single-page app, 1 to 3 replicas on 200 concurrent requests. `osdu-delivery-mcp`: optional
       (`mcp_enabled`), exactly one replica, since MCP sessions live in its memory. The GUI is its own origin; the control
       plane allows it by CORS. A node reaches the control plane at its external address. The control plane reads the vault
-      too (Key Vault Secrets User), and every app writes its logs to Log Analytics through the environment.
+      too (Key Vault Secrets User), and every app writes its logs to Log Analytics through the environment. The vault, the
+      landing account, the SQL server's audit and the AI Foundry account send their audit logs there too, under the
+      diagnostic setting `osdu-delivery-audit`; no app identity has a right on the workspace.
 
       **Who may reach what.** The grants the Terraform and its setup script give:
 

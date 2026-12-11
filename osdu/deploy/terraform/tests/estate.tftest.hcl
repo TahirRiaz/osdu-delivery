@@ -1439,3 +1439,140 @@ run "a_role_group_named_by_its_display_name_is_refused" {
 
   expect_failures = [var.azure_ad_role_group_object_ids]
 }
+
+run "the_estate_sends_its_audit_logs_to_the_workspace" {
+  command = apply
+
+  variables {
+    landing_storage       = {}
+    ai_foundry_name       = "osdu-foundry-test"
+    ai_foundry_model_name = "gpt-5.1"
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.key_vault.target_resource_id == azurerm_key_vault.this.id &&
+      azurerm_monitor_diagnostic_setting.key_vault.log_analytics_workspace_id == azurerm_log_analytics_workspace.this.id &&
+      [for l in azurerm_monitor_diagnostic_setting.key_vault.enabled_log : l.category] == ["AuditEvent"]
+    )
+    error_message = "The vault's audit events reach the workspace."
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.landing[0].target_resource_id == "${azurerm_storage_account.landing[0].id}/blobServices/default" &&
+      toset([for l in azurerm_monitor_diagnostic_setting.landing[0].enabled_log : l.category]) == toset(["StorageRead", "StorageWrite", "StorageDelete"])
+    )
+    error_message = "The landing account's reads, writes and deletes reach the workspace."
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.ai_foundry[0].target_resource_id == module.ai_foundry[0].account_id &&
+      [for l in azurerm_monitor_diagnostic_setting.ai_foundry[0].enabled_log : l.category_group] == ["allLogs"]
+    )
+    error_message = "The AI Foundry account's logs reach the workspace."
+  }
+
+  assert {
+    condition = (
+      azurerm_monitor_diagnostic_setting.sql_audit[0].target_resource_id == "${azurerm_mssql_server.this[0].id}/databases/master" &&
+      [for l in azurerm_monitor_diagnostic_setting.sql_audit[0].enabled_log : l.category] == ["SQLSecurityAuditEvents"] &&
+      azurerm_mssql_server_extended_auditing_policy.this[0].log_monitoring_enabled &&
+      azurerm_mssql_server_extended_auditing_policy.this[0].enabled
+    )
+    error_message = "The SQL server audits to the workspace, through its master database's diagnostic setting."
+  }
+
+  assert {
+    condition = alltrue([for group in [
+      "SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP",
+      "FAILED_DATABASE_AUTHENTICATION_GROUP",
+      "SCHEMA_OBJECT_ACCESS_GROUP",
+      "SCHEMA_OBJECT_CHANGE_GROUP",
+      "DATABASE_OBJECT_CHANGE_GROUP",
+      "DATABASE_PERMISSION_CHANGE_GROUP",
+      "SCHEMA_OBJECT_PERMISSION_CHANGE_GROUP",
+      "DATABASE_ROLE_MEMBER_CHANGE_GROUP",
+    ] : contains(azurerm_mssql_server_extended_auditing_policy.this[0].audit_actions_and_groups, group)])
+    error_message = "The audit records sign-ins, every use of a table's permission (each UPDATE and DELETE on the ledger), and every change to objects and permissions."
+  }
+
+  assert {
+    condition = (
+      azurerm_key_vault.this.purge_protection_enabled &&
+      azurerm_key_vault.this.soft_delete_retention_days == 90 &&
+      azurerm_log_analytics_workspace.this.retention_in_days == 30
+    )
+    error_message = "By default the vault has purge protection on and keeps a deleted secret 90 days, and the workspace keeps its logs 30 days."
+  }
+
+  assert {
+    condition = (
+      azurerm_storage_account.landing[0].blob_properties[0].delete_retention_policy[0].days == 7 &&
+      azurerm_storage_account.landing[0].blob_properties[0].container_delete_retention_policy[0].days == 7 &&
+      azurerm_storage_account.landing[0].blob_properties[0].versioning_enabled != true
+    )
+    error_message = "A deleted landing file or container is kept 7 days; versioning stays off, since a hierarchical namespace does not take it."
+  }
+}
+
+run "an_existing_server_and_an_adopted_account_are_their_owners_to_audit" {
+  command = apply
+
+  variables {
+    existing_sql_server = "osdu-mi.abc123.database.windows.net"
+    landing_storage = {
+      existing_account_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-shared/providers/Microsoft.Storage/storageAccounts/osdusharedfiles"
+    }
+  }
+
+  assert {
+    condition = (
+      length(azurerm_monitor_diagnostic_setting.sql_audit) == 0 && length(azurerm_mssql_server_extended_auditing_policy.this) == 0 &&
+      length(azurerm_monitor_diagnostic_setting.landing) == 0 && length(azurerm_monitor_diagnostic_setting.ai_foundry) == 0
+    )
+    error_message = "Only what this configuration creates is audited here."
+  }
+}
+
+run "retention_and_purge_protection_follow_their_variables" {
+  command = apply
+
+  variables {
+    log_analytics_retention_in_days      = 365
+    key_vault_purge_protection_enabled   = false
+    key_vault_soft_delete_retention_days = 7
+    landing_storage                      = { soft_delete_retention_days = 30 }
+  }
+
+  assert {
+    condition = (
+      azurerm_log_analytics_workspace.this.retention_in_days == 365 &&
+      !azurerm_key_vault.this.purge_protection_enabled &&
+      azurerm_key_vault.this.soft_delete_retention_days == 7 &&
+      azurerm_storage_account.landing[0].blob_properties[0].delete_retention_policy[0].days == 30
+    )
+    error_message = "The workspace, the vault and the landing account keep what their variables say."
+  }
+}
+
+run "a_log_retention_under_thirty_days_is_refused" {
+  command = plan
+
+  variables {
+    log_analytics_retention_in_days = 14
+  }
+
+  expect_failures = [var.log_analytics_retention_in_days]
+}
+
+run "a_vault_retention_azure_refuses_is_refused" {
+  command = plan
+
+  variables {
+    key_vault_soft_delete_retention_days = 120
+  }
+
+  expect_failures = [var.key_vault_soft_delete_retention_days]
+}

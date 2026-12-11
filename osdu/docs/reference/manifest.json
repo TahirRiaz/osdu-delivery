@@ -8479,6 +8479,37 @@
       ]
     },
     {
+      "id": "delivery-guide-estate-security",
+      "corpus": "reference",
+      "path": "guides/estate-security.md",
+      "title": "Securing an Azure estate: its audit logs, its vault and its landing storage",
+      "type": "guide",
+      "summary": "What an Azure estate records and keeps: audit logs in Log Analytics, the SQL audit guarding the ledger, purge protection and soft delete.",
+      "keywords": [
+        "security",
+        "audit",
+        "sql auditing",
+        "ledger tampering",
+        "diagnostic settings",
+        "log analytics retention",
+        "key vault purge protection",
+        "soft delete",
+        "landing storage"
+      ],
+      "related": [
+        "delivery-guide-deployment",
+        "delivery-c4-deployment-azure",
+        "delivery-concept-ledger",
+        "delivery-concept-authentication-and-identity",
+        "delivery-guide-radix-setup"
+      ],
+      "sourceRefs": [
+        "osdu/deploy/terraform/main.tf",
+        "osdu/deploy/terraform/variables.tf",
+        "osdu/deploy/bicep/main.bicep"
+      ]
+    },
+    {
       "id": "delivery-guide-finding-orphans",
       "corpus": "reference",
       "path": "guides/finding-orphans.md",

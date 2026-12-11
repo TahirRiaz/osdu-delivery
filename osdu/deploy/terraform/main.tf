@@ -63,12 +63,14 @@ locals {
   vault_reference = { for name in [local.catalog_connection_secret_name, local.node_token_secret_name] : name => "$${keyvault:${local.key_vault_name}/${name}}" }
 }
 
+# The apps' logs, and the audit logs of the resources this configuration creates (diagnostic logs, below): kept for
+# log_analytics_retention_in_days, where no app identity has any right, so what they record stays out of the apps' reach.
 resource "azurerm_log_analytics_workspace" "this" {
   name                = var.log_analytics_name
   location            = local.location
   resource_group_name = data.azurerm_resource_group.this.name
   sku                 = "PerGB2018"
-  retention_in_days   = 30
+  retention_in_days   = var.log_analytics_retention_in_days
   tags                = var.tags
 }
 
@@ -88,6 +90,8 @@ resource "azurerm_container_app_environment" "this" {
   }
 }
 
+# Soft delete is always on in Azure; purge protection keeps a deleted secret (or the vault) recoverable for the whole
+# retention, whoever deleted it. Purge protection, once on, cannot be turned off; the retention is fixed at creation.
 resource "azurerm_key_vault" "this" {
   name                       = local.key_vault_name
   location                   = local.location
@@ -95,6 +99,8 @@ resource "azurerm_key_vault" "this" {
   tenant_id                  = data.azurerm_client_config.current.tenant_id
   sku_name                   = "standard"
   rbac_authorization_enabled = true
+  purge_protection_enabled   = var.key_vault_purge_protection_enabled
+  soft_delete_retention_days = var.key_vault_soft_delete_retention_days
   tags                       = var.tags
 }
 
@@ -560,6 +566,19 @@ resource "azurerm_storage_account" "landing" {
   allow_nested_items_to_be_public = false
   default_to_oauth_authentication = true
   tags                            = var.tags
+
+  # A file or a container deleted by a flow or a person is kept, and can be undeleted, for the retention. Blob
+  # versioning would keep every overwritten version too, but Azure does not offer it on an account with a hierarchical
+  # namespace, which this one needs for its dfs endpoint; soft delete is what such an account has.
+  blob_properties {
+    delete_retention_policy {
+      days = var.landing_storage.soft_delete_retention_days
+    }
+
+    container_delete_retention_policy {
+      days = var.landing_storage.soft_delete_retention_days
+    }
+  }
 }
 
 resource "azurerm_storage_container" "landing" {
@@ -586,6 +605,102 @@ resource "azurerm_role_assignment" "landing_control_plane" {
   role_definition_name = "Storage Blob Data Reader"
   principal_id         = module.control_plane.identity_principal_id
   principal_type       = "ServicePrincipal"
+}
+
+# ------------------------------------------------------------------------------------------------ diagnostic logs ---
+
+# The resources this configuration creates send their audit logs to the estate's Log Analytics workspace, where no app
+# identity has any right: who read, wrote or deleted a secret (the vault's AuditEvent), a landing file (the blob service's
+# reads, writes and deletes, over its blob and dfs endpoints alike), what the AI Foundry account was asked (its audit and
+# request logs), and every change to the databases (the SQL server's audit, below). An adopted landing account and an
+# existing SQL server are their owners' to log.
+locals {
+  diagnostic_setting_name = "osdu-delivery-audit"
+
+  # The SQL server's audit, for every database on it: sign-ins that succeeded and failed, every use of a table's
+  # permission (SCHEMA_OBJECT_ACCESS_GROUP: each SELECT, INSERT, UPDATE, DELETE and EXECUTE, so every UPDATE or DELETE on
+  # the ledger in the osdu schema, whichever identity runs it), every change to a schema object or the database's objects,
+  # and every change to permissions, role membership, principals and ownership. Written by the server to the workspace,
+  # out of reach of the apps' identities: a db_owner can neither read the audit nor turn it off, since server auditing is
+  # set through Azure Resource Manager alone. This is the estate's control against tampering with the ledger; a DENY was
+  # not an option, since the nodes update and delete ledger rows and hold ALTER on the schema.
+  sql_audit_action_groups = [
+    "SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP",
+    "FAILED_DATABASE_AUTHENTICATION_GROUP",
+    "SCHEMA_OBJECT_ACCESS_GROUP",
+    "SCHEMA_OBJECT_CHANGE_GROUP",
+    "DATABASE_OBJECT_CHANGE_GROUP",
+    "DATABASE_PERMISSION_CHANGE_GROUP",
+    "DATABASE_OBJECT_PERMISSION_CHANGE_GROUP",
+    "SCHEMA_OBJECT_PERMISSION_CHANGE_GROUP",
+    "DATABASE_ROLE_MEMBER_CHANGE_GROUP",
+    "DATABASE_PRINCIPAL_CHANGE_GROUP",
+    "DATABASE_PRINCIPAL_IMPERSONATION_GROUP",
+    "DATABASE_OBJECT_OWNERSHIP_CHANGE_GROUP",
+    "SCHEMA_OBJECT_OWNERSHIP_CHANGE_GROUP",
+  ]
+}
+
+resource "azurerm_monitor_diagnostic_setting" "key_vault" {
+  name                       = local.diagnostic_setting_name
+  target_resource_id         = azurerm_key_vault.this.id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
+
+  enabled_log {
+    category = "AuditEvent"
+  }
+}
+
+resource "azurerm_monitor_diagnostic_setting" "landing" {
+  count = local.landing_created ? 1 : 0
+
+  name                       = local.diagnostic_setting_name
+  target_resource_id         = "${azurerm_storage_account.landing[0].id}/blobServices/default"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
+
+  dynamic "enabled_log" {
+    for_each = ["StorageRead", "StorageWrite", "StorageDelete"]
+    content {
+      category = enabled_log.value
+    }
+  }
+}
+
+resource "azurerm_monitor_diagnostic_setting" "ai_foundry" {
+  count = local.ai_foundry_enabled ? 1 : 0
+
+  name                       = local.diagnostic_setting_name
+  target_resource_id         = module.ai_foundry[0].account_id
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
+
+  enabled_log {
+    category_group = "allLogs"
+  }
+}
+
+# Server auditing reaches Log Analytics through the master database's diagnostic setting, which must exist before the
+# policy that turns the Azure Monitor target on.
+resource "azurerm_monitor_diagnostic_setting" "sql_audit" {
+  count = local.create_sql ? 1 : 0
+
+  name                       = local.diagnostic_setting_name
+  target_resource_id         = "${azurerm_mssql_server.this[0].id}/databases/master"
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.this.id
+
+  enabled_log {
+    category = "SQLSecurityAuditEvents"
+  }
+}
+
+resource "azurerm_mssql_server_extended_auditing_policy" "this" {
+  count = local.create_sql ? 1 : 0
+
+  server_id                = azurerm_mssql_server.this[0].id
+  enabled                  = true
+  log_monitoring_enabled   = true
+  audit_actions_and_groups = local.sql_audit_action_groups
+
+  depends_on = [azurerm_monitor_diagnostic_setting.sql_audit]
 }
 
 # --------------------------------------------------------------------------------------------------------- apps ---

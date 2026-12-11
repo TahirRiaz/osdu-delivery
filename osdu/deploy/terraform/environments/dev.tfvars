@@ -17,6 +17,9 @@ tags = {
   environment = "dev"
   product     = "osdu-delivery"
 }
+# Dev is torn down and created again under the same names, which a vault with purge protection on would block for its
+# whole retention: the other environments keep the default, on.
+key_vault_purge_protection_enabled = false
 
 # Sign-in: the registration Terraform creates for this environment, and the group whose members may sign in.
 entra_app_display_name           = "OSDU Delivery (dev)"
