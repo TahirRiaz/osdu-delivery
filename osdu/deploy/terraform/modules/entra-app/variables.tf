@@ -21,6 +21,22 @@ variable "allowed_group_object_id" {
   default     = ""
 }
 
+variable "role_group_object_ids" {
+  description = "Object ids of the Entra security groups assigned each product role, by role: viewer (SqlFlow.Viewer), operator (SqlFlow.Operator) and admin (SqlFlow.Admin). A member of a group signs in with its role in the token's roles claim; a person in several groups holds each of their roles. Only reaches groups in THIS app's home tenant."
+  type = object({
+    viewer   = optional(list(string), [])
+    operator = optional(list(string), [])
+    admin    = optional(list(string), [])
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for id in concat(var.role_group_object_ids.viewer, var.role_group_object_ids.operator, var.role_group_object_ids.admin) : can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", id))])
+    error_message = "Each group in role_group_object_ids is named by its object id, a GUID."
+  }
+}
+
 variable "sign_in_audience" {
   description = "AzureADMyOrg (default) restricts sign-in to this app's home tenant. AzureADMultipleOrgs also allows any tenant that has consented; the control plane's AllowedTenantIds is the actual gate on which of those are trusted."
   type        = string

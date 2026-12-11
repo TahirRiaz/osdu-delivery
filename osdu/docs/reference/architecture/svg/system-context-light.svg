@@ -100,15 +100,15 @@
 <text x="1420.0" y="591.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">the domain data management services</text>
 <text x="1420.0" y="607.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">(DDMS) that hold records and bulk data.</text>
 </g>
-<g><title>Microsoft Entra ID: Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration&#x27;s one role, SqlFlow.User, with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU.</title>
+<g><title>Microsoft Entra ID: Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration&#x27;s roles, SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin (and SqlFlow.User, with the default role), with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU.</title>
 <rect x="410.0" y="685.0" width="300.0" height="150.0" rx="12" fill="#6B7280" stroke="#5B626E" stroke-width="1.2"/>
 <rect x="543.0" y="693.0" width="34.0" height="34.0" rx="8.1" fill="#FFFFFF"/>
 <use href="#i-lucide-shield-check" xlink:href="#i-lucide-shield-check" x="548.0" y="698.0" width="24.0" height="24.0" color="#4B5563" style="color:#4B5563"/>
 <text x="560.0" y="753.1" font-size="17.0" fill="#FFFFFF" font-weight="bold" text-anchor="middle">Microsoft Entra ID</text>
 <text x="560.0" y="769.4" font-size="12.0" fill="#E5E7EB" font-weight="normal" text-anchor="middle">[Software System]</text>
-<text x="560.0" y="790.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">Signs people in through the app role</text>
-<text x="560.0" y="806.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">SqlFlow.User, and issues the tokens the services</text>
-<text x="560.0" y="822.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">reach Azure and OSDU with.</text>
+<text x="560.0" y="790.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">Signs people in through the app&#x27;s roles, which</text>
+<text x="560.0" y="806.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">give them their product role, and issues the</text>
+<text x="560.0" y="822.9" font-size="12.5" fill="#E5E7EB" font-weight="normal" text-anchor="middle">tokens the services use.</text>
 </g>
 <g><title>AI model provider: The chat model behind the GUI assistant and Explain: a Foundry deployment (gpt-5.1 in the shipped environments), or OpenAI or Anthropic by setting, plus an optional transcription deployment for voice. Off on a fresh deployment; no flow, mapping, render or delivery ever calls a model.</title>
 <rect x="895.0" y="685.0" width="330.0" height="150.0" rx="12" fill="#6B7280" stroke="#5B626E" stroke-width="1.2"/>

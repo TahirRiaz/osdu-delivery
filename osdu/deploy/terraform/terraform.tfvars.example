@@ -68,7 +68,13 @@ ai_foundry_name       = "<globally unique account name>"
 ai_foundry_model_name = "<model that serves the Responses API, e.g. gpt-5.1>"
 ai_context_enabled    = false
 
-# Who may sign in: members of this group (assignment is required).
+# Who may sign in, and with which role (assignment is required): the groups assigned each product role, SqlFlow.Viewer,
+# SqlFlow.Operator and SqlFlow.Admin, and a group whose members sign in with azure_ad_default_role (SqlFlow.User).
+azure_ad_role_group_object_ids = {
+  viewer   = ["<object id of the group that reads>"]
+  operator = ["<object id of the group that operates>"]
+  admin    = ["<object id of the group that administers>"]
+}
 azure_ad_allowed_group_object_id = "<security group object id>"
 
 # Reads of OSDU with each person's own rights (osdu/docs/reference/concepts/user-rights.md): list ADME's scope on the

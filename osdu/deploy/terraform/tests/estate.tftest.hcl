@@ -1407,3 +1407,35 @@ run "consent_without_the_permission_it_consents_to_is_refused" {
 
   expect_failures = [var.osdu_user_rights]
 }
+
+run "the_product_roles_are_assigned_to_the_groups_named_for_them" {
+  command = apply
+
+  variables {
+    azure_ad_role_group_object_ids = {
+      viewer   = ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]
+      operator = ["cccccccc-cccc-cccc-cccc-cccccccccccc"]
+      admin    = ["dddddddd-dddd-dddd-dddd-dddddddddddd"]
+    }
+  }
+
+  assert {
+    condition     = keys(module.entra_app[0].product_role_values) == ["admin", "operator", "viewer"] && length(output.entra_app_roles) == 4 && output.entra_app_roles.user == "SqlFlow.User"
+    error_message = "The registration carries the sign-in role and the three product roles, and the deployment reports them."
+  }
+
+  assert {
+    condition     = output.entra_assignment_reminder == ""
+    error_message = "Groups named for the product roles let people sign in, so nothing is left to assign."
+  }
+}
+
+run "a_role_group_named_by_its_display_name_is_refused" {
+  command = plan
+
+  variables {
+    azure_ad_role_group_object_ids = { admin = ["OSDU Delivery administrators"] }
+  }
+
+  expect_failures = [var.azure_ad_role_group_object_ids]
+}

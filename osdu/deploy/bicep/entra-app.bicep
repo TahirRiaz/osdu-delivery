@@ -1,25 +1,29 @@
 // Provisions the Microsoft Entra app users sign in to OSDU Delivery with, so the estate's single sign-on is
-// managed as code instead of by hand. It creates three directory objects through the Microsoft Graph Bicep
+// managed as code instead of by hand. It creates these directory objects through the Microsoft Graph Bicep
 // extension:
 //
-//   application       an SPA registration with the GUI origin as its redirect URI, carrying one app role,
-//                     SqlFlow.User, that gates who may sign in. Single-tenant by default; multi-tenant when a
-//                     second organization also needs to sign in (see signInAudience below).
+//   application       an SPA registration with the GUI origin as its redirect URI, carrying the app roles a person
+//                     is assigned: SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin, the product role the person
+//                     works with, and SqlFlow.User, which signs a person in with the role the control plane gives one
+//                     whose token names no product role. Single-tenant by default; multi-tenant when a second
+//                     organization also needs to sign in (see signInAudience below).
 //   servicePrincipal  the enterprise application, with appRoleAssignmentRequired set: Entra then refuses to
-//                     issue a token to anyone who is not assigned the app role, so "any tenant user" becomes
+//                     issue a token to anyone who is not assigned an app role, so "any tenant user" becomes
 //                     "only assigned members".
-//   appRoleAssignedTo an assignment of the SqlFlow.User role to one security group in THIS app's home tenant,
-//                     when its object id is given. Every member of that group (and only them) can sign in.
+//   appRoleAssignedTo SqlFlow.User for one security group in THIS app's home tenant (allowedGroupObjectId), and each
+//                     product role for the groups roleGroupObjectIds names. Every member of a group (and only them)
+//                     can sign in, and their token's roles claim lists the role of every group they are in.
 //   delegated API     when delegatedApiAppId is given, the delegated scope of the API a person's reads of OSDU are
 //                     made with on their own behalf (ADME's access_as_user), and, when grantDelegatedApiConsent is on,
 //                     the tenant-wide consent to it (oauth2PermissionGrants; osdu/docs/reference/concepts/user-rights.md).
 //
-// The role value stays SqlFlow.User: the scope names the platform issues are kept, as the project's naming rule
-// says, and changing it on a live registration would revoke every existing assignment.
+// SqlFlow.User stays, with the id it was created with: every estate signed people in through it before the product
+// roles existed, and removing it (or changing its value or id) would revoke every assignment made to it. The role
+// values keep SQLFlow's name, as the project's naming rule says.
 //
 // The deploying principal needs Microsoft Graph's Application.ReadWrite.OwnedBy (or a directory role that writes
 // applications, such as Application Administrator): it is made an owner of the registration and of its service
-// principal, which that permission requires before it may create or change them. Assigning a GROUP to the role needs
+// principal, which that permission requires before it may create or change them. Assigning a GROUP to a role needs
 // Microsoft Entra ID P1. The extension is enabled in bicepconfig.json in this directory.
 //
 // With assignment required and no group id, NO ONE can sign in until members are assigned (here on the next
@@ -29,8 +33,8 @@
 // When signInAudience is multi-tenant, appRoleAssignmentRequired still applies, but this template cannot grant
 // role assignments in a FOREIGN tenant (the deploying principal has no directory write there). Each additional
 // tenant's own admin must: (1) consent to the app once (creates their own local enterprise application object),
-// then (2) assign the SqlFlow.User role to their own users/groups on that local object, entirely within their
-// own tenant. See main.bicep's entraForeignTenantReminder output for the exact next step.
+// then (2) assign the app's roles to their own users/groups on that local object, entirely within their own
+// tenant. See main.bicep's entraForeignTenantReminder output for the exact next step.
 
 extension microsoftGraphV1
 
@@ -45,6 +49,22 @@ param redirectUri string
 
 @description('Object id of the Entra security group whose members may sign in. Its members are assigned the SqlFlow.User role. Empty leaves the app with assignment required but no members, so assign a group or users in the enterprise application before anyone can sign in. Only reaches users in THIS app\'s home tenant; a foreign tenant assigns its own users itself once it has consented (see redeploy notes above).')
 param allowedGroupObjectId string = ''
+
+@sealed()
+@description('The Entra security groups assigned each product role, by object id.')
+type roleGroups = {
+  @description('Groups whose members read everything and change nothing: SqlFlow.Viewer.')
+  viewer: string[]?
+
+  @description('Groups whose members also run, deliver, release, reverse and remove records, and author pipelines: SqlFlow.Operator.')
+  operator: string[]?
+
+  @description('Groups whose members also administer users, roles, configuration and partitions: SqlFlow.Admin.')
+  admin: string[]?
+}
+
+@description('Object ids of the Entra security groups assigned each product role: { viewer, operator, admin }. A member of a group signs in with its role in the token\'s roles claim; a person in several groups holds each of their roles. Only reaches groups in THIS app\'s home tenant.')
+param roleGroupObjectIds roleGroups = {}
 
 @description('AzureADMyOrg (default) restricts sign-in to this app\'s home tenant. AzureADMultipleOrgs additionally allows any tenant that has consented to the app; the control plane\'s own AllowedTenantIds is the actual gate on which of those tenants are trusted.')
 @allowed(['AzureADMyOrg', 'AzureADMultipleOrgs'])
@@ -62,10 +82,42 @@ param delegatedApiScopeId string = ''
 @description('Grants the tenant-wide consent to that scope here (an oauth2PermissionGrant), which needs DelegatedPermissionGrant.ReadWrite.All. Off leaves it to an administrator\'s Grant admin consent: Entra issues no token for the scope until consent is given.')
 param grantDelegatedApiConsent bool = false
 
-// A deterministic id for the app role, stable across deploys so re-running the template updates the same role
-// rather than churning a new one. Roles are keyed by id inside the application, so this must not change once
+// A deterministic id for each app role, stable across deploys so re-running the template updates the same role
+// rather than churning a new one. Roles are keyed by id inside the application, so an id must not change once
 // members are assigned against it.
 var appRoleId = guid(uniqueName, 'SqlFlow.User')
+
+// The product roles, by the key roleGroupObjectIds names them with: the value a token's roles claim carries, and what a
+// person holding it may do (the control plane's viewer, operator and admin roles).
+var productRoles = [
+  {
+    key: 'viewer'
+    groups: roleGroupObjectIds.?viewer ?? []
+    value: 'SqlFlow.Viewer'
+    displayName: 'OSDU Delivery Viewer'
+    description: 'Reads OSDU Delivery: pipelines, runs, lineage, the ledger and its records, mappings, templates, caches and the explorer. Starts, changes and removes nothing.'
+  }
+  {
+    key: 'operator'
+    groups: roleGroupObjectIds.?operator ?? []
+    value: 'SqlFlow.Operator'
+    displayName: 'OSDU Delivery Operator'
+    description: 'Reads and operates OSDU Delivery: starts and cancels runs, delivers, releases, redelivers, reverses and removes records in OSDU, decides cache changes, and authors pipelines and schedules. Administers no user, role or configuration.'
+  }
+  {
+    key: 'admin'
+    groups: roleGroupObjectIds.?admin ?? []
+    value: 'SqlFlow.Admin'
+    displayName: 'OSDU Delivery Administrator'
+    description: 'Everything an operator may do, and administers OSDU Delivery: its users and roles, the central configuration, the partitions, dimensions and cache retention.'
+  }
+]
+
+// One assignment per role and group, each group once per role whatever its case.
+var roleGroupAssignments = flatten(map(productRoles, role => map(
+  union(map(role.groups, id => toLower(id)), []),
+  group => { roleId: guid(uniqueName, role.value), group: group }
+)))
 
 // Microsoft Graph's well-known app id, and the id of its User.Read delegated permission: the baseline consent
 // a sign-in SPA needs so the account can read its own profile.
@@ -103,18 +155,30 @@ resource application 'Microsoft.Graph/applications@v1.0' = {
       redirectUri
     ]
   }
-  appRoles: [
-    {
-      id: appRoleId
+  appRoles: concat(
+    [
+      {
+        id: appRoleId
+        allowedMemberTypes: [
+          'User'
+        ]
+        displayName: 'OSDU Delivery User'
+        description: 'May sign in to OSDU Delivery, with the role the control plane gives a person whose token names no product role. Assignment is required, so only members of an app role reach the app.'
+        value: 'SqlFlow.User'
+        isEnabled: true
+      }
+    ],
+    map(productRoles, role => {
+      id: guid(uniqueName, role.value)
       allowedMemberTypes: [
         'User'
       ]
-      displayName: 'OSDU Delivery User'
-      description: 'May sign in to OSDU Delivery. Assignment is required, so only members of this role reach the app.'
-      value: 'SqlFlow.User'
+      displayName: role.displayName
+      description: role.description
+      value: role.value
       isEnabled: true
-    }
-  ]
+    })
+  )
   requiredResourceAccess: concat(
     [
       {
@@ -173,14 +237,24 @@ resource groupAssignment 'Microsoft.Graph/appRoleAssignedTo@v1.0' = if (!empty(a
   resourceId: servicePrincipal.id
 }
 
+// Each product role for each group named for it, one grant per group: a person's role follows the groups they are in.
+resource roleGroupAssignment 'Microsoft.Graph/appRoleAssignedTo@v1.0' = [for assignment in roleGroupAssignments: {
+  appRoleId: assignment.roleId
+  principalId: assignment.group
+  resourceId: servicePrincipal.id
+}]
+
 @description('Client (application) id of the registration: pass to the control plane as its AzureAd ClientId.')
 output clientId string = application.appId
 
 @description('Object id of the enterprise application (service principal).')
 output servicePrincipalObjectId string = servicePrincipal.id
 
-@description('Value of the app role that gates sign-in; appears in the token roles claim for assigned users.')
+@description('Value of the app role that signs a person in with the control plane\'s default role; appears in the token roles claim for users assigned it.')
 output appRoleValue string = 'SqlFlow.User'
+
+@description('The value of each product role, by the key roleGroupObjectIds names it with, as a token\'s roles claim carries it.')
+output productRoleValues object = toObject(productRoles, role => role.key, role => role.value)
 
 @description('What is left to do for the delegated API\'s permission to work: an administrator\'s consent, unless it was granted here. Empty when no API is listed or consent was granted.')
 output delegatedApiConsentReminder string = delegatedApiOn && !grantDelegatedApiConsent

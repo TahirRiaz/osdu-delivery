@@ -22,6 +22,13 @@ tags = {
 entra_app_display_name           = "OSDU Delivery (test)"
 entra_app_unique_name            = "osdu-delivery-test"
 azure_ad_allowed_group_object_id = "<object id of the group allowed to sign in to test>"
+# The groups assigned each product role (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin); the group above signs in with
+# azure_ad_default_role.
+# azure_ad_role_group_object_ids = {
+#   viewer   = ["<object id of the group that reads test>"]
+#   operator = ["<object id of the group that operates test>"]
+#   admin    = ["<object id of the group that administers test>"]
+# }
 # Where the deploying identity may not create app registrations (an organization's tenant often does not allow it), use
 # an existing registration instead, with its redirect URI set to the GUI's address:
 # provision_entra_app         = false

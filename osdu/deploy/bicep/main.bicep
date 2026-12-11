@@ -251,6 +251,19 @@ type environmentLink = {
 }
 
 @sealed()
+@description('The Entra security groups assigned each product role on the registration this template provisions, by object id.')
+type entraRoleGroups = {
+  @description('Groups whose members read everything and change nothing: SqlFlow.Viewer.')
+  viewer: string[]?
+
+  @description('Groups whose members also run, deliver, release, reverse and remove records, and author pipelines: SqlFlow.Operator.')
+  operator: string[]?
+
+  @description('Groups whose members also administer users, roles, configuration and partitions: SqlFlow.Admin.')
+  admin: string[]?
+}
+
+@sealed()
 @description('Reads of OSDU with each person\'s own rights (Osdu:UserRights, osdu/docs/reference/concepts/user-rights.md).')
 type osduUserRightsOptions = {
   @description('Turns the reads with each person\'s own rights on, in the control plane (Osdu__UserRights__Enabled). It needs Microsoft sign-in, the permission below on the registration people sign in with, consent to it, and each person a member of the partition\'s entitlement groups. Off by default.')
@@ -411,8 +424,11 @@ param adminUsername string = 'admin'
 @description('Let this template create and own the Entra app registration users sign in with (App Roles + "Assignment required" baked in, so only assigned group members can sign in), through the Microsoft Graph Bicep extension. On (the default) enables "Sign in with Microsoft" and ignores azureAdAllowedTenantIds/azureAdClientId; the deploying principal then needs directory write (Application Administrator or Application.ReadWrite.All), and assigning a group needs Entra ID P1. Turn off for local-only sign-in, or to point at an externally managed registration via azureAdAllowedTenantIds + azureAdClientId.')
 param provisionEntraApp bool = true
 
-@description('Object id of the Entra security group whose members may sign in when provisionEntraApp is on. Only its members are assigned the app role and can obtain a token. Empty still enforces assignment required, so no one signs in until a group or users are assigned in the enterprise application. Reaches only this app\'s home tenant (subscription().tenantId); a tenant named in azureAdAdditionalAllowedTenantIds assigns its own users itself. Ignored when provisionEntraApp is off.')
+@description('Object id of the Entra security group whose members may sign in with the SqlFlow.User role when provisionEntraApp is on, with the role the control plane gives them, azureAdDefaultRole; name groups for the product roles in azureAdRoleGroupObjectIds. Only the members of an assigned group can obtain a token. Empty still enforces assignment required, so no one signs in until a group or users are assigned in the enterprise application. Reaches only this app\'s home tenant (subscription().tenantId); a tenant named in azureAdAdditionalAllowedTenantIds assigns its own users itself. Ignored when provisionEntraApp is off.')
 param azureAdAllowedGroupObjectId string = ''
+
+@description('PROVISIONED app mode only (provisionEntraApp on): the Entra security groups (object ids) assigned each product role on the registration: { viewer: SqlFlow.Viewer, reads everything and changes nothing; operator: SqlFlow.Operator, also runs, delivers, releases, reverses and removes records, and authors pipelines; admin: SqlFlow.Admin, also users, roles, configuration and partitions }. A member signs in with the role of each group they are in in the token\'s roles claim, and the control plane takes their role from it. azureAdAllowedGroupObjectId stays beside it: its members sign in with azureAdDefaultRole. Groups in this deployment\'s own tenant only; assigning a group needs Entra ID P1.')
+param azureAdRoleGroupObjectIds entraRoleGroups = {}
 
 @description('Display name for the app registration this template creates when provisionEntraApp is on.')
 param entraAppDisplayName string = 'OSDU Delivery'
@@ -420,7 +436,7 @@ param entraAppDisplayName string = 'OSDU Delivery'
 @description('Stable unique name (Graph identity key) for that registration, so redeploys update the same app. Lowercase, no spaces.')
 param entraAppUniqueName string = 'osdu-delivery'
 
-@description('PROVISIONED app mode only (provisionEntraApp on): further Entra tenant (directory) ids, beyond this deployment\'s own home tenant (always trusted), whose users may also sign in. A non-empty list makes the app registration multi-tenant automatically; each named tenant\'s own admin must still consent to the app once and then assign the SqlFlow.User role to their own users/groups (this template has no directory access into a tenant it does not own); see the entraForeignTenantReminder output for that step. Empty keeps the app single-tenant.')
+@description('PROVISIONED app mode only (provisionEntraApp on): further Entra tenant (directory) ids, beyond this deployment\'s own home tenant (always trusted), whose users may also sign in. A non-empty list makes the app registration multi-tenant automatically; each named tenant\'s own admin must still consent to the app once and then assign its roles to their own users/groups (this template has no directory access into a tenant it does not own); see the entraForeignTenantReminder output for that step. Empty keeps the app single-tenant.')
 param azureAdAdditionalAllowedTenantIds string[] = []
 
 @description('EXTERNAL app mode only (provisionEntraApp off): Microsoft Entra tenant (directory) ids allowed for GUI single sign-on, against an app registration you manage yourself. Set together with azureAdClientId to offer "Sign in with Microsoft"; leave empty for local sign-in only. Register the GUI origin (the guiUrl output) as a redirect URI on that SPA registration, and make it multi-tenant yourself if this list has more than one entry.')
@@ -687,6 +703,12 @@ var osduUserRightsChecked = userRightsConsent && !userRightsPermission
           : userRightsEnabled && provisionEntraApp && !userRightsPermission
               ? fail('osduUserRights.enabled needs the registration this template provisions to list the platform\'s scope: turn osduUserRights.delegatedPermission on (and give consent) first.')
               : osduUserRights
+
+var entraRoleGroupsWithoutGuid = filter(concat(azureAdRoleGroupObjectIds.?viewer ?? [], azureAdRoleGroupObjectIds.?operator ?? [], azureAdRoleGroupObjectIds.?admin ?? []), id => !isGuid(id))
+var entraRoleGroupsChecked = !empty(entraRoleGroupsWithoutGuid)
+  ? fail('Each group in azureAdRoleGroupObjectIds is named by its object id, a GUID. Not so: ${join(entraRoleGroupsWithoutGuid, ', ')}.')
+  : azureAdRoleGroupObjectIds
+var entraRoleGroupCount = length(concat(azureAdRoleGroupObjectIds.?viewer ?? [], azureAdRoleGroupObjectIds.?operator ?? [], azureAdRoleGroupObjectIds.?admin ?? []))
 
 // Under password authentication the SQL login signs in, so it needs its password; a server created here would be
 // created without one.
@@ -1374,6 +1396,7 @@ module entraApp 'entra-app.bicep' = if (provisionEntraApp) {
     uniqueName: entraAppUniqueName
     redirectUri: guiUrl
     allowedGroupObjectId: azureAdAllowedGroupObjectId
+    roleGroupObjectIds: entraRoleGroupsChecked
     signInAudience: entraSignInAudience
     // The platform's delegated scope, for reads of OSDU with each person's own rights (osduUserRights).
     delegatedApiAppId: (osduUserRightsChecked.?delegatedPermission ?? false) ? (osduUserRights.?apiApplicationId ?? 'bd0c9d90-89ad-4bb3-97bc-d787b9f69cdc') : ''
@@ -1555,12 +1578,15 @@ output entraRedirectUri string = empty(effectiveAzureAdClientId) ? '' : gui.outp
 @description('Next step for reads of OSDU with each person\'s own rights (osduUserRights): the consent the registration\'s permission needs, unless it was granted here. Empty otherwise.')
 output osduUserRightsConsentReminder string = provisionEntraApp && userRightsPermission ? entraApp!.outputs.delegatedApiConsentReminder : ''
 
-@description('Next step for Bicep-owned SSO: assignment is required, so no one can sign in until members are assigned. Set azureAdAllowedGroupObjectId to a security group to grant its members access, or assign users/groups in the enterprise application. Empty when a group was already assigned or SSO is off.')
-output entraAssignmentReminder string = (provisionEntraApp && empty(azureAdAllowedGroupObjectId)) ? 'Assign a group via azureAdAllowedGroupObjectId (or in the enterprise application) so members can sign in; assignment is required and none are assigned yet.' : ''
+@description('Next step for Bicep-owned SSO: assignment is required, so no one can sign in until members are assigned. Name security groups for the roles in azureAdRoleGroupObjectIds (or azureAdAllowedGroupObjectId), or assign users/groups in the enterprise application. Empty when a group was already assigned or SSO is off.')
+output entraAssignmentReminder string = (provisionEntraApp && empty(azureAdAllowedGroupObjectId) && entraRoleGroupCount == 0) ? 'Assign groups to the roles via azureAdRoleGroupObjectIds (or azureAdAllowedGroupObjectId, or in the enterprise application) so members can sign in; assignment is required and none are assigned yet.' : ''
 
-@description('Next step for each tenant named in azureAdAdditionalAllowedTenantIds: this template cannot grant role assignments outside its own home tenant, so an admin in that tenant must consent to the app (creates their own local enterprise application object) and then assign the SqlFlow.User role to their own users or groups on it. Empty when no additional tenant was configured or SSO is off.')
+@description('The app roles a person is assigned on the registration, by product role, as a token\'s roles claim carries them; user signs a person in with azureAdDefaultRole. Empty when the registration is not provisioned here.')
+output entraAppRoles object = provisionEntraApp ? union({ user: entraApp!.outputs.appRoleValue }, entraApp!.outputs.productRoleValues) : {}
+
+@description('Next step for each tenant named in azureAdAdditionalAllowedTenantIds: this template cannot grant role assignments outside its own home tenant, so an admin in that tenant must consent to the app (creates their own local enterprise application object) and then assign the app\'s roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users or groups on it. Empty when no additional tenant was configured or SSO is off.')
 output entraForeignTenantReminder string = (provisionEntraApp && !empty(azureAdAdditionalAllowedTenantIds))
-  ? 'For each tenant in azureAdAdditionalAllowedTenantIds: an admin there must consent to app ${effectiveAzureAdClientId}, then assign the SqlFlow.User role to their own users/groups in their own enterprise application view.'
+  ? 'For each tenant in azureAdAdditionalAllowedTenantIds: an admin there must consent to app ${effectiveAzureAdClientId}, then assign its roles (SqlFlow.Viewer, SqlFlow.Operator, SqlFlow.Admin, or SqlFlow.User) to their own users/groups in their own enterprise application view.'
   : ''
 
 @description('The API base URL: point CLI remotes (SQLFLOW_URL) and any external scheduler at this.')

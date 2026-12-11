@@ -169,3 +169,64 @@ run "an_api_named_by_anything_but_its_application_id_is_refused" {
 
   expect_failures = [var.delegated_api]
 }
+
+run "the_registration_carries_the_product_roles_beside_the_sign_in_role" {
+  command = apply
+
+  module {
+    source = "./modules/entra-app"
+  }
+
+  variables {
+    allowed_group_object_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    role_group_object_ids = {
+      viewer = ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"]
+      admin  = ["cccccccc-cccc-cccc-cccc-cccccccccccc", "dddddddd-dddd-dddd-dddd-dddddddddddd"]
+    }
+  }
+
+  assert {
+    condition     = toset([for role in azuread_application.this.app_role : role.value]) == toset(["SqlFlow.User", "SqlFlow.Viewer", "SqlFlow.Operator", "SqlFlow.Admin"])
+    error_message = "The registration carries the sign-in role and the three product roles."
+  }
+
+  assert {
+    condition     = one([for role in azuread_application.this.app_role : role.id if role.value == "SqlFlow.User"]) == uuidv5("url", "https://osdu-delivery.invalid/osdu-delivery/app-roles/SqlFlow.User")
+    error_message = "The sign-in role keeps the id it was created with, so the assignments made to it hold."
+  }
+
+  assert {
+    condition     = alltrue([for role in azuread_application.this.app_role : role.enabled && tolist(role.allowed_member_types) == tolist(["User"]) && role.id == uuidv5("url", "https://osdu-delivery.invalid/osdu-delivery/app-roles/${role.value}")])
+    error_message = "Every role is enabled for users, with an id derived from its value alone."
+  }
+
+  assert {
+    condition = (
+      length(azuread_app_role_assignment.group) == 1 &&
+      azuread_app_role_assignment.group[0].app_role_id == uuidv5("url", "https://osdu-delivery.invalid/osdu-delivery/app-roles/SqlFlow.User") &&
+      keys(azuread_app_role_assignment.role_group) == ["admin/cccccccc-cccc-cccc-cccc-cccccccccccc", "admin/dddddddd-dddd-dddd-dddd-dddddddddddd", "viewer/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"] &&
+      azuread_app_role_assignment.role_group["viewer/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"].app_role_id == uuidv5("url", "https://osdu-delivery.invalid/osdu-delivery/app-roles/SqlFlow.Viewer") &&
+      azuread_app_role_assignment.role_group["admin/cccccccc-cccc-cccc-cccc-cccccccccccc"].app_role_id == uuidv5("url", "https://osdu-delivery.invalid/osdu-delivery/app-roles/SqlFlow.Admin")
+    )
+    error_message = "The sign-in group holds SqlFlow.User, and each group named for a product role holds that role."
+  }
+
+  assert {
+    condition     = output.product_role_values == { viewer = "SqlFlow.Viewer", operator = "SqlFlow.Operator", admin = "SqlFlow.Admin" }
+    error_message = "The product roles are reported by their keys."
+  }
+}
+
+run "a_role_group_named_by_anything_but_its_object_id_is_refused" {
+  command = plan
+
+  module {
+    source = "./modules/entra-app"
+  }
+
+  variables {
+    role_group_object_ids = { operator = ["OSDU Delivery operators"] }
+  }
+
+  expect_failures = [var.role_group_object_ids]
+}

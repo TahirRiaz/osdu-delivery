@@ -152,9 +152,25 @@ variable "provision_entra_app" {
 }
 
 variable "azure_ad_allowed_group_object_id" {
-  description = "Object id of the Entra security group whose members may sign in when provision_entra_app is on. Empty still enforces assignment required, so no one signs in until a group or users are assigned in the enterprise application."
+  description = "Object id of the Entra security group whose members may sign in with the SqlFlow.User role when provision_entra_app is on: the role the control plane gives them is azure_ad_default_role. Name groups for the product roles in azure_ad_role_group_object_ids. With neither, assignment is still required, so no one signs in until a group or users are assigned in the enterprise application."
   type        = string
   default     = ""
+}
+
+variable "azure_ad_role_group_object_ids" {
+  description = "Provisioned app mode only: the Entra security groups (object ids) assigned each product role on the registration, by role: viewer (SqlFlow.Viewer: reads everything, changes nothing), operator (SqlFlow.Operator: also runs, delivers, releases, reverses and removes records, and authors pipelines) and admin (SqlFlow.Admin: also users, roles, configuration and partitions). A member signs in with the role of each group they are in in the token's roles claim, and the control plane takes their role from it. azure_ad_allowed_group_object_id stays beside it: its members sign in with azure_ad_default_role. Groups in this deployment's own tenant only; assigning a group needs Entra ID P1."
+  type = object({
+    viewer   = optional(list(string), [])
+    operator = optional(list(string), [])
+    admin    = optional(list(string), [])
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for id in concat(var.azure_ad_role_group_object_ids.viewer, var.azure_ad_role_group_object_ids.operator, var.azure_ad_role_group_object_ids.admin) : can(regex("^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$", id))])
+    error_message = "Each group in azure_ad_role_group_object_ids is named by its object id, a GUID."
+  }
 }
 
 variable "entra_app_display_name" {
@@ -170,7 +186,7 @@ variable "entra_app_unique_name" {
 }
 
 variable "azure_ad_additional_allowed_tenant_ids" {
-  description = "Provisioned app mode only: further Entra tenant ids, beyond this deployment's own (always trusted), whose users may also sign in. A non-empty list makes the registration multi-tenant; each named tenant's admin must still consent and assign the SqlFlow.User role to their own users."
+  description = "Provisioned app mode only: further Entra tenant ids, beyond this deployment's own (always trusted), whose users may also sign in. A non-empty list makes the registration multi-tenant; each named tenant's admin must still consent and assign the app's roles to their own users."
   type        = list(string)
   default     = []
 }

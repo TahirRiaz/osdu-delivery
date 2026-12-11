@@ -106,9 +106,9 @@ elements:
     kind: external
     name: Microsoft Entra ID
     icon: lucide:shield-check
-    description: Signs people in through the app role SqlFlow.User, and issues the tokens the services reach Azure and OSDU with.
+    description: Signs people in through the app's roles, which give them their product role, and issues the tokens the services use.
     brief: Signs people in.
-    detail: "Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration's one role, SqlFlow.User, with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU."
+    detail: "Signs people in to the GUI, the editor and the command line (OpenID Connect) through the app registration's roles, SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin (and SqlFlow.User, with the default role), with assignment required, and issues the managed identity and client-credential tokens (OAuth 2.0) the services use for Azure and OSDU."
     ref: osdu/docs/reference/concepts/authentication-and-identity.md
   ai_provider:
     kind: external
@@ -484,8 +484,8 @@ elements:
     name: App registration
     tech: Entra ID, SPA
     icon: azure:app-registration
-    description: "One role, SqlFlow.User; assignment required."
-    detail: "OSDU Delivery: a single-page app registration whose redirect URI is the GUI's address, with one app role, SqlFlow.User, and assignment required, so nobody signs in until a group or person is assigned."
+    description: "Viewer, Operator, Admin roles; assignment required."
+    detail: "OSDU Delivery: a single-page app registration whose redirect URI is the GUI's address, with the app roles SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin, each assigned to the groups azure_ad_role_group_object_ids names, and SqlFlow.User, which signs a person in with the default role; assignment is required, so nobody signs in until a group or person is assigned."
     ref: osdu/docs/reference/concepts/authentication-and-identity.md
 
 views:

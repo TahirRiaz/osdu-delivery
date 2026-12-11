@@ -180,15 +180,15 @@
 <text x="1193.0" y="767.9" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">Setup-Estate.ps1: missing</text>
 <text x="1193.0" y="782.9" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">secrets, database users.</text>
 </g>
-<g><title>App registration: OSDU Delivery: a single-page app registration whose redirect URI is the GUI&#x27;s address, with one app role, SqlFlow.User, and assignment required, so nobody signs in until a group or person is assigned.</title>
+<g><title>App registration: OSDU Delivery: a single-page app registration whose redirect URI is the GUI&#x27;s address, with the app roles SqlFlow.Viewer, SqlFlow.Operator and SqlFlow.Admin, each assigned to the groups azure_ad_role_group_object_ids names, and SqlFlow.User, which signs a person in with the default role; assignment is required, so nobody signs in until a group or person is assigned.</title>
 <rect x="1380.0" y="245.0" width="180.0" height="120.0" rx="12" fill="#161B22" stroke="#484F58" stroke-width="1.2"/>
 <rect x="1392.0" y="257.0" width="26.0" height="26.0" rx="6.2" fill="#DCE3EB"/>
 <use href="#i-azure-app-registration" xlink:href="#i-azure-app-registration" x="1396.0" y="261.0" width="18.0" height="18.0" color="#334155" style="color:#334155"/>
 <text x="1428.0" y="270.2" font-size="15.0" fill="#E6EDF3" font-weight="bold" text-anchor="start">App registration</text>
 <text x="1428.0" y="285.4" font-size="11.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">[Infrastructure Node:</text>
 <text x="1428.0" y="299.4" font-size="11.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">Entra ID, SPA]</text>
-<text x="1428.0" y="320.4" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">One role,</text>
-<text x="1428.0" y="335.4" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">SqlFlow.User;</text>
+<text x="1428.0" y="320.4" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">Viewer, Operator,</text>
+<text x="1428.0" y="335.4" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">Admin roles;</text>
 <text x="1428.0" y="350.4" font-size="12.0" fill="#9DA7B3" font-weight="normal" text-anchor="start">assignment required.</text>
 </g>
 <g><title>OSDU data platform: A data partition&#x27;s core services (Storage, Search, Schema, Legal, File, Dataset, Workflow, Entitlements) and its domain data management services (Wellbore, Reservoir over ETP, Production), which hold the delivered records and their bulk data.</title>

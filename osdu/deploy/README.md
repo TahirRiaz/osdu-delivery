@@ -274,6 +274,12 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   Administrator beside Contributor), to write vault secrets (Key Vault Secrets Officer; the vault uses RBAC), and
   Contributor on the resource group, where each deployment script runs in a container instance with a storage account
   of its own.
+- **Who signs in, and with which role**: the registration `entra-app.bicep` provisions requires an app role assignment
+  and carries `SqlFlow.Viewer`, `SqlFlow.Operator` and `SqlFlow.Admin`, which give a person their product role, and
+  `SqlFlow.User`, which signs a person in with `azureAdDefaultRole`. `azureAdRoleGroupObjectIds` assigns each product
+  role to security groups (`{"viewer": [...], "operator": [...], "admin": [...]}`, object ids) and
+  `azureAdAllowedGroupObjectId` assigns `SqlFlow.User`; an administrator can also assign them in the enterprise
+  application ([assigning the Entra app roles](../docs/reference/concepts/authentication-and-identity.md#assigning-the-entra-app-roles)).
 - **SQL signs in with Entra** (`sqlAuthentication=entra`, the default): each app as its own managed identity, every
   connection string with `Authentication=Active Directory Default` and no credential. The server created here is
   administered by the setup identity alone, which grants the apps and `sqlAdmins` (people or groups, by object id)

@@ -196,9 +196,14 @@ identity.
 
 An Entra app registration per environment with a single-page application redirect URI of the GUI's address
 (`https://gui-osdu-delivery-<env>.<zone>`); its client id is `ControlPlane__AzureAd__ClientId`. Sign-in is open to
-the tenant `ControlPlane__AzureAd__AllowedTenantIds__0` names; to limit it to a group, require assignment on the
-registration's enterprise application and assign the group. A first-time user is given the `viewer` role; an admin
-raises it in the GUI.
+the tenant `ControlPlane__AzureAd__AllowedTenantIds__0` names. Give the registration the app roles the Terraform and
+Bicep registrations carry (App roles, Create app role, allowed member types Users/Groups), with these values:
+`SqlFlow.Viewer` (reads everything, changes nothing), `SqlFlow.Operator` (also runs, delivers, releases, reverses and
+removes records, and authors pipelines), `SqlFlow.Admin` (also users, roles, configuration and partitions) and
+`SqlFlow.User` (signs in with the default role, `viewer` unless `ControlPlane__AzureAd__DefaultRole` says otherwise).
+Then turn on Assignment required in the registration's enterprise application and assign each role to its group
+(Users and groups, Add user/group), so nobody outside those groups signs in
+([assigning the Entra app roles](../concepts/authentication-and-identity.md#assigning-the-entra-app-roles)).
 
 ## 8. AI Foundry
 

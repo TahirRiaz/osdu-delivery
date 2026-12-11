@@ -9,8 +9,13 @@ output "service_principal_object_id" {
 }
 
 output "app_role_value" {
-  description = "Value of the app role that gates sign-in; appears in the token roles claim for assigned users."
+  description = "Value of the app role that signs a person in with the control plane's default role; appears in the token roles claim for users assigned it."
   value       = "SqlFlow.User"
+}
+
+output "product_role_values" {
+  description = "The value of each product role, by the key role_group_object_ids names it with, as a token's roles claim carries it."
+  value       = { for key, role in local.product_roles : key => role.value }
 }
 
 output "delegated_api_consent_reminder" {
