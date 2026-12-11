@@ -133,6 +133,25 @@ roles. A tenant named in `azureAdAdditionalAllowedTenantIds` assigns the roles t
 application, once its administrator has consented. Removing a person's assignment stops their next sign-in; a token
 already issued lasts until it expires.
 
+### A registration the deployment does not create
+
+With `provisionEntraApp` off in the Bicep (`provision_entra_app = false` in the Terraform), the deployment signs people
+in with the registration `azureAdClientId` (`azure_ad_client_id`) names and leaves it as it is: it adds no app role to
+it, assigns none, and `azureAdRoleGroupObjectIds` (`azure_ad_role_group_object_ids`) assigns nothing. Until the
+registration carries the roles and people hold them, every Entra user signs in with `ControlPlane:AzureAd:DefaultRole`
+(`viewer`), and only the break-glass account administers. So before deploying, someone who manages that registration
+(Cloud Application Administrator, or an owner of it), in the Entra admin center:
+
+1. Opens App registrations, the registration, App roles, and creates one app role for each of `SqlFlow.Viewer`,
+   `SqlFlow.Operator` and `SqlFlow.Admin`: that text as its **Value**, a display name and description of their choosing,
+   **Allowed member types** Users/Groups, enabled. A registration that already has roles for these purposes under
+   other values keeps them, and the control plane maps those values instead
+   (`ControlPlane:AzureAd:RoleMapping:<value>`: `viewer`, `operator` or `admin`,
+   [roles from Entra app roles](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#roles-from-entra-app-roles)).
+2. Assigns them in its enterprise application, as above: Users and groups, Add user/group.
+3. Sets the enterprise application's Properties, **Assignment required?** to Yes, so a person holding no role gets no
+   token, as on a registration the deployment creates.
+
 ## Reading OSDU with your own rights
 
 By default the GUI reads OSDU with each partition's own client, so a signed-in person sees everything that client may
