@@ -146,9 +146,9 @@ Package versions are managed centrally, in `osdu/Directory.Packages.props` for t
 Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week per ecosystem for what OSDU Delivery pins
 itself: the workflows' actions, the OSDU GUI's npm packages, the packages `osdu/Directory.Packages.props` pins, the
 MCP host's Cargo lock file, and the base images of `osdu/deploy/docker/*.Dockerfile` and the compose stack's SQL Server.
-Every base image is pinned by its digest, with its tag beside it for the reader, so a tag moved upstream changes nothing
-here until a Dependabot pull request moves the digest; a major version of a base image (.NET, Node, SQL Server) is moved
-by hand. It never moves anything in `sqlflow/`, whose pins come with a subtree pull, and its pull
+Every action the workflows use is pinned by its commit and every base image by its digest, with the release or tag
+beside it for the reader, so a tag moved upstream changes nothing here until a Dependabot pull request moves the pin; a
+major version of a base image (.NET, Node, SQL Server) is moved by hand. It never moves anything in `sqlflow/`, whose pins come with a subtree pull, and its pull
 requests go through CI and review like any other. Dependabot's security updates are a repository setting this
 configuration does not cover; turned on, they would also propose fixes inside `sqlflow/`, and those are taken upstream
 into SQLFlow and arrive with a subtree pull instead.
