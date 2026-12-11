@@ -1296,6 +1296,21 @@ public sealed class DeliveryWorker
         }
     }
 
+    /// <summary>
+    /// The values a step records that its trace line leaves out: the record id and version, which the line names already, and
+    /// the digests of the content sent, which a verify compares with what OSDU serves and nobody reads
+    /// (osdu/docs/reference/concepts/content-verification.md). A Wellbore DDMS log's digest alone runs to hundreds of
+    /// characters, one fingerprint per curve.
+    /// </summary>
+    private static readonly HashSet<string> UntracedValues = new(StringComparer.Ordinal)
+    {
+        "recordId",
+        "version",
+        Engine.Protocols.Ddms.WellboreDdmsV3Shape.BulkDigestValue,
+        Engine.Protocols.Etp.EtpContent.XmlDigestValue,
+        Engine.Protocols.Etp.EtpContent.ArraysDigestValue,
+    };
+
     /// <summary>One step of an attempt as the trace names it: the status the target answered, how long it took, what it returned.</summary>
     private static string DescribeStep(DeliveryStep step)
     {
@@ -1307,7 +1322,7 @@ public sealed class DeliveryWorker
         var status = step.Status is { } s ? string.Create(CultureInfo.InvariantCulture, $" HTTP {s}") : string.Empty;
         var took = RunTrace.Elapsed(step.CompletedUtc - step.StartedUtc);
         var returned = step.Returned
-            .Where(kv => kv.Key is not ("recordId" or "version"))
+            .Where(kv => !UntracedValues.Contains(kv.Key))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{kv.Key} {kv.Value}")
             .ToList();
