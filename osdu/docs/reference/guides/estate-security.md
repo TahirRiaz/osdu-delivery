@@ -242,3 +242,4 @@ An estate made by an earlier version gains every control above on its next deplo
 - [The Azure deployment diagram](../architecture/deployment-azure.md): every resource and grant.
 - [The ledger](../concepts/ledger.md): what the ledger holds and why it is the product.
 - [Setting up a Radix environment](radix-setup.md): the same controls, set by hand.
+- [The threat model](../../../../SECURITY.md#threat-model): what OSDU Delivery trusts, what it does not, and what counts as a vulnerability.
