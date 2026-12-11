@@ -57,7 +57,7 @@
 <rect x="522.0" y="161.0" width="26.0" height="26.0" rx="6.2" fill="#EAF2FB"/>
 <use href="#i-lucide-square-terminal" xlink:href="#i-lucide-square-terminal" x="526.0" y="165.0" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
 <text x="558.0" y="174.2" font-size="15.0" fill="#FFFFFF" font-weight="bold" text-anchor="start">sqlflow CLI</text>
-<text x="558.0" y="189.4" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 9]</text>
+<text x="558.0" y="189.4" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 10]</text>
 <text x="558.0" y="210.4" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">Checks, previews, drives.</text>
 </g>
 <a href="mcp-server.svg" xlink:href="mcp-server.svg">
@@ -88,7 +88,7 @@
 <rect x="1227.0" y="154.0" width="26.0" height="26.0" rx="6.2" fill="#EAF2FB"/>
 <use href="#i-lucide-cpu" xlink:href="#i-lucide-cpu" x="1231.0" y="158.0" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
 <text x="1263.0" y="167.2" font-size="15.0" fill="#FFFFFF" font-weight="bold" text-anchor="start">Compute node</text>
-<text x="1263.0" y="182.4" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 9 worker]</text>
+<text x="1263.0" y="182.4" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 10 worker]</text>
 <text x="1263.0" y="203.4" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">Executes the flows.</text>
 <rect x="1361.7" y="128.0" width="75.3" height="18" rx="9" fill="#0D1117" stroke="#58A6FF" stroke-width="1"/>
 <text x="1399.4" y="140.6" font-size="10.5" fill="#58A6FF" font-weight="bold" text-anchor="middle">view inside ›</text>

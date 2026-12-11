@@ -47,7 +47,7 @@ for OSDU on the machine.
 
 | Component | What for | Windows | macOS | Linux |
 | --- | --- | --- | --- | --- |
-| .NET 9 SDK or later | builds and runs everything; the first start offers to install it | `winget install Microsoft.DotNet.SDK.9` | `brew install --cask dotnet-sdk` | [Install .NET](https://learn.microsoft.com/dotnet/core/install/linux) |
+| .NET 10 SDK | builds and runs everything; the first start offers to install it | `winget install Microsoft.DotNet.SDK.10` | `brew install --cask dotnet-sdk@10` | [Install .NET](https://learn.microsoft.com/dotnet/core/install/linux) |
 | SQL Server 2022 | the catalog and ledger (`OsduDelivery`), and the source data (`OsduData`) | `winget install Microsoft.SQLServer.2022.Developer`, or Docker | Docker Desktop: `brew install --cask docker`; the setup starts SQL Server in it | Docker Engine; the setup starts SQL Server in it |
 | Node.js 22 or later | the GUI (not needed for the control plane alone) | `winget install OpenJS.NodeJS.LTS` | `brew install node` | [nodejs.org](https://nodejs.org/en/download) |
 | An OSDU platform and a client | delivering: its URL, a data partition, a client id and secret, owners and viewers groups, a legal tag | | | |

@@ -311,7 +311,7 @@ Linux, `./dev.sh` offers `Microsoft's dotnet-install.sh, into ~/.dotnet`):
 
 ```text
 The .NET SDK is not installed. The setup, the control plane and the workers all build and run on it.
-Install the .NET 9 SDK now with winget (it may ask for an administrator's rights)? [Y/n]
+Install the .NET 10 SDK now with winget (it may ask for an administrator's rights)? [Y/n]
 ```
 
 A first start on a Mac with Docker Desktop running and no SQL Server:
@@ -330,7 +330,7 @@ A first start on a Mac with Docker Desktop running and no SQL Server:
 The check from a script, as JSON:
 
 ```bash
-osdu/hosts/SqlFlow.Delivery.Setup.Host/bin/Debug/net9.0/osdu-delivery-setup check --api --json
+osdu/hosts/SqlFlow.Delivery.Setup.Host/bin/Debug/net10.0/osdu-delivery-setup check --api --json
 ```
 
 ## Exit behavior

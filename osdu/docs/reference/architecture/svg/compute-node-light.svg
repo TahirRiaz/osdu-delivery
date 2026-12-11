@@ -9,7 +9,7 @@
 <text x="48.0" y="120.0" font-size="15" fill="#475569" font-weight="normal" text-anchor="start">A node takes its work outbound from the control plane, so it runs next to the data; rows flow left to right into OSDU and the ledger.</text>
 <rect x="172.0" y="272.0" width="1180.0" height="456.0" rx="16" fill="#F7FAFD" stroke="#7C8A99" stroke-width="1.4" stroke-dasharray="7 5"/>
 <text x="1336.0" y="296.0" font-size="14.5" fill="#0F172A" font-weight="bold" text-anchor="end">Compute node</text>
-<text x="1336.0" y="312.0" font-size="11.5" fill="#64748B" font-weight="normal" text-anchor="end">[Container: .NET 9 worker]</text>
+<text x="1336.0" y="312.0" font-size="11.5" fill="#64748B" font-weight="normal" text-anchor="end">[Container: .NET 10 worker]</text>
 <polyline points="235.0,284.0 235.0,223.0" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <polyline points="395.0,284.0 395.0,223.0" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <polyline points="460.0,284.0 460.0,250.0 600.0,250.0 600.0,223.0" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
@@ -27,7 +27,7 @@
 <polyline points="1200.0,552.0 1200.0,617.0" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <polyline points="950.0,703.0 950.0,748.0" fill="none" stroke="#475569" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <a href="control-plane-light.svg" xlink:href="control-plane-light.svg">
-<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 9) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
+<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 10) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
 <rect x="80.0" y="137.0" width="200.0" height="86.0" rx="12" fill="#2F7CC7" stroke="#2869AA" stroke-width="1.2"/>
 <rect x="92.0" y="154.0" width="26.0" height="26.0" rx="6.2" fill="#FFFFFF"/>
 <use href="#i-lucide-server" xlink:href="#i-lucide-server" x="96.0" y="158.0" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>

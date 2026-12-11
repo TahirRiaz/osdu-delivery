@@ -417,7 +417,7 @@ public sealed class DevReadinessTests : IDisposable
         Assert.Equal(FindingStatus.Error, Single(noNode, "Node.js").Status);
         Assert.Equal(FindingStatus.Off, Single(api, "Node.js").Status);
         Assert.Equal(FindingStatus.Warning, Single(oldNode, "Node.js").Status);
-        Assert.Contains("brew install --cask dotnet-sdk", Single(noDotnet, ".NET SDK").Fixes[0], StringComparison.Ordinal);
+        Assert.Contains("brew install --cask dotnet-sdk@10", Single(noDotnet, ".NET SDK").Fixes[0], StringComparison.Ordinal);
     }
 
     [Fact]

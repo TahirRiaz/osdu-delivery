@@ -101,9 +101,9 @@ test('a published .NET program ships the packages that put something into it, an
     write(join(packages, 'microsoft.netcore.app.crossgen2.win-x64', '9.0.1', 'LICENSE.TXT'), 'MIT for a build tool');
     const assets: ProjectAssets = {
         targets: {
-            'net9.0': {},
-            'net9.0/win-x64': {
-                'A/1.0.0': { type: 'package', runtime: { 'lib/net9.0/A.dll': {} } },
+            'net10.0': {},
+            'net10.0/win-x64': {
+                'A/1.0.0': { type: 'package', runtime: { 'lib/net10.0/A.dll': {} } },
                 'B/2.0.0': { type: 'package', native: { 'runtimes/win-x64/native/b.dll': {} } },
                 'Analyzers/3.0.0': { type: 'package', runtime: { 'lib/netstandard2.0/_._': {} } },
                 'SqlFlow.Core/1.0.0': { type: 'project', runtime: { 'bin/SqlFlow.Core.dll': {} } },
@@ -112,7 +112,7 @@ test('a published .NET program ships the packages that put something into it, an
         libraries: { 'A/1.0.0': { type: 'package', path: 'a/1.0.0' }, 'B/2.0.0': { type: 'package', path: 'b/2.0.0' } },
         project: {
             frameworks: {
-                'net9.0': { downloadDependencies: [
+                'net10.0': { downloadDependencies: [
                     { name: 'Microsoft.NETCore.App.Runtime.win-x64', version: '[9.0.1]' },
                     { name: 'Microsoft.NETCore.App.Crossgen2.win-x64', version: '[9.0.1]' },
                 ] },

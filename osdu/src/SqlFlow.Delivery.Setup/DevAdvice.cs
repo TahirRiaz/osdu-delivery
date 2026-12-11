@@ -19,9 +19,9 @@ internal sealed record DevAdvice(DevPlatform Platform, string EnvFile, string Ac
 
     public string InstallDotnet => Platform switch
     {
-        DevPlatform.Windows => "Install the .NET 9 SDK: winget install Microsoft.DotNet.SDK.9",
-        DevPlatform.MacOS => "Install the .NET SDK: brew install --cask dotnet-sdk",
-        _ => "Install the .NET 9 SDK: curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 9.0 --install-dir ~/.dotnet",
+        DevPlatform.Windows => "Install the .NET 10 SDK: winget install Microsoft.DotNet.SDK.10",
+        DevPlatform.MacOS => "Install the .NET 10 SDK: brew install --cask dotnet-sdk@10",
+        _ => "Install the .NET 10 SDK: curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir ~/.dotnet",
     };
 
     public string InstallNode => Platform switch

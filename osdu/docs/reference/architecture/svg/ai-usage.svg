@@ -82,7 +82,7 @@
 <text x="183.0" y="402.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">explorer, the assistant.</text>
 </g>
 <a href="control-plane.svg" xlink:href="control-plane.svg">
-<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 9) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
+<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 10) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
 <rect x="610.0" y="315.0" width="300.0" height="100.0" rx="12" fill="#2F7CC7" stroke="#5A9BDB" stroke-width="1.2"/>
 <rect x="622.0" y="331.5" width="26.0" height="26.0" rx="6.2" fill="#EAF2FB"/>
 <use href="#i-lucide-server" xlink:href="#i-lucide-server" x="626.0" y="335.5" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
@@ -135,7 +135,7 @@
 <rect x="892.0" y="531.5" width="26.0" height="26.0" rx="6.2" fill="#EAF2FB"/>
 <use href="#i-lucide-cpu" xlink:href="#i-lucide-cpu" x="896.0" y="535.5" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
 <text x="928.0" y="544.8" font-size="15.0" fill="#FFFFFF" font-weight="bold" text-anchor="start">Compute node</text>
-<text x="928.0" y="560.0" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 9 worker]</text>
+<text x="928.0" y="560.0" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 10 worker]</text>
 <text x="928.0" y="580.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">Pulls runs; executes the file, ing</text>
 <text x="928.0" y="595.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">and eight OSDU kinds.</text>
 <rect x="1036.7" y="506.0" width="75.3" height="18" rx="9" fill="#0D1117" stroke="#58A6FF" stroke-width="1"/>

@@ -182,7 +182,7 @@ elements:
   cli:
     kind: container
     name: sqlflow CLI
-    tech: .NET 9
+    tech: .NET 10
     shape: terminal
     icon: lucide:square-terminal
     description: "SQLFlow's verbs and the OSDU verbs: check, preview, values."
@@ -207,13 +207,13 @@ elements:
     icon: lucide:server
     description: "API, sign-in, sync, schedules, run queue, node protocol."
     brief: Decides what runs.
-    detail: "SQLFlow's control plane (.NET 9) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module's background services. It decides what runs and owns the state; it runs no flow itself."
+    detail: "SQLFlow's control plane (.NET 10) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module's background services. It decides what runs and owns the state; it runs no flow itself."
     ref: osdu/docs/reference/concepts/control-plane.md
     zoom: control-plane
   node:
     kind: container
     name: Compute node
-    tech: .NET 9 worker
+    tech: .NET 10 worker
     icon: lucide:cpu
     description: "Pulls runs; executes the file, ing and eight OSDU kinds."
     brief: Executes the flows.
@@ -752,7 +752,7 @@ views:
       n_ledger: [950, 660, 760, 86]
       catalog: [950, 792, 240, 88]
     boundaries:
-      - {label: Compute node, type: "Container: .NET 9 worker", rect: [172, 272, 1180, 456], labelAt: top-right}
+      - {label: Compute node, type: "Container: .NET 10 worker", rect: [172, 272, 1180, 456], labelAt: top-right}
     relationships:
       - {from: n_runtime, to: cp, label: Polls for runs, tech: "HTTPS, node token", width: 100}
       - {from: n_runtime, to: repo, label: Checks out the pinned commit, tech: "Git, GitHub App", width: 110}

@@ -115,8 +115,8 @@ offer_dotnet() {
     case "$(uname -s)" in
         Darwin)
             if command -v brew >/dev/null 2>&1; then
-                how="Homebrew (brew install --cask dotnet-sdk; it may ask for your password)"
-                command="brew install --cask dotnet-sdk"
+                how="Homebrew (brew install --cask dotnet-sdk@10; it may ask for your password)"
+                command="brew install --cask dotnet-sdk@10"
             else
                 how=""
                 command="the macOS installer from https://dotnet.microsoft.com/download"
@@ -130,7 +130,7 @@ offer_dotnet() {
             fi
             if command -v curl >/dev/null 2>&1; then
                 how="Microsoft's dotnet-install.sh, into ~/.dotnet"
-                command="curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 9.0 --install-dir ~/.dotnet"
+                command="curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir ~/.dotnet"
             else
                 how=""
                 command="https://learn.microsoft.com/dotnet/core/install/linux"
@@ -142,7 +142,7 @@ offer_dotnet() {
             ;;
     esac
     if [ -n "$how" ]; then
-        read -r -p "Install the .NET 9 SDK now with $how? [Y/n] " answer || answer=n
+        read -r -p "Install the .NET 10 SDK now with $how? [Y/n] " answer || answer=n
         case "$(printf '%s' "$answer" | tr '[:upper:]' '[:lower:]')" in
             n | no) ;;
             *)
@@ -153,7 +153,7 @@ offer_dotnet() {
                 ;;
         esac
     fi
-    echo "[X] Install the .NET 9 SDK: $command" >&2
+    echo "[X] Install the .NET 10 SDK: $command" >&2
     echo "    then start ./dev.sh again." >&2
     return 1
 }
@@ -169,7 +169,7 @@ if ! dotnet build osdu/hosts/SqlFlow.Delivery.Setup.Host -v q -nologo; then
     echo "[X] The setup did not build. Fix the build above and start ./dev.sh again." >&2
     exit 1
 fi
-setup="$root/osdu/hosts/SqlFlow.Delivery.Setup.Host/bin/Debug/net9.0/osdu-delivery-setup"
+setup="$root/osdu/hosts/SqlFlow.Delivery.Setup.Host/bin/Debug/net10.0/osdu-delivery-setup"
 
 # --- 'check': the report alone, with an OSDU sign-in; nothing is stopped or started ---
 if [ -n "$check" ]; then
@@ -224,7 +224,7 @@ if ! dotnet build osdu/hosts/SqlFlow.Delivery.Cli.Host -v q -nologo; then
     echo "[X] The command line did not build. Fix the build above and start ./dev.sh again." >&2
     exit 1
 fi
-cli="$root/osdu/hosts/SqlFlow.Delivery.Cli.Host/bin/Debug/net9.0/sqlflow"
+cli="$root/osdu/hosts/SqlFlow.Delivery.Cli.Host/bin/Debug/net10.0/sqlflow"
 
 # --- Stop whatever the last run left behind ---
 # A control plane from an earlier run holds its port and keeps taking runs; a managed worker of one keeps polling. This
@@ -279,7 +279,7 @@ if [ -n "$managed" ]; then
     export ControlPlane__ManagedWorkers__Enabled=true
     export ControlPlane__ManagedWorkers__Launcher=process
     # Git Bash on Windows runs this script too, where the built host carries its extension.
-    worker="$root/osdu/hosts/SqlFlow.Delivery.Worker.Host/bin/Debug/net9.0/SqlFlow.Delivery.Worker.Host"
+    worker="$root/osdu/hosts/SqlFlow.Delivery.Worker.Host/bin/Debug/net10.0/SqlFlow.Delivery.Worker.Host"
     if [ -f "$worker.exe" ]; then worker="$worker.exe"; fi
     export ControlPlane__ManagedWorkers__Process__Command="$worker"
     export ControlPlane__ManagedWorkers__Process__ControlPlaneUrl=http://localhost:5000

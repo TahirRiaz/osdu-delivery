@@ -303,7 +303,7 @@ public sealed class DevSetupWizardTests : IDisposable
         Assert.True(written);
         Assert.Equal(0, prompter.Left);
         Assert.Contains("The .NET SDK is not installed on this machine.", prompter.Transcript, StringComparison.Ordinal);
-        Assert.Contains("winget install Microsoft.DotNet.SDK.9", prompter.Transcript, StringComparison.Ordinal);
+        Assert.Contains("winget install Microsoft.DotNet.SDK.10", prompter.Transcript, StringComparison.Ordinal);
         Assert.DoesNotContain(prompter.Asked, q => q.Contains(".NET", StringComparison.Ordinal));
         Assert.Contains("not yet: create the catalog OsduDelivery, which needs .NET", prompter.Transcript, StringComparison.Ordinal);
         Assert.Empty(_scope.CommandLine.Runs);

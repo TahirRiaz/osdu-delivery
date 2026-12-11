@@ -86,9 +86,9 @@ updates:
       - dependency-name: OpenTelemetry.Exporter.OpenTelemetryProtocol
       - dependency-name: OpenTelemetry.Exporter.Console
       - dependency-name: Azure.Monitor.OpenTelemetry.Exporter
-    # OpenTelemetry 1.21 has no net8.0 or net9.0 build, so on net9.0 it takes its netstandard2.0 one, which asks for
-    # Microsoft.Extensions 11.0.0; those packages do not support net9.0 and the build fails. It comes with the move to
-    # .NET 10, which removes this rule.
+    # OpenTelemetry 1.21's API asks for System.Diagnostics.DiagnosticSource 11.0.0 on every framework, above the 10.0
+    # servicing line SQLFlow pins for the whole process (sqlflow/Directory.Packages.props), and restore fails (NU1109). It
+    # waits for SQLFlow to move to the .NET 11 packages.
     ignore:
       - dependency-name: "OpenTelemetry.*"
         versions:
@@ -117,9 +117,9 @@ updates:
 
   # The base images the deployment's images build on, each pinned by its digest with its tag beside it
   # (osdu/deploy/docker/*.Dockerfile). Dependabot reads every file in the directory whose name holds "Dockerfile", so
-  # control-plane.Dockerfile and the others are found as they are named. A digest moves within its tag (a rebuilt 9.0 or
+  # control-plane.Dockerfile and the others are found as they are named. A digest moves within its tag (a rebuilt 10.0 or
   # bookworm-slim), and a minor or patch tag (nginx 1.31 to 1.32, Rust 1.95 to 1.96) moves with its digest. A major
-  # version is moved by hand, because it changes what the hosts build and run with: .NET 9.0 to 10.0 moves the projects'
+  # version is moved by hand, because it changes what the hosts build and run with: .NET 10.0 to 11.0 moves the projects'
   # target framework with it, and Node 22 is the version CI builds the GUI with.
   - package-ecosystem: docker
     directory: /osdu/deploy/docker
