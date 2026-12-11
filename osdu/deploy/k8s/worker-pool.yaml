@@ -58,6 +58,9 @@ spec:
             - name: SQLFLOW_GIT_TOKEN
               valueFrom:
                 secretKeyRef: { name: osdu-delivery-secrets, key: git-token }
+            # The git hosts besides github.com a pinned checkout may send a credential to, as the control plane has them.
+            - name: SQLFLOW_GIT_CREDENTIAL_HOSTS
+              value: ""
             # The metadata database, the one the control plane's catalog is in, reached with a login of this tier's
             # own, never the catalog's credential: the delivery ledger per record as a run plans and delivers, and the
             # osdu schema's dimension tables and views the flows that build and read them name (${env:SQLFLOW_CATALOG_DB}).
