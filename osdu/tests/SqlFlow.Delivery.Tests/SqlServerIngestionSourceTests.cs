@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlFlow.Core;
+using SqlFlow.Core.Ingestion;
 using SqlFlow.Core.Runs;
 using SqlFlow.Delivery.Engine.Checks;
 using SqlFlow.Delivery.Model;
@@ -1198,6 +1199,53 @@ public sealed class SqlServerIngestionSourceTests
         var plain = estate.Engine.Sources.Open(ItemFlow(estate, "Unmarkable"), NoValues, NullLoggerFactory.Instance);
         var refused = await Assert.ThrowsAsync<DeliveryException>(() => plain.MarkDeletedAsync([KeyTuple.Of("x")], deleted: true));
         Assert.Contains("carries no soft-delete column", refused.Message, StringComparison.Ordinal);
+    }
+
+    [SkippableFact]
+    public async Task A_record_table_says_what_a_withheld_key_match_left_unmarked_and_a_view_says_it_for_the_table_it_reads()
+    {
+        await using var estate = await SqlServerIngestionFixture.StartAsync();
+        var table = await CreateTableAsync(
+            estate,
+            "Noted",
+            "[RecId] bigint IDENTITY(1, 1) NOT NULL CONSTRAINT [PK_Noted] PRIMARY KEY CLUSTERED, [item_key] nvarchar(50) NOT NULL, [UpdatedDate_DW] datetime NULL, [DeletedDate_DW] datetime NULL",
+            "CREATE UNIQUE NONCLUSTERED INDEX [NCI_KeyColumn] ON {0} ([item_key]);");
+        // CREATE VIEW starts a batch of its own, and the helper's commands carry parameters, so it runs through sp_executesql.
+        await ExecuteAsync(estate,
+            $"EXEC sys.sp_executesql N'CREATE VIEW [{estate.SilverSchema}].[v_Noted] AS SELECT [RecId], [item_key], [UpdatedDate_DW], [DeletedDate_DW] FROM {table};';");
+        var source = estate.Engine.Sources.Open(ItemFlow(estate, "Noted"), NoValues, NullLoggerFactory.Instance);
+        // A view has no primary key of its own, so a flow reading it names none.
+        var viewFlow = ItemFlow(estate, "v_Noted");
+        viewFlow = viewFlow with { Source = viewFlow.Source with { Record = viewFlow.Source.Record with { PrimaryKey = null } } };
+        var view = estate.Engine.Sources.Open(viewFlow, NoValues, NullLoggerFactory.Instance);
+
+        // A table whose key match never withheld anything carries no note.
+        Assert.Same(KeyMatchNoteRead.None, await source.KeyMatchNoteAsync());
+
+        // SQLFlow's key match leaves its note on the table; the table, and a view that reads it, both say it.
+        var note = new MatchKeyNote
+        {
+            Flow = "items-02-ing",
+            RunId = Guid.Parse("01a2628c-326a-7f17-8f66-d50cd05ec44a"),
+            AtUtc = new DateTime(2026, 12, 11, 0, 25, 0, DateTimeKind.Utc),
+            Action = "tag",
+            Reason = MatchKeyWithheldReasons.Threshold,
+            CandidateRows = 21,
+            TotalRows = 25,
+            ThresholdPercent = 20,
+        };
+        await ExecuteAsync(estate, SqlFlow.SqlServer.Schema.MatchKeyGenerator.WriteNote(
+            new RelationalObject { Database = estate.DatabaseName, Schema = estate.SilverSchema, Name = "Noted" }, note));
+        Assert.Equal(new KeyMatchNoteRead(note, null), await source.KeyMatchNoteAsync());
+        Assert.Equal(note, (await view.KeyMatchNoteAsync()).Note);
+
+        // Text that is not a note SQLFlow wrote is said, not taken for one.
+        await ExecuteAsync(estate,
+            $"EXEC sys.sp_updateextendedproperty @name = N'{MatchKeyNote.PropertyName}', @value = N'edited by hand', "
+            + $"@level0type = N'SCHEMA', @level0name = N'{estate.SilverSchema}', @level1type = N'TABLE', @level1name = N'Noted';");
+        var unread = await source.KeyMatchNoteAsync();
+        Assert.Null(unread.Note);
+        Assert.Contains("whether its deleted marks are complete is not known", unread.Problem, StringComparison.Ordinal);
     }
 
     private static async Task<List<string>> ReadKeysAsync(IIngestionSource source, SourceSelection selection)

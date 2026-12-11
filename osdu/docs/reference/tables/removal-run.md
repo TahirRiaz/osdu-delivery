@@ -80,6 +80,8 @@ run decides again`), and the keys it staged are deleted.
 | `ApprovedBy` | `nvarchar(200)` | yes | Who answers for what the run made pending beyond the document's guard: the operator who carried out an approval, or who gave the run a guard of its own. Null for any other run, and for a plan. |
 | `ActivityId` | `bigint` | yes | The activity on the delivery ledger the run's removals are recorded under ([`osdu.Activity`](activity.md), kind `source-remove`). |
 | `Error` | `nvarchar(4000)` | yes | Why the run stopped, or what its guard held, redacted; null for one that completed. |
+| `MarksWithheld` | `bigint` | yes | For a removal that reads the record table's deleted marks and no `keys`: the rows the key match of the ingestion flow that writes the table left unmarked when it last withheld its action above its threshold, which the run could not find removed ([When the key match withheld its marks](../flow/removal-marks.md#when-the-key-match-withheld-its-marks)). Null when the table carried no note of a withheld key match. |
+| `KeyMatchNote` | `nvarchar(1000)` | yes | The key match's note as SQLFlow left it on the record table (`SqlFlow_MatchKeysWithheld`): its flow and run, when, the rows withheld of the rows held, the threshold and why, as JSON. Null beside a null `MarksWithheld`. |
 
 ## Keys and indexes
 

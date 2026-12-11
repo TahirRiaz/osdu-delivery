@@ -7821,7 +7821,9 @@
         "delivery-table-removed-key",
         "delivery-concept-removal-and-reversal",
         "delivery-wiki-0022-removal-flows",
-        "flow-ing-load"
+        "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read",
+        "flow-ing-load",
+        "flow-ing-match-keys-threshold"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Model/RemovalFlowDefinition.cs",
@@ -7878,10 +7880,13 @@
         "delivery-table-removal-run",
         "delivery-wiki-0022-removal-flows",
         "delivery-wiki-0043-removal-marks-the-ingestion-table",
-        "flow-ing-load"
+        "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read",
+        "flow-ing-load",
+        "flow-ing-match-keys-threshold"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs",
         "osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Removal.cs",
         "osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs",
         "osdu/src/SqlFlow.Delivery/Source/IngestionSql.cs",
@@ -13375,7 +13380,8 @@
         "re-emergence"
       ],
       "related": [
-        "delivery-wiki-0022-removal-flows"
+        "delivery-wiki-0022-removal-flows",
+        "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs",
@@ -14088,6 +14094,40 @@
         "osdu/deploy/bicep/main.bicep",
         "deploy.ps1",
         ".github/workflows/ci.yml"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read",
+      "corpus": "wiki",
+      "path": "decisions/0066-a-withheld-key-match-is-said-where-its-marks-are-read.md",
+      "title": "Decision 0066: a withheld key match is a warning, leaves a note on its table, and a removal of the marks says so; a run may give the key match its own threshold",
+      "type": "decision",
+      "summary": "Why a withheld key match warns and leaves a note on its table, a removal of the marks reads it, and a removal's guard is not carried to the key match.",
+      "keywords": [
+        "key match threshold",
+        "matchKeysThresholdPercent",
+        "thresholdPercent",
+        "withheld marks",
+        "marks withheld",
+        "action skipped",
+        "SqlFlow_MatchKeysWithheld",
+        "removal of the marks alone",
+        "bulk removal",
+        "guardPercent"
+      ],
+      "related": [
+        "delivery-wiki-0022-removal-flows",
+        "delivery-wiki-0043-removal-marks-the-ingestion-table"
+      ],
+      "sourceRefs": [
+        "sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs",
+        "sqlflow/src/SqlFlow.SqlServer/Schema/MatchKeyGenerator.cs",
+        "sqlflow/src/SqlFlow.Core/Ingestion/MatchKeyOutcome.cs",
+        "sqlflow/src/SqlFlow.Core/Runs/RunParameters.cs",
+        "sqlflow/src/SqlFlow.ControlPlane/Api/RunTriggerEndpoints.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs",
+        "osdu/src/SqlFlow.Delivery/Source/SqlServerIngestionSource.cs"
       ]
     },
     {

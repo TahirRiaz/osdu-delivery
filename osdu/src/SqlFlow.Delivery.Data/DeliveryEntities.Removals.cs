@@ -222,6 +222,17 @@ public sealed class DeliveryRemovalRun
 
     /// <summary>Why the run stopped, or what its guard held, redacted; null for one that completed.</summary>
     public string? Error { get; set; }
+
+    /// <summary>
+    /// For a removal that reads the record table's deleted marks and no current keys of its own: the rows the key match of the
+    /// ingestion flow that writes the table last withheld, which carry no mark the run could read; null when the table carried
+    /// no note of a withheld key match (osdu/docs/reference/flow/removal-marks.md, SQLFlow's key match beside a removal).
+    /// </summary>
+    public long? MarksWithheld { get; set; }
+
+    /// <summary>The key match's note as SQLFlow left it on the record table (its run, when, how many rows of how many, and the
+    /// threshold), JSON; null beside a null <see cref="MarksWithheld"/>.</summary>
+    public string? KeyMatchNote { get; set; }
 }
 
 /// <summary>

@@ -2,7 +2,7 @@ import {
   Ban, CircleCheck, CircleDashed, CircleSlash, CircleX, Hourglass, Link2, ListX, Loader2, SearchX, ShieldAlert, Trash2, Users, type LucideIcon,
 } from "lucide-react";
 import { parseUtc } from "@/lib/time";
-import type { RemovalEntry, RemovalFlow, RemovalRun, RemovalSource, RemovalTally, RemovedKey, RemovedKeyState } from "../../../api/removals";
+import type { RemovalEntry, RemovalFlow, RemovalKeyMatch, RemovalRun, RemovalSource, RemovalTally, RemovedKey, RemovedKeyState } from "../../../api/removals";
 
 /** How a state, an outcome or a reason is drawn and said: its glyph, the tone the glyph takes, its name, and what it means. */
 export interface RemovalVisual {
@@ -256,4 +256,9 @@ export function heldText(run: RemovalRun): string {
   return share === null
     ? `it found ${t.detected.toLocaleString("en-US")} removed, more than the guard allows (${bound})`
     : `it found ${t.detected.toLocaleString("en-US")} of ${t.compared.toLocaleString("en-US")} compared keys removed (${share}%), more than the guard allows (${bound})`;
+}
+
+/** What a removal run said of a withheld key match, as a sentence of its own: the run's log carries it mid-sentence. */
+export function withheldSentence(keyMatch: RemovalKeyMatch): string {
+  return `${keyMatch.message.charAt(0).toUpperCase()}${keyMatch.message.slice(1)}.`;
 }

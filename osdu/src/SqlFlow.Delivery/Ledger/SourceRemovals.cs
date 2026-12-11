@@ -149,6 +149,12 @@ public sealed record RemovalRunStart
 
     /// <summary>Who approved the keys the run makes pending, for a run that carries out an approval; null for none.</summary>
     public string? ApprovedBy { get; init; }
+
+    /// <summary>
+    /// For a removal that reads the record table's marks and no current keys of its own: the note SQLFlow's key match left on the
+    /// table when it withheld its action, kept on the run (<c>MarksWithheld</c>, <c>KeyMatchNote</c>); null when there is none.
+    /// </summary>
+    public SqlFlow.Core.Ingestion.MatchKeyNote? KeyMatch { get; init; }
 }
 
 /// <summary>A removal run as the ledger keeps it (<c>osdu.RemovalRun</c>).</summary>
@@ -191,6 +197,10 @@ public sealed record RemovalRunState
     public long? ActivityId { get; init; }
 
     public string? Error { get; init; }
+
+    /// <summary>The note of a withheld key match the run found on the record table (<see cref="RemovalRunStart.KeyMatch"/>); null when
+    /// it found none, or the note it kept no longer reads.</summary>
+    public SqlFlow.Core.Ingestion.MatchKeyNote? KeyMatch { get; init; }
 }
 
 /// <summary>What a removal run read, found and came to, as its row keeps the counts.</summary>

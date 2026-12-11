@@ -17,7 +17,7 @@ namespace SqlFlow.Delivery.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.21")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -4470,6 +4470,10 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<long>("KeptOut")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("KeyMatchNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<Guid>("LedgerFlowId")
                         .HasColumnType("uniqueidentifier");
 
@@ -4480,6 +4484,9 @@ namespace SqlFlow.Delivery.Data.Migrations
                         .HasColumnType("bigint");
 
                     b.Property<long>("Marked")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("MarksWithheld")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Operation")

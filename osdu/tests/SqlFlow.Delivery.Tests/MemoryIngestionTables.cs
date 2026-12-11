@@ -96,6 +96,9 @@ public sealed class MemoryIngestionTables : IIngestionSourceFactory
     /// <summary>Every write that marked rows deleted (true) or took the mark off (false), with the keys it named, in order.</summary>
     public List<(bool Deleted, IReadOnlyList<KeyTuple> Keys)> Marks { get; } = [];
 
+    /// <summary>What the record table says of its key match (<see cref="IIngestionSource.KeyMatchNoteAsync"/>): no note by default.</summary>
+    public KeyMatchNoteRead KeyMatchNote { get; set; } = KeyMatchNoteRead.None;
+
     public MemoryRecord Add(MemoryRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -270,6 +273,8 @@ public sealed class MemoryIngestionTables : IIngestionSourceFactory
                 yield return new IngestionKey(KeyOf(record), record.UpdatedUtc, record.DeletedUtc);
             }
         }
+
+        public Task<KeyMatchNoteRead> KeyMatchNoteAsync(CancellationToken ct = default) => Task.FromResult(_tables.KeyMatchNote);
 
         public Task<long> MarkDeletedAsync(IReadOnlyList<KeyTuple> keys, bool deleted, CancellationToken ct = default)
         {

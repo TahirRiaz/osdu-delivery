@@ -82,14 +82,18 @@ welldb-wellbore-05-removal in dev: 2 run(s)
 ```
 
 The status is `running`, `completed`, `guarded` (its guard held what it found for an operator's approval) or `failed`, with
-why on the fourth line. With no run yet it says
+why on the fourth line. A run of a removal of the marks alone whose record table carried the note of a withheld key match
+adds a line, `marks withheld: the key match of <flow> run <id> ... withheld 21 of 25 marks (84%) above its 20% threshold, ...`
+([When the key match withheld its marks](../flow/removal-marks.md#when-the-key-match-withheld-its-marks)). With no run yet it says
 `none yet. A removal is a run: sqlflow run <removal.yaml> --set partition=<id>`.
 
 `--json`: `title` and `runs`, each with `partition`, `removalRunId`, `flow`, `removal`, `deliveryFlow`, `ledgerFlowId`,
 `runId`, `operation`, `status`, `actor`, `startedUtc`, `completedUtc`, `sourceReadUtc`, the counts of
 [`osdu.RemovalRun`](../tables/removal-run.md) (`rowsRead`, `sourceKeys`, `listedKeys`, `ingestionKeys`, `compared`,
 `detected`, `awaitingApproval`, `approved`, `removed`, `alreadyGone`, `settled`, `keptOut`, `referenced`, `shared`,
-`busy`, `failed`, `cameBack`, `lifted`, `marked`, `unmarked`), `guardPercent`, `guardRecords`, `approvedBy` and `error`.
+`busy`, `failed`, `cameBack`, `lifted`, `marked`, `unmarked`), `guardPercent`, `guardRecords`, `approvedBy`, `error`, and
+`keyMatch` (`flow`, `runId`, `atUtc`, `action`, `reason`, `withheld`, `rows`, `thresholdPercent`, `thresholdFromRun`,
+`message`) when the run found the note of a withheld key match, null otherwise.
 
 ## removal run
 

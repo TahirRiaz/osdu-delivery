@@ -1,8 +1,9 @@
+import { TriangleAlert } from "lucide-react";
 import { OutcomePill } from "@/components/StatusBadge";
 import { RichTooltip } from "@/components/RichTooltip";
 import { cn } from "@/lib/utils";
-import { REMOVED_KEY_STATES, type RemovedKeyState } from "../../../api/removals";
-import { outcomeVisual, runStatusVisual, stateVisual } from "./removalFormat";
+import { REMOVED_KEY_STATES, type RemovalKeyMatch, type RemovedKeyState } from "../../../api/removals";
+import { outcomeVisual, runStatusVisual, stateVisual, withheldSentence } from "./removalFormat";
 
 /** A deletion's state as its glyph: in its tone, or muted when quiet (a count of none). */
 export function StateGlyph({ state, quiet = false, className }: { state: string; quiet?: boolean; className?: string }) {
@@ -30,6 +31,27 @@ export function RemovalRunPill({ status, error, testId }: { status: string; erro
   return (
     <RichTooltip title={visual.label} body={error === undefined ? visual.hint : `${visual.hint}\n\n${error}`}>
       <span className="inline-flex">{pill}</span>
+    </RichTooltip>
+  );
+}
+
+/**
+ * The marks a withheld key match left off the record table a removal's last run read, as a warning glyph and their count
+ * beside the run (compact, so a narrow panel keeps the table's width), what it means and what to do on hover; nothing when
+ * the run found the table's marks complete.
+ */
+export function MarksWithheld({ keyMatch, testId }: { keyMatch: RemovalKeyMatch | undefined; testId: string }) {
+  if (keyMatch === undefined) {
+    return null;
+  }
+
+  const count = `${keyMatch.withheld.toLocaleString("en-US")} marks withheld`;
+  return (
+    <RichTooltip title={`${count} by the key match of ${keyMatch.flow}`} body={withheldSentence(keyMatch)}>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[12px] text-warning" aria-label={count} data-testid={testId}>
+        <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+        {keyMatch.withheld.toLocaleString("en-US")}
+      </span>
     </RichTooltip>
   );
 }

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowRight, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ExplainMark } from "@/components/ExplainTip";
@@ -17,7 +17,7 @@ import { ApproveDialog } from "./RemovalDialogs";
 import { RemovalRunsTable } from "./RemovalRunsTable";
 import { RemovedKeysGrid } from "./RemovedKeysGrid";
 import { RemovalRunsToolbar, RemovalViewSwitch, type RemovalShow, type RemovalView } from "./RemovalViewSwitch";
-import { columnsLine, deletionsRoute, finished, guardLine, heldText, ledgerName, sourceLine } from "./removalFormat";
+import { columnsLine, deletionsRoute, finished, guardLine, heldText, ledgerName, sourceLine, withheldSentence } from "./removalFormat";
 
 /** How often the runs are read again, so a run under way shows as it lands. */
 const REFRESH_MS = 15000;
@@ -190,6 +190,25 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
                 </Button>
               )}
             </span>
+          </div>
+        )}
+        {last?.keyMatch !== undefined && (
+          <div
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-warning/40 bg-warning/5 px-2.5 py-1.5 text-[12.5px]"
+            data-testid="removal-marks-withheld"
+          >
+            <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+            <span className="font-medium">
+              {`The key match of ${last.keyMatch.flow} withheld ${last.keyMatch.withheld.toLocaleString("en-US")} of ${last.keyMatch.rows.toLocaleString("en-US")} marks`}
+            </span>
+            <ExplainMark
+              title="Why this removal found them not removed"
+              text={`${withheldSentence(last.keyMatch)} This removal reads only the record table's deleted marks, and the rows the key match left unmarked carry none.`}
+              testId="removal-marks-withheld-why"
+            />
+            <Link to={`/runs/${last.keyMatch.runId}`} className="ml-auto text-[12px] text-primary hover:underline" data-testid="removal-marks-withheld-run">
+              Open its run
+            </Link>
           </div>
         )}
       </Card>

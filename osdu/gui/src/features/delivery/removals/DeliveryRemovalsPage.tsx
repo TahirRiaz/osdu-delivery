@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { REMOVED_KEY_STATES, removalApi, type RemovalEntry, type RemovalFlow, type RemovedKeyState } from "../../../api/removals";
 import { useActivePartition } from "../activePartition";
 import { ProblemView } from "../TemplateSheet";
-import { DeletionCounts, RemovalRunPill } from "./RemovalBadges";
+import { DeletionCounts, MarksWithheld, RemovalRunPill } from "./RemovalBadges";
 import { RemovalEntryView } from "./RemovalEntryView";
 import type { RemovalShow } from "./RemovalViewSwitch";
 import { ledgerName, removalRoute } from "./removalFormat";
@@ -248,6 +248,7 @@ export default function DeliveryRemovalsPage() {
           <span className="flex items-center gap-2 whitespace-nowrap">
             <RemovalRunPill status={row.entry.lastRun.status} error={row.entry.lastRun.error} testId={`removals-last-${row.entry.name}`} />
             <span className="text-[12px] text-muted-foreground"><RelativeTime value={row.entry.lastRun.startedUtc} absolute={false} /></span>
+            <MarksWithheld keyMatch={row.entry.lastRun.keyMatch} testId={`removals-withheld-${row.entry.name}`} />
           </span>
         )),
     },

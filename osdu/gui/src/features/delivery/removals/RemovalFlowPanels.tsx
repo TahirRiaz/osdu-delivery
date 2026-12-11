@@ -13,7 +13,7 @@ import { removalApi, type RemovalEntry } from "../../../api/removals";
 import { useActivePartition } from "../activePartition";
 import { ProblemView } from "../TemplateSheet";
 import { useRunStarted } from "../runStarted";
-import { DeletionCounts, RemovalRunPill } from "./RemovalBadges";
+import { DeletionCounts, MarksWithheld, RemovalRunPill } from "./RemovalBadges";
 import { ApproveDialog } from "./RemovalDialogs";
 import { deletionsRoute, guardLine, ledgerName, removalRoute } from "./removalFormat";
 
@@ -87,6 +87,7 @@ export function RemovalsPanel({ pipelineId }: { pipelineId: string }) {
           <span className="flex items-center gap-2 whitespace-nowrap">
             <RemovalRunPill status={row.lastRun.status} error={row.lastRun.error} testId={`removal-panel-last-${row.name}`} />
             <span className="text-[12px] text-muted-foreground"><RelativeTime value={row.lastRun.startedUtc} absolute={false} /></span>
+            <MarksWithheld keyMatch={row.lastRun.keyMatch} testId={`removal-panel-withheld-${row.name}`} />
           </span>
         )),
     },

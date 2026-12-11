@@ -311,6 +311,10 @@ other packages adopt the same contract.
 - [0065: an Azure estate gets purge protection and audit logs by default, private networking when it asks, and images run by digest rather than signed](decisions/0065-azure-estate-hardening-defaults.md):
   the audit logs and per-secret grants every estate gets, why purge protection is on except in dev, why private
   networking is opt-in, and why images are held by digest, SBOM and scan rather than a signature.
+- [0066: a withheld key match is a warning, leaves a note on its table, and a removal of the marks says so; a run may give the key match its own threshold](decisions/0066-a-withheld-key-match-is-said-where-its-marks-are-read.md):
+  why a key match withheld above its threshold warns and leaves the note `SqlFlow_MatchKeysWithheld` on its table, why a
+  removal of the marks alone reads that note rather than the catalog, why one ingestion run may give the key match its own
+  threshold, and why a section run does not carry a removal's guard to it. Builds on 0043.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

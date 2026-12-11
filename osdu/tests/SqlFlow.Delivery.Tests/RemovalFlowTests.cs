@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlFlow.Core.Abstractions;
 using SqlFlow.Core.Connections;
+using SqlFlow.Core.Ingestion;
 using SqlFlow.Core.Runs;
 using SqlFlow.Core.Secrets;
 using SqlFlow.Delivery.Documents;
@@ -217,13 +220,13 @@ public sealed class RemovalFlowTests : IDisposable
     /// </summary>
     private async Task<RemovalRunOutcome> RemoveAsync(
         string yaml, string operation = DeliveryOperations.Remove, RemovalApproval? approval = null, string? confirm = null, string actor = "schedule:welldb-removal",
-        RemovalRunGuard? guard = null)
+        RemovalRunGuard? guard = null, ILogger? log = null)
     {
         _clock.Advance(TimeSpan.FromSeconds(1));
         File.WriteAllText(RemovalFile, yaml);
         var flow = new DeliveryDocumentLoader().LoadRemoval(RemovalFile) with { SourcePath = RemovalFile };
         var bound = flow.ForRun(Samples.SamplePartition, RegisteredPartitions.None);
-        var runner = new RemovalRunner(Engine(), Sources(), bound, new Dictionary<string, string>(StringComparer.Ordinal), Guid.CreateVersion7(), actor, NullLogger.Instance);
+        var runner = new RemovalRunner(Engine(), Sources(), bound, new Dictionary<string, string>(StringComparer.Ordinal), Guid.CreateVersion7(), actor, log ?? NullLogger.Instance);
         return await runner.RunAsync(operation, approval is null ? [] : ["logs"], approval, confirm, guard, CancellationToken.None);
     }
 
@@ -569,6 +572,75 @@ public sealed class RemovalFlowTests : IDisposable
         await DeliverAsync();
         Assert.Equal(RecordStatus.Delivered, (await RecordAsync(1)).Status);
         Assert.Contains(_protocol.Deliveries, d => d.Key == Key(1));
+    }
+
+    [Fact]
+    public async Task A_removal_of_the_marks_alone_says_what_a_withheld_key_match_left_unmarked_and_keeps_it_on_its_run()
+    {
+        await DeliverEverythingAsync(filtered: true);
+        var note = new MatchKeyNote
+        {
+            Flow = "welldb-welllog-02-ing",
+            RunId = Guid.Parse("01a2628c-326a-7f17-8f66-d50cd05ec44a"),
+            AtUtc = Now.AddMinutes(-3),
+            Action = "tag",
+            Reason = MatchKeyWithheldReasons.Threshold,
+            CandidateRows = 21,
+            TotalRows = 25,
+            ThresholdPercent = 20,
+        };
+        _tables.KeyMatchNote = new KeyMatchNoteRead(note, null);
+
+        // A plan says it, and so does a remove run, which keeps it on its run beside the nothing it found, and warns.
+        var plan = Assert.Single((await RemoveAsync(Removal(sources: string.Empty), DeliveryOperations.Plan)).Removals);
+        Assert.Equal(note, plan.KeyMatch);
+        Assert.Contains("withheld 21 of 25 marks (84%) above its 20% threshold, so this removal read no mark of them", plan.Describe(), StringComparison.Ordinal);
+        Assert.Contains("raise matchKeys.thresholdPercent of welldb-welllog-02-ing, or give one run of it its own threshold", plan.Describe(), StringComparison.Ordinal);
+
+        var log = new WarningLog();
+        var removal = Assert.Single((await RemoveAsync(Removal(sources: string.Empty), log: log)).Removals);
+        Assert.Equal((0L, note), (removal.Tally.Detected, removal.KeyMatch));
+        Assert.Contains(log.Warnings, w => w.Contains("the key match of welldb-welllog-02-ing run 01a2628c-326a-7f17-8f66-d50cd05ec44a", StringComparison.Ordinal));
+        var run = await _ledger.GetRemovalRunAsync(Samples.SamplePartition, removal.RemovalRunId!.Value);
+        Assert.Equal(note, run!.KeyMatch);
+        await using (var db = _db.CreateDbContext())
+        {
+            var row = await db.DeliveryRemovalRuns.AsNoTracking().SingleAsync(r => r.RemovalRunId == removal.RemovalRunId && r.LedgerFlowId == LedgerId);
+            Assert.Equal(21L, row.MarksWithheld);
+            Assert.Contains("\"candidateRows\":21", row.KeyMatchNote, StringComparison.Ordinal);
+        }
+
+        // A removal that reads the source's current keys finds what the key match left unmarked itself, and asks nothing of it.
+        KeysFile("current", Enumerable.Range(1, Logs.Count - 1));
+        var keyed = Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals);
+        Assert.Null(keyed.KeyMatch);
+        Assert.Equal(1L, keyed.Tally.Detected);
+
+        // A note that does not read is said, and the removal goes on.
+        _tables.KeyMatchNote = new KeyMatchNoteRead(null, "the record table carries a note that does not read");
+        var unread = new WarningLog();
+        var after = Assert.Single((await RemoveAsync(Removal(sources: string.Empty), log: unread)).Removals);
+        Assert.Equal((SourceRemovals.Completed, (MatchKeyNote?)null), (after.Status, after.KeyMatch));
+        Assert.Contains(unread.Warnings, w => w.Contains("a note that does not read", StringComparison.Ordinal));
+    }
+
+    /// <summary>The warnings a removal run logs, as its run log keeps them.</summary>
+    private sealed class WarningLog : ILogger
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+            {
+                Warnings.Add(formatter(state, exception));
+            }
+        }
     }
 
     [Fact]

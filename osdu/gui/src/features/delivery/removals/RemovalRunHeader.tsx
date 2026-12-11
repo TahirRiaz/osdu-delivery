@@ -46,6 +46,15 @@ function summed(result: Record<string, unknown> | null, field: string): number |
   return removals.length === 0 ? null : removals.reduce<number>((sum, removal) => sum + numberIn(removal, field), 0);
 }
 
+/**
+ * The rows a withheld key match left unmarked, over the removals whose record table carried its note (each removal's
+ * `keyMatch`); null when none did, so a run whose marks were complete shows nothing.
+ */
+function withheld(result: Record<string, unknown> | null): number | null {
+  const notes = removalsOf(result).map((removal) => removal.keyMatch).filter(isRecord);
+  return notes.length === 0 ? null : notes.reduce<number>((sum, note) => sum + numberIn(note, "candidateRows"), 0);
+}
+
 /** A removal run's way to the removals it ran, on its flow's Removals tab, where the held keys are approved. */
 export function RemovalRunActions({ run }: { run: RunDetail }) {
   const navigate = useNavigate();
@@ -60,6 +69,11 @@ export function RemovalRunActions({ run }: { run: RunDetail }) {
 /** How the run's removals came out, in place of the row counts SQLFlow's own runs carry. */
 export function RemovalRunCounts({ run }: { run: RunDetail }) {
   const result = runResult(run);
+  // The marks a withheld key match left off the record table: the run's warnings say whose and why.
+  const unmarked = withheld(result);
+  const marks = unmarked === null
+    ? null
+    : <DetailPair label="Marks withheld"><Count value={unmarked} testId="run-removals-marks-withheld" /></DetailPair>;
   if (result?.operation === "plan") {
     const removals = removalsOf(result);
     return (
@@ -68,6 +82,7 @@ export function RemovalRunCounts({ run }: { run: RunDetail }) {
         <DetailPair label="Would hold">
           <Count value={removals.length === 0 ? null : removals.filter((removal) => removal.wouldHold === true).length} testId="run-removals-would-hold" />
         </DetailPair>
+        {marks}
       </>
     );
   }
@@ -78,6 +93,7 @@ export function RemovalRunCounts({ run }: { run: RunDetail }) {
       <DetailPair label="Removed"><Count value={tallied(result, "removed")} testId="run-removals-removed" /></DetailPair>
       <DetailPair label="Held"><Count value={summed(result, "awaitingApproval")} testId="run-removals-held" /></DetailPair>
       <DetailPair label="Left"><Count value={tallied(result, "referenced", "shared", "busy", "failed")} testId="run-removals-left" /></DetailPair>
+      {marks}
     </>
   );
 }
