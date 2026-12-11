@@ -28,7 +28,8 @@ RUN npm run build
 RUN sed -i 's/\r$//' /src/osdu/deploy/docker/40-runtime-config.sh \
     && chmod 755 /src/osdu/deploy/docker/40-runtime-config.sh
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+# nginx's mainline line: 1.27 has had no image since June 2025, so its Alpine packages no longer took their fixes.
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 COPY --from=build --chown=nginx:nginx /src/osdu/gui/dist /usr/share/nginx/html
 COPY osdu/deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/osdu/deploy/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
