@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace SqlFlow.Delivery.Data;
 
@@ -228,7 +229,7 @@ public sealed class OsduDbContext : DbContext
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         return new DbContextOptionsBuilder<OsduDbContext>()
-            .UseSqlServer(connectionString, sql => sql.MigrationsHistoryTable(MigrationsHistoryTable, DeliveryModel.SchemaName))
+            .UseSqlServer(connectionString, SqlServer)
             .Options;
     }
 
@@ -241,9 +242,19 @@ public sealed class OsduDbContext : DbContext
     {
         ArgumentNullException.ThrowIfNull(connection);
         return new DbContextOptionsBuilder<OsduDbContext>()
-            .UseSqlServer(connection, sql => sql.MigrationsHistoryTable(MigrationsHistoryTable, DeliveryModel.SchemaName))
+            .UseSqlServer(connection, SqlServer)
             .Options;
     }
+
+    /// <summary>
+    /// The provider settings both overloads share: the history table in the <c>osdu</c> schema, and a list a query filters
+    /// by (<c>ids.Contains(x.Id)</c>) sent as one JSON parameter read with <c>OPENJSON</c>, whatever its length.
+    /// EF Core 10's default sends a parameter per value, and SQL Server refuses a command with more than 2,100 of them,
+    /// so a ledger read over a few thousand records would fail where it ran.
+    /// </summary>
+    private static void SqlServer(SqlServerDbContextOptionsBuilder sql)
+        => sql.MigrationsHistoryTable(MigrationsHistoryTable, DeliveryModel.SchemaName)
+            .UseParameterizedCollectionMode(ParameterTranslationMode.Parameter);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
         => DeliveryModel.Configure(modelBuilder);

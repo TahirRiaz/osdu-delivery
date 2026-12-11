@@ -192,10 +192,13 @@ public sealed class DeliveryDimensionViewApiTests
         {
             await using (var osdu = SampleEstate.Context(cs))
             {
-                await osdu.Database.ExecuteSqlRawAsync("DROP VIEW IF EXISTS " + DimensionTables.Qualified("v_dim_" + viewName) + ";");
+                // A name cannot be a parameter: DimensionTables.Qualified brackets each one this test made.
+                var dropView = "DROP VIEW IF EXISTS " + DimensionTables.Qualified("v_dim_" + viewName) + ";";
+                await osdu.Database.ExecuteSqlRawAsync(dropView);
                 foreach (var table in new[] { DimensionTables.NameOf(log), DimensionTables.NameOf(unit) })
                 {
-                    await osdu.Database.ExecuteSqlRawAsync("DROP TABLE IF EXISTS " + DimensionTables.Qualified(table) + ";");
+                    var dropTable = "DROP TABLE IF EXISTS " + DimensionTables.Qualified(table) + ";";
+                    await osdu.Database.ExecuteSqlRawAsync(dropTable);
                 }
 
                 var views = await osdu.DeliveryDimensionViews.Where(v => v.FlowName == flowName).Select(v => v.ViewId).ToListAsync();

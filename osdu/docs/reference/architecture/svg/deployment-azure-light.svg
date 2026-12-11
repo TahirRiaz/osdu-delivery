@@ -64,7 +64,7 @@
 <text x="495.8" y="258.6" font-size="10.5" fill="#FFFFFF" font-weight="bold" text-anchor="middle">1 to 3</text>
 </g>
 <a href="control-plane-light.svg" xlink:href="control-plane-light.svg">
-<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 9) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
+<g><title>Control plane: SQLFlow&#x27;s control plane (.NET 10) with DeliveryControlPlaneModule: the REST API (the delivery API under /api/v1/delivery), identity and tokens, the managed git sync, schedules, the run queue and dispatcher, the node protocol, the chat assistant, and the module&#x27;s background services. It decides what runs and owns the state; it runs no flow itself.</title>
 <rect x="620.0" y="255.0" width="190.0" height="100.0" rx="12" fill="#2F7CC7" stroke="#2869AA" stroke-width="1.2"/>
 <rect x="632.0" y="271.5" width="26.0" height="26.0" rx="6.2" fill="#FFFFFF"/>
 <use href="#i-lucide-server" xlink:href="#i-lucide-server" x="636.0" y="275.5" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
@@ -81,12 +81,13 @@
 <a href="compute-node-light.svg" xlink:href="compute-node-light.svg">
 <g><title>Compute node: SqlFlow.Delivery.Worker.Host: SQLFlow&#x27;s worker with the module installed. It takes its work outbound from the control plane, so it can sit next to the data, and reads and writes the ledger in the osdu schema through the catalog&#x27;s connection.</title>
 <rect x="620.0" y="420.0" width="190.0" height="100.0" rx="12" fill="#2F7CC7" stroke="#2869AA" stroke-width="1.2"/>
-<rect x="632.0" y="436.5" width="26.0" height="26.0" rx="6.2" fill="#FFFFFF"/>
-<use href="#i-lucide-cpu" xlink:href="#i-lucide-cpu" x="636.0" y="440.5" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
-<text x="668.0" y="449.8" font-size="15.0" fill="#FFFFFF" font-weight="bold" text-anchor="start">Compute node</text>
-<text x="668.0" y="464.9" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 9 worker]</text>
-<text x="668.0" y="485.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">No ingress; 1 vCPU, 2</text>
-<text x="668.0" y="500.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">GiB.</text>
+<rect x="632.0" y="429.5" width="26.0" height="26.0" rx="6.2" fill="#FFFFFF"/>
+<use href="#i-lucide-cpu" xlink:href="#i-lucide-cpu" x="636.0" y="433.5" width="18.0" height="18.0" color="#2869AA" style="color:#2869AA"/>
+<text x="668.0" y="442.8" font-size="15.0" fill="#FFFFFF" font-weight="bold" text-anchor="start">Compute node</text>
+<text x="668.0" y="457.9" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: .NET 10</text>
+<text x="668.0" y="471.9" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">worker]</text>
+<text x="668.0" y="492.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">No ingress; 1 vCPU, 2</text>
+<text x="668.0" y="507.9" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">GiB.</text>
 <rect x="753.6" y="411.0" width="48.4" height="18" rx="9" fill="#0F172A"/>
 <text x="777.8" y="423.6" font-size="10.5" fill="#FFFFFF" font-weight="bold" text-anchor="middle">0 to 10</text>
 <rect x="673.4" y="411.0" width="75.3" height="18" rx="9" fill="#FFFFFF" stroke="#1168BD" stroke-width="1"/>

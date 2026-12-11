@@ -8,7 +8,7 @@ through the real classes, sets out the ledger's rules and the tables behind them
 
 ## Prerequisites
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - Node.js 22 or later, for the GUI under `osdu/gui`
 - (For the DB-backed suites) a SQL Server instance you can create a throwaway database on: LocalDB, a
   container, or Azure SQL

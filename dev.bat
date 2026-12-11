@@ -113,7 +113,7 @@ if errorlevel 1 (
     echo [X] The setup did not build. Fix the build above and start dev.bat again.
     exit /b 1
 )
-set "_setup=%_root%osdu\hosts\SqlFlow.Delivery.Setup.Host\bin\Debug\net9.0\osdu-delivery-setup.exe"
+set "_setup=%_root%osdu\hosts\SqlFlow.Delivery.Setup.Host\bin\Debug\net10.0\osdu-delivery-setup.exe"
 
 REM --- 'check': the report alone, with an OSDU sign-in; nothing is stopped or started ---
 REM Outside a parenthesised block, so %errorlevel% is read after the check ran: exit 0 ready, 2 not ready.
@@ -160,7 +160,7 @@ if errorlevel 1 (
     echo [X] The command line did not build. Fix the build above and start dev.bat again.
     exit /b 1
 )
-set "_cli=%_root%osdu\hosts\SqlFlow.Delivery.Cli.Host\bin\Debug\net9.0\sqlflow.exe"
+set "_cli=%_root%osdu\hosts\SqlFlow.Delivery.Cli.Host\bin\Debug\net10.0\sqlflow.exe"
 
 REM --- Stop whatever the last run left behind ---
 REM A control plane from an earlier run keeps its DLL open, so the 'dotnet run' below fails its build
@@ -214,7 +214,7 @@ if defined _managed (
     set "ControlPlane__Worker__Enabled=false"
     set "ControlPlane__ManagedWorkers__Enabled=true"
     set "ControlPlane__ManagedWorkers__Launcher=process"
-    set "ControlPlane__ManagedWorkers__Process__Command=%_root%osdu\hosts\SqlFlow.Delivery.Worker.Host\bin\Debug\net9.0\SqlFlow.Delivery.Worker.Host.exe"
+    set "ControlPlane__ManagedWorkers__Process__Command=%_root%osdu\hosts\SqlFlow.Delivery.Worker.Host\bin\Debug\net10.0\SqlFlow.Delivery.Worker.Host.exe"
     set "ControlPlane__ManagedWorkers__Process__ControlPlaneUrl=http://localhost:5000"
     if not defined ControlPlane__ManagedWorkers__MaxWorkers set "ControlPlane__ManagedWorkers__MaxWorkers=4"
 )
@@ -309,15 +309,15 @@ echo The .NET SDK is not installed. The setup, the control plane and the workers
 where winget >nul 2>&1
 if errorlevel 1 goto :dotnetmanual
 set "_answer=Y"
-set /p "_answer=Install the .NET 9 SDK now with winget (it may ask for an administrator's rights)? [Y/n] "
+set /p "_answer=Install the .NET 10 SDK now with winget (it may ask for an administrator's rights)? [Y/n] "
 if /i "%_answer%"=="n" goto :dotnetmanual
 if /i "%_answer%"=="no" goto :dotnetmanual
-winget install --id Microsoft.DotNet.SDK.9 --exact --accept-package-agreements --accept-source-agreements
+winget install --id Microsoft.DotNet.SDK.10 --exact --accept-package-agreements --accept-source-agreements
 call :finddotnet
 if defined _dotnet goto :eof
 echo [X] winget did not leave a .NET SDK this terminal can run; its output above says why.
 :dotnetmanual
-echo [X] Install the .NET 9 SDK:  winget install Microsoft.DotNet.SDK.9   (or https://dotnet.microsoft.com/download)
+echo [X] Install the .NET 10 SDK:  winget install Microsoft.DotNet.SDK.10   (or https://dotnet.microsoft.com/download)
 echo     then start dev.bat again.
 goto :eof
 
