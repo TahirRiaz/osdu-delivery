@@ -8,7 +8,9 @@ namespace SqlFlow.Delivery.ControlPlane.Configuration;
 /// <summary>
 /// The delivery endpoints an AI assistant run may call: exactly the ones the <c>delivery_*</c> tools that read
 /// (<see cref="ReaderTools"/>) call, by endpoint name. The product's MCP server lists every tool to every client; this is
-/// what the chat's delegated token may reach of them, and the operator actions (<see cref="ActionTools"/>) are not.
+/// what the chat's delegated token may reach of them, and the operator actions (<see cref="ActionTools"/>) are not. And the
+/// delivery endpoints no AI client may call at all, a person's own assistant included (<see cref="Destructive"/>): the ones
+/// that start an operation destroying or reversing what earlier runs wrote.
 /// </summary>
 /// <remarks>
 /// <para>A chat run reaches the control plane with a token delegated from the person asking, which SQLFlow refuses on
@@ -118,6 +120,47 @@ public static class DeliveryAssistantAccess
         "CoverDeliveryMapping", "ShapeDeliveryMapping", "DraftDeliveryMapping", "ComposeDeliveryMapping",
         "CheckDeliveryDimensionFlow", "CheckDeliveryCacheFlow",
     };
+
+    /// <summary>
+    /// The delivery endpoints that start an operation destroying or reversing what earlier runs wrote, whatever their request
+    /// says: removing records from OSDU (one, a selection, an inventory's finding, what a removal flow's guard held), taking a
+    /// run or submission back, bringing removed records back, deleting a ledger or what a missing document left, purging
+    /// records from a ledger, pruning a cache's history, and removing a dimension with what was kept of it. SQLFlow refuses an
+    /// AI client on each (<see cref="DestructiveOperations"/>): an MCP server's call, the person's own assistant's included,
+    /// and an assistant run. A person makes each in the GUI or with the <c>sqlflow</c> CLI. No delivery tool calls one,
+    /// which <c>DeliveryAssistantAccessRoutesTests</c> holds the route table to; <c>DeliveryAssistantAccessTests</c> holds
+    /// each name to an endpoint the module maps, carrying the mark.
+    /// </summary>
+    public static IReadOnlySet<string> Destructive { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // Records out of OSDU, and out of the ledger.
+        "DeleteDeliveryRecord", "RemoveDeliveryRecords", "PurgeDeliveryRecordFromLedger", "PurgeDeliveryRecordsFromLedger",
+        // A run or submission taken back, and a whole ledger deleted, with what a missing document left.
+        "ReverseDeliveryRun", "DeleteDeliveryLedger", "DeleteDeliveryOrphanedLedgers",
+        // An inventory's removal and restore, and the approval that lets a removal flow's held removals through.
+        "RemoveDeliveryInventoryRecords", "RestoreDeliveryInventoryRecords", "ApproveDeliveryRemovals",
+        // A cache's history and a dimension's table, which the runs that refreshed and built them wrote.
+        "PruneDeliveryCacheHistory", "RemoveDeliveryDimension",
+    };
+
+    /// <summary>
+    /// Marks the endpoints of <paramref name="group"/> named in <see cref="Destructive"/> as starting a destructive operation
+    /// (<see cref="DestructiveOperations.StartsDestructiveOperation{TBuilder}"/>). Applied as a final convention, as
+    /// <see cref="OpenToAssistantRuns{TBuilder}"/> is, so it sees each endpoint's own name.
+    /// </summary>
+    public static TBuilder MarkDestructiveEndpoints<TBuilder>(this TBuilder group)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        group.Finally(endpoint =>
+        {
+            if (endpoint.Metadata.OfType<IEndpointNameMetadata>().LastOrDefault()?.EndpointName is { } name && Destructive.Contains(name))
+            {
+                endpoint.Metadata.Add(DestructiveEndpoint.Instance);
+            }
+        });
+        return group;
+    }
 
     /// <summary>
     /// Opens the endpoints of <paramref name="group"/> named in <see cref="Reads"/> or <see cref="Previews"/> to an

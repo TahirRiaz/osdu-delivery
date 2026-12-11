@@ -199,7 +199,13 @@ In data mode:
 
 A client outside the control plane (Claude Code, Cursor, VS Code, Codex) calls the MCP server with the person's own
 token, so it can do what the person can, operator actions and pipeline proposals included
-([the delivery tools](../guides/mcp.md#the-delivery-tools)). What it does is recorded as the person's.
+([the delivery tools](../guides/mcp.md#the-delivery-tools)), with one exception: it starts nothing that destroys or
+reverses what earlier runs wrote. The MCP server marks every call it makes (`X-SqlFlow-Surface: mcp`), which the model
+cannot change, and the control plane refuses a marked call a delivery's reverse, undo, remove and delete-ledger, an
+inventory's remove and restore, a removal flow's run (its default is its remove), and the delivery routes that remove,
+reverse, delete or purge ([what an AI client cannot start](../guides/mcp.md#what-an-ai-client-cannot-start)). A person
+runs those in the GUI or with the `sqlflow` CLI. A schedule is not fenced: a client fires one that removes records, as a
+person does, since what a schedule runs is its reviewed definition. What a client does is recorded as the person's.
 
 ## What is kept
 

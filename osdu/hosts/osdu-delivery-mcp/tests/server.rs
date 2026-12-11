@@ -126,6 +126,8 @@ struct Seen {
     query: String,
     body: Value,
     authorization: String,
+    /// The surface marker the call carried (`X-SqlFlow-Surface`), empty when it carried none.
+    surface: String,
 }
 
 /// What the control plane answers one route with.
@@ -209,6 +211,12 @@ async fn answer(
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default()
         .to_string();
+    let surface = req
+        .headers()
+        .get(sqlflow_mcp::control_plane::SURFACE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
     let sent = req.into_body().collect().await.map(|b| b.to_bytes()).unwrap_or_default();
     let body = serde_json::from_slice::<Value>(&sent).unwrap_or(Value::Null);
     seen.lock().expect("the request log").push(Seen {
@@ -217,6 +225,7 @@ async fn answer(
         query,
         body,
         authorization,
+        surface,
     });
 
     let (status, body) = match routes.get(&format!("{method} {path}")) {
@@ -285,7 +294,14 @@ fn assert_declared(tool: &str, requests: &[Seen]) {
 }
 
 fn request(method: &str, path: &str) -> Seen {
-    Seen { method: method.to_string(), path: path.to_string(), query: String::new(), body: Value::Null, authorization: String::new() }
+    Seen {
+        method: method.to_string(),
+        path: path.to_string(),
+        query: String::new(),
+        body: Value::Null,
+        authorization: String::new(),
+        surface: String::new(),
+    }
 }
 
 #[test]
@@ -400,13 +416,24 @@ impl Session {
         answer.unwrap_or_else(|_| panic!("no answer to {method} within 60s"))
     }
 
-    /// Calls a tool and returns the text of its result. A delivery tool's requests are held to the route table.
+    /// Calls a tool and returns the text of its result. A delivery tool's requests are held to the route table, and every
+    /// request any tool sends carries the server's own surface marker: this session is a person's own assistant over stdio,
+    /// which the control plane refuses a destructive operation.
     async fn call(&mut self, tool: &str, arguments: Value) -> String {
         let before = self.seen.lock().expect("the request log").len();
         let answer = self.request("tools/call", json!({ "name": tool, "arguments": arguments })).await;
+        let sent = self.seen.lock().expect("the request log")[before..].to_vec();
         if tool.starts_with("delivery_") {
-            let sent = self.seen.lock().expect("the request log")[before..].to_vec();
             assert_declared(tool, &sent);
+        }
+        for request in &sent {
+            assert_eq!(
+                request.surface,
+                sqlflow_mcp::control_plane::MCP_SURFACE,
+                "{tool} sent {} {} without the MCP surface marker",
+                request.method,
+                request.path
+            );
         }
         answer["result"]["content"][0]["text"]
             .as_str()
@@ -1717,8 +1744,52 @@ async fn a_redelivery_a_verify_and_a_sync_go_through_the_ledgers_own_endpoints()
     assert_eq!(by_filter["filter"]["deliveredBy"], json!(SUBMISSION));
     assert!(by_filter.get("keys").is_none());
 
-    // Every one of them carried the caller's own credential.
+    // Every one of them carried the caller's own credential, marked as an MCP server's call: an operator action is not
+    // destructive, so the control plane lets it through, as it refuses a removal.
     assert!(estate.seen().iter().all(|request| request.authorization == "Bearer operator-token"));
+    assert!(estate.seen().iter().all(|request| request.surface == sqlflow_mcp::control_plane::MCP_SURFACE));
+}
+
+/// A person's own assistant asking for a run that destroys what earlier runs wrote reaches the control plane marked as an
+/// MCP server's call, and the control plane's refusal is what the model reads: what was refused, and that the person runs
+/// it. The instructions name the refused operations, so the model does not try, and say a schedule is not one of them:
+/// run_schedule fires a schedule that removes records as the GUI's Run now does.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removal_asked_through_the_server_is_refused_and_the_refusal_says_who_runs_it() {
+    let detail = "A run of 'wells_removal' performing 'remove' (Remove) destroys or reverses what earlier runs wrote, so an \
+                  AI assistant or an MCP client does not start it, through this call or any other way. Tell the person: they \
+                  start it themselves, in the GUI or with the sqlflow CLI.";
+    let estate = Estate::start(vec![(
+        "POST /api/v1/runs",
+        403,
+        json!({ "title": "Not available to an AI client", "status": 403, "detail": detail }),
+    )])
+    .await;
+    let mut session = Session::open(&estate).await;
+
+    // A removal flow's default is its remove, so a run naming no operation is the same request, refused the same way.
+    for operation in [Some("remove"), None] {
+        let mut arguments = json!({ "repoId": "repo-1", "flowName": "wells_removal" });
+        if let Some(operation) = operation {
+            arguments["operation"] = json!(operation);
+        }
+        let answer = session.call("trigger_run", arguments).await;
+        assert!(answer.starts_with("Error: the control plane refused /api/v1/runs (403): "), "{answer}");
+        assert!(answer.contains("in the GUI or with the sqlflow CLI"), "{answer}");
+    }
+    assert_eq!(estate.calls(), ["POST /api/v1/runs", "POST /api/v1/runs"]);
+
+    let text = session.instructions().to_string();
+    for refused in ["reverse, undo, remove and delete-ledger", "an inventory's remove and\n  restore", "a removal flow's remove, which is its default"] {
+        assert!(text.contains(refused), "the instructions do not say {refused:?} is refused: {text}");
+    }
+    let listed = names(&session.tools().await);
+    let trigger = session.tools().await.into_iter().find(|tool| tool["name"] == json!("trigger_run")).expect("trigger_run");
+    assert!(listed.contains("run_schedule") && listed.contains("list_flow_kinds"));
+    assert!(trigger["description"].as_str().unwrap_or_default().contains("refused through this server"), "{trigger}");
+    assert!(text.contains("A schedule is not refused: run_schedule fires one whatever its members do"), "{text}");
+    let schedule = session.tools().await.into_iter().find(|tool| tool["name"] == json!("run_schedule")).expect("run_schedule");
+    assert!(schedule["description"].as_str().unwrap_or_default().contains("a removal included"), "{schedule}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

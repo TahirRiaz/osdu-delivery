@@ -98,11 +98,17 @@ Which tool:
 Running an OSDU flow: trigger_run with the kind's own arguments, never fullLoad or a backfill window.
 - operation: delivery takes deliver (default), plan, intake, drain, verify, replan, sync, reverse, undo, remove,
   delete-ledger; cache takes refresh (default), plan; retrieval takes retrieve (default), plan; assertion takes test
-  (default), plan; dimension takes build (default), plan; inventory takes build (default), reconcile, plan, remove;
-  removal takes remove (default), plan; download takes download (default), plan. plan changes nothing and is the
-  safe first step; a download writes files to its folder and nothing to OSDU. reverse, undo, remove,
-  delete-ledger, an inventory's remove and a removal flow's remove change or remove what OSDU holds: run one only when
-  the person asked for that exact operation.
+  (default), plan; dimension takes build (default), plan; inventory takes build (default), reconcile, plan, remove,
+  restore; removal takes remove (default), plan; download takes download (default), plan. plan changes nothing and is
+  the safe first step; a download writes files to its folder and nothing to OSDU.
+- Refused through this server: a delivery flow's reverse, undo, remove and delete-ledger, an inventory's remove and
+  restore, and a removal flow's remove, which is its default, so a removal flow run naming no operation is refused too.
+  Each destroys or reverses what earlier runs wrote, and the control plane refuses it to every MCP client. Never try
+  one, by trigger_run or the sqlflow command line: tell the person to run it themselves, in the GUI or with the
+  sqlflow CLI. list_flow_kinds marks these operations destructive.
+- A schedule is not refused: run_schedule fires one whatever its members do, a removal included, because what a
+  schedule runs is its reviewed definition. Removing records on a schedule is an everyday operation; fire it when the
+  person asks.
 - values: the flow's parameters by name (delivery_flow lists them), and partition for a flow that names its partitions.
 - payload: for delivery, force, submissionId, runId, recordKeys, redeliver, rerender, slices, interface, interfaces,
   confirm, and for its remove scope, filter and purgeLedger; for retrieval, force; for assertion, tests and tags; for dimension, dimensions; for inventory, inventories,

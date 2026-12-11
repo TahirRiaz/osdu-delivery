@@ -280,7 +280,9 @@ public sealed class DeliveryControlPlaneModule : IControlPlaneModule
         // something (a redelivery, a removal, a data definitions sync) is an operate action; refining a search term changes
         // what every reader searches by, so it is an author action, as SQLFlow's own proposals are. A template is added or
         // removed only by its repository and that repository's sync. Of the reads, the ones the chat assistant's delivery tools call are
-        // opened to an assistant run's delegated token, which SQLFlow refuses everywhere else (DeliveryAssistantAccess).
+        // opened to an assistant run's delegated token, which SQLFlow refuses everywhere else (DeliveryAssistantAccess). Of the
+        // operate actions, the ones that remove, reverse or delete what runs wrote are refused to every AI client, a person's
+        // own assistant included.
         endpoints.Read
             .OpenToAssistantRuns()
             .MapDeliveryReadEndpoints()
@@ -288,6 +290,7 @@ public sealed class DeliveryControlPlaneModule : IControlPlaneModule
             .MapDeliverySearchTermReadEndpoints()
             .MapDeliveryOrderReadEndpoints();
         endpoints.Operate
+            .MarkDestructiveEndpoints()
             .MapDeliveryWriteEndpoints()
             .MapDeliveryTemplateOperateEndpoints()
             .MapDeliveryOrderOperateEndpoints();
