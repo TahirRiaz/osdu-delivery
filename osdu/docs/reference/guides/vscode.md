@@ -183,6 +183,7 @@ spend none of the calls a minute you are allowed
 | --- | --- |
 | **Open Home**, **Open Runs**, **Open Lineage** | The home page, the runs board, the lineage graph. |
 | **Open Reports** | The estate's reports; one opens in a tab, runs its queries and draws their answers. |
+| **Open Access Audit** | The [access audit](../../../../sqlflow/docs/reference/concepts/access-audit.md), for an admin: every sign-in, token, device approval and user change, newest first. |
 | **Open Delivery**, **Open Templates**, **Find a Record** | The delivery overview, the Templates page, the record lookup. |
 | **Open Flow Page** | The page of the flow in the editor, beside its file. Also a lens at the top of a flow. On a report it opens the report. |
 

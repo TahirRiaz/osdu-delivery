@@ -301,6 +301,12 @@
         "icon": "$(graph)"
       },
       {
+        "command": "sqlflow.openAccessAudit",
+        "title": "Open Access Audit",
+        "category": "OSDU Delivery",
+        "icon": "$(shield)"
+      },
+      {
         "command": "sqlflow.showLineage",
         "title": "Open Lineage",
         "category": "OSDU Delivery",

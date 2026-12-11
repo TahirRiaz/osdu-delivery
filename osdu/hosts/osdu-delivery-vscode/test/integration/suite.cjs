@@ -376,6 +376,17 @@ const checks = {
         }
     },
 
+    async 'Open Access Audit opens the Access audit page in a tab'() {
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('sqlflow.openAccessAudit');
+        await until('the Access audit page in a tab', () => pageTabs().length === 1);
+        // Asked for again, it is the tab already on it.
+        await vscode.commands.executeCommand('sqlflow.openAccessAudit');
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        assert.equal(pageTabs().length, 1);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    },
+
     async 'Open Reports opens the Reports page in a tab'() {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('sqlflow.openReports');
