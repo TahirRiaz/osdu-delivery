@@ -112,3 +112,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "public_network_access" {
+  description = "Whether the account answers on its public address. Off when the estate reaches it over a private endpoint (private_networking)."
+  type        = bool
+  default     = true
+}

@@ -85,9 +85,48 @@ variable "existing_sql_server" {
 }
 
 variable "infrastructure_subnet_id" {
-  description = "Resource id of a VNet subnet to integrate the Container Apps environment into: a workload-profiles environment needs a subnet of at least /27 delegated to Microsoft.App/environments. Empty deploys the environment without VNet integration."
+  description = "Resource id of a VNet subnet to integrate the Container Apps environment into: a workload-profiles environment needs a subnet of at least /27 delegated to Microsoft.App/environments. Empty deploys the environment without VNet integration. Required by private_networking; setting or changing it on an existing estate replaces the environment, and with it every app's address."
   type        = string
   default     = ""
+}
+
+variable "private_networking" {
+  description = <<-EOT
+    Private networking, off by default. On, the estate's data services are reached only over private endpoints in your virtual network, and their public access is off: the SQL server created here (and its AllowAllWindowsAzureIps rule is not made), the vault, a landing account created here (blob and dfs) and the AI Foundry account. The Container Apps environment runs in infrastructure_subnet_id, which must be set, and each app's SQLFLOW_DELIVERY_PRIVATE_NETWORKS takes the private endpoints' subnet. The apps' own ingress stays public: people reach the GUI, and AI Foundry the MCP server. Turning it on for an existing estate replaces the Container Apps environment, and with it every app's address.
+      enabled                      turns it on.
+      private_endpoint_subnet_id   the subnet the private endpoints are placed in, in the same virtual network as infrastructure_subnet_id.
+      deployment_script_subnet_id  the subnet the setup steps run in (osdu/deploy/setup/Setup-Estate.ps1, as deployment scripts in container instances), in the same virtual network: delegated to Microsoft.ContainerInstance/containerGroups, with the Microsoft.Storage service endpoint, and outbound access to Microsoft Entra ID and Azure Resource Manager. Their files live in a storage account created here that only this subnet reaches.
+      private_dns_zone_ids         existing private DNS zones by zone name (privatelink.database.windows.net, privatelink.vaultcore.azure.net, privatelink.blob.core.windows.net, privatelink.dfs.core.windows.net, privatelink.cognitiveservices.azure.com, privatelink.openai.azure.com, privatelink.services.ai.azure.com), for a network whose zones live in a hub; a zone not named is created here and linked to the virtual network.
+      deployer_ip_ranges           public addresses (an address, or a range up to /30) the vault and the landing account still admit: the machine Terraform runs on, which writes the connection strings to the vault and deploy.ps1 reads the admin's password from, when it is not inside the network. Empty: deploy from a runner inside the network.
+  EOT
+  type = object({
+    enabled                     = optional(bool, false)
+    private_endpoint_subnet_id  = optional(string, "")
+    deployment_script_subnet_id = optional(string, "")
+    private_dns_zone_ids        = optional(map(string), {})
+    deployer_ip_ranges          = optional(list(string), [])
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for id in [var.private_networking.private_endpoint_subnet_id, var.private_networking.deployment_script_subnet_id] : id == "" || can(regex("^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.Network/virtualNetworks/[^/]+/subnets/[^/]+$", id))])
+    error_message = "private_networking.private_endpoint_subnet_id and deployment_script_subnet_id are subnets' resource ids: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Network/virtualNetworks/<network>/subnets/<subnet>."
+  }
+
+  validation {
+    condition = alltrue([for name, id in var.private_networking.private_dns_zone_ids : contains([
+      "privatelink.database.windows.net", "privatelink.vaultcore.azure.net", "privatelink.blob.core.windows.net",
+      "privatelink.dfs.core.windows.net", "privatelink.cognitiveservices.azure.com", "privatelink.openai.azure.com",
+      "privatelink.services.ai.azure.com",
+    ], name) && can(regex("(?i)^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft.Network/privateDnsZones/[^/]+$", id)) && endswith(lower(id), "/${name}")])
+    error_message = "private_networking.private_dns_zone_ids names each zone by its name (one of the privatelink zones the estate uses) and gives the resource id of the private DNS zone of that name."
+  }
+
+  validation {
+    condition     = alltrue([for range in var.private_networking.deployer_ip_ranges : can(regex("^([0-9]{1,3}\\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|30))?$", range))])
+    error_message = "private_networking.deployer_ip_ranges lists IPv4 addresses, or ranges up to /30 (the storage account takes no /31 or /32)."
+  }
 }
 
 variable "private_networks" {

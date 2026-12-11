@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "9289002063164253852"
+      "templateHash": "9695935145923570630"
     }
   },
   "definitions": {
@@ -554,6 +554,57 @@
         "description": "The environments of the estate this deployment is one of, which the GUI's title bar names and opens."
       }
     },
+    "privateNetworkingOptions": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "bool",
+          "nullable": true,
+          "metadata": {
+            "description": "Turns it on. Off by default."
+          }
+        },
+        "privateEndpointSubnetId": {
+          "type": "string",
+          "nullable": true,
+          "metadata": {
+            "description": "The subnet the private endpoints are placed in, in the same virtual network as infrastructureSubnetId."
+          }
+        },
+        "deploymentScriptSubnetId": {
+          "type": "string",
+          "nullable": true,
+          "metadata": {
+            "description": "The subnet the setup steps run in, in the same virtual network: delegated to Microsoft.ContainerInstance/containerGroups, with the Microsoft.Storage service endpoint and outbound access to Microsoft Entra ID and Azure Resource Manager."
+          }
+        },
+        "privateDnsZoneIds": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Existing private DNS zones by zone name, for a network whose zones live in a hub; a zone not named is created here and linked to the virtual network."
+          }
+        },
+        "deployerIpRanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "nullable": true,
+          "metadata": {
+            "description": "Public addresses (an address, or a range up to /30) the vault and the landing account still admit: the machine the deployment or a person's upload runs on, when it is not inside the network."
+          }
+        }
+      },
+      "additionalProperties": false,
+      "metadata": {
+        "description": "Private networking: the estate's data services reached over private endpoints in your virtual network, their public access off."
+      }
+    },
     "osduPartitionReport": {
       "type": "object",
       "properties": {
@@ -875,6 +926,13 @@
       "defaultValue": "",
       "metadata": {
         "description": "Resource id of a VNet subnet to integrate the Container Apps environment into: a workload-profiles environment needs a subnet of at least /27 delegated to Microsoft.App/environments. Empty deploys the environment without VNet integration."
+      }
+    },
+    "privateNetworking": {
+      "$ref": "#/definitions/privateNetworkingOptions",
+      "defaultValue": {},
+      "metadata": {
+        "description": "Private networking, off by default: { enabled, privateEndpointSubnetId, deploymentScriptSubnetId, privateDnsZoneIds, deployerIpRanges }. On, the estate's data services are reached only over private endpoints in your virtual network, and their public access is off: the SQL server created here (and its AllowAllWindowsAzureIps rule is not made), the vault, a landing account created here (blob and dfs) and the AI Foundry account. The Container Apps environment runs in infrastructureSubnetId, which must be set, the setup steps run in deploymentScriptSubnetId with their files in a storage account only that subnet reaches, and each app's SQLFLOW_DELIVERY_PRIVATE_NETWORKS takes the private endpoints' subnet. A zone privateDnsZoneIds does not name is created here and linked to the network. The apps' own ingress stays public. An environment cannot change its network: turning it on for an existing estate means deleting the Container Apps environment and its apps first, which changes every app's address."
       }
     },
     "privateNetworks": {
@@ -1361,6 +1419,18 @@
     "entraRoleGroupCount": "[length(concat(coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'viewer'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'operator'), createArray()), coalesce(tryGet(parameters('azureAdRoleGroupObjectIds'), 'admin'), createArray())))]",
     "flowVaultSecretsMisnamed": "[filter(parameters('flowVaultSecrets'), lambda('name', and(not(equals(lambdaVariables('name'), '*')), or(or(less(length(lambdaVariables('name')), 1), greater(length(lambdaVariables('name')), 127)), not(empty(filter(range(0, length(lambdaVariables('name'))), lambda('i', not(contains('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-', substring(lambdaVariables('name'), lambdaVariables('i'), 1)))))))))))]",
     "flowVaultSecretsChecked": "[if(and(contains(parameters('flowVaultSecrets'), '*'), greater(length(parameters('flowVaultSecrets')), 1)), fail('flowVaultSecrets is [''*''] alone for the whole vault, or lists secret names.'), if(not(empty(variables('flowVaultSecretsMisnamed'))), fail(format('flowVaultSecrets lists Key Vault secret names: letters, digits and hyphens, at most 127 characters. Not so: {0}.', join(variables('flowVaultSecretsMisnamed'), ', '))), parameters('flowVaultSecrets')))]",
+    "privateOn": "[coalesce(tryGet(parameters('privateNetworking'), 'enabled'), false())]",
+    "privateEndpointSubnetId": "[coalesce(tryGet(parameters('privateNetworking'), 'privateEndpointSubnetId'), '')]",
+    "deploymentScriptSubnetId": "[coalesce(tryGet(parameters('privateNetworking'), 'deploymentScriptSubnetId'), '')]",
+    "privateDnsZoneIdsGiven": "[toObject(items(coalesce(tryGet(parameters('privateNetworking'), 'privateDnsZoneIds'), createObject())), lambda('zone', lambdaVariables('zone').key), lambda('zone', lambdaVariables('zone').value))]",
+    "deployerIpRanges": "[coalesce(tryGet(parameters('privateNetworking'), 'deployerIpRanges'), createArray())]",
+    "privateSubnetIds": [
+      "[parameters('infrastructureSubnetId')]",
+      "[variables('privateEndpointSubnetId')]",
+      "[variables('deploymentScriptSubnetId')]"
+    ],
+    "privateNetworkIds": "[map(variables('privateSubnetIds'), lambda('id', toLower(if(contains(toLower(lambdaVariables('id')), '/subnets/'), substring(lambdaVariables('id'), 0, lastIndexOf(toLower(lambdaVariables('id')), '/subnets/')), lambdaVariables('id')))))]",
+    "privateNetworkingChecked": "[if(and(variables('privateOn'), or(or(empty(parameters('infrastructureSubnetId')), empty(variables('privateEndpointSubnetId'))), empty(variables('deploymentScriptSubnetId')))), fail('privateNetworking.enabled runs the estate in your virtual network: set infrastructureSubnetId (the Container Apps environment''s subnet), privateNetworking.privateEndpointSubnetId (the private endpoints'') and privateNetworking.deploymentScriptSubnetId (the setup steps'').'), if(and(variables('privateOn'), not(empty(filter(variables('privateSubnetIds'), lambda('id', or(not(equals(length(split(lambdaVariables('id'), '/')), 11)), not(equals(toLower(split(lambdaVariables('id'), '/')[9]), 'subnets')))))))), fail('infrastructureSubnetId, privateNetworking.privateEndpointSubnetId and privateNetworking.deploymentScriptSubnetId are subnets'' resource ids: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Network/virtualNetworks/<network>/subnets/<subnet>.'), if(and(variables('privateOn'), not(equals(length(union(variables('privateNetworkIds'), createArray())), 1))), fail('infrastructureSubnetId, privateNetworking.privateEndpointSubnetId and privateNetworking.deploymentScriptSubnetId are subnets of one virtual network, which the private DNS zones are linked to.'), if(and(not(variables('privateOn')), or(or(or(not(empty(variables('privateEndpointSubnetId'))), not(empty(variables('deploymentScriptSubnetId')))), not(empty(variables('privateDnsZoneIdsGiven')))), not(empty(variables('deployerIpRanges'))))), fail('privateNetworking names subnets, zones or deployer addresses, and privateNetworking.enabled is off: turn it on, or leave them out.'), if(not(empty(filter(items(variables('privateDnsZoneIdsGiven')), lambda('zone', or(not(contains(flatten(map(items(variables('privateDnsZoneNames')), lambda('service', lambdaVariables('service').value))), lambdaVariables('zone').key)), not(endsWith(toLower(lambdaVariables('zone').value), format('/providers/microsoft.network/privatednszones/{0}', lambdaVariables('zone').key)))))))), fail('privateNetworking.privateDnsZoneIds names each zone by its name (one of the privatelink zones the estate uses) and gives the resource id of the private DNS zone of that name.'), if(not(empty(filter(variables('deployerIpRanges'), lambda('cidr', or(or(not(equals(length(split(first(split(lambdaVariables('cidr'), '/')), '.')), 4)), not(empty(filter(range(0, length(lambdaVariables('cidr'))), lambda('i', not(contains('0123456789./', substring(lambdaVariables('cidr'), lambdaVariables('i'), 1)))))))), and(contains(lambdaVariables('cidr'), '/'), not(contains(map(range(0, 31), lambda('bits', string(lambdaVariables('bits')))), last(split(lambdaVariables('cidr'), '/')))))))))), fail('privateNetworking.deployerIpRanges lists IPv4 addresses, or ranges up to /30 (the storage account takes no /31 or /32).'), parameters('privateNetworking')))))))]",
     "sqlAdminLoginChecked": "[if(and(equals(parameters('sqlAuthentication'), 'password'), empty(parameters('sqlAdminPassword'))), fail('sqlAdminPassword is required with sqlAuthentication password; set it, or use the default Entra authentication, where each app signs in as its own managed identity.'), parameters('sqlAdminLogin'))]",
     "catalogConnectionSecretName": "osdu-delivery-catalog-db",
     "jwtSigningKeySecretName": "osdu-delivery-jwt-signing-key",
@@ -1375,6 +1445,7 @@
     "chatAssistantEnabled": "[and(and(variables('mcpOn'), variables('aiFoundryEnabled')), not(empty(parameters('aiFoundryModelName'))))]",
     "aiFoundryProjectEndpoint": "[if(variables('aiFoundryEnabled'), format('https://{0}.services.ai.azure.com/api/projects/{1}', parameters('aiFoundryName'), parameters('aiFoundryProjectName')), '')]",
     "keyVaultSecretsOfficerRoleId": "b86a8fe4-44ce-4948-aee5-eccb2c155cd7",
+    "setupScriptNetwork": "[if(variables('privateOn'), createObject('containerSettings', createObject('subnetIds', createArray(createObject('id', variables('deploymentScriptSubnetId')))), 'storageAccountSettings', createObject('storageAccountName', variables('setupScriptStorageName'))), createObject())]",
     "sqlConnectionList": "[map(items(variables('sqlConnectionsChecked')), lambda('c', createObject('name', lambdaVariables('c').key, 'database', coalesce(tryGet(lambdaVariables('c').value, 'database'), ''), 'create', coalesce(tryGet(lambdaVariables('c').value, 'create'), true()), 'access', coalesce(tryGet(lambdaVariables('c').value, 'access'), 'write'), 'secretName', if(empty(coalesce(tryGet(lambdaVariables('c').value, 'secretName'), '')), format('osdu-delivery-conn-{0}', replace(toLower(lambdaVariables('c').key), '_', '-')), coalesce(tryGet(lambdaVariables('c').value, 'secretName'), '')))))]",
     "serverConnections": "[filter(variables('sqlConnectionList'), lambda('c', not(empty(lambdaVariables('c').database))))]",
     "createdDatabases": "[if(variables('createSql'), union(map(filter(variables('serverConnections'), lambda('c', and(lambdaVariables('c').create, not(equals(lambdaVariables('c').database, parameters('catalogDatabaseName')))))), lambda('c', lambdaVariables('c').database)), createArray()), createArray())]",
@@ -1431,6 +1502,34 @@
       "DATABASE_OBJECT_OWNERSHIP_CHANGE_GROUP",
       "SCHEMA_OBJECT_OWNERSHIP_CHANGE_GROUP"
     ],
+    "privateNetworkId": "[if(variables('privateOn'), substring(variables('privateEndpointSubnetId'), 0, lastIndexOf(toLower(variables('privateEndpointSubnetId')), '/subnets/')), '')]",
+    "privateDnsZoneNames": {
+      "sql": [
+        "[format('privatelink{0}', environment().suffixes.sqlServerHostname)]"
+      ],
+      "vault": [
+        "privatelink.vaultcore.azure.net"
+      ],
+      "blob": [
+        "[format('privatelink.blob.{0}', environment().suffixes.storage)]"
+      ],
+      "dfs": [
+        "[format('privatelink.dfs.{0}', environment().suffixes.storage)]"
+      ],
+      "aiFoundry": [
+        "privatelink.cognitiveservices.azure.com",
+        "privatelink.openai.azure.com",
+        "privatelink.services.ai.azure.com"
+      ]
+    },
+    "privateEndpointList": "[if(not(variables('privateOn')), createArray(), concat(createArray(createObject('name', 'vault', 'resourceId', resourceId('Microsoft.KeyVault/vaults', parameters('keyVaultName')), 'subresource', 'vault')), if(variables('createSql'), createArray(createObject('name', 'sql', 'resourceId', resourceId('Microsoft.Sql/servers', parameters('sqlServerName')), 'subresource', 'sqlServer')), createArray()), if(variables('landingCreated'), createArray(createObject('name', 'blob', 'resourceId', resourceId('Microsoft.Storage/storageAccounts', variables('landingAccountName')), 'subresource', 'blob'), createObject('name', 'dfs', 'resourceId', resourceId('Microsoft.Storage/storageAccounts', variables('landingAccountName')), 'subresource', 'dfs')), createArray())))]",
+    "aiFoundryPrivate": "[and(variables('privateOn'), variables('aiFoundryEnabled'))]",
+    "privateDnsZonesNeeded": "[union(flatten(map(variables('privateEndpointList'), lambda('endpoint', variables('privateDnsZoneNames')[lambdaVariables('endpoint').name]))), if(variables('aiFoundryPrivate'), variables('privateDnsZoneNames').aiFoundry, createArray()))]",
+    "privateDnsZonesCreated": "[filter(variables('privateDnsZonesNeeded'), lambda('zone', not(contains(variables('privateDnsZoneIdsGiven'), lambdaVariables('zone')))))]",
+    "privateDnsZoneIds": "[toObject(variables('privateDnsZonesNeeded'), lambda('zone', lambdaVariables('zone')), lambda('zone', coalesce(tryGet(variables('privateDnsZoneIdsGiven'), lambdaVariables('zone')), resourceId('Microsoft.Network/privateDnsZones', lambdaVariables('zone')))))]",
+    "setupScriptStorageName": "[format('osduscripts{0}', take(uniqueString(resourceGroup().id), 13))]",
+    "storageFileDataPrivilegedContributorRoleId": "69566ab7-960f-475b-8e7c-b3118f30c6bd",
+    "privateEndpointSubnetPath": "[split(if(variables('privateOn'), variables('privateEndpointSubnetId'), format('/subscriptions/{0}/resourceGroups/{1}/providers/Microsoft.Network/virtualNetworks/none/subnets/none', subscription().subscriptionId, resourceGroup().name)), '/')]",
     "imagesFromTag": "[or(or(or(empty(parameters('controlPlaneImage')), empty(parameters('workerImage'))), empty(parameters('guiImage'))), and(variables('mcpOn'), empty(parameters('mcpImage'))))]",
     "entraSignInAudience": "[if(empty(parameters('azureAdAdditionalAllowedTenantIds')), 'AzureADMyOrg', 'AzureADMultipleOrgs')]",
     "propertySettings": "[union(createObject('Osdu__Properties__SQLFLOW_CATALOG_DB', __bicep.vaultReference(parameters('keyVaultName'), variables('catalogConnectionSecretName'))), toObject(variables('sqlConnectionList'), lambda('c', format('Osdu__Properties__{0}', lambdaVariables('c').name)), lambda('c', __bicep.vaultReference(parameters('keyVaultName'), lambdaVariables('c').secretName))), if(variables('landingEnabled'), createObject(format('Osdu__Properties__{0}', variables('landingReferenceName')), variables('landingUrl')), createObject()), toObject(items(variables('propertiesChecked')), lambda('property', format('Osdu__Properties__{0}', lambdaVariables('property').key)), lambda('property', lambdaVariables('property').value)))]",
@@ -1505,7 +1604,13 @@
         "enableRbacAuthorization": true,
         "enableSoftDelete": true,
         "softDeleteRetentionInDays": "[parameters('keyVaultSoftDeleteRetentionDays')]",
-        "enablePurgeProtection": "[if(parameters('keyVaultPurgeProtectionEnabled'), true(), null())]"
+        "enablePurgeProtection": "[if(parameters('keyVaultPurgeProtectionEnabled'), true(), null())]",
+        "publicNetworkAccess": "[if(or(not(variables('privateOn')), not(empty(variables('deployerIpRanges')))), 'Enabled', 'Disabled')]",
+        "networkAcls": {
+          "defaultAction": "[if(coalesce(tryGet(variables('privateNetworkingChecked'), 'enabled'), false()), 'Deny', 'Allow')]",
+          "bypass": "AzureServices",
+          "ipRules": "[if(variables('privateOn'), map(variables('deployerIpRanges'), lambda('cidr', createObject('value', lambdaVariables('cidr')))), createArray())]"
+        }
       }
     },
     "setupIdentity": {
@@ -1533,7 +1638,7 @@
     "setupSecrets": {
       "type": "Microsoft.Resources/deploymentScripts",
       "apiVersion": "2023-08-01",
-      "name": "osdu-delivery-setup-secrets",
+      "name": "osdu-delivery-estate-secrets",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "AzurePowerShell",
@@ -1543,23 +1648,12 @@
           "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('setupIdentityName')))]": {}
         }
       },
-      "properties": {
-        "azPowerShellVersion": "11.0",
-        "arguments": "-Step Secrets",
-        "scriptContent": "[variables('setupScript')]",
-        "environmentVariables": [
-          {
-            "name": "SETUP_SPEC",
-            "value": "[string(createObject('vault', parameters('keyVaultName'), 'generated', createArray(createObject('name', variables('jwtSigningKeySecretName'), 'kind', 'signing-key'), createObject('name', variables('adminPasswordSecretName'), 'kind', 'password'), createObject('name', variables('nodeTokenSecretName'), 'kind', 'node-token')), 'sql', null()))]"
-          }
-        ],
-        "retentionInterval": "P1D",
-        "cleanupPreference": "OnSuccess",
-        "timeout": "PT30M",
-        "forceUpdateTag": "[parameters('forceUpdateTag')]"
-      },
+      "properties": "[union(variables('setupScriptNetwork'), createObject('azPowerShellVersion', '11.0', 'arguments', '-Step Secrets', 'scriptContent', variables('setupScript'), 'environmentVariables', createArray(createObject('name', 'SETUP_SPEC', 'value', string(createObject('vault', parameters('keyVaultName'), 'generated', createArray(createObject('name', variables('jwtSigningKeySecretName'), 'kind', 'signing-key'), createObject('name', variables('adminPasswordSecretName'), 'kind', 'password'), createObject('name', variables('nodeTokenSecretName'), 'kind', 'node-token')), 'sql', null())))), 'retentionInterval', 'P1D', 'cleanupPreference', 'OnSuccess', 'timeout', 'PT30M', 'forceUpdateTag', parameters('forceUpdateTag')))]",
       "dependsOn": [
+        "privateDnsZoneLinks",
+        "privateEndpoints",
         "setupIdentity",
+        "setupScriptStorageAccess",
         "setupSecretsOfficer"
       ]
     },
@@ -1590,14 +1684,14 @@
         "administrators": "[if(variables('sqlEntraAuth'), createObject('administratorType', 'ActiveDirectory', 'principalType', 'Application', 'login', parameters('setupIdentityName'), 'sid', reference('setupIdentity').clientId, 'tenantId', subscription().tenantId, 'azureADOnlyAuthentication', true()), null())]",
         "version": "12.0",
         "minimalTlsVersion": "1.2",
-        "publicNetworkAccess": "Enabled"
+        "publicNetworkAccess": "[if(variables('privateOn'), 'Disabled', 'Enabled')]"
       },
       "dependsOn": [
         "setupIdentity"
       ]
     },
     "sqlAllowAzureServices": {
-      "condition": "[variables('createSql')]",
+      "condition": "[and(variables('createSql'), not(variables('privateOn')))]",
       "type": "Microsoft.Sql/servers/firewallRules",
       "apiVersion": "2023-08-01-preview",
       "name": "[format('{0}/{1}', parameters('sqlServerName'), 'AllowAllWindowsAzureIps')]",
@@ -1679,7 +1773,7 @@
       "condition": "[variables('grantsHere')]",
       "type": "Microsoft.Resources/deploymentScripts",
       "apiVersion": "2023-08-01",
-      "name": "osdu-delivery-setup-grants",
+      "name": "osdu-delivery-estate-grants",
       "location": "[parameters('location')]",
       "tags": "[parameters('tags')]",
       "kind": "AzurePowerShell",
@@ -1689,26 +1783,15 @@
           "[format('{0}', resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('setupIdentityName')))]": {}
         }
       },
-      "properties": {
-        "azPowerShellVersion": "11.0",
-        "arguments": "-Step Grants",
-        "scriptContent": "[variables('setupScript')]",
-        "environmentVariables": [
-          {
-            "name": "SETUP_SPEC",
-            "value": "[string(createObject('vault', parameters('keyVaultName'), 'generated', createArray(), 'sql', createObject('server', reference('sqlServer').fullyQualifiedDomainName, 'databases', map(map(items(groupBy(concat(createArray(createObject('name', parameters('catalogDatabaseName'), 'purpose', 'the catalog, and the osdu schema beside it', 'users', concat(createArray(createObject('name', format('{0}-id', parameters('controlPlaneName')), 'id', reference('controlPlaneIdentity').clientId, 'type', 'E'), createObject('name', format('{0}-id', parameters('workerName')), 'id', reference('workerIdentity').clientId, 'type', 'E')), variables('adminUsers')), 'statements', concat(variables('controlPlaneOwns'), variables('workerReachesOsduSchema'), variables('adminsOwn')))), map(variables('serverConnections'), lambda('c', createObject('name', lambdaVariables('c').database, 'purpose', format('{0}, the data the flows {1}', lambdaVariables('c').name, if(equals(lambdaVariables('c').access, 'write'), 'land, load and deliver from', 'read')), 'users', concat(createArray(createObject('name', format('{0}-id', parameters('controlPlaneName')), 'id', reference('controlPlaneIdentity').clientId, 'type', 'E'), createObject('name', format('{0}-id', parameters('workerName')), 'id', reference('workerIdentity').clientId, 'type', 'E')), variables('adminUsers')), 'statements', concat(variables('controlPlaneReads'), if(equals(lambdaVariables('c').access, 'write'), variables('workerWrites'), variables('workerReads')), variables('adminsOwn')))))), lambda('entry', lambdaVariables('entry').name))), lambda('database', createObject('name', lambdaVariables('database').key, 'purpose', join(reduce(lambdaVariables('database').value, createArray(), lambda('purposes', 'entry', union(lambdaVariables('purposes'), createArray(lambdaVariables('entry').purpose)))), '; '), 'users', reduce(lambdaVariables('database').value, createArray(), lambda('users', 'entry', union(lambdaVariables('users'), lambdaVariables('entry').users))), 'statements', reduce(lambdaVariables('database').value, createArray(), lambda('statements', 'entry', union(lambdaVariables('statements'), lambdaVariables('entry').statements)))))), lambda('database', createObject('name', lambdaVariables('database').name, 'users', lambdaVariables('database').users, 'statements', lambdaVariables('database').statements))))))]"
-          }
-        ],
-        "retentionInterval": "P1D",
-        "cleanupPreference": "OnSuccess",
-        "timeout": "PT30M",
-        "forceUpdateTag": "[parameters('forceUpdateTag')]"
-      },
+      "properties": "[union(variables('setupScriptNetwork'), createObject('azPowerShellVersion', '11.0', 'arguments', '-Step Grants', 'scriptContent', variables('setupScript'), 'environmentVariables', createArray(createObject('name', 'SETUP_SPEC', 'value', string(createObject('vault', parameters('keyVaultName'), 'generated', createArray(), 'sql', createObject('server', reference('sqlServer').fullyQualifiedDomainName, 'databases', map(map(items(groupBy(concat(createArray(createObject('name', parameters('catalogDatabaseName'), 'purpose', 'the catalog, and the osdu schema beside it', 'users', concat(createArray(createObject('name', format('{0}-id', parameters('controlPlaneName')), 'id', reference('controlPlaneIdentity').clientId, 'type', 'E'), createObject('name', format('{0}-id', parameters('workerName')), 'id', reference('workerIdentity').clientId, 'type', 'E')), variables('adminUsers')), 'statements', concat(variables('controlPlaneOwns'), variables('workerReachesOsduSchema'), variables('adminsOwn')))), map(variables('serverConnections'), lambda('c', createObject('name', lambdaVariables('c').database, 'purpose', format('{0}, the data the flows {1}', lambdaVariables('c').name, if(equals(lambdaVariables('c').access, 'write'), 'land, load and deliver from', 'read')), 'users', concat(createArray(createObject('name', format('{0}-id', parameters('controlPlaneName')), 'id', reference('controlPlaneIdentity').clientId, 'type', 'E'), createObject('name', format('{0}-id', parameters('workerName')), 'id', reference('workerIdentity').clientId, 'type', 'E')), variables('adminUsers')), 'statements', concat(variables('controlPlaneReads'), if(equals(lambdaVariables('c').access, 'write'), variables('workerWrites'), variables('workerReads')), variables('adminsOwn')))))), lambda('entry', lambdaVariables('entry').name))), lambda('database', createObject('name', lambdaVariables('database').key, 'purpose', join(reduce(lambdaVariables('database').value, createArray(), lambda('purposes', 'entry', union(lambdaVariables('purposes'), createArray(lambdaVariables('entry').purpose)))), '; '), 'users', reduce(lambdaVariables('database').value, createArray(), lambda('users', 'entry', union(lambdaVariables('users'), lambdaVariables('entry').users))), 'statements', reduce(lambdaVariables('database').value, createArray(), lambda('statements', 'entry', union(lambdaVariables('statements'), lambdaVariables('entry').statements)))))), lambda('database', createObject('name', lambdaVariables('database').name, 'users', lambdaVariables('database').users, 'statements', lambdaVariables('database').statements)))))))), 'retentionInterval', 'P1D', 'cleanupPreference', 'OnSuccess', 'timeout', 'PT30M', 'forceUpdateTag', parameters('forceUpdateTag')))]",
       "dependsOn": [
         "catalogDatabase",
         "connectionDatabases",
         "controlPlaneIdentity",
+        "privateDnsZoneLinks",
+        "privateEndpoints",
         "setupIdentity",
+        "setupScriptStorageAccess",
         "sqlAllowAzureServices",
         "sqlServer",
         "workerIdentity"
@@ -1733,7 +1816,13 @@
         "allowSharedKeyAccess": false,
         "allowBlobPublicAccess": false,
         "allowCrossTenantReplication": false,
-        "defaultToOAuthAuthentication": true
+        "defaultToOAuthAuthentication": true,
+        "publicNetworkAccess": "[if(or(not(variables('privateOn')), not(empty(variables('deployerIpRanges')))), 'Enabled', 'Disabled')]",
+        "networkAcls": {
+          "defaultAction": "[if(variables('privateOn'), 'Deny', 'Allow')]",
+          "bypass": "AzureServices",
+          "ipRules": "[if(variables('privateOn'), map(variables('deployerIpRanges'), lambda('cidr', createObject('value', lambdaVariables('cidr'), 'action', 'Allow'))), createArray())]"
+        }
       }
     },
     "landingBlobService": {
@@ -1854,6 +1943,192 @@
         "sqlAuditDiagnostics",
         "sqlServer"
       ]
+    },
+    "privateDnsZones": {
+      "copy": {
+        "name": "privateDnsZones",
+        "count": "[length(variables('privateDnsZonesCreated'))]"
+      },
+      "type": "Microsoft.Network/privateDnsZones",
+      "apiVersion": "2024-06-01",
+      "name": "[variables('privateDnsZonesCreated')[copyIndex()]]",
+      "location": "global",
+      "tags": "[parameters('tags')]",
+      "dependsOn": [
+        "keyVault",
+        "landingAccount",
+        "sqlServer"
+      ]
+    },
+    "privateDnsZoneLinks": {
+      "copy": {
+        "name": "privateDnsZoneLinks",
+        "count": "[length(variables('privateDnsZonesCreated'))]"
+      },
+      "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+      "apiVersion": "2024-06-01",
+      "name": "[format('{0}/{1}', variables('privateDnsZonesCreated')[copyIndex()], 'osdu-delivery')]",
+      "location": "global",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "registrationEnabled": false,
+        "virtualNetwork": {
+          "id": "[variables('privateNetworkId')]"
+        }
+      },
+      "dependsOn": [
+        "keyVault",
+        "landingAccount",
+        "[format('privateDnsZones[{0}]', copyIndex())]",
+        "sqlServer"
+      ]
+    },
+    "privateEndpoints": {
+      "copy": {
+        "name": "privateEndpoints",
+        "count": "[length(variables('privateEndpointList'))]"
+      },
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "[format('osdu-delivery-{0}-pe', toLower(variables('privateEndpointList')[copyIndex()].name))]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "subnet": {
+          "id": "[coalesce(tryGet(variables('privateNetworkingChecked'), 'privateEndpointSubnetId'), '')]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "[format('osdu-delivery-{0}', toLower(variables('privateEndpointList')[copyIndex()].name))]",
+            "properties": {
+              "privateLinkServiceId": "[variables('privateEndpointList')[copyIndex()].resourceId]",
+              "groupIds": [
+                "[variables('privateEndpointList')[copyIndex()].subresource]"
+              ]
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "keyVault",
+        "landingAccount",
+        "sqlServer"
+      ]
+    },
+    "privateDnsZoneGroups": {
+      "copy": {
+        "name": "privateDnsZoneGroups",
+        "count": "[length(variables('privateEndpointList'))]"
+      },
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', format('osdu-delivery-{0}-pe', toLower(variables('privateEndpointList')[copyIndex()].name)), 'default')]",
+      "properties": {
+        "privateDnsZoneConfigs": "[map(variables('privateDnsZoneNames')[variables('privateEndpointList')[copyIndex()].name], lambda('zone', createObject('name', replace(lambdaVariables('zone'), '.', '-'), 'properties', createObject('privateDnsZoneId', variables('privateDnsZoneIds')[lambdaVariables('zone')]))))]"
+      },
+      "dependsOn": [
+        "keyVault",
+        "landingAccount",
+        "privateDnsZones",
+        "[format('privateEndpoints[{0}]', copyIndex())]",
+        "sqlServer"
+      ]
+    },
+    "aiFoundryPrivateEndpoint": {
+      "condition": "[variables('aiFoundryPrivate')]",
+      "type": "Microsoft.Network/privateEndpoints",
+      "apiVersion": "2024-05-01",
+      "name": "osdu-delivery-ai-foundry-pe",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "properties": {
+        "subnet": {
+          "id": "[variables('privateEndpointSubnetId')]"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "osdu-delivery-ai-foundry",
+            "properties": {
+              "privateLinkServiceId": "[resourceId('Microsoft.CognitiveServices/accounts', parameters('aiFoundryName'))]",
+              "groupIds": [
+                "account"
+              ]
+            }
+          }
+        ]
+      },
+      "dependsOn": [
+        "aiFoundry"
+      ]
+    },
+    "aiFoundryPrivateDnsZoneGroup": {
+      "condition": "[variables('aiFoundryPrivate')]",
+      "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[format('{0}/{1}', 'osdu-delivery-ai-foundry-pe', 'default')]",
+      "properties": {
+        "privateDnsZoneConfigs": "[map(variables('privateDnsZoneNames').aiFoundry, lambda('zone', createObject('name', replace(lambdaVariables('zone'), '.', '-'), 'properties', createObject('privateDnsZoneId', variables('privateDnsZoneIds')[lambdaVariables('zone')]))))]"
+      },
+      "dependsOn": [
+        "aiFoundryPrivateEndpoint",
+        "keyVault",
+        "landingAccount",
+        "privateDnsZones",
+        "sqlServer"
+      ]
+    },
+    "setupScriptStorage": {
+      "condition": "[variables('privateOn')]",
+      "type": "Microsoft.Storage/storageAccounts",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('setupScriptStorageName')]",
+      "location": "[parameters('location')]",
+      "tags": "[parameters('tags')]",
+      "kind": "StorageV2",
+      "sku": {
+        "name": "Standard_LRS"
+      },
+      "properties": {
+        "minimumTlsVersion": "TLS1_2",
+        "supportsHttpsTrafficOnly": true,
+        "allowBlobPublicAccess": false,
+        "allowSharedKeyAccess": true,
+        "networkAcls": {
+          "defaultAction": "Deny",
+          "bypass": "AzureServices",
+          "virtualNetworkRules": [
+            {
+              "id": "[variables('deploymentScriptSubnetId')]",
+              "action": "Allow"
+            }
+          ]
+        }
+      }
+    },
+    "setupScriptStorageAccess": {
+      "condition": "[variables('privateOn')]",
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "scope": "[resourceId('Microsoft.Storage/storageAccounts', variables('setupScriptStorageName'))]",
+      "name": "[guid(resourceId('Microsoft.Storage/storageAccounts', variables('setupScriptStorageName')), resourceId('Microsoft.ManagedIdentity/userAssignedIdentities', parameters('setupIdentityName')), variables('storageFileDataPrivilegedContributorRoleId'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('storageFileDataPrivilegedContributorRoleId'))]",
+        "principalId": "[reference('setupIdentity').principalId]",
+        "principalType": "ServicePrincipal"
+      },
+      "dependsOn": [
+        "setupIdentity",
+        "setupScriptStorage"
+      ]
+    },
+    "privateEndpointSubnet": {
+      "condition": "[variables('privateOn')]",
+      "existing": true,
+      "type": "Microsoft.Network/virtualNetworks/subnets",
+      "apiVersion": "2024-05-01",
+      "subscriptionId": "[variables('privateEndpointSubnetPath')[2]]",
+      "resourceGroup": "[variables('privateEndpointSubnetPath')[4]]",
+      "name": "[format('{0}/{1}', variables('privateEndpointSubnetPath')[8], variables('privateEndpointSubnetPath')[10])]"
     },
     "registry": {
       "condition": "[not(empty(parameters('acrName')))]",
@@ -2396,7 +2671,7 @@
             "value": "[parameters('controlPlaneMaxReplicas')]"
           },
           "privateNetworks": {
-            "value": "[parameters('privateNetworks')]"
+            "value": "[join(filter(union(map(split(parameters('privateNetworks'), ','), lambda('cidr', trim(lambdaVariables('cidr')))), if(variables('privateOn'), coalesce(tryGet(reference('privateEndpointSubnet'), 'addressPrefixes'), createArray(coalesce(tryGet(reference('privateEndpointSubnet'), 'addressPrefix'), ''))), createArray())), lambda('cidr', not(empty(lambdaVariables('cidr'))))), ',')]"
           },
           "settings": {
             "value": "[union(variables('osduPartitionSettings'), variables('propertySettings'), variables('repositorySettings'), reduce(map(items(variables('externalTriggersChecked')), lambda('t', union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__RepoSource', lambdaVariables('t').key), lambdaVariables('t').value.repository, format('ControlPlane__Bootstrap__ExternalTriggers__{0}__AllSchedules', lambdaVariables('t').key), string(coalesce(tryGet(lambdaVariables('t').value, 'allSchedules'), false()))), if(empty(coalesce(tryGet(lambdaVariables('t').value, 'description'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Description', lambdaVariables('t').key), coalesce(tryGet(lambdaVariables('t').value, 'description'), ''))), toObject(range(0, length(coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray()))), lambda('i', format('ControlPlane__Bootstrap__ExternalTriggers__{0}__Schedules__{1}', lambdaVariables('t').key, lambdaVariables('i'))), lambda('i', coalesce(tryGet(lambdaVariables('t').value, 'schedules'), createArray())[lambdaVariables('i')])), if(equals(tryGet(lambdaVariables('t').value, 'gitHub'), null()), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__KeyReference', lambdaVariables('t').key), __bicep.vaultReference(parameters('keyVaultName'), coalesce(tryGet(lambdaVariables('t').value, 'keySecretName'), ''))), union(createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Repository', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repository'), ''), format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Ref', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'ref'), format('refs/heads/{0}', coalesce(tryGet(parameters('repositories')[lambdaVariables('t').value.repository], 'branch'), 'main')))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__RepositoryId', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'repositoryId'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Workflow', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'workflow'), ''))), if(empty(coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__ExternalTriggers__{0}__GitHub__Environment', lambdaVariables('t').key), coalesce(tryGet(tryGet(lambdaVariables('t').value, 'gitHub'), 'environment'), '')))))))), createObject('ControlPlane__ExternalTriggers__GitHub__Audience', format('https://{0}.{1}', parameters('controlPlaneName'), reference('managedEnvironment').defaultDomain)), lambda('settings', 'trigger', union(lambdaVariables('settings'), lambdaVariables('trigger')))), variables('environmentSettings'), createObject('ControlPlane__Bootstrap__NodeTokenReference', __bicep.vaultReference(parameters('keyVaultName'), variables('nodeTokenSecretName'))), if(empty(variables('gitCredentialHosts')), createObject(), createObject('SQLFLOW_GIT_CREDENTIAL_HOSTS', variables('gitCredentialHosts'))), if(coalesce(tryGet(variables('osduUserRightsChecked'), 'enabled'), false()), createObject('Osdu__UserRights__Enabled', 'true'), createObject()))]"
@@ -2917,6 +3192,7 @@
         "keyVault",
         "managedEnvironment",
         "mcp",
+        "privateEndpointSubnet",
         "registry",
         "setupSecrets",
         "sqlAllowAzureServices"
@@ -2958,7 +3234,7 @@
             "value": "[variables('workerVaultSecrets')]"
           },
           "privateNetworks": {
-            "value": "[parameters('privateNetworks')]"
+            "value": "[join(filter(union(map(split(parameters('privateNetworks'), ','), lambda('cidr', trim(lambdaVariables('cidr')))), if(variables('privateOn'), coalesce(tryGet(reference('privateEndpointSubnet'), 'addressPrefixes'), createArray(coalesce(tryGet(reference('privateEndpointSubnet'), 'addressPrefix'), ''))), createArray())), lambda('cidr', not(empty(lambdaVariables('cidr'))))), ',')]"
           },
           "gitCredentialHosts": {
             "value": "[variables('gitCredentialHosts')]"
@@ -3378,6 +3654,7 @@
         "catalogDbSecret",
         "keyVault",
         "managedEnvironment",
+        "privateEndpointSubnet",
         "registry",
         "setupSecrets",
         "sqlAllowAzureServices",
@@ -3944,6 +4221,7 @@
           "transcriptionModelVersion": {
             "value": "[parameters('aiFoundryTranscriptionModelVersion')]"
           },
+          "publicNetworkAccess": "[if(variables('privateOn'), createObject('value', 'Disabled'), createObject('value', 'Enabled'))]",
           "userPrincipalIds": {
             "value": [
               "[reference('controlPlane').outputs.identityPrincipalId.value]",
@@ -3963,7 +4241,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "4865953497104263511"
+              "templateHash": "17598569475605183139"
             }
           },
           "parameters": {
@@ -4080,6 +4358,17 @@
                 "description": "Disable key-based auth so only Entra identities can call the endpoint."
               }
             },
+            "publicNetworkAccess": {
+              "type": "string",
+              "defaultValue": "Enabled",
+              "allowedValues": [
+                "Enabled",
+                "Disabled"
+              ],
+              "metadata": {
+                "description": "Enabled (the default) lets the account answer on its public address; Disabled when the estate reaches it over a private endpoint alone (main.bicep's privateNetworking)."
+              }
+            },
             "tags": {
               "type": "object",
               "properties": {},
@@ -4114,7 +4403,7 @@
               "properties": {
                 "customSubDomainName": "[parameters('name')]",
                 "allowProjectManagement": true,
-                "publicNetworkAccess": "Enabled",
+                "publicNetworkAccess": "[parameters('publicNetworkAccess')]",
                 "disableLocalAuth": "[parameters('disableLocalAuth')]"
               }
             },

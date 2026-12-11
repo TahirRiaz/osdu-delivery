@@ -70,9 +70,11 @@ mock_provider "azurerm" {
     }
   }
 
-  mock_resource "azurerm_resource_deployment_script_azure_power_shell" {
+
+  # A zone created here, whose id a private endpoint's zone group parses.
+  mock_resource "azurerm_private_dns_zone" {
     defaults = {
-      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.Resources/deploymentScripts/osdu-delivery-setup"
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.Network/privateDnsZones/privatelink.example.net"
     }
   }
 
@@ -87,6 +89,25 @@ mock_provider "azurerm" {
     defaults = {
       id       = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.CognitiveServices/accounts/osdu-foundry-test"
       endpoint = "https://osdu-foundry-test.cognitiveservices.azure.com/"
+    }
+  }
+}
+
+# The setup steps' deployment scripts, and the private endpoints' subnet as Resource Manager answers for it.
+mock_provider "azapi" {
+  mock_resource "azapi_resource" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.Resources/deploymentScripts/osdu-delivery-estate"
+    }
+  }
+
+  mock_data "azapi_resource" {
+    defaults = {
+      output = {
+        properties = {
+          addressPrefixes = ["10.40.2.0/24"]
+        }
+      }
     }
   }
 }
@@ -243,8 +264,9 @@ run "the_deployment_generates_the_secrets_nobody_provides_and_writes_none_itself
 
   assert {
     condition = (
-      azurerm_resource_deployment_script_azure_power_shell.secrets.command_line == "-Step Secrets" &&
-      tolist(azurerm_resource_deployment_script_azure_power_shell.secrets.identity[0].identity_ids) == tolist([azurerm_user_assigned_identity.setup.id]) &&
+      azapi_resource.setup_secrets.body.properties.arguments == "-Step Secrets" &&
+      azapi_resource.setup_secrets.body.kind == "AzurePowerShell" &&
+      tolist(azapi_resource.setup_secrets.identity[0].identity_ids) == tolist([azurerm_user_assigned_identity.setup.id]) &&
       azurerm_role_assignment.setup_secrets_officer.role_definition_name == "Key Vault Secrets Officer" &&
       azurerm_role_assignment.setup_secrets_officer.scope == azurerm_key_vault.this.id
     )
@@ -253,13 +275,13 @@ run "the_deployment_generates_the_secrets_nobody_provides_and_writes_none_itself
 
   assert {
     condition = (
-      jsondecode(one([for e in azurerm_resource_deployment_script_azure_power_shell.secrets.environment_variable : e.value if e.name == "SETUP_SPEC"])).vault == azurerm_key_vault.this.name &&
-      [for g in jsondecode(one([for e in azurerm_resource_deployment_script_azure_power_shell.secrets.environment_variable : e.value if e.name == "SETUP_SPEC"])).generated : "${g.name}/${g.kind}"] == [
+      jsondecode(one([for e in azapi_resource.setup_secrets.body.properties.environmentVariables : e.value if e.name == "SETUP_SPEC"])).vault == azurerm_key_vault.this.name &&
+      [for g in jsondecode(one([for e in azapi_resource.setup_secrets.body.properties.environmentVariables : e.value if e.name == "SETUP_SPEC"])).generated : "${g.name}/${g.kind}"] == [
         "osdu-delivery-jwt-signing-key/signing-key",
         "osdu-delivery-admin-password/password",
         "osdu-delivery-node-token/node-token",
       ] &&
-      jsondecode(one([for e in azurerm_resource_deployment_script_azure_power_shell.secrets.environment_variable : e.value if e.name == "SETUP_SPEC"])).sql == null
+      jsondecode(one([for e in azapi_resource.setup_secrets.body.properties.environmentVariables : e.value if e.name == "SETUP_SPEC"])).sql == null
     )
     error_message = "The step generates the signing key, the initial admin's password and the node credential into the vault, by name only."
   }
@@ -275,10 +297,10 @@ run "the_grants_are_made_inside_the_deployment_on_a_server_created_here" {
 
   assert {
     condition = (
-      length(azurerm_resource_deployment_script_azure_power_shell.grants) == 1 &&
-      azurerm_resource_deployment_script_azure_power_shell.grants[0].command_line == "-Step Grants" &&
-      jsondecode(one([for e in azurerm_resource_deployment_script_azure_power_shell.grants[0].environment_variable : e.value if e.name == "SETUP_SPEC"])).sql.server == "osdu-sql-test.database.windows.net" &&
-      [for d in jsondecode(one([for e in azurerm_resource_deployment_script_azure_power_shell.grants[0].environment_variable : e.value if e.name == "SETUP_SPEC"])).sql.databases : d.name] == ["OsduData", "OsduDelivery"]
+      length(azapi_resource.setup_grants) == 1 &&
+      azapi_resource.setup_grants[0].body.properties.arguments == "-Step Grants" &&
+      jsondecode(one([for e in azapi_resource.setup_grants[0].body.properties.environmentVariables : e.value if e.name == "SETUP_SPEC"])).sql.server == "osdu-sql-test.database.windows.net" &&
+      [for d in jsondecode(one([for e in azapi_resource.setup_grants[0].body.properties.environmentVariables : e.value if e.name == "SETUP_SPEC"])).sql.databases : d.name] == ["OsduData", "OsduDelivery"]
     )
     error_message = "The grants step is given the server and each database the estate has."
   }
@@ -401,7 +423,7 @@ run "an_existing_sql_server_is_used_as_given" {
   }
 
   assert {
-    condition     = length(azurerm_resource_deployment_script_azure_power_shell.grants) == 0
+    condition     = length(azapi_resource.setup_grants) == 0
     error_message = "The deployment does not administer a server it did not create."
   }
 
@@ -604,7 +626,7 @@ run "password_authentication_keeps_the_sql_login" {
   }
 
   assert {
-    condition     = output.sql_setup_script == "" && length(azurerm_resource_deployment_script_azure_power_shell.grants) == 0
+    condition     = output.sql_setup_script == "" && length(azapi_resource.setup_grants) == 0
     error_message = "No users need creating when the apps sign in with the SQL login."
   }
 }
@@ -1673,4 +1695,178 @@ run "the_whole_vault_beside_named_secrets_is_refused" {
   }
 
   expect_failures = [var.flow_vault_secrets]
+}
+
+run "the_estate_is_public_unless_private_networking_is_on" {
+  command = apply
+
+  variables {
+    landing_storage = {}
+  }
+
+  assert {
+    condition = (
+      length(azurerm_private_endpoint.this) == 0 && length(azurerm_private_endpoint.ai_foundry) == 0 && length(azurerm_private_dns_zone.this) == 0 && length(azurerm_storage_account.setup_scripts) == 0 &&
+      azurerm_mssql_server.this[0].public_network_access_enabled && length(azurerm_mssql_firewall_rule.allow_azure_services) == 1 &&
+      azurerm_key_vault.this.public_network_access_enabled && azurerm_key_vault.this.network_acls[0].default_action == "Allow" &&
+      azurerm_storage_account.landing[0].public_network_access_enabled && azurerm_storage_account.landing[0].network_rules[0].default_action == "Allow"
+    )
+    error_message = "Without private networking nothing private is made, and the services keep their public access."
+  }
+
+  assert {
+    condition     = !can(azapi_resource.setup_secrets.body.properties.containerSettings) && !can(azapi_resource.setup_secrets.body.properties.storageAccountSettings)
+    error_message = "Without private networking the setup steps run where the deployment script service puts them."
+  }
+}
+
+run "private_networking_reaches_every_service_over_its_private_endpoint" {
+  command = apply
+
+  variables {
+    infrastructure_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/apps"
+    private_networks         = "10.50.0.0/16"
+    landing_storage          = {}
+    ai_foundry_name          = "osdu-foundry-test"
+    private_networking = {
+      enabled                     = true
+      private_endpoint_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/endpoints"
+      deployment_script_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/setup"
+      private_dns_zone_ids = {
+        "privatelink.vaultcore.azure.net" = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-hub/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net"
+      }
+    }
+  }
+
+  assert {
+    condition     = toset(keys(azurerm_private_endpoint.this)) == toset(["vault", "sql", "blob", "dfs"]) && length(azurerm_private_endpoint.ai_foundry) == 1 && toset(keys(output.private_endpoints)) == toset(["vault", "sql", "blob", "dfs", "ai_foundry"])
+    error_message = "The vault, the SQL server, the landing account's blob and dfs, and the AI Foundry account each get a private endpoint."
+  }
+
+  assert {
+    condition = (
+      azurerm_private_endpoint.this["sql"].private_service_connection[0].subresource_names == tolist(["sqlServer"]) &&
+      azurerm_private_endpoint.this["dfs"].private_service_connection[0].subresource_names == tolist(["dfs"]) &&
+      azurerm_private_endpoint.ai_foundry[0].private_service_connection[0].subresource_names == tolist(["account"]) &&
+      azurerm_private_endpoint.this["vault"].subnet_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/endpoints"
+    )
+    error_message = "Each endpoint connects to its service's sub-resource, in the private endpoints' subnet."
+  }
+
+  assert {
+    condition = (
+      !contains(keys(azurerm_private_dns_zone.this), "privatelink.vaultcore.azure.net") &&
+      contains(azurerm_private_endpoint.this["vault"].private_dns_zone_group[0].private_dns_zone_ids, "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-hub/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net") &&
+      toset(keys(azurerm_private_dns_zone.this)) == toset([
+        "privatelink.database.windows.net", "privatelink.blob.core.windows.net", "privatelink.dfs.core.windows.net",
+        "privatelink.cognitiveservices.azure.com", "privatelink.openai.azure.com", "privatelink.services.ai.azure.com",
+      ]) &&
+      alltrue([for link in azurerm_private_dns_zone_virtual_network_link.this : link.virtual_network_id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet"]) &&
+      length(azurerm_private_endpoint.ai_foundry[0].private_dns_zone_group[0].private_dns_zone_ids) == 3
+    )
+    error_message = "A zone given is used as it is; every other zone is created here and linked to the network."
+  }
+
+  assert {
+    condition = (
+      !azurerm_mssql_server.this[0].public_network_access_enabled && length(azurerm_mssql_firewall_rule.allow_azure_services) == 0 &&
+      !azurerm_key_vault.this.public_network_access_enabled && azurerm_key_vault.this.network_acls[0].default_action == "Deny" &&
+      !azurerm_storage_account.landing[0].public_network_access_enabled && azurerm_storage_account.landing[0].network_rules[0].default_action == "Deny"
+    )
+    error_message = "The SQL server, the vault and the landing account take no public traffic, and the SQL server allows no Azure service."
+  }
+
+  assert {
+    condition = (
+      azapi_resource.setup_secrets.body.properties.containerSettings.subnetIds[0].id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/setup" &&
+      azapi_resource.setup_grants[0].body.properties.storageAccountSettings.storageAccountName == azurerm_storage_account.setup_scripts[0].name &&
+      tolist(azurerm_storage_account.setup_scripts[0].network_rules[0].virtual_network_subnet_ids) == tolist(["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/setup"]) &&
+      azurerm_role_assignment.setup_script_storage[0].role_definition_name == "Storage File Data Privileged Contributor" &&
+      azurerm_role_assignment.setup_script_storage[0].principal_id == azurerm_user_assigned_identity.setup.principal_id
+    )
+    error_message = "The setup steps run in their subnet, with their files in an account only that subnet reaches."
+  }
+
+  assert {
+    condition     = local.app_private_networks == "10.50.0.0/16,10.40.2.0/24" && azurerm_container_app_environment.this.infrastructure_subnet_id == var.infrastructure_subnet_id
+    error_message = "The apps run in the infrastructure subnet and may reach the private endpoints' addresses beside the ranges named."
+  }
+}
+
+run "private_networking_without_its_subnets_is_refused" {
+  command = plan
+
+  variables {
+    private_networking = {
+      enabled                    = true
+      private_endpoint_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/endpoints"
+    }
+  }
+
+  expect_failures = [terraform_data.private_networking]
+}
+
+run "private_networking_over_two_networks_is_refused" {
+  command = plan
+
+  variables {
+    infrastructure_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/apps"
+    private_networking = {
+      enabled                     = true
+      private_endpoint_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/other-vnet/subnets/endpoints"
+      deployment_script_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/setup"
+    }
+  }
+
+  expect_failures = [terraform_data.private_networking]
+}
+
+run "private_network_settings_with_private_networking_off_are_refused" {
+  command = plan
+
+  variables {
+    private_networking = {
+      deployer_ip_ranges = ["203.0.113.10"]
+    }
+  }
+
+  expect_failures = [terraform_data.private_networking]
+}
+
+run "a_deployer_range_azure_storage_refuses_is_refused" {
+  command = plan
+
+  variables {
+    private_networking = {
+      deployer_ip_ranges = ["203.0.113.10/32"]
+    }
+  }
+
+  expect_failures = [var.private_networking]
+}
+
+run "the_deployers_addresses_keep_the_vault_and_the_landing_account_reachable" {
+  command = apply
+
+  variables {
+    infrastructure_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/apps"
+    landing_storage          = {}
+    private_networking = {
+      enabled                     = true
+      private_endpoint_subnet_id  = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/endpoints"
+      deployment_script_subnet_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-network/providers/Microsoft.Network/virtualNetworks/osdu-vnet/subnets/setup"
+      deployer_ip_ranges          = ["203.0.113.10", "198.51.100.0/24"]
+    }
+  }
+
+  assert {
+    condition = (
+      azurerm_key_vault.this.public_network_access_enabled && azurerm_key_vault.this.network_acls[0].default_action == "Deny" &&
+      toset(azurerm_key_vault.this.network_acls[0].ip_rules) == toset(["203.0.113.10", "198.51.100.0/24"]) &&
+      azurerm_storage_account.landing[0].public_network_access_enabled &&
+      toset(azurerm_storage_account.landing[0].network_rules[0].ip_rules) == toset(["203.0.113.10", "198.51.100.0/24"]) &&
+      !azurerm_mssql_server.this[0].public_network_access_enabled
+    )
+    error_message = "The vault and the landing account admit the deployer's addresses and nothing else publicly; the SQL server none."
+  }
 }
