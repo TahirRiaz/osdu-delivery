@@ -2,13 +2,15 @@
 <#
 .SYNOPSIS
     OSDU Delivery container deploy: detect which images actually changed since the
-    tag each app is serving, build those in ACR (fast + parallel, once per commit),
-    point the container apps at the new tag, verify the new revision is actually
-    serving, and roll back automatically if it is not. With -Infrastructure, plan
-    and apply an environment's Terraform instead.
+    commit each app is serving, build those in ACR (fast + parallel, once per commit),
+    point the container apps at the digest each build produced, verify the new revision
+    is actually serving, and roll back automatically if it is not. With -Infrastructure,
+    plan and apply an environment's Terraform instead.
 
 .DESCRIPTION
-    The image tag is the current commit's short SHA (what the apps actually run).
+    The image tag is the current commit's short SHA. An app is deployed by the digest of
+    its image (<registry>/osdu-delivery-<app>@sha256:...), the one the build of that tag
+    produced, so what runs is exactly what was built even if the tag is moved afterwards.
     Keep this script at the repo root. Do NOT run it while a manual deploy is in
     flight: it wipes .deploy-ctx on start.
 
@@ -31,7 +33,8 @@
 
     Built once per commit: an image whose tag (the commit) the registry already holds is
     reused, not built again, so promoting a commit to an environment sharing the registry
-    costs no build.
+    costs no build. A reused image is deployed by the digest its tag names when the deploy
+    reads it; a built one by the digest its ACR run recorded.
 
     INFRASTRUCTURE (-Infrastructure, with -Environment): terraform init against the
     environment's state (its <env>.backend.hcl), plan with its variables
@@ -45,8 +48,10 @@
     keeps out of the repository (its OSDU partitions, TF_VAR_osdu_partitions) comes from
     the process environment or from the git-ignored .sqlflow/deploy/<env>.env (NAME=value
     lines), never from a committed file. The images of apps the plan is about to create
-    are built first; an app that exists keeps the image it serves (the Terraform ignores
-    image changes: this script rolls them forward). Once applied, the script waits for the
+    are built first, and the plan creates each of those apps on its image's digest (its
+    <app>_image variable, unless the environment's file names that image itself); an app
+    that exists keeps the image it serves (the Terraform ignores image changes: this
+    script rolls them forward). Once applied, the script waits for the
     control plane's start-up pass and shows each of its steps, each repository's sync and the
     credential it reads with, and whether the chat assistant is on, signed in as the initial
     admin with the password the
@@ -54,15 +59,18 @@
 
     Change detection (the single interface: run it bare and it deploys what is required):
       * Each app declares the paths its image is built from (its Dockerfile plus the
-        source trees that Dockerfile reads). The tag an app currently serves IS a
-        commit SHA, so `git diff <servingTag> HEAD -- <paths>` decides whether the
-        image needs a rebuild. Unchanged apps are skipped, with the reason printed.
+        source trees that Dockerfile reads). The image an app serves names its commit:
+        the registry's tag for the digest it runs (every image is tagged with its
+        commit), or the tag itself for an app deployed by tag before digests. So
+        `git diff <servingCommit> HEAD -- <paths>` decides whether the image needs a
+        rebuild. Unchanged apps are skipped, with the reason printed.
       * Bare invocation considers control-plane, worker, and gui, and mcp when the estate
         has an MCP server app (it is optional: an estate without one skips it). Naming apps
         explicitly deploys them unconditionally (no change filter): an explicit ask is an
         order, and it is also the escape hatch when detection must be bypassed.
-      * An app with no serving image, a foreign image, or a tag that is not a commit
-        in this clone counts as changed: when the baseline cannot be trusted, deploy.
+      * An app with no serving image, a foreign image, or an image whose commit is not
+        one in this clone (or that the registry cannot name) counts as changed: when the
+        baseline cannot be trusted, deploy.
 
     Fast path (why this is not just `az acr build .`):
       * Context is a `git archive` of TRACKED files only, extracted to .deploy-ctx.
@@ -91,8 +99,8 @@
       * Every deploy prints the resolved app, its environment, and the image it is
         replacing, before anything is changed. Use -WhatIf to see that plan and stop.
       * A deploy is not "done" when the API accepts it. Each app is verified to be
-        serving the new tag on a healthy revision; if it is not, the app is rolled back
-        to the exact image it was running and the script exits non-zero.
+        serving the new digest on a healthy revision; if it is not, the app is rolled
+        back to the exact image it was running and the script exits non-zero.
       * Building from a dirty tree is an error, not a warning: the image would not
         contain your changes. Pass -Force if that is genuinely what you want.
 
@@ -311,11 +319,70 @@ if (-not $Tag) { throw 'Could not read git HEAD. Run this from the OSDU Delivery
 
 # Every az call goes through Invoke-Az (osdu/deploy/OsduEnvironment.psm1), which judges az by its exit code alone.
 
-function Test-ImageBuilt {
-    # Whether the registry already holds this app's image of $Tag: built from the same commit, it is the same image.
+# An image digest as a registry names one: what an app is deployed by.
+$DigestPattern = '^sha256:[0-9a-f]{64}$'
+
+function Get-ImageDigest {
+    <#
+        The digest of this app's image of $Tag in the registry, or $null when the registry holds no image at that tag:
+        built from the same commit, it is the same image, reused rather than built again.
+    #>
     param([string] $App)
-    $res = Invoke-Az @('acr', 'repository', 'show', '--name', $Acr, '--image', "${ImagePrefix}${App}:$Tag", '-o', 'none')
-    return $res.ExitCode -eq 0
+    $res = Invoke-Az @('acr', 'repository', 'show', '--name', $Acr, '--image', "${ImagePrefix}${App}:$Tag", '--query', 'digest', '-o', 'tsv')
+    if ($res.ExitCode -ne 0) { return $null }
+    $digest = "$($res.Output | Select-Object -First 1)".Trim()
+    if ($digest -notmatch $DigestPattern) {
+        throw "Registry $Acr answered '$digest' as the digest of ${ImagePrefix}${App}:$Tag, which is not a sha256 digest; not deploying an image it cannot name."
+    }
+    return $digest
+}
+
+function Get-RunDigest {
+    <#
+        The digest of the image ACR run $RunId pushed as this app's image of $Tag, from the run's own record of what it
+        pushed, so the deploy rolls out what this build produced even if the tag is moved afterwards. A run that records
+        no such image leaves the digest the tag names straight after it, which is said.
+    #>
+    param([string] $App, [string] $RunId)
+    $repository = "${ImagePrefix}${App}"
+    $res = Invoke-Az @('acr', 'task', 'show-run', '-r', $Acr, '--run-id', $RunId, '--query', 'outputImages', '-o', 'json')
+    if ($res.ExitCode -eq 0 -and $res.Output.Count -gt 0) {
+        $images = @((($res.Output -join "`n") | ConvertFrom-Json) | Where-Object { $_ })
+        foreach ($image in $images) {
+            $fields = $image.PSObject.Properties
+            if ($fields['repository'] -and $fields['tag'] -and $fields['digest'] -and $image.repository -eq $repository -and
+                $image.tag -eq $Tag -and "$($image.digest)" -match $DigestPattern) {
+                return "$($image.digest)"
+            }
+        }
+    }
+    $digest = Get-ImageDigest -App $App
+    if (-not $digest) {
+        throw "Run $RunId succeeded, yet registry $Acr holds no ${repository}:$Tag; not deploying an image it cannot name."
+    }
+    Write-Host "   ${App}: run $RunId records no digest for ${repository}:$Tag; deploying $digest, which the tag names now" -ForegroundColor Yellow
+    return $digest
+}
+
+function Get-DigestCommit {
+    <#
+        The commit this app's image of digest $Digest was built from: the registry's tag for that digest that is a commit
+        in this clone (every image this script builds is tagged with its commit), or $null when no tag is, or the registry
+        cannot say. Change detection then counts the app as changed.
+    #>
+    param([string] $App, [string] $Digest)
+    $res = Invoke-Az @('acr', 'repository', 'show', '--name', $Acr, '--image', "${ImagePrefix}${App}@$Digest", '-o', 'json')
+    if ($res.ExitCode -ne 0 -or $res.Output.Count -eq 0) { return $null }
+    $attributes = ($res.Output -join "`n") | ConvertFrom-Json
+    # The manifest's attributes, which hold its tags; an az that answers the registry's whole reply has them under manifest.
+    if ($attributes -and $attributes.PSObject.Properties['manifest'] -and $attributes.manifest) { $attributes = $attributes.manifest }
+    if (-not $attributes -or -not $attributes.PSObject.Properties['tags']) { return $null }
+    # Only a tag shaped as a commit id: a digest published as latest or a version as well names no commit by those.
+    foreach ($candidate in @($attributes.tags | Where-Object { "$_" -match '^[0-9a-f]{7,40}$' })) {
+        git rev-parse --quiet --verify "$candidate^{commit}" | Out-Null
+        if ($LASTEXITCODE -eq 0) { return "$candidate" }
+    }
+    return $null
 }
 
 function Wait-RunTerminal {
@@ -339,20 +406,25 @@ function Build-Images {
     <#
         Makes sure the registry holds $Tag's image of each app in $BuildApps: an image it already holds is
         reused, and the rest are built in parallel in ACR from one clean context (tracked files only), each
-        verified by its ACR run id. Throws when any build does not succeed, before anything is deployed.
+        verified by its ACR run id. Returns each app's image digest by app name: a reused image's as its tag
+        names it now, a built one's as its run recorded it. Throws when any build does not succeed, or its
+        digest cannot be read, before anything is deployed.
     #>
     param([string[]] $BuildApps)
 
+    $digests = [ordered]@{}
     $toBuild = @()
     foreach ($a in $BuildApps) {
-        if (Test-ImageBuilt -App $a) {
-            Write-Host ("   {0,-14} {1}.azurecr.io/{2}{0}:{3} is built already, reused" -f $a, $Acr, $ImagePrefix, $Tag) -ForegroundColor DarkGray
+        $digest = Get-ImageDigest -App $a
+        if ($digest) {
+            $digests[$a] = $digest
+            Write-Host ("   {0,-14} {1}.azurecr.io/{2}{0}:{3} is built already ({4}), reused" -f $a, $Acr, $ImagePrefix, $Tag, $digest) -ForegroundColor DarkGray
         }
         else {
             $toBuild += $a
         }
     }
-    if ($toBuild.Count -eq 0) { return }
+    if ($toBuild.Count -eq 0) { return $digests }
 
     # All the images share one context: the .NET hosts span osdu/ and sqlflow/, and the GUI compiles both GUI trees.
     $CtxRoot = Join-Path $PSScriptRoot '.deploy-ctx'
@@ -395,11 +467,13 @@ function Build-Images {
         $runId = $m.Groups[1].Value
         Write-Host "   $($j.Name): run $runId, waiting for result..."
         if (Wait-RunTerminal $runId) {
-            Write-Host "   $($j.Name): Succeeded" -ForegroundColor Green
+            $digests[$j.Name] = Get-RunDigest -App $j.Name -RunId $runId
+            Write-Host "   $($j.Name): Succeeded, $($digests[$j.Name])" -ForegroundColor Green
         }
         else { $allOk = $false }
     }
     if (-not $allOk) { throw 'One or more builds did not succeed - not deploying. See above.' }
+    return $digests
 }
 
 function Assert-Committed {
@@ -509,24 +583,35 @@ function Test-AppPresent {
 function Get-ChangeStatus {
     <#
         Decides whether an app's image needs a rebuild by diffing its watch paths between
-        the commit it is SERVING (the tag on its current image is a short SHA) and HEAD.
-        Any baseline that cannot be trusted (no image, a foreign image, a tag that is not
-        a commit in this clone) counts as changed: guessing "unchanged" there would skip
-        a deploy that is in fact required, which is the one wrong answer.
+        the commit it is SERVING and HEAD. An app deployed by digest serves the commit the
+        registry's tag for that digest names (each image is tagged with its short SHA); one
+        deployed by tag, before digests, serves the commit its tag names.
+        Any baseline that cannot be trusted (no image, a foreign image, a digest or tag that
+        names no commit in this clone) counts as changed: guessing "unchanged" there would
+        skip a deploy that is in fact required, which is the one wrong answer.
     #>
     param([string] $App, [pscustomobject] $Record)
 
     if (-not $Record.Image) {
         return [pscustomobject]@{ Changed = $true; Reason = 'nothing deployed yet' }
     }
-    if ($Record.Image -notmatch "/$([regex]::Escape($ImagePrefix))$([regex]::Escape($App)):([^:/]+)$") {
-        return [pscustomobject]@{ Changed = $true; Reason = "serving a foreign image ($($Record.Image))" }
+    $repository = "$([regex]::Escape($ImagePrefix))$([regex]::Escape($App))"
+    if ($Record.Image -match "^$([regex]::Escape("$Acr.azurecr.io"))/${repository}@(sha256:[0-9a-f]{64})$") {
+        $servingDigest = $Matches[1]
+        $baseTag = Get-DigestCommit -App $App -Digest $servingDigest
+        if (-not $baseTag) {
+            return [pscustomobject]@{ Changed = $true; Reason = "serving $servingDigest, which no tag in $Acr names as a commit in this clone" }
+        }
     }
-    $baseTag = $Matches[1]
-
-    git rev-parse --quiet --verify "$baseTag^{commit}" | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        return [pscustomobject]@{ Changed = $true; Reason = "serving tag $baseTag is not a commit in this clone" }
+    elseif ($Record.Image -match "/${repository}:([^:/@]+)$") {
+        $baseTag = $Matches[1]
+        git rev-parse --quiet --verify "$baseTag^{commit}" | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            return [pscustomobject]@{ Changed = $true; Reason = "serving tag $baseTag is not a commit in this clone" }
+        }
+    }
+    else {
+        return [pscustomobject]@{ Changed = $true; Reason = "serving a foreign image ($($Record.Image))" }
     }
 
     $paths = @($Config[$App].Paths)
@@ -770,10 +855,25 @@ function Invoke-Infrastructure {
     $wanted = @('control-plane', 'worker', 'gui')
     if ($OsduEnvironment.McpEnabled) { $wanted += 'mcp' }
     $missing = @($wanted | Where-Object { -not (Test-AppPresent -App $_) })
+    $createdDigests = @{}
     if ($missing.Count -gt 0) {
         Write-Host "   new apps: $($missing -join ', ') (their images at $Tag are built first)"
         Assert-Committed -Paths @($missing | ForEach-Object { $Config[$_].Paths } | Sort-Object -Unique) -What "image $Tag"
-        if (-not $WhatIf) { Build-Images -BuildApps $missing }
+        if (-not $WhatIf) { $createdDigests = Build-Images -BuildApps $missing }
+    }
+
+    # An app the plan creates starts on its image's digest, as a deploy rolls one forward, through its <app>_image
+    # variable; one whose image the environment's file names itself keeps that. An app that exists is left as it serves.
+    $imageVariables = @()
+    foreach ($app in @($createdDigests.Keys)) {
+        $variable = "$($app -replace '-', '_')_image"
+        if ($EnvironmentVariables.ContainsKey($variable) -and -not [string]::IsNullOrWhiteSpace($EnvironmentVariables[$variable])) {
+            Write-Host "   ${app}: created on $($EnvironmentVariables[$variable]), which $Environment.tfvars names as $variable"
+            continue
+        }
+        $image = "$Acr.azurecr.io/${ImagePrefix}${app}@$($createdDigests[$app])"
+        Write-Host "   ${app}: created on $image"
+        $imageVariables += "-var=$variable=$image"
     }
 
     Import-EnvironmentValues
@@ -793,7 +893,7 @@ function Invoke-Infrastructure {
 
     Write-Host ''
     Write-Host "=== terraform plan ($Environment) ===" -ForegroundColor Cyan
-    $planned = Invoke-Terraform @('plan', '-input=false', '-detailed-exitcode', "-var-file=$($OsduEnvironment.VarFile)", "-var=image_tag=$Tag", "-out=$planFile")
+    $planned = Invoke-Terraform (@('plan', '-input=false', '-detailed-exitcode', "-var-file=$($OsduEnvironment.VarFile)", "-var=image_tag=$Tag") + $imageVariables + @("-out=$planFile"))
     if ($planned -eq 0) {
         Remove-Item -LiteralPath $planFile -Force -ErrorAction SilentlyContinue
         Write-Host ''
@@ -1024,16 +1124,18 @@ function Show-Log {
 }
 
 # --- Build the images the deploy needs, reusing those the registry already holds ----------
-Build-Images -BuildApps $Apps
+$Digests = Build-Images -BuildApps $Apps
 
 # --- Deploy, verify, and roll back anything that does not come up --------------------
+# Each app goes to its image's digest, not its tag: what runs is what was built, whatever the tag names later.
 Write-Host ''
 Write-Host '=== Deploying container apps ===' -ForegroundColor Cyan
 $failed = @()
 foreach ($a in $Apps) {
     $rec = $targets[$a]
-    $newImage = "$Acr.azurecr.io/${ImagePrefix}${a}:$Tag"
-    Write-Host "--- $($rec.Name) -> :$Tag ---"
+    if (-not $Digests.Contains($a)) { throw "No digest was read for ${a}'s image of $Tag; it is not deployed by tag instead." }
+    $newImage = "$Acr.azurecr.io/${ImagePrefix}${a}@$($Digests[$a])"
+    Write-Host "--- $($rec.Name) -> $Tag ($($Digests[$a])) ---"
 
     Set-AppImage -ResourceName $rec.Name -Image $newImage
 
