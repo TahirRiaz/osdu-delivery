@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link as RouterLink } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, ShieldCheck, X } from "lucide-react";
@@ -170,7 +171,9 @@ function WaitingFlows({ tag }: { tag: DeliveryUpdateTag }) {
 /** Approve and reject for one waiting change, right in its row, so a decision never needs the row opened first. */
 function RowDecision({ tag }: { tag: DeliveryUpdateTag }) {
   const decide = useDecideTags();
-  if (tag.status !== "pending") {
+  // Approving or rejecting a change is an operate action; a viewer reads the change without the decision.
+  const canOperate = useAuth().hasScope("operate");
+  if (tag.status !== "pending" || !canOperate) {
     return null;
   }
 
@@ -234,7 +237,9 @@ const columns: Column<DeliveryUpdateTag>[] = [
  */
 function TagDetail({ tag, onDecided }: { tag: DeliveryUpdateTag; onDecided: () => void }) {
   const decide = useDecideTags(onDecided);
-  const pending = tag.status === "pending";
+  // The decision is offered while the change is open, and only to a session that may make it (the operate scope).
+  const canOperate = useAuth().hasScope("operate");
+  const pending = tag.status === "pending" && canOperate;
 
   return (
     <div className="flex flex-col gap-4 p-3" data-testid="delivery-cache-tag-detail">
@@ -364,6 +369,8 @@ export function DeliveryCacheApprovals({ scope, approvalTypes, pendingTotal, ope
   const missingTotal = gaps.data?.total ?? 0;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [openTag, setOpenTag] = useState<DeliveryUpdateTag | null>(null);
+  // Rows are selected only to decide them together, which takes the operate scope.
+  const canOperate = useAuth().hasScope("operate");
   // The affected counts of every row seen so far, so a selection that spans pages still adds up.
   const [affected, setAffected] = useState<ReadonlyMap<string, number>>(new Map());
   const { ownedId, show, close } = useOwnedPanel(PANEL);
@@ -501,7 +508,7 @@ export function DeliveryCacheApprovals({ scope, approvalTypes, pendingTotal, ope
               raise(row);
             }}
             rowSx={(row) => (String(row.tagId) === highlighted ? { backgroundColor: "var(--accent)" } : undefined)}
-            selection={pending ? { selected, onChange: setSelected } : undefined}
+            selection={pending && canOperate ? { selected, onChange: setSelected } : undefined}
             toolbar={toolbar}
             onPageLoaded={onPageLoaded}
             emptyMessage={status === ALL

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/auth/AuthContext";
 import { isApiError } from "@/api/client";
 import {
   DELIVERY_RECORD_STATUSES, deliveryApi, deliveryRecordRoute, flowLedgerRoute, ledgerLabel,
@@ -121,6 +122,9 @@ const recordColumns: Column<DeliveryRecord>[] = [
 export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineId: string; flowName: string; section: "overview" | "records" | "submissions" }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Releasing, adopting, redelivering, syncing, probing, removing and deleting a ledger are operate actions; a viewer reads
+  // the flow's overview and records without them, and selects no records, since a selection is only there to act on.
+  const canOperate = useAuth().hasScope("operate");
   const [searchParams, setSearchParams] = useSearchParams();
   // A submission or run page links here scoped to the records it touched; clearing the chip widens the list again.
   // `submission` is the records a submission last planned, `delivered` the records it delivered, which stay its own
@@ -365,7 +369,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                 // The counts are the whole source's, so the figure opens the source's restricted records in the partition,
                 // as the Delivery page's card does, rather than the interface picked above them.
                 restrictedHref={flowLedgerRoute(pipelineId, { partition: scope.partition }, { tab: "records", accessRestricted: "true" })}
-                actions={(
+                actions={canOperate ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => probeTarget.mutate()} disabled={probeTarget.isPending} data-testid="delivery-probe">
                       {probeTarget.isPending ? <Loader2 className="animate-spin" /> : <Radar />}
@@ -423,7 +427,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                       Delete ledger
                     </Button>
                   </>
-                )}
+                ) : null}
               />
               <RunsUnderWay runs={underWay} flowName={flowName} inCard />
               {s.lastSubmission && (
@@ -551,7 +555,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
             onRowClick={(row) => navigate(deliveryRecordRoute(row))}
             pollMs={selected.size > 0 || allMatching ? undefined : 10000}
             onPageLoaded={onPageLoaded}
-            selection={{ selected, onChange: (next) => { setSelected(next); setAllMatching(false); } }}
+            selection={canOperate ? { selected, onChange: (next) => { setSelected(next); setAllMatching(false); } } : undefined}
             toolbar={(
               <>
               {/* What a link narrowed the list to, inside the list it narrows, above the selection that acts on it. */}

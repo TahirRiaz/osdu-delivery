@@ -404,6 +404,6 @@ their table, emptying the read model for the control plane to write again and ke
 
 A condition of the explorer's `filters` names a term by `term` (its id) in place of a property; its `condition`, `value`,
 `values` and `to` are the source's own (see [the explorer](explorer.md#the-api)). The groups are SQLFlow's
-authorization policies: SQLFlow resolves `read`, `operate` and `author` to any signed-in user, so anyone signed in can
-read and refine the terms ([authentication and identity](authentication-and-identity.md)). The MCP server offers none of
+authorization policies, each checking its scope: every role reads the terms, and an operator or an admin (the `author`
+scope) refines them ([authentication and identity](authentication-and-identity.md)). The MCP server offers none of
 these routes. The [API reference](api.md) lists every `/api/v1/delivery` endpoint.

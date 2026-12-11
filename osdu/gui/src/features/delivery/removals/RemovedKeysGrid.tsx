@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link, useNavigate } from "react-router-dom";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw } from "lucide-react";
@@ -65,14 +66,14 @@ function KeyCell({ row, ledgerFlowId, columns }: { row: RemovedKey; ledgerFlowId
  * copy. Columns are left out under View. Where the reader may, deletions are picked, or every one loaded, and their records
  * delivered again through the lift dialog.
  */
-export function RemovedKeysGrid({ ledgerFlowId, state, onState, keyColumns, lift, leading, trailing, testId = "removed-keys" }: {
+export function RemovedKeysGrid({ ledgerFlowId, state, onState, keyColumns, lift: offeredLift, leading, trailing, testId = "removed-keys" }: {
   ledgerFlowId: string;
   /** The state in view; null for every deletion. */
   state: RemovedKeyState | null;
   onState: (state: RemovedKeyState | null) => void;
   /** The record key's columns, which name the values of each key. */
   keyColumns?: readonly string[];
-  /** Where picked records are delivered again; absent where the reader cannot. */
+  /** Where picked records are delivered again; absent where the reader cannot (also without the operate scope). */
   lift?: LiftTarget;
   /** What leads the toolbar, before the states. */
   leading?: ReactNode;
@@ -80,6 +81,8 @@ export function RemovedKeysGrid({ ledgerFlowId, state, onState, keyColumns, lift
   trailing?: ReactNode;
   testId?: string;
 }) {
+  // A lift delivers records again, an operate action: a session without the operate scope picks nothing to lift.
+  const lift = useAuth().hasScope("operate") ? offeredLift : undefined;
   const [hidden, toggleColumn] = useHiddenColumns("osdu.removals.keys.columns", AT_FIRST);
   const navigate = useNavigate();
   const runStarted = useRunStarted();

@@ -224,7 +224,7 @@ public sealed class DeliveryCacheRetentionApiTests
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
             var operate = await TokenAsync(client, ["read", "operate"]);
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
             var body = new DeliveryCachePruneRequest(scope, 0);
 
             // An operator sees what keeping no days would prune, and nothing is pruned by looking.
@@ -315,7 +315,7 @@ public sealed class DeliveryCacheRetentionApiTests
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
             var operate = await TokenAsync(client, ["read", "operate"]);
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
             // An operator sees what keeping four would prune, with the partition's own days, and nothing goes by looking.
             using (var preview = await PostAsync(client, operate, "/api/v1/delivery/cache/prune/preview", new DeliveryCachePruneRequest(scope, null, 4)))

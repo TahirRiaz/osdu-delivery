@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, DatabaseZap, Info, Play, ScrollText, ShieldAlert } from "lucide-react";
@@ -334,7 +335,9 @@ function CacheFlowActions({ flows, scope, onRefresh }: {
   scope: string;
   onRefresh: (flow: DeliveryCacheFlow) => void;
 }) {
-  const runnable = flows.filter((flow) => flow.pipelineId !== null);
+  // Refreshing runs a cache flow, which takes the operate scope; a viewer gets the cache files alone.
+  const canOperate = useAuth().hasScope("operate");
+  const runnable = canOperate ? flows.filter((flow) => flow.pipelineId !== null) : [];
   const files = (
     <Button asChild size="sm" variant="outline" data-testid="delivery-cache-files">
       <RouterLink to={cacheFilesLink(flows)}>

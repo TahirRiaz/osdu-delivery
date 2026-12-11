@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { scopeNeeded } from "@/auth/scopes";
 import { CircleAlert, FileCode2, Info, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -355,7 +356,7 @@ export function RecordRenderTab({ record, canOperate, canRender, rendering, onRe
           size="sm"
           onClick={onRender}
           disabled={!canOperate || !canRender || rendering}
-          title={canOperate ? undefined : "A render reads the flow's tables and OSDU with the flow's credentials, which takes a signed-in session."}
+          title={canOperate ? undefined : `A render reads the flow's tables and OSDU with the flow's credentials. ${scopeNeeded("Rendering", "operate")}`}
           data-testid="record-render-run"
         >
           {rendering ? <Loader2 className="animate-spin" /> : <FileCode2 />}

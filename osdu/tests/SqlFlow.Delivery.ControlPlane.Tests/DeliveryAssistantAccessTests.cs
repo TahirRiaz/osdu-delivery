@@ -167,7 +167,7 @@ public sealed class DeliveryAssistantAccessTests
     [InlineData("POST", "/api/v1/delivery/records/" + SomeGuid + "/" + SomeGuid + "/read")]
     [InlineData("GET", "/api/v1/delivery/records/" + SomeGuid + "/" + SomeGuid + "/artifacts")]
     [InlineData("GET", "/api/v1/delivery/records/" + SomeGuid + "/" + SomeGuid + "/enrichments")]
-    // A read route opened to the assistant does not open the operate route beside it, which any signed-in person may take
+    // A read route opened to the assistant does not open the operate route beside it, which an operator may take
     // (syncing the OSDU data definitions).
     [InlineData("POST", "/api/v1/delivery/templates/osdu/sync")]
     public async Task ADelegatedToken_IsRefused_OnEveryOtherDeliveryRoute(string method, string path)

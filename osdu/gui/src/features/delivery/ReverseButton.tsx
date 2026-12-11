@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/auth/AuthContext";
 import { deliveryApi, type DeliveryFlowScope, type DeliveryReversalAccepted, type ReversalSource } from "../../api/delivery";
 import { ReverseDialog } from "./ReverseDialog";
 import { useRunStarted } from "./runStarted";
@@ -31,13 +32,16 @@ export function ReverseButton({ pipelineId, flowScope, flowName, source, label, 
   const queryClient = useQueryClient();
   const runStarted = useRunStarted();
   const [open, setOpen] = useState(false);
+  // A reversal is an operate action: a session without the operate scope is offered none, and asks nothing about one.
+  const canOperate = useAuth().hasScope("operate");
   const state = useQuery({
     queryKey: ["delivery", "reversible", pipelineId, flowScope.interfaceName ?? null, flowScope.partition ?? null, source.kind, source.id],
     queryFn: () => deliveryApi.reversible(pipelineId, flowScope, source),
+    enabled: canOperate,
   });
 
   // The dialog stays while it is open, so an answer that changes under it (its own request queued) does not tear it away.
-  if (state.data?.reversible !== true && !open) {
+  if (!canOperate || (state.data?.reversible !== true && !open)) {
     return null;
   }
 

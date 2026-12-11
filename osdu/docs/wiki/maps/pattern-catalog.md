@@ -79,7 +79,7 @@ related:
   - delivery-wiki-0051-lookups-match-several-fields-on-one-line
   - delivery-wiki-0061-environments-are-deployments
   - delivery-wiki-0062-restricted-until-complete-is-access-not-status
-updated: 2026-11-18
+updated: 2026-12-11
 ---
 
 # Pattern catalog: which delivery problem maps to which OSDU Delivery shape
@@ -215,7 +215,7 @@ The route is `target.protocol` (or, in a source with interfaces, follows from wh
 
 | Problem | Shape | Page |
 | --- | --- | --- |
-| Look at what OSDU holds for a type or one record, now | The explorer (GUI, any signed-in user), read live from search and storage through the partition's own connection, with no flow needed | [explorer](../../reference/concepts/explorer.md), [0020](../decisions/0020-explorer-partition-connection.md) |
+| Look at what OSDU holds for a type or one record, now | The explorer (GUI, an operator or an admin), read live from search and storage through the partition's own connection, with no flow needed | [explorer](../../reference/concepts/explorer.md), [0020](../decisions/0020-explorer-partition-connection.md) |
 | OSDU records must land in tables for reporting | A retrieval flow writes JSON Lines files; a SQLFlow file flow loads them, ordered after it by lineage | [retrieval](../../reference/flow/retrieval.md), [retrieving records](../../reference/guides/retrieving-records.md) |
 | Each record of a kind as a file of its own, named after its id, on a local disk or in Azure Storage | A download flow: the record's metadata as storage holds it, rewritten only when OSDU holds a newer version | [download](../../reference/flow/download.md), [0038](../decisions/0038-download-flow.md) |
 | Prove what landed: counts, values, references, schema, legal tags, bulk data | An assertion flow, with a report per run (JUnit for CI) | [assertion](../../reference/flow/assertion.md), [data quality tests](../../reference/guides/data-quality-tests.md) |

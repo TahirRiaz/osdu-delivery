@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isApiError } from "@/api/client";
+import { useAuth } from "@/auth/AuthContext";
 import { CopyButton } from "@/components/CopyButton";
 import { CorrelationError } from "@/components/CorrelationError";
 import { IconAction } from "@/components/IconAction";
@@ -130,6 +131,8 @@ export function IssuePanel({ pipelineId, scope, issueId, listed, ledgerName, par
   recordsLink: string;
 }) {
   const queryClient = useQueryClient();
+  // Releasing, adopting and trying a record are operate actions; a viewer reads the issue without them.
+  const canOperate = useAuth().hasScope("operate");
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [adoptOpen, setAdoptOpen] = useState(false);
   const [adoptTyped, setAdoptTyped] = useState("");
@@ -222,7 +225,7 @@ export function IssuePanel({ pipelineId, scope, issueId, listed, ledgerName, par
 
   const shape = issue.shape;
   const records = issue.records.toLocaleString();
-  const canAdopt = adoptable(issue, samples);
+  const canAdopt = canOperate && adoptable(issue, samples);
   const kept = issue.example?.partition ?? partition ?? null;
   const releaseTitle = `Release ${records} record${issue.records === 1 ? "" : "s"}`;
   return (
@@ -275,16 +278,18 @@ export function IssuePanel({ pipelineId, scope, issueId, listed, ledgerName, par
               {`Adopt ${records}`}
             </Button>
           )}
-          <Button
-            size="sm"
-            className="h-7"
-            onClick={() => setReleaseOpen(true)}
-            title="Send every record of the issue back to delivery, once its cause is fixed"
-            data-testid="issue-release"
-          >
-            <Unlock />
-            {`Release ${records}`}
-          </Button>
+          {canOperate && (
+            <Button
+              size="sm"
+              className="h-7"
+              onClick={() => setReleaseOpen(true)}
+              title="Send every record of the issue back to delivery, once its cause is fixed"
+              data-testid="issue-release"
+            >
+              <Unlock />
+              {`Release ${records}`}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -324,7 +329,7 @@ export function IssuePanel({ pipelineId, scope, issueId, listed, ledgerName, par
                     sample={sample}
                     rows={shape === "rows"}
                     trying={trySample.isPending && trySample.variables?.deliveryKey === sample.record.deliveryKey}
-                    onTry={(record) => trySample.mutate(record)}
+                    onTry={canOperate ? (record) => trySample.mutate(record) : undefined}
                   />
                 ))}
               </ul>
@@ -423,7 +428,8 @@ function SampleRow({ sample, rows, trying, onTry }: {
   sample: DeliveryIssueSample;
   rows: boolean;
   trying: boolean;
-  onTry: (record: DeliveryRecord) => void;
+  /** Releases the record alone and runs it; absent, the row offers no Try (a session without the operate scope). */
+  onTry?: (record: DeliveryRecord) => void;
 }) {
   const record = sample.record;
   const origin = record.pendingSourceFileName !== null
@@ -454,16 +460,18 @@ function SampleRow({ sample, rows, trying, onTry }: {
             Check: opens the record on its Render tab, which builds it from its current row with the mapping and the cache as they are now and sends nothing. Whether it still holds says whether the cause is fixed.
           </TooltipContent>
         </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={() => onTry(record)} disabled={trying} aria-label="Try: release it alone and run it" data-testid="issue-sample-try">
-              {trying ? <Loader2 className="animate-spin" /> : <Play />}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs">
-            Try: releases this record alone and queues a deliver run for it, so OSDU is asked again at once: the way to check a refusal the render cannot show. What it answers lands on the record's timeline.
-          </TooltipContent>
-        </Tooltip>
+        {onTry !== undefined && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" onClick={() => onTry(record)} disabled={trying} aria-label="Try: release it alone and run it" data-testid="issue-sample-try">
+                {trying ? <Loader2 className="animate-spin" /> : <Play />}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">
+              Try: releases this record alone and queues a deliver run for it, so OSDU is asked again at once: the way to check a refusal the render cannot show. What it answers lands on the record's timeline.
+            </TooltipContent>
+          </Tooltip>
+        )}
       </span>
     </li>
   );

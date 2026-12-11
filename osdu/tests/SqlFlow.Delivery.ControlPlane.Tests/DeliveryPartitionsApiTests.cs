@@ -352,7 +352,7 @@ public sealed class DeliveryPartitionsApiTests
             Assert.Equal(known.Select(p => p.GetProperty("name").GetString()).Order(StringComparer.OrdinalIgnoreCase), known.Select(p => p.GetProperty("name").GetString()));
 
             // The configuration is set and read per partition; a partition written as a reference names none.
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
             using (var set = await SendAsync(client, admin, HttpMethod.Put, $"/api/v1/delivery/config/OSDU_URL?repoId={repoId:D}&partition={test}", new DeliveryConfigSetRequest("https://test.osdu.example.com", null)))
             {
                 Assert.True(set.StatusCode == HttpStatusCode.OK, await set.Content.ReadAsStringAsync());
@@ -508,7 +508,7 @@ public sealed class DeliveryPartitionsApiTests
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
             var token = await TokenAsync(client, ["read", "operate"]);
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
             // Described in every registered partition, each with its own ledger.
             await WaitForInterfacesAsync(cs, repoId, 2);
@@ -674,7 +674,7 @@ public sealed class DeliveryPartitionsApiTests
                 .WithSetting("ControlPlane:ManagedSync:Enabled", "false")
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
-            var admin = await TokenAsync(client, ["admin"]);
+            var admin = await TokenAsync(client, ["read", "operate", "admin"]);
 
             using (var added = await SendAsync(client, admin, HttpMethod.Post, "/api/v1/delivery/partitions", new DeliveryPartitionAddRequest(partition, null, null)))
             {

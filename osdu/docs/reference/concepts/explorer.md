@@ -171,8 +171,8 @@ backoff of at most two seconds, no wait on a `Retry-After`, and at most 60 secon
 flow's own shorter timeout) for an answer.
 
 **Who may use it.** The page's route asks for the `operate` scope, and its reads sit in the control plane's operate
-group, because they use the partition's credentials. SQLFlow resolves `operate` to any signed-in user
-([authentication and identity](authentication-and-identity.md)), so in practice anyone signed in can use the explorer.
+group, because they use the partition's credentials. So an operator or an admin uses the explorer, and a viewer is told
+the page needs the operate scope ([authentication and identity](authentication-and-identity.md)).
 The MCP server offers none of its routes: it answers from metadata alone, and the explorer reads OSDU's data. Its
 answers link here instead: an OSDU id they name opens that record in its partition (`?id=...&partition=...`), a kind its
 records, and a partition the explorer on it.

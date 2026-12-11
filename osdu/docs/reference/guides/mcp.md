@@ -185,8 +185,8 @@ Every `delivery_*` tool calls a route under `/api/v1/delivery` and nothing else 
 | What will this removal take out, and how did it last run? | `delivery_removals` (it reads; approving and removing are in the GUI) |
 
 Six tools act. Each describes itself as an "(operator action)": the marker says the tool changes state, and the
-assistant is told to use one only when the person asked for that action. The control plane admits any signed-in user to
-these routes (only admin routes check a scope), so in practice a token that can sign in can use them
+assistant is told to use one only when the person asked for that action. These routes take the `operate` scope, so a
+token signed in as an operator or an admin can use them and a viewer's is refused
 ([authentication and identity](../concepts/authentication-and-identity.md)). Each is recorded in the audit trail under the
 caller's name.
 

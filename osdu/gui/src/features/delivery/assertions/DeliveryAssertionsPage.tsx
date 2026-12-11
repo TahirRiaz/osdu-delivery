@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ListChecks, Play } from "lucide-react";
@@ -32,6 +33,8 @@ export default function DeliveryAssertionsPage() {
   const [active] = useActivePartition();
   const [params, setParams] = useSearchParams();
   const [launch, setLaunch] = useState<AssertionLaunch | null>(null);
+  // Running a set is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   const [runOfSet, setRunOfSet] = useState<AssertionSetLaunch | null>(null);
   const board = useQuery({
     queryKey: ["delivery", "assertions", "board", active],
@@ -77,7 +80,7 @@ export default function DeliveryAssertionsPage() {
         loadResults={readResults}
         actions={(view) => (
           <>
-            {typeof view.set === "string" && (
+            {canOperate && typeof view.set === "string" && (
               <Button
                 size="sm"
                 onClick={() => setRunOfSet({ set: view.set as string, flows: flows.filter((flow) => flow.set === view.set) })}

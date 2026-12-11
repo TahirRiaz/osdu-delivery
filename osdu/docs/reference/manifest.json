@@ -1757,7 +1757,7 @@
       "path": "concepts/authentication-and-identity.md",
       "title": "Who may operate OSDU Delivery: scopes on the delivery routes, and how the ledger names people",
       "type": "concept",
-      "summary": "Which delivery actions any signed-in user can take, which need admin, who can sign in at all, and how the ledger names who acted.",
+      "summary": "Which delivery actions a viewer, an operator and an admin may take, where an Entra user's role comes from, and how the ledger names who acted.",
       "keywords": [
         "authentication",
         "authorization",
@@ -1770,7 +1770,12 @@
         "actor",
         "audit trail",
         "entra app role",
-        "sqlflow.user",
+        "sqlflow.admin",
+        "sqlflow.operator",
+        "sqlflow.viewer",
+        "break-glass",
+        "viewer",
+        "operator",
         "node token",
         "requested by"
       ],

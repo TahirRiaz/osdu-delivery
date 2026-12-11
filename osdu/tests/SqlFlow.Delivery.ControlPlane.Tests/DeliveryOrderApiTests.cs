@@ -22,7 +22,7 @@ namespace SqlFlow.ControlPlane.Tests;
 
 /// <summary>
 /// The OSDU order through the API (osdu/docs/reference/concepts/osdu-order.md): a release of the OSDU data definitions built
-/// into OSDU's lineage by a signed-in user, read back entity by entity and drawn around an entity type; the
+/// into OSDU's lineage by an operator, read back entity by entity and drawn around an entity type; the
 /// order of a partition with every repository's deliveries; and which schedules run best before which, with how their
 /// fires fall. Gated on a reachable database.
 /// </summary>
@@ -57,10 +57,15 @@ public sealed class DeliveryOrderApiTests
                 Assert.Equal(HttpStatusCode.NotFound, unbuilt.StatusCode);
             }
 
-            // Building is a signed-in user's action.
+            // Building is an operator's action: a viewer is refused, as is an anonymous caller.
             using (var anonymous = await client.PostAsJsonAsync(new Uri("/api/v1/delivery/order/releases", UriKind.Relative), new DeliveryOrderBuildRequest(release)))
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+            }
+
+            using (var viewer = await SendAsync(client, reader, HttpMethod.Post, "/api/v1/delivery/order/releases", new DeliveryOrderBuildRequest(release)))
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, viewer.StatusCode);
             }
 
             var built = await ReadAsync<DeliveryOrderReleaseDto>(await SendAsync(client, operate, HttpMethod.Post, "/api/v1/delivery/order/releases", new DeliveryOrderBuildRequest(release)));

@@ -313,7 +313,7 @@ schema is the file that declares it, bundled with every shared schema it refers 
 The control plane keeps a local copy of the repository on disk. The first time a release is read, its whole `Generated`
 folder is downloaded as one archive through the repository's GitLab API and unpacked, and every file of it is read from
 disk from then on, across restarts. The release list is kept beside it and read again when it is older than
-`RefreshMinutes`, and whenever someone presses **Sync with the repository** (any signed-in user). The newest release is
+`RefreshMinutes`, and whenever an operator or an admin presses **Sync with the repository**. The newest release is
 downloaded when the control plane starts. The schemas are public, so no flow, credential or node is involved.
 
 A release is on disk only while every file its download unpacked is there: the download lists them, with their lengths,
@@ -329,7 +329,7 @@ On the GUI's Templates page, the **Browse OSDU** tab:
    context and OSDU's description, read from the release and bundled. The kind links to its file in the repository.
 3. **Compares versions** of a kind, and takes a report on moving a mapping from one to the other
    ([comparing template versions](template-versions.md)).
-4. **Downloads it** (**Download**, on its row or in its sheet, any signed-in user) as the file a template folder keeps:
+4. **Downloads it** (**Download**, on its row or in its sheet, every role) as the file a template folder keeps:
    the kind's schema bundled with every shared schema it refers to, naming its kind, under the kind's file name
    (`GET /api/v1/delivery/templates/osdu/file?release=&kind=`, answered as a file to save). Nothing is kept: the
    template is the repository's once the file is committed to a template folder and the repository syncs.
@@ -527,7 +527,7 @@ mapping reads before the repository is synced.
 | Read the release list again and download a release | Sync with the repository | | `POST /templates/osdu/sync` |
 | Add or remove a template | Commit its file to, or delete it from, a template folder, and sync the repository | | |
 
-Reading is open to any signed-in user, and syncing the data definitions is an operate action
+Reading is open to every role, and syncing the data definitions is an operate action, an operator's or an admin's
 ([authentication and identity](authentication-and-identity.md)). The CLI's `template` subcommands need no database: `folders`,
 `capture` and `import` read and write files, and `register` writes a working copy's custom kinds to a partition's Schema
 service. The mapping builder starts a mapping from a template file a repository holds

@@ -2,7 +2,7 @@
 id: delivery-concept-authentication-and-identity
 title: "Who may operate OSDU Delivery: scopes on the delivery routes, and how the ledger names people"
 type: concept
-summary: "Which delivery actions any signed-in user can take, which need admin, who can sign in at all, and how the ledger names who acted."
+summary: "Which delivery actions a viewer, an operator and an admin may take, where an Entra user's role comes from, and how the ledger names who acted."
 keywords:
   - authentication
   - authorization
@@ -15,7 +15,12 @@ keywords:
   - actor
   - audit trail
   - entra app role
-  - sqlflow.user
+  - sqlflow.admin
+  - sqlflow.operator
+  - sqlflow.viewer
+  - break-glass
+  - viewer
+  - operator
   - node token
   - requested by
 related:
@@ -62,26 +67,42 @@ of it is documented in
 [SQLFlow's authentication and identity page](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md).
 This page says what that model means for the delivery surface, and how the ledger records who did what.
 
-## Any signed-in user can deliver and remove
+## What a viewer, an operator and an admin may do
 
-The delivery routes are mapped into SQLFlow's policy groups. `read`, `operate` and `author` all resolve to "a signed-in
-user"; only `admin` checks the token's scope claim. So every signed-in user, a `viewer` included, can read the ledger and
-also act on OSDU: trigger and cancel delivery runs, release and redeliver records, bring records up to date, reverse a run,
-remove records from OSDU, delete a flow's ledger, approve cache changes, probe a target and use the explorer.
+The delivery routes are mapped into SQLFlow's policy groups, and each group checks its scope on the token
+([SQLFlow's policies](../../../../sqlflow/docs/reference/concepts/control-plane.md#authentication-and-scopes)).
+A role grants its scopes: a `viewer` holds `read`, an `operator` `read operate author`, and an `admin` all of them. So a
+viewer reads the ledger and everything around it, an operator also acts on OSDU (triggers and cancels delivery runs,
+releases and redelivers records, brings records up to date, reverses a run, removes records from OSDU, deletes a flow's
+ledger, approves cache changes, probes a target, uses the explorer) and refines search terms, and an admin also keeps the
+estate's settings.
 
 | Policy | Delivery routes behind it |
 | --- | --- |
-| `admin` (the `admin` scope) | Setting and removing central configuration properties (`PUT`, `DELETE /config/{name}`); registering, describing, defaulting and removing partitions; removing a dimension (`DELETE /dimensions/{id}`) or a view (`DELETE /dimensions/views/{name}`); purging a partition cache's history (`POST /cache/prune`) and setting how many versions it keeps (`PUT /cache/retention`). |
-| `author` (any signed-in user) | Refining, resetting, deleting and restoring search terms. |
-| `operate` (any signed-in user) | Every intervention, every removal, every in-process read of OSDU or the source, the explorer, value checks, reversals, ledger deletion, the data definitions sync. |
-| `read` (any signed-in user) | Every listing and detail of the ledger, mappings, templates, caches, partitions, configuration, assertions, dimensions and inventories. |
+| `admin` (the `admin` scope: admin) | Setting and removing central configuration properties (`PUT`, `DELETE /config/{name}`); registering, describing, defaulting and removing partitions; registering, describing and removing access restrictions; removing a dimension (`DELETE /dimensions/{id}`) or a view (`DELETE /dimensions/views/{name}`); purging a partition cache's history (`POST /cache/prune`) and setting how many versions it keeps (`PUT /cache/retention`); the compute usage report. |
+| `author` (the `author` scope: operator, admin) | Refining, resetting, deleting and restoring search terms. |
+| `operate` (the `operate` scope: operator, admin) | Every intervention, every removal, every in-process read of OSDU or the source, the explorer, value checks, reversals, ledger deletion, the data definitions sync, building a release's order. |
+| `read` (the `read` scope: every role) | Every listing and detail of the ledger, mappings, templates, caches, partitions, configuration, assertions, dimensions and inventories. |
 
-The full list is in [the delivery API](api.md). Because a signed-in user can send records to a live OSDU and take them
-away, **the gate is who can sign in**. With Entra sign-on, the bundled Bicep (`entra-app.bicep`, on by default through
-`provisionEntraApp`) and its Terraform mirror (`modules/entra-app`, through `provision_entra_app`) create the app registration with one app role, `SqlFlow.User`, and assignment required, so nobody
-signs in until a group (`azureAdAllowedGroupObjectId`) or a user is assigned to the role. A first Entra sign-in is
-provisioned with `ControlPlane:AzureAd:DefaultRole` (`azureAdDefaultRole` in the Bicep, `viewer` by default), which decides only whether the account reaches the `admin`
-routes and user administration.
+A caller without the scope a route needs is refused with 403 `Scope required`, naming the scope, and the GUI leaves out
+an action the session's role does not hold ([the GUI](gui.md#who-may-use-what)). The full list is in
+[the delivery API](api.md).
+
+### Where an Entra user's role comes from
+
+With Entra sign-on, an Entra user's role is the app role Entra assigns them on the app registration's enterprise
+application: `SqlFlow.Admin` gives `admin`, `SqlFlow.Operator` `operator` and `SqlFlow.Viewer` `viewer`, the highest one
+wins, and a user with none of them holds `ControlPlane:AzureAd:DefaultRole` (`azureAdDefaultRole` in the Bicep, `viewer`
+by default). It is applied at every sign-in and at a GUI session's roll, and it is not edited on the Users page
+([SQLFlow: roles from Entra app roles](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#roles-from-entra-app-roles)).
+The bundled Bicep (`entra-app.bicep`, on by default through `provisionEntraApp`) and its Terraform mirror
+(`modules/entra-app`, through `provision_entra_app`) create the app registration with assignment required, so nobody
+signs in until a group (`azureAdAllowedGroupObjectId`) or a user is assigned an app role.
+
+While Entra signs people in, password sign-in is the administrator's break-glass account alone: the first admin the
+deployment configures (`Bootstrap:AdminUsername`), which the deployment scripts sign in as. Everyone else signs in with
+Microsoft, and no other account is given a password
+([SQLFlow: password sign-in is break-glass only with Entra](../../../../sqlflow/docs/reference/concepts/authentication-and-identity.md#password-sign-in-is-break-glass-only-with-entra)).
 
 ## Reading OSDU with your own rights
 
@@ -96,7 +117,8 @@ refused those reads ([reading OSDU with your own rights](user-rights.md)).
 
 - **Nodes** are not people. A worker authenticates with a personal access token minted with the `node` scope, as any
   SQLFlow node does ([sqlflow worker](../../../../sqlflow/docs/reference/cli/worker.md)); OSDU Delivery adds nothing to it.
-  Mint it from an account whose own scopes cover it, and keep it in a secret store.
+  Mint it from an account whose own scopes cover it, and keep it in a secret store. A token carrying `node` alone (the
+  deployment's configured node token among them) reaches the node protocol and nothing else, whatever its owner may do.
 - **The MCP server** holds the session of the person who approved its sign-in, in the browser and through the GUI's sign-in, so
   an Entra account approves one as it signs in anywhere ([signing in](../guides/vscode.md#signing-in)), and renews it as the GUI renews its own,
   or, run as a service, forwards each request's own bearer token after checking it with `GET /api/v1/me`. Its tools can
@@ -109,7 +131,7 @@ refused those reads ([reading OSDU with your own rights](user-rights.md)).
   exactly the ones its assistant tools read, and the four mapping-builder previews they post a draft to
   (`DeliveryAssistantAccess`); an operator action, a record's content and a dimension's values stay closed. The six
   operator tools (probe, verify, sync, release, redeliver, decide cache changes) are listed to the chat as to any
-  client of the MCP server, and the control plane refuses them to a chat run. A call the MCP server marks as the
+  client of the MCP server, and the control plane refuses them to a chat run, and to a viewer's token anywhere. A call the MCP server marks as the
   assistant's (the Slack bot's, made with a personal access token) is held to the same routes.
 - **An external scheduler** triggers OSDU runs with a service account's personal access token
   ([deployment](../guides/deployment.md#triggering-from-an-external-scheduler)).
@@ -146,7 +168,8 @@ exception: asked for or scheduled, it is recorded as a `probe` activity under wh
 A local run (`dev.bat`, `./dev.sh`) signs its own session tokens: the setup generates a signing key for this machine
 alone into the git-ignored `.sqlflow/env`, so a token a local control plane issues is valid there and nowhere else, and
 configures a first admin, created at the first start when the catalog has no user of that name and never reset after
-([osdu-delivery-setup](../cli/dev.md)). A local control plane started against a catalog that already has users needs no first
+([osdu-delivery-setup](../cli/dev.md)). That admin is the break-glass account the tour signs in as, so it keeps signing in
+with its password when the local control plane also signs people in with Microsoft. A local control plane started against a catalog that already has users needs no first
 admin, and signs in with those users' accounts and roles.
 
 ## See also

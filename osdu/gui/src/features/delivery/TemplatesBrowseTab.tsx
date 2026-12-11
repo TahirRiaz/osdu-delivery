@@ -1,4 +1,5 @@
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
+import { scopeNeeded } from "@/auth/scopes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, GitCompareArrows, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -339,7 +340,7 @@ function DefinitionsBrowse({ canOperate, sourcePicker, customIn }: {
               size="sm"
               onClick={() => sync.mutate()}
               disabled={!canOperate || sync.isPending || releases.data === undefined}
-              title={canOperate ? "Read the release list again, and download the release in view when it is not on disk" : "Syncing takes a signed-in session."}
+              title={canOperate ? "Read the release list again, and download the release in view when it is not on disk" : scopeNeeded("Syncing", "operate")}
               data-testid="templates-browse-sync"
             >
               {sync.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />}

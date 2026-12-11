@@ -62,7 +62,7 @@ public sealed class DeliveryComputeUsageApiTests
             Assert.IsType<MeteredNodeTransport>(factory.Services.GetRequiredService<INodeTransport>());
             Assert.Contains(factory.Services.GetServices<IHostedService>(), s => s is ComputeUsageRecorder);
 
-            var admin = await TokenAsync(client, "usage-admin-" + suffix, ["admin"]);
+            var admin = await TokenAsync(client, "usage-admin-" + suffix, ["read", "operate", "admin"]);
             var reader = await TokenAsync(client, "usage-reader-" + suffix, ["read", "operate"]);
 
             using (var forbidden = await SendAsync(client, reader, "/api/v1/delivery/compute-usage?from=2001-03-01&to=2001-03-02"))

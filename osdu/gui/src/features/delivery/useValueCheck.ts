@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { isApiError } from "@/api/client";
 import type { ComputeTask, DeclaredRunParameter, RunValue } from "@/api/types";
 import { useAuth } from "@/auth/AuthContext";
+import { scopeNeeded } from "@/auth/scopes";
 import {
   deliveryApi,
   type DeliveryDryRun,
@@ -438,7 +439,7 @@ export function useValueCheckSession(mappingId: string | null, reference: string
   const unfilled = parameters.find((parameter) => firstOptions.problems[parameter.name] !== undefined && sent[parameter.name] === undefined);
   let blocked: string | null = null;
   if (!canOperate) {
-    blocked = "A check runs on a node, which takes a signed-in session.";
+    blocked = `A check runs on a node. ${scopeNeeded("Checking values", "operate")}`;
   } else if (mappingId === null) {
     blocked = "The estate has not seen this mapping yet, so no flow renders with it: push it and sync the repository to check its rows.";
   } else if (flowsLoading) {

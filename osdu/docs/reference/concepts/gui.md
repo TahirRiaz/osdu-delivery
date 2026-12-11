@@ -117,9 +117,10 @@ The control plane puts every OSDU endpoint in one of SQLFlow's authorization gro
 | author | refining, deleting and restoring search terms, proposing a mapping from the builder (SQLFlow's proposal endpoint) |
 | admin | describing, making default and removing the partitions the control plane's configuration does not name (registering is the configuration's, or the API's and `sqlflow partition add`'s, never a page's); setting and removing central configuration; removing a dimension or a view its flow no longer declares; purging a partition cache's history |
 
-SQLFlow resolves `read`, `operate` and `author` to "signed in", and only `admin` consults the token's scopes, in the
-control plane and in the GUI alike. So **any signed-in user can use every page and action here except the admin ones**,
-which the GUI shows only to an admin (see [authentication and identity](authentication-and-identity.md)). Every
+Each group checks its scope on the token, and the GUI asks the session for the same scope before it offers an action:
+**a viewer reads every page, an operator also uses every operate and author action, and an admin also the admin ones**
+(see [authentication and identity](authentication-and-identity.md)). An action a session's role does not hold is left
+out; a page whose every use reaches OSDU, such as the explorer, says which scope it needs and which roles hold it. Every
 intervention is recorded in the ledger under the name of who asked.
 
 ## The partition picker

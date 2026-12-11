@@ -5,6 +5,7 @@ import { Layers, Telescope, Unplug } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { useAuth } from "@/auth/AuthContext";
+import { scopeNeeded } from "@/auth/scopes";
 import { useSideBarFold } from "@/layout/workbench/SideBarRoom";
 import { EmptyState } from "@/components/EmptyState";
 import { Page } from "@/components/Page";
@@ -307,7 +308,7 @@ export default function ExplorerPage() {
       <EmptyState
         icon={<Telescope />}
         title="The explorer reads OSDU with the partition's credentials"
-        description="Each read goes through the partition's own connection to OSDU, which takes a signed-in session. Sign in to read OSDU."
+        description={`Each read goes through the partition's own connection to OSDU. ${scopeNeeded("Reading OSDU here", "operate")}`}
         data-testid="explorer-no-scope"
       />
     );

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useAuth } from "@/auth/AuthContext";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -67,6 +68,8 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
   const runStarted = useRunStarted();
   const queryClient = useQueryClient();
   const [approving, setApproving] = useState(false);
+  // Approving what a guard held is an operate action; a viewer reads that keys wait without the button.
+  const canOperate = useAuth().hasScope("operate");
   const runs = useQuery({
     queryKey: ["delivery", "removals", "runs", flow.pipelineId, flow.partition, entry.name],
     queryFn: () => removalApi.runs(flow.pipelineId, { partition: flow.partition, entry: entry.name, limit: RUNS }),
@@ -180,10 +183,12 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
             />
             <span className="ml-auto flex gap-1.5">
               <Button variant="ghost" size="xs" onClick={review} data-testid="removal-approval-review">Review</Button>
-              <Button variant="outline" size="xs" className="border-warning/60" onClick={() => setApproving(true)} data-testid="removal-approval-approve">
-                <ShieldCheck />
-                Approve
-              </Button>
+              {canOperate && (
+                <Button variant="outline" size="xs" className="border-warning/60" onClick={() => setApproving(true)} data-testid="removal-approval-approve">
+                  <ShieldCheck />
+                  Approve
+                </Button>
+              )}
             </span>
           </div>
         )}

@@ -91,7 +91,7 @@ while no record carries it (409 `Restriction in use` otherwise: lift its records
 
 | Route | Who | Does |
 | --- | --- | --- |
-| `GET /api/v1/delivery/access-restrictions?partition=<p>` | anyone signed in | The partition's restrictions (every partition's without `partition`), by name, each with its groups, how many records carry it, and how many OSDU holds restricted until complete under it. |
+| `GET /api/v1/delivery/access-restrictions?partition=<p>` | every role (`read`) | The partition's restrictions (every partition's without `partition`), by name, each with its groups, how many records carry it, and how many OSDU holds restricted until complete under it. |
 | `POST /api/v1/delivery/access-restrictions` | administrators | Registers one: `{partition, name, description, viewers, owners}`; 400 naming what it refuses. |
 | `PUT /api/v1/delivery/access-restrictions/{id}` | administrators | Says what it is for: `{description}`. |
 | `DELETE /api/v1/delivery/access-restrictions/{id}` | administrators | Removes one no record carries. |

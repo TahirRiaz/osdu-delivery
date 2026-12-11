@@ -124,6 +124,8 @@ export function DashboardTestActions({ test, flow, onRun, showFlow = false }: {
   showFlow?: boolean;
 }) {
   const runnable = flow !== undefined && flow.testsPartition && flow.problem === null;
+  // Running an assertion again is an operate action, as every run is.
+  const canOperate = useAuth().hasScope("operate");
   return (
     <>
       {test.reportId !== null && (
@@ -136,7 +138,7 @@ export function DashboardTestActions({ test, flow, onRun, showFlow = false }: {
           <Link to={`/pipelines/${test.pipelineId}?tab=tests`} data-testid="dashboard-test-flow">Open the flow</Link>
         </Button>
       )}
-      {test.standing !== "disabled" && (
+      {canOperate && test.standing !== "disabled" && (
         <Button
           variant="outline"
           size="xs"

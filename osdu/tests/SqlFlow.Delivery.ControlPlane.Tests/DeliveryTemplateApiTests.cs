@@ -95,7 +95,7 @@ public sealed class DeliveryTemplateApiTests
 
             await SyncAsync(cs, repoId, root);
 
-            // The list is what the repositories hold, which any signed-in user reads, and no anonymous caller does.
+            // The list is what the repositories hold, which anyone holding the read scope reads, and no anonymous caller does.
             using (var anonymous = await client.GetAsync(new Uri("/api/v1/delivery/templates", UriKind.Relative)))
             {
                 Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);

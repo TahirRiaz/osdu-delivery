@@ -52,7 +52,7 @@ public sealed class DeliveryConfigApiTests
                 .WithSetting("ControlPlane:Worker:Enabled", "false")
                 .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
             using var client = factory.CreateClient();
-            var admin = await TokenAsync(client, subject, ["admin"]);
+            var admin = await TokenAsync(client, subject, ["read", "operate", "admin"]);
 
             // Set for the repository in the partition: the value and the description are trimmed, the caller recorded.
             using (var set = await SendAsync(client, admin, HttpMethod.Put, $"/api/v1/delivery/config/{name}?repoId={repoId:D}&partition={partition}", new DeliveryConfigSetRequest("  https://test.osdu.example.com  ", "  the test platform  ")))
