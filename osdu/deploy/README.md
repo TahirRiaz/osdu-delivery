@@ -281,7 +281,8 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   reach a VNet-only Managed Instance privately. The delivery engine refuses every
   private address it is not told about, so a worker whose OSDU, storage accounts or proxy resolve to private
   addresses (Azure Private Link) needs their ranges in `privateNetworks` (`SQLFLOW_DELIVERY_PRIVATE_NETWORKS`, CIDR
-  ranges, comma separated). Loopback, link-local and cloud metadata addresses stay unreachable whatever it lists.
+  ranges, comma separated), which the apps are also given as SQLFlow's `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` for the
+  HTTP requests of the SQLFlow flows. Loopback, link-local and cloud metadata addresses stay unreachable whatever it lists.
 - **Landing storage**: `landingStorage='{}'` creates an account with a hierarchical namespace, reached by identity
   alone (shared keys off), and its `landing` container; `{"existingAccountId": "<account resource id>",
   "container": "<container>"}` adopts an account and container you have. `referenceName` renames `LANDING_URL`. An

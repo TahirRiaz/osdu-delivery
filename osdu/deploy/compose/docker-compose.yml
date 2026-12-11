@@ -106,6 +106,7 @@ services:
       OSDU_DATA_DB: "Server=mssql;Database=OsduData;User ID=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       OSDU_CLIENT_SECRET: ${OSDU_CLIENT_SECRET:-}
       SQLFLOW_DELIVERY_PRIVATE_NETWORKS: ${SQLFLOW_DELIVERY_PRIVATE_NETWORKS:-}
+      SQLFLOW_ACQUIRE_PRIVATE_NETWORKS: ${SQLFLOW_DELIVERY_PRIVATE_NETWORKS:-}
       # The git credentials a repository source naming none is synced with: the GitHub App, then the token (.env).
       SQLFLOW_GITHUB_APP_ID: ${SQLFLOW_GITHUB_APP_ID:-}
       SQLFLOW_GITHUB_APP_PRIVATE_KEY: ${SQLFLOW_GITHUB_APP_PRIVATE_KEY:-}
@@ -179,6 +180,7 @@ services:
       SQLFLOW_GIT_CREDENTIAL_HOSTS: ${SQLFLOW_GIT_CREDENTIAL_HOSTS:-}
       # The private ranges the delivery engine may reach (CIDR, comma separated); empty reaches public addresses only.
       SQLFLOW_DELIVERY_PRIVATE_NETWORKS: ${SQLFLOW_DELIVERY_PRIVATE_NETWORKS:-}
+      SQLFLOW_ACQUIRE_PRIVATE_NETWORKS: ${SQLFLOW_DELIVERY_PRIVATE_NETWORKS:-}
     restart: unless-stopped
 
   gui:

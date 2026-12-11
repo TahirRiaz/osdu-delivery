@@ -137,6 +137,7 @@ spec:
         # The private ranges a flow may reach (an OSDU, a storage account or a proxy behind a private endpoint), as
         # CIDRs; empty reaches public addresses only. The same on the worker.
         SQLFLOW_DELIVERY_PRIVATE_NETWORKS: ""
+        SQLFLOW_ACQUIRE_PRIVATE_NETWORKS: ""
       environmentConfig:
         - environment: dev
           replicas: 1
@@ -389,6 +390,7 @@ spec:
         # The control plane, reached inside the application by its component name.
         SQLFLOW_URL: http://controlplane:8080
         SQLFLOW_DELIVERY_PRIVATE_NETWORKS: ""
+        SQLFLOW_ACQUIRE_PRIVATE_NETWORKS: ""
       environmentConfig:
         - environment: dev
           imageTagName: dev
