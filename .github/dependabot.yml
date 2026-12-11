@@ -7,8 +7,8 @@
 # (the others it imports from sqlflow/Directory.Packages.props), and Cargo updates only the MCP host's own lock file.
 #
 # Every pull request carries Dependabot's own labels: `dependencies` and its ecosystem's (`github_actions`,
-# `javascript`, `.NET`, `rust`), which Dependabot creates when the repository lacks them. Its commits start `osdu:`,
-# as the repository's do.
+# `javascript`, `.NET`, `rust`, `docker`), which Dependabot creates when the repository lacks them. Its commits start
+# `osdu:`, as the repository's do.
 version: 2
 updates:
   # The actions the workflows in .github/workflows use.
@@ -112,5 +112,47 @@ updates:
       prefix: osdu
     groups:
       mcp-host:
+        patterns:
+          - "*"
+
+  # The base images the deployment's images build on, each pinned by its digest with its tag beside it
+  # (osdu/deploy/docker/*.Dockerfile). Dependabot reads every file in the directory whose name holds "Dockerfile", so
+  # control-plane.Dockerfile and the others are found as they are named. A digest moves within its tag (a rebuilt 9.0 or
+  # bookworm-slim), and a minor or patch tag (nginx 1.31 to 1.32, Rust 1.95 to 1.96) moves with its digest. A major
+  # version is moved by hand, because it changes what the hosts build and run with: .NET 9.0 to 10.0 moves the projects'
+  # target framework with it, and Node 22 is the version CI builds the GUI with.
+  - package-ecosystem: docker
+    directory: /osdu/deploy/docker
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: osdu
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+    groups:
+      base-images:
+        patterns:
+          - "*"
+
+  # SQL Server in the compose stack (osdu/deploy/compose/docker-compose.yml), pinned by its digest the same way. Its
+  # digest moves within the 2022 line; another SQL Server version is moved by hand.
+  - package-ecosystem: docker-compose
+    directory: /osdu/deploy/compose
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: osdu
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
+    groups:
+      compose:
         patterns:
           - "*"

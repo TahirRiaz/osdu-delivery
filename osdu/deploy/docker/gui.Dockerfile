@@ -10,7 +10,9 @@
 #
 #   docker build -f osdu/deploy/docker/gui.Dockerfile -t osdu-delivery-gui:latest .
 
-FROM node:22-alpine AS build
+# Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
+# pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
 WORKDIR /src
 # Dependencies first, so a source-only change reuses the install layer. Every package either tree imports resolves
 # from this one install; sqlflow/gui needs no install of its own.
@@ -29,7 +31,7 @@ RUN sed -i 's/\r$//' /src/osdu/deploy/docker/40-runtime-config.sh \
     && chmod 755 /src/osdu/deploy/docker/40-runtime-config.sh
 
 # nginx's mainline line: 1.27 has had no image since June 2025, so its Alpine packages no longer took their fixes.
-FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
 COPY --from=build --chown=nginx:nginx /src/osdu/gui/dist /usr/share/nginx/html
 COPY osdu/deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/osdu/deploy/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh

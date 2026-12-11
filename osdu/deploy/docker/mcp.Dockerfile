@@ -20,7 +20,10 @@
 # The build stage runs the Debian release the runtime stage runs (bookworm): a binary linked against a newer glibc than
 # the runtime's does not start, and rust:<version>-slim names the newest Debian, not bookworm. 1.95 is the oldest Rust
 # merman, which draws render_diagram's diagrams, builds with.
-FROM rust:1.95-slim-bookworm AS build
+#
+# Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
+# pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
+FROM rust:1.95-slim-bookworm@sha256:d7482085ff5b415f84dba5647ae71606650bdef00db7aeb69f4b3d170c3e4082 AS build
 WORKDIR /src
 # The server compiles its documentation and the key census into the binary through repository-relative paths, so the
 # build keeps the repository's shape: SQLFlow's server and language engine with the reference pages they embed, and
@@ -34,7 +37,7 @@ COPY osdu/docs/ osdu/docs/
 # --locked: the build is the one the committed lock file names, which is the one the tests ran against.
 RUN cargo build --release --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 # TLS trust roots for the outbound rustls connection to the control plane.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
