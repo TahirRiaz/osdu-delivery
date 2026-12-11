@@ -117,6 +117,17 @@ public sealed partial class OsduLedger
             throw new DeliveryException($"A removal's guard is a share from 0 to 100, not {comparison.GuardPercent}.");
         }
 
+        if (comparison.GuardRecords is < 0)
+        {
+            throw new DeliveryException($"A removal's guard is a count of 0 or more keys, not {comparison.GuardRecords}.");
+        }
+
+        if (comparison.GuardGivenBy is { } givenBy)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(givenBy, nameof(comparison));
+            comparison = comparison with { GuardGivenBy = Bounded(givenBy, 200) };
+        }
+
         var partition = await WritePartitionAsync(ledgerFlowId, ct).ConfigureAwait(false);
         await using var db = Open();
         return await RetryDeadlockAsync(() => SqlServerLedgerBulk.DetectRemovalsAsync(db, partition, ledgerFlowId, removalRunId, comparison, ct), ct).ConfigureAwait(false);

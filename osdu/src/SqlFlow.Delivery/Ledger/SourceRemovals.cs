@@ -399,6 +399,14 @@ public sealed record RemovalComparison
     /// <summary>The guard's count the keys found removed may reach without an approval; null for none.</summary>
     public long? GuardRecords { get; init; }
 
+    /// <summary>
+    /// Who gave the run a guard of its own (the run payload's <c>guardPercent</c> or <c>guardRecords</c>,
+    /// osdu/docs/reference/flow/removal.md, A run's own guard); null for a run held to its document's guard. Such a run weighs
+    /// the keys earlier runs of the removal hold for approval with the keys it finds, and when all of them fit under its guard
+    /// it approves the ones that wait under this name.
+    /// </summary>
+    public string? GuardGivenBy { get; init; }
+
     public required DateTime NowUtc { get; init; }
 }
 
@@ -411,8 +419,20 @@ public sealed record RemovalDetection
     /// <summary>Keys the source removed that the ledger holds no removed key of yet: the rows the comparison added (or, for a plan, would add).</summary>
     public required long Detected { get; init; }
 
-    /// <summary>Whether the guard held them for an operator's approval: there are more than it allows, or the source's current keys read none.</summary>
+    /// <summary>
+    /// Whether the guard held them for an operator's approval: there are more than it allows (with the keys earlier runs hold, for
+    /// a run given a guard of its own), or the source's current keys read none.
+    /// </summary>
     public required bool Guarded { get; init; }
+
+    /// <summary>
+    /// For a run given a guard of its own (<see cref="RemovalComparison.GuardGivenBy"/>): the keys earlier runs of the removal held
+    /// for approval, weighed with what it found; 0 for any other run.
+    /// </summary>
+    public required long HeldBefore { get; init; }
+
+    /// <summary>Of <see cref="HeldBefore"/>, the keys the run's own guard approved and made pending (or, for a plan, would).</summary>
+    public required long Released { get; init; }
 
     /// <summary>Keys removed as far as their sources say, whose row arrived after the moment of their removal.</summary>
     public required long CameBack { get; init; }

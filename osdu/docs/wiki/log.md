@@ -884,3 +884,10 @@ Added decision 0063 (amends 0020) and the reference page `delivery-concept-user-
 `delivery-concept-explorer`, `delivery-concept-authentication-and-identity`, `delivery-concept-control-plane`,
 `delivery-guide-deployment` and `delivery-guide-vscode`; SQLFlow's `concept-authentication-and-identity` documents the
 token a GUI module asks for.
+
+## [2026-12-11] ingest | A removal run's own guard, decision 0022 amended
+
+Amended decision 0022 with why a removal flow's run may give itself a guard (`guardPercent`, `guardRecords`) as a run
+setting, why such a run releases what earlier runs held when everything fits, and the rejected `{parameter}` token in
+`guard.maxPercent`. The reference page `delivery-flow-removal-guard` now holds the guard, its approval and a run's own
+guard, split from `delivery-flow-removal`.

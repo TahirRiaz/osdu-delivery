@@ -211,21 +211,26 @@ public sealed class RemovalFlowTests : IDisposable
         _sqlflow.GetRequiredService<SourceProviderRegistry>(),
         _sqlflow.GetRequiredService<ISecretResolver>());
 
-    /// <summary>One run of the removal flow <paramref name="yaml"/> declares, as the executor runs it, in the sample's partition.</summary>
+    /// <summary>
+    /// One run of the removal flow <paramref name="yaml"/> declares, as the executor runs it, in the sample's partition, with the
+    /// guard the run gives itself when <paramref name="guard"/> is given.
+    /// </summary>
     private async Task<RemovalRunOutcome> RemoveAsync(
-        string yaml, string operation = DeliveryOperations.Remove, RemovalApproval? approval = null, string? confirm = null, string actor = "schedule:welldb-removal")
+        string yaml, string operation = DeliveryOperations.Remove, RemovalApproval? approval = null, string? confirm = null, string actor = "schedule:welldb-removal",
+        RemovalRunGuard? guard = null)
     {
         _clock.Advance(TimeSpan.FromSeconds(1));
         File.WriteAllText(RemovalFile, yaml);
         var flow = new DeliveryDocumentLoader().LoadRemoval(RemovalFile) with { SourcePath = RemovalFile };
         var bound = flow.ForRun(Samples.SamplePartition, RegisteredPartitions.None);
         var runner = new RemovalRunner(Engine(), Sources(), bound, new Dictionary<string, string>(StringComparer.Ordinal), Guid.CreateVersion7(), actor, NullLogger.Instance);
-        return await runner.RunAsync(operation, approval is null ? [] : ["logs"], approval, confirm, CancellationToken.None);
+        return await runner.RunAsync(operation, approval is null ? [] : ["logs"], approval, confirm, guard, CancellationToken.None);
     }
 
     /// <summary>A run expected to end failed: a removal failed, or its guard held what it found; the outcome still comes back.</summary>
-    private async Task<RemovalRunOutcome> RemoveFailedAsync(string yaml, string operation = DeliveryOperations.Remove)
-        => (await Assert.ThrowsAsync<RemovalRunFailedException>(() => RemoveAsync(yaml, operation))).Outcome;
+    private async Task<RemovalRunOutcome> RemoveFailedAsync(
+        string yaml, string operation = DeliveryOperations.Remove, string actor = "schedule:welldb-removal", RemovalRunGuard? guard = null)
+        => (await Assert.ThrowsAsync<RemovalRunFailedException>(() => RemoveAsync(yaml, operation, actor: actor, guard: guard))).Outcome;
 
     private Task<IReadOnlyList<RemovedKeyState>> DeletionsAsync(string? state = null) => _ledger.ListRemovedKeysAsync(LedgerId, state, null, null, 1000);
 
@@ -350,6 +355,73 @@ public sealed class RemovalFlowTests : IDisposable
         Assert.Equal((SourceRemovals.Guarded, 0L, (long)Logs.Count), (held.Status, held.Tally.SourceKeys, held.Tally.AwaitingApproval));
         Assert.Contains("the source's keys read none", held.Error, StringComparison.Ordinal);
         Assert.Empty(_protocol.Deletes);
+
+        // A guard the run gives itself lets nothing more through: an empty read is held whatever any guard allows.
+        var own = Assert.Single((await RemoveFailedAsync(Removal(Csv("keys", "current")), actor: "user:tahir", guard: new RemovalRunGuard { MaxPercent = 100 })).Removals);
+        Assert.Equal((SourceRemovals.Guarded, 0L), (own.Status, own.Tally.Approved));
+        Assert.Contains("the source's keys read none", own.Error, StringComparison.Ordinal);
+        Assert.Empty(_protocol.Deletes);
+    }
+
+    [Fact]
+    public async Task A_run_given_a_guard_of_its_own_takes_out_what_the_documents_guard_would_hold_under_the_name_of_who_gave_it()
+    {
+        await DeliverEverythingAsync();
+        KeysFile("current", [0]);
+        var removal = Removal(Csv("keys", "current"));
+        var everything = new RemovalRunGuard { MaxPercent = 100 };
+
+        // A plan says the document's guard would hold what it finds, and the run's own would not; it writes nothing either way.
+        Assert.True(Assert.Single((await RemoveAsync(removal, DeliveryOperations.Plan)).Removals).WouldHold);
+        var plan = Assert.Single((await RemoveAsync(removal, DeliveryOperations.Plan, guard: everything)).Removals);
+        Assert.Equal((false, Logs.Count - 1L, Logs.Count - 1L, 0L), (plan.WouldHold, plan.Tally.Detected, plan.Pending, plan.AwaitingApproval));
+        var planned = (await _ledger.GetRemovalRunAsync(Samples.SamplePartition, plan.RemovalRunId!.Value))!;
+        Assert.Equal((100, (string?)null), (planned.GuardPercent, planned.ApprovedBy));
+        Assert.Empty(await DeletionsAsync());
+
+        var run = Assert.Single((await RemoveAsync(removal, actor: "user:tahir", guard: everything)).Removals);
+
+        Assert.Equal((SourceRemovals.Completed, Logs.Count - 1L, 0L, Logs.Count - 1L), (run.Status, run.Tally.Detected, run.Tally.AwaitingApproval, run.Tally.Removed));
+        Assert.Equal(Logs.Count - 1, _protocol.Deletes.Count);
+        Assert.All(await DeletionsAsync(), d => Assert.Equal((SourceRemovals.Done, "user:tahir"), (d.State, d.ApprovedBy)));
+        var recorded = (await _ledger.GetRemovalRunAsync(Samples.SamplePartition, run.RemovalRunId!.Value))!;
+        Assert.Equal((100, (long?)null, "user:tahir", SourceRemovals.Completed), (recorded.GuardPercent, recorded.GuardRecords, recorded.ApprovedBy, recorded.Status));
+
+        // The next run, held to the document's guard again, finds nothing new.
+        var next = Assert.Single((await RemoveAsync(removal)).Removals);
+        Assert.Equal((SourceRemovals.Completed, 0L), (next.Status, next.Tally.Detected));
+        Assert.Null((await _ledger.GetRemovalRunAsync(Samples.SamplePartition, next.RemovalRunId!.Value))!.ApprovedBy);
+    }
+
+    [Fact]
+    public async Task A_run_given_a_guard_of_its_own_approves_what_earlier_runs_held_only_when_everything_fits_under_it()
+    {
+        await DeliverEverythingAsync();
+        KeysFile("current", [0]);
+        var removal = Removal(Csv("keys", "current"));
+        Assert.Equal(SourceRemovals.Guarded, Assert.Single((await RemoveFailedAsync(removal)).Removals).Status);
+        Assert.Equal(Logs.Count - 1, (await DeletionsAsync(SourceRemovals.AwaitingApproval)).Count);
+
+        // A guard of its own that what waits does not fit under holds it all, naming what earlier runs held.
+        var tight = Assert.Single((await RemoveFailedAsync(removal, actor: "user:tahir", guard: new RemovalRunGuard { MaxPercent = 100, MaxRecords = 1 })).Removals);
+        Assert.Equal((SourceRemovals.Guarded, 0L, 0L), (tight.Status, tight.Tally.Approved, tight.Tally.Removed));
+        Assert.Contains($"{Logs.Count - 1} earlier runs held", tight.Error, StringComparison.Ordinal);
+        Assert.Contains("the run's own guard allows at most 1 key(s) and 100%", tight.Error, StringComparison.Ordinal);
+        Assert.Equal(Logs.Count - 1, (await DeletionsAsync(SourceRemovals.AwaitingApproval)).Count);
+        Assert.Empty(_protocol.Deletes);
+
+        // A plan under one it fits says what it would approve, and approves nothing.
+        var plan = Assert.Single((await RemoveAsync(removal, DeliveryOperations.Plan, guard: new RemovalRunGuard { MaxPercent = 100 })).Removals);
+        Assert.Equal((false, Logs.Count - 1L, Logs.Count - 1L, 0L), (plan.WouldHold, plan.Tally.Approved, plan.Pending, plan.AwaitingApproval));
+        Assert.Equal(Logs.Count - 1, (await DeletionsAsync(SourceRemovals.AwaitingApproval)).Count);
+
+        // A remove run under it approves what waits under the name of who gave the guard, and takes it out.
+        var run = Assert.Single((await RemoveAsync(removal, actor: "user:tahir", guard: new RemovalRunGuard { MaxPercent = 100 })).Removals);
+        Assert.Equal((SourceRemovals.Completed, 0L, Logs.Count - 1L, Logs.Count - 1L), (run.Status, run.Tally.Detected, run.Tally.Approved, run.Tally.Removed));
+        Assert.Equal(0L, run.AwaitingApproval);
+        Assert.Equal(Logs.Count - 1, _protocol.Deletes.Count);
+        Assert.All(await DeletionsAsync(), d => Assert.Equal((SourceRemovals.Done, "user:tahir"), (d.State, d.ApprovedBy)));
+        Assert.All(await DeletionsAsync(), d => Assert.NotNull(d.ApprovedUtc));
     }
 
     [Fact]

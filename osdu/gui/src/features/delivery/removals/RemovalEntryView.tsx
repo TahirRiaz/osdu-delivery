@@ -175,7 +175,7 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
             <span className="font-medium">{`${entry.awaitingApproval.toLocaleString("en-US")} removed key${entry.awaitingApproval === 1 ? "" : "s"} wait for approval`}</span>
             <ExplainMark
               title="Why they wait"
-              text={`${held === undefined ? "A run's guard held them" : `Removal run ${held.removalRunId} held them: ${heldText(held)}`}. A source that suddenly holds far fewer keys is more often a broken read than a real mass removal. Nothing is done with them, and no row of them is kept out, until an operator approves the count.`}
+              text={`${held === undefined ? "A run's guard held them" : `Removal run ${held.removalRunId} held them: ${heldText(held)}`}. A source that suddenly holds far fewer keys is more often a broken read than a real mass removal. Nothing is done with them, and no row of them is kept out, until an operator approves the count, or starts a run (Trigger run) whose Guard under Run settings lets them through with what it finds.`}
               testId="removal-approval-why"
             />
             <span className="ml-auto flex gap-1.5">

@@ -251,7 +251,23 @@ public sealed class RunInputsTests
         var removal = new RemovalFlowKind(Loader).DescribeRun(Removal, "rm.yaml");
         Assert.StartsWith("The partition the run removes in:", Assert.Single(removal.KindValues).Description, StringComparison.Ordinal);
         Assert.Equal(("country", "US"), (Assert.Single(removal.Parameters).Name, removal.Parameters[0].Default));
-        Assert.Empty(removal.Settings);
+
+        // The guard is a removal's run setting: the document's share (its default when it writes none) and count, each of
+        // which a remove or plan run may change for itself (osdu/docs/reference/flow/removal.md, A run's own guard).
+        Assert.Equal([DeliveryRunPayload.GuardPercentProperty, DeliveryRunPayload.GuardRecordsProperty], removal.Settings.Select(s => s.Key));
+        var share = removal.Settings[0];
+        Assert.Equal(
+            (RunSettingInput.WholeNumber, "guard.maxPercent", "20", 0L, 100L),
+            (share.Input, share.DocumentKey, share.DocumentValue, share.Minimum!.Value, share.Maximum!.Value));
+        Assert.Equal([DeliveryOperations.Remove, DeliveryOperations.Plan], share.Operations);
+        var count = removal.Settings[1];
+        Assert.Equal(
+            (RunSettingInput.WholeNumber, "guard.maxRecords", (string?)null, 0L, (long?)null),
+            (count.Input, count.DocumentKey, count.DocumentValue, count.Minimum!.Value, count.Maximum));
+        Assert.Equal("no count bounds the run, only the share", count.WhenUnset);
+
+        var guarded = new RemovalFlowKind(Loader).DescribeRun(Removal.Replace("removals:", "guard: { maxPercent: 35, maxRecords: 1200 }\nremovals:", StringComparison.Ordinal), "rm.yaml");
+        Assert.Equal(["35", "1200"], guarded.Settings.Select(s => s.DocumentValue));
     }
 
     [Fact]

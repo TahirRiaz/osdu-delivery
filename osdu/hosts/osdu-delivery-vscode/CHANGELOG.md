@@ -32,6 +32,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **The run dialog says an ordinary deliver run renders only the rows that changed**, so a fix to the engine reaches the
   records already delivered when **Send again** brings them up to date
   ([change detection](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/change-detection.md)).
+- **A removal flow's run dialog changes the guard for one run.** Its Run settings hold **Guard, % of compared keys** and
+  **Guard, keys at most**, each showing the flow's own value (20% by default), so a large removal goes through without
+  editing the flow; keys earlier runs held go with it when everything fits, approved under your name
+  ([a run's own guard](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-guard.md#a-runs-own-guard)).
 
 ## [1.0.12]
 

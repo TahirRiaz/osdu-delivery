@@ -18,6 +18,7 @@ keywords:
   - guard
   - maxPercent
   - maxRecords
+  - guardPercent
   - approve removals
   - keepReferenced
   - lift removal
@@ -28,6 +29,7 @@ keywords:
   - removedAt
 related:
   - delivery-flow-removal-marks
+  - delivery-flow-removal-guard
   - delivery-flow-delivery-filter
   - delivery-cli-removal
   - delivery-cli-records
@@ -79,7 +81,7 @@ its deletions say ([the ingestion table's marks](removal-marks.md)); and takes o
 removal path and into that flow's ledger, the records whose keys are gone. It keeps no ledger of its own: what it finds is the delivery ledger's **deletions**, one
 per key ([`osdu.RemovedKey`](../tables/removed-key.md)), worked through incrementally, so a record taken out is never asked
 of OSDU again, and the delivery flow delivers no row of the key that is not newer than its removal. A run that finds more
-removed than its [guard](#the-guard) allows takes nothing out and waits for an operator's approval.
+removed than its [guard](removal-guard.md) allows takes nothing out and waits for an operator's approval.
 
 It is a flow of its own because a full key read does not belong in the ingestion chain. An ingestion flow that loads its
 files incrementally sees only the new ones, so its `matchKeys` comparison (SQLFlow's
@@ -149,7 +151,7 @@ removals:
 | `telemetry.operation` | no | The flow's operation code in the correlation id every OSDU request of its runs carries, `osdu-delivery-<repository>-<operation>-<run id>`: a lower-case letter, then lower-case letters and digits, at most 16, no hyphen; `rmv` when left out. See [request correlation](../concepts/request-correlation.md). |
 | `parameters` | no | The flow's parameters, by name, as every flow kind declares them: `{name}` tokens of a removal's `values` and a key source's `location` take them. `partition` is the run's and may not be declared. A parameter may list its `choices` ([parameters](parameters.md)). |
 | `partitions` | no | The partitions the flow removes in, each a literal `data-partition-id`, unique ignoring case. Left out, every partition registered with the catalog. A run removes in one partition, since the ledgers it writes to are a partition's; `*` is refused. |
-| `guard` | no | When a removal waits for an approval ([The guard](#the-guard)): `maxPercent` (0 to 100, default 20) and `maxRecords` (0 or more, no bound by default). |
+| `guard` | no | When a removal waits for an approval ([The guard](removal-guard.md)): `maxPercent` (0 to 100, default 20) and `maxRecords` (0 or more, no bound by default). A run may give itself another ([A run's own guard](removal-guard.md#a-runs-own-guard)). |
 | `removals` | yes | The removals, at least one and at most 50, names unique ignoring case. |
 | `schedule`, `mode`, `lifecycle` | no | The platform envelope, as SQLFlow's flows take it ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md)). |
 
@@ -230,8 +232,9 @@ A removal flow runs as a platform run, from its schedule, the Trigger run dialog
 | `plan` | Reads and compares the same way and reports what it would find and whether the guard would hold it. It asks nothing of OSDU and writes no deletion; it keeps only its removal run, with what it found. |
 
 The run's partition is the `partition` run value, settled as every run of the module settles it. Its payload takes
-`entries` (the removals to carry out, every one when it names none) and, for an approval, `approve` with `confirm`
-([The guard](#the-guard)); the built-in run overrides (a full load, a backfill window, a file pattern, a source filter) are
+`entries` (the removals to carry out, every one when it names none); for an approval, `approve` with `confirm`
+([Approving what a guard held](removal-guard.md#approving-what-a-guard-held)); and a guard of the run's own, `guardPercent`
+and `guardRecords` ([A run's own guard](removal-guard.md#a-runs-own-guard)). The built-in run overrides (a full load, a backfill window, a file pattern, a source filter) are
 refused, since a removal reads every key its sources hold. The partition and each of the flow's own parameters take one
 value a run; a list of values is refused.
 
@@ -283,33 +286,16 @@ since, when a deletion found from a mark no longer has one, or when the record w
 made (a newer row arrived and the delivery flow delivered it). A lifted record the removal took out is asked to be planned
 again, and its row unmarked, so the next run of the delivery flow delivers it under its id.
 
-What the run found becomes the ledger's deletions, `pending`, or `awaiting-approval` when the guard holds it. `Compared`,
+What the run found becomes the ledger's deletions, `pending`, or `awaiting-approval` when the [guard](removal-guard.md)
+holds it. `Compared`,
 `Detected`, `CameBack` and `Lifted` are kept on the removal run, with `Marked` and `Unmarked`.
 
 ## The guard
 
-A source that suddenly holds far fewer keys is more often a broken read (a truncated export, a wrong folder, an expired
-share) than a real mass removal. The guard holds a run's findings when:
-
-- they are more than `guard.maxPercent` of the compared keys (default 20, SQLFlow's own `matchKeys` default),
-- they are more than `guard.maxRecords`, when set, or
-- `keys` was read and held no key at all, while the comparison found keys removed.
-
-Held deletions are written `awaiting-approval`: nothing is done with them, and no row of them is kept out, until an operator
-approves the count. The run is closed `guarded` and ends failed, naming the removal, so the run-failed notification goes
-out; the deletions already pending, found within the guard or approved earlier, it takes out as any run does.
-
-An approval is given on the Removals page (or the removal flow's Removals tab) for the count shown there, with the partition
-typed back. It queues a `remove` run of the removal alone whose payload carries the approval:
-
-```json
-{ "entries": ["wellbores"], "approve": { "expected": 640 }, "confirm": "dev" }
-```
-
-The control plane refuses it with 409 while a run of the flow is queued or running, or when another number waits than the
-operator was shown; the run checks the count again on the node, in a serializable transaction, and approves nothing when it
-changed. Approved deletions become `pending` under the approver's name (`ApprovedBy`, `ApprovedUtc`), and the same run reads
-the sources again and takes them out with the rest. What it finds besides meets the guard on its own.
+What a run finds waits for an operator's approval when it is more than the flow's `guard` allows (20% of the compared keys
+by default, and `guard.maxRecords` when set), or when `keys` read no key at all. An operator approves the count it held on
+the Removals page, or lets a large removal through by starting a run with a guard of its own in the run form's Run settings
+(`guardPercent`, `guardRecords`): [The guard](removal-guard.md).
 
 ## Taking out what the source removed
 

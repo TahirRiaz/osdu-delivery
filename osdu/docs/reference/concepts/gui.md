@@ -336,7 +336,9 @@ The trigger dialog of these kinds shows the flow's **Flow parameters** and **Run
 them ([parameters](../flow/parameters.md#in-the-gui-and-on-a-schedule)): each parameter with its description and
 default, a list to pick from for its choices or the values its column holds, and for a deliver, plan, intake or replan
 run **Records at most** (the first 1 to 1,000 records of the scope, or 0 for the whole, `maxRecords`: a smoke test before
-the whole scope goes; the document's `source.record.maxRecords` is its default, and the run's page shows it as a chip).
+the whole scope goes; the document's `source.record.maxRecords` is its default, and the run's page shows it as a chip),
+and for a removal flow's remove or plan run its **Guard** (`guardPercent` and `guardRecords`: how much each removal may
+take out without an approval, the document's `guard` its default; [a run's own guard](../flow/removal-guard.md#a-runs-own-guard)).
 The control plane checks the run as the fields are filled in. The kind adds the **Partition** a run writes to (the title
 bar's), and per operation: **Force** and **Send again** (Nothing, What renders differently, or a part) for a deliver run,
 **Redeliver these records** (delivery keys), a submission to work on or drain, and the **Interfaces** of a source a run

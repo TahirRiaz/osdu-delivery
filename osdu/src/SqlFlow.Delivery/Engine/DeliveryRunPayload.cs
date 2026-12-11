@@ -405,6 +405,18 @@ public sealed record DeliveryRunPayload
     /// </summary>
     public const string ApproveProperty = "approve";
 
+    /// <summary>
+    /// The share, 0 to 100, of the keys a removal compares a removal flow's run may take out without an approval, in place of the
+    /// document's <c>guard.maxPercent</c> (osdu/docs/reference/flow/removal.md, A run's own guard).
+    /// </summary>
+    public const string GuardPercentProperty = "guardPercent";
+
+    /// <summary>
+    /// How many keys one removal of a removal flow's run may take out without an approval, in place of the document's
+    /// <c>guard.maxRecords</c> (osdu/docs/reference/flow/removal.md, A run's own guard).
+    /// </summary>
+    public const string GuardRecordsProperty = "guardRecords";
+
     /// <summary>What an inventory flow's remove run removes from OSDU (osdu/docs/reference/flow/inventory.md, Operations).</summary>
     public const string RemovalProperty = "removal";
 
@@ -435,7 +447,8 @@ public sealed record DeliveryRunPayload
     private static readonly string[] Properties =
         [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, ContentProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ReferencesProperty,
             PartitionReferencesProperty, ConfirmProperty, ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty, TestsProperty, TagsProperty, DimensionsProperty, InventoriesProperty, RemovalProperty,
-            RestoreProperty, SelectionProperty, DuplicateCheckProperty, TypesProperty, EntriesProperty, ApproveProperty, DownloadsProperty];
+            RestoreProperty, SelectionProperty, DuplicateCheckProperty, TypesProperty, EntriesProperty, ApproveProperty, GuardPercentProperty, GuardRecordsProperty,
+            DownloadsProperty];
 
     /// <summary>
     /// For every property a run asks something by (all but the central configuration, which every kind takes), the runs that
@@ -471,6 +484,8 @@ public sealed record DeliveryRunPayload
         [TypesProperty] = "only a cache flow's runs select types",
         [EntriesProperty] = "only a removal flow's runs select removals",
         [ApproveProperty] = "only a removal flow's remove run carries an approval",
+        [GuardPercentProperty] = "only a removal flow's runs give themselves a guard of their own",
+        [GuardRecordsProperty] = "only a removal flow's runs give themselves a guard of their own",
         [DownloadsProperty] = "only a download flow's runs select downloads",
     };
 
@@ -676,6 +691,23 @@ public sealed record DeliveryRunPayload
     /// </summary>
     public RemovalApproval? Approve { get; init; }
 
+    /// <summary>
+    /// The share, 0 to 100, of the keys a removal compares a removal flow's run may take out without an approval, standing in for
+    /// the document's <c>guard.maxPercent</c> on this run; null keeps the document's.
+    /// </summary>
+    public int? GuardPercent { get; init; }
+
+    /// <summary>
+    /// How many keys one removal of a removal flow's run may take out without an approval, standing in for the document's
+    /// <c>guard.maxRecords</c> on this run; null keeps the document's.
+    /// </summary>
+    public long? GuardRecords { get; init; }
+
+    /// <summary>The guard a removal flow's run gives itself (<see cref="GuardPercent"/>, <see cref="GuardRecords"/>); null when it gives none.</summary>
+    public RemovalRunGuard? RunGuard => GuardPercent is null && GuardRecords is null
+        ? null
+        : new RemovalRunGuard { MaxPercent = GuardPercent, MaxRecords = GuardRecords };
+
     /// <summary>The downloads of a download flow the run writes or plans, by name; with none, every download of the flow.</summary>
     public IReadOnlyList<string> Downloads { get; init; } = [];
 
@@ -724,6 +756,8 @@ public sealed record DeliveryRunPayload
         Add(Types.Count > 0, TypesProperty);
         Add(Entries.Count > 0, EntriesProperty);
         Add(Approve is not null, ApproveProperty);
+        Add(GuardPercent is not null, GuardPercentProperty);
+        Add(GuardRecords is not null, GuardRecordsProperty);
         Add(Downloads.Count > 0, DownloadsProperty);
         return named;
 
@@ -861,7 +895,9 @@ public sealed record DeliveryRunPayload
             Types = Selection(root[TypesProperty], TypesProperty, "type names"),
             Entries = RemovalEntries(root[EntriesProperty]),
             Approve = root[ApproveProperty] is null ? null : ApprovalRequest(root[ApproveProperty]),
-            Downloads = Selection(root[DownloadsProperty], DownloadsProperty, "download names"),
+            GuardPercent = root[GuardPercentProperty] is null ? null : GuardShare(root[GuardPercentProperty]),
+            GuardRecords = root[GuardRecordsProperty] is null ? null : GuardCount(root[GuardRecordsProperty]),
+            Downloads =Selection(root[DownloadsProperty], DownloadsProperty, "download names"),
         };
     }
 
@@ -1352,6 +1388,16 @@ public sealed record DeliveryRunPayload
             root[ApproveProperty] = new JsonObject { ["expected"] = approve.Expected };
         }
 
+        if (GuardPercent is { } guardShare)
+        {
+            root[GuardPercentProperty] = guardShare;
+        }
+
+        if (GuardRecords is { } guardCount)
+        {
+            root[GuardRecordsProperty] = guardCount;
+        }
+
         return root.ToJsonString();
     }
 
@@ -1397,6 +1443,27 @@ public sealed record DeliveryRunPayload
         => node is JsonValue value && value.TryGetValue<int>(out var count)
             ? count
             : throw new SqlFlowException($"payload {MaxRecordsProperty} must be a whole number: how many of the first records of its scope the run reads.");
+
+    /// <summary>A removal flow's run's own guard share (<see cref="GuardPercentProperty"/>): a whole number from 0 to 100.</summary>
+    private static int GuardShare(JsonNode? node)
+        => node is JsonValue value && value.TryGetValue<int>(out var share) && share is >= 0 and <= 100
+            ? share
+            : throw new SqlFlowException(
+                $"payload {GuardPercentProperty} is {Shown(node)}; it is the share of the keys a removal compares that the run may take out without an approval, a whole number from 0 to 100.");
+
+    /// <summary>A removal flow's run's own guard count (<see cref="GuardRecordsProperty"/>): a whole number of 0 or more.</summary>
+    private static long GuardCount(JsonNode? node)
+        => node is JsonValue value && value.TryGetValue<long>(out var count) && count >= 0
+            ? count
+            : throw new SqlFlowException(
+                $"payload {GuardRecordsProperty} is {Shown(node)}; it is how many keys one removal of the run may take out without an approval, a whole number of 0 or more.");
+
+    /// <summary>A payload value as a refusal quotes it: its JSON, cut to a readable length.</summary>
+    private static string Shown(JsonNode? node)
+    {
+        var json = node?.ToJsonString() ?? "null";
+        return json.Length <= 40 ? json : json[..40] + "...";
+    }
 
     /// <summary>A number a payload names something by, such as a selection: a whole number, at least 1.</summary>
     private static long Number(JsonNode? node, string property)

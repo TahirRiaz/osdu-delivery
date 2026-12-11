@@ -203,11 +203,15 @@ export function finishedText(tally: RemovalTally): string {
   ].join("\n");
 }
 
-/** The guard in a sentence: how much a removal may find removed before it waits for an operator's approval. */
+/**
+ * The guard in a sentence: how much a removal may find removed before it waits for an operator's approval, and that a run
+ * may give itself another (osdu/docs/reference/flow/removal-guard.md, A run's own guard).
+ */
 export function guardLine(flow: Pick<RemovalFlow, "guardPercent" | "guardRecords">): string {
-  return flow.guardRecords === undefined
-    ? `a removal that finds more than ${flow.guardPercent}% of the keys it compares removed waits for approval`
-    : `a removal that finds more than ${flow.guardPercent}% of the keys it compares removed, or more than ${flow.guardRecords.toLocaleString("en-US")}, waits for approval`;
+  const bound = flow.guardRecords === undefined
+    ? `more than ${flow.guardPercent}% of the keys it compares removed`
+    : `more than ${flow.guardPercent}% of the keys it compares removed, or more than ${flow.guardRecords.toLocaleString("en-US")},`;
+  return `a removal that finds ${bound} waits for approval, unless its run is given a guard of its own under Run settings`;
 }
 
 /** The delivery flow's Deletions tab, on the ledger the removal writes to. */

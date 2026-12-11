@@ -127,6 +127,11 @@ scope](delivery.md#the-first-records-of-the-scope)). The document's `source.reco
 takes; a run's payload `maxRecords` stands in for it on that run, more, fewer, or 0 to read the scope whole
 ([a delivery flow's payload](../cli/run.md#a-delivery-flows-payload)).
 
+A removal flow's **Guard, % of compared keys** and **Guard, keys at most** are its document's `guard.maxPercent` and
+`guard.maxRecords`: how much of what each removal compares a `remove` or `plan` run may take out without an approval. A
+run's payload `guardPercent` and `guardRecords` stand in for them on that run, to let a large removal through or hold a
+run tighter ([A run's own guard](removal-guard.md#a-runs-own-guard)).
+
 ## In the GUI and on a schedule
 
 - **The run form.** The trigger dialog lists the flow's **Flow parameters** (each with its description and default, a list

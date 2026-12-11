@@ -9,8 +9,8 @@ namespace SqlFlow.Delivery.Documents;
 /// <summary>
 /// What a run of each of the module's flow kinds may be given, as its document declares it (<see cref="FlowRunInputs"/>,
 /// osdu/docs/reference/flow/parameters.md): the parameters, with the values a delivery flow looks up for them; the
-/// <c>partition</c> run value of a flow that works in partitions; and a delivery flow's run setting, the first records of
-/// its scope. A run form, a schedule's preview and the kind's own resolution of a run all read the parameters the same way
+/// <c>partition</c> run value of a flow that works in partitions; and the run settings, a delivery flow's first records of
+/// its scope and a removal flow's guard. A run form, a schedule's preview and the kind's own resolution of a run all read the parameters the same way
 /// (<see cref="FlowParameters"/>).
 /// </summary>
 public static class KindRunInputs
@@ -50,6 +50,50 @@ public static class KindRunInputs
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentException.ThrowIfNullOrWhiteSpace(acts);
         return FlowParameters.RunInputs(parameters) with { KindValues = partitioned ? [Partition(acts, every)] : [] };
+    }
+
+    /// <summary>The operations of a removal flow, each of which holds what it finds to a guard.</summary>
+    private static IReadOnlyList<string> RemovalOperations { get; } = [DeliveryOperations.Remove, DeliveryOperations.Plan];
+
+    /// <summary>
+    /// A removal flow's: its parameters, each taking one value; the partition it removes in; and its guard, the share and the
+    /// count a run may give itself in place of the document's <c>guard</c> (<c>guardPercent</c>, <c>guardRecords</c>;
+    /// osdu/docs/reference/flow/removal.md, A run's own guard).
+    /// </summary>
+    public static FlowRunInputs Removal(RemovalFlowDefinition flow)
+    {
+        ArgumentNullException.ThrowIfNull(flow);
+        return Of(flow.Parameters, partitioned: true, "removes in") with
+        {
+            Settings =
+            [
+                new RunSetting
+                {
+                    Key = DeliveryRunPayload.GuardPercentProperty,
+                    Label = "Guard, % of compared keys",
+                    Input = RunSettingInput.WholeNumber,
+                    Help = "The share of the keys each removal compares that this run may take out without an approval, 0 to 100: raise it to let a "
+                        + "large removal through. Keys earlier runs held go too when everything fits, approved under your name.",
+                    DocumentKey = "guard.maxPercent",
+                    DocumentValue = flow.Guard.MaxPercent.ToString(CultureInfo.InvariantCulture),
+                    Minimum = 0,
+                    Maximum = 100,
+                    Operations = RemovalOperations,
+                },
+                new RunSetting
+                {
+                    Key = DeliveryRunPayload.GuardRecordsProperty,
+                    Label = "Guard, keys at most",
+                    Input = RunSettingInput.WholeNumber,
+                    Help = "How many keys each removal of this run may take out without an approval, whatever their share; keys earlier runs held count too.",
+                    DocumentKey = "guard.maxRecords",
+                    DocumentValue = flow.Guard.MaxRecords?.ToString(CultureInfo.InvariantCulture),
+                    WhenUnset = "no count bounds the run, only the share",
+                    Minimum = 0,
+                    Operations = RemovalOperations,
+                },
+            ],
+        };
     }
 
     /// <summary>Where a delivery flow's run form looks a parameter's values up, in words; null when it looks none up.</summary>
