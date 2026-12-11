@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using SqlFlow.Catalog;
 using SqlFlow.Core;
 using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Engine.Inventories;
@@ -269,7 +270,9 @@ public sealed class DownloadRunner
         catch (Exception ex) when (Expected(ex, ct))
         {
             var error = HeaderRedaction.RedactMessage(ex.Message);
-            _log.LogError(ex is DeliveryException or HttpRequestException or IOException ? null : ex, "download '{Download}' failed: {Error}", download.Name, error);
+            // An expected failure is its message; any other is logged with its types and stack, redacted, never as the exception
+            // object, whose text a logger writes unredacted.
+            _log.LogError("download '{Download}' failed: {Error}", download.Name, ex is DeliveryException or HttpRequestException or IOException ? error : RedactedFailure.Describe(ex));
             var summary = new DownloadSummary(
                 download.Name, download.Kind, DownloadRunStatus.Failed, runRow, folder, rewrite, merge.Listed, merge.Added, merge.Changed, merge.Gone,
                 merge.Returned, writes.Written, writes.Bytes, writes.Missing, stats.Pages, stats.Requests, error);

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using SqlFlow.Catalog;
 using SqlFlow.Delivery.Engine.Protocols;
 using SqlFlow.Delivery.Http;
 using SqlFlow.Delivery.Validation;
@@ -258,7 +259,8 @@ public sealed partial class PartitionSchemaIndex : IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            // A pass answers whoever asks next, so its failure is kept for them to read, and logged whole here.
+            // A pass answers whoever asks next, so its failure is kept for them to read, and logged whole here: its types and
+            // stack, redacted, never the exception object, whose text a logger writes unredacted.
             var why = HeaderRedaction.RedactMessage(ex.Message);
             lock (_gate)
             {
@@ -267,7 +269,7 @@ public sealed partial class PartitionSchemaIndex : IDisposable
                 _pass = null;
             }
 
-            LogFailed(_log, ex, _label, why, correlation.Id);
+            LogFailed(_log, _label, correlation.Id, RedactedFailure.Describe(ex));
         }
     }
 
@@ -394,7 +396,7 @@ public sealed partial class PartitionSchemaIndex : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // A schema of the partition's own may be one the rules cannot be made of; it is that kind's to say, not the pass's.
-            LogUnwalked(_log, ex, _label, listing.Id);
+            LogUnwalked(_log, _label, listing.Id, RedactedFailure.Describe(ex));
             return $"its schema could not be read for the records it names: {ex.Message}";
         }
     }
@@ -402,11 +404,11 @@ public sealed partial class PartitionSchemaIndex : IDisposable
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Read the schemas of {Partition}: {Kinds} kinds held, {Read} read in this pass, {Unread} not read, of {Listed} schemas listed (correlation {CorrelationId}).")]
     private static partial void LogRead(ILogger logger, string partition, int kinds, int read, int unread, int listed, string correlationId);
 
-    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "The schemas of {Partition} could not be read: {Reason} (correlation {CorrelationId}).")]
-    private static partial void LogFailed(ILogger logger, Exception exception, string partition, string reason, string correlationId);
+    [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "The schemas of {Partition} could not be read (correlation {CorrelationId}): {Failure}")]
+    private static partial void LogFailed(ILogger logger, string partition, string correlationId, string failure);
 
-    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The schema {Kind} of {Partition} could not be read for the records it names.")]
-    private static partial void LogUnwalked(ILogger logger, Exception exception, string partition, string kind);
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The schema {Kind} of {Partition} could not be read for the records it names: {Failure}")]
+    private static partial void LogUnwalked(ILogger logger, string partition, string kind, string failure);
 
     /// <summary>One pass, and where it stands, counted as its reads end.</summary>
     private sealed class Pass(DateTimeOffset started)

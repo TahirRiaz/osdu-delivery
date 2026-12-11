@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using SqlFlow.Catalog;
 using SqlFlow.Delivery.Templates;
 
 namespace SqlFlow.Delivery.ControlPlane.Background;
@@ -40,7 +41,9 @@ public sealed class DataDefinitionsWarmupService : BackgroundService
         }
         catch (DataDefinitionsException ex)
         {
-            _logger.LogWarning(ex, "The local copy of the OSDU data definitions could not be prepared at startup; the Templates page tries again when it is opened.");
+            _logger.LogWarning(
+                "The local copy of the OSDU data definitions could not be prepared at startup; the Templates page tries again when it is opened: {Failure}",
+                RedactedFailure.Describe(ex));
         }
     }
 }
