@@ -465,12 +465,13 @@ variable "environments" {
 }
 
 variable "landing_storage" {
-  description = "The storage account the estate's flows read their source files from: created here (account_name, derived from the resource group when left out) or adopted (existing_account_id), with a container. The worker's identity may read and write it and the control plane's read it, and every run is given its location as reference_name (LANDING_URL: abfss://<container>@<account>.dfs.core.windows.net), which a flow names in its source location ($${env:LANDING_URL}/<folder>). Null gives the estate none."
+  description = "The storage account the estate's flows read their source files from: created here (account_name, derived from the resource group when left out) or adopted (existing_account_id), with a container. The worker's identity may read and write it and the control plane's read it, and every run is given its location as reference_name (LANDING_URL: abfss://<container>@<account>.dfs.core.windows.net), which a flow names in its source location ($${env:LANDING_URL}/<folder>). An account created here keeps a deleted file or container for soft_delete_retention_days (7 by default, 1 to 365) and sends its reads, writes and deletes to the Log Analytics workspace. Null gives the estate none."
   type = object({
-    account_name        = optional(string)
-    existing_account_id = optional(string)
-    container           = optional(string, "landing")
-    reference_name      = optional(string, "LANDING_URL")
+    account_name               = optional(string)
+    existing_account_id        = optional(string)
+    container                  = optional(string, "landing")
+    reference_name             = optional(string, "LANDING_URL")
+    soft_delete_retention_days = optional(number, 7)
   })
   default = null
 
@@ -482,6 +483,11 @@ variable "landing_storage" {
   validation {
     condition     = var.landing_storage == null ? true : can(regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", var.landing_storage.reference_name))
     error_message = "landing_storage.reference_name is named as a flow spells it in $${env:NAME}."
+  }
+
+  validation {
+    condition     = var.landing_storage == null ? true : (var.landing_storage.soft_delete_retention_days >= 1 && var.landing_storage.soft_delete_retention_days <= 365 && floor(var.landing_storage.soft_delete_retention_days) == var.landing_storage.soft_delete_retention_days)
+    error_message = "landing_storage.soft_delete_retention_days is a whole number of days from 1 to 365."
   }
 }
 
@@ -623,9 +629,20 @@ variable "environment_name" {
 }
 
 variable "log_analytics_name" {
-  description = "Name of the Log Analytics workspace receiving container logs."
+  description = "Name of the Log Analytics workspace receiving the apps' logs and the estate's audit logs: the vault's, the landing storage's, the SQL server's audit and the AI Foundry account's."
   type        = string
   default     = "osdu-delivery-logs"
+}
+
+variable "log_analytics_retention_in_days" {
+  description = "How many days the Log Analytics workspace keeps what it receives, the SQL audit and the vault's audit events among it: 30 (the default) to 730. Set it to the audit retention the estate's owner must meet; a longer retention costs more per GB kept."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.log_analytics_retention_in_days >= 30 && var.log_analytics_retention_in_days <= 730 && floor(var.log_analytics_retention_in_days) == var.log_analytics_retention_in_days
+    error_message = "log_analytics_retention_in_days is a whole number of days from 30 to 730."
+  }
 }
 
 variable "key_vault_name" {
@@ -636,6 +653,23 @@ variable "key_vault_name" {
   validation {
     condition     = var.key_vault_name == null || (length(coalesce(var.key_vault_name, "kv-")) >= 3 && length(coalesce(var.key_vault_name, "kv-")) <= 24)
     error_message = "key_vault_name must be 3 to 24 characters."
+  }
+}
+
+variable "key_vault_purge_protection_enabled" {
+  description = "Turn on the vault's purge protection (the default): a deleted vault or secret is kept for key_vault_soft_delete_retention_days and nobody can purge it before then, not even an owner. Once on, Azure never lets it be turned off again, and a vault deleted with it on keeps its name taken until its retention ends. Off only where an estate is torn down and created again under the same names, as a dev environment is."
+  type        = bool
+  default     = true
+}
+
+variable "key_vault_soft_delete_retention_days" {
+  description = "How many days a deleted vault or secret is kept before it is gone for good: 7 to 90 (the default). Azure takes it when the vault is created and never changes it after, so an estate's vault keeps the value it was created with."
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.key_vault_soft_delete_retention_days >= 7 && var.key_vault_soft_delete_retention_days <= 90 && floor(var.key_vault_soft_delete_retention_days) == var.key_vault_soft_delete_retention_days
+    error_message = "key_vault_soft_delete_retention_days is a whole number of days from 7 to 90."
   }
 }
 

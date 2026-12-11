@@ -296,6 +296,14 @@ own identity. How the Kubernetes layout maps onto Container Apps:
   addresses (Azure Private Link) needs their ranges in `privateNetworks` (`SQLFLOW_DELIVERY_PRIVATE_NETWORKS`, CIDR
   ranges, comma separated), which the apps are also given as SQLFlow's `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` for the
   HTTP requests of the SQLFlow flows. Loopback, link-local and cloud metadata addresses stay unreachable whatever it lists.
+- **Audit logs, the vault and soft delete**: the vault, a landing account created here, the SQL server created here (its
+  audit: every sign-in, every use of a table's permission, so every `UPDATE` and `DELETE` on the ledger, and every change
+  to objects and permissions) and the AI Foundry account send their audit logs to the Log Analytics workspace, which
+  keeps them `logAnalyticsRetentionInDays` (30 by default). The vault has purge protection on
+  (`keyVaultPurgeProtectionEnabled`, off only for an environment torn down and made again) and keeps a deleted secret
+  `keyVaultSoftDeleteRetentionDays` (90); a landing account keeps a deleted file or container
+  `softDeleteRetentionDays` (7). What each records, and the queries that read the ledger's changes, are in
+  [Securing an Azure estate](../docs/reference/guides/estate-security.md).
 - **Landing storage**: `landingStorage='{}'` creates an account with a hierarchical namespace, reached by identity
   alone (shared keys off), and its `landing` container; `{"existingAccountId": "<account resource id>",
   "container": "<container>"}` adopts an account and container you have. `referenceName` renames `LANDING_URL`. An
@@ -403,7 +411,8 @@ places the whole estate, so pick one SQL may use, or bring an existing server.
 `terraform test` runs `tests/` against mocked providers, so it needs no Azure access: each tier's settings, the
 generated secrets and the grants the setup steps are given, the SQL connections, repositories, landing storage and
 properties every run is given, the assistant and Managed Instance switches, the setup script for an existing server,
-the images at the tag and the image an apply leaves alone, and the refusals (password authentication without a
+the images at the tag and the image an apply leaves alone, the app roles and their groups, the audit logs and what the
+vault and the landing account keep, and the refusals (password authentication without a
 password, a connection named as an estate database, a literal secret in a property, a repository over plain HTTP, a
 deployment without a partition).
 

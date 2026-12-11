@@ -131,7 +131,7 @@
 <rect x="1072.3" y="246.0" width="24.7" height="18" rx="9" fill="#F5A524"/>
 <text x="1084.6" y="258.6" font-size="10.5" fill="#3A2500" font-weight="bold" text-anchor="middle">AI</text>
 </g>
-<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
+<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only, purge protection on (off in dev), a deleted secret kept 90 days, its audit events sent to Log Analytics. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
 <rect x="895.0" y="420.0" width="210.0" height="100.0" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
 <rect x="907.0" y="436.5" width="26.0" height="26.0" rx="6.2" fill="#F1F5F9"/>
 <use href="#i-azure-key-vault" xlink:href="#i-azure-key-vault" x="911.0" y="440.5" width="18.0" height="18.0" color="#334155" style="color:#334155"/>
@@ -140,14 +140,14 @@
 <text x="943.0" y="485.9" font-size="12.0" fill="#475569" font-weight="normal" text-anchor="start">Every secret a ${keyvault:...}</text>
 <text x="943.0" y="500.9" font-size="12.0" fill="#475569" font-weight="normal" text-anchor="start">reference names.</text>
 </g>
-<g><title>Log Analytics: The apps&#x27; logs, kept 30 days.</title>
+<g><title>Log Analytics: osdu-delivery-logs: the apps&#x27; logs, and the audit logs of the vault (AuditEvent), the landing account (reads, writes and deletes), the SQL server (its audit: sign-ins, every use of a table&#x27;s permission, every change to objects and permissions) and the AI Foundry account, kept log_analytics_retention_in_days (30 by default). No app identity has a right on it.</title>
 <rect x="895.0" y="695.0" width="210.0" height="100.0" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
 <rect x="907.0" y="704.5" width="26.0" height="26.0" rx="6.2" fill="#F1F5F9"/>
 <use href="#i-azure-log-analytics" xlink:href="#i-azure-log-analytics" x="911.0" y="708.5" width="18.0" height="18.0" color="#334155" style="color:#334155"/>
 <text x="943.0" y="717.8" font-size="15.0" fill="#0F172A" font-weight="bold" text-anchor="start">Log Analytics</text>
 <text x="943.0" y="733.0" font-size="11.0" fill="#475569" font-weight="normal" text-anchor="start">[Infrastructure Node:</text>
 <text x="943.0" y="747.0" font-size="11.0" fill="#475569" font-weight="normal" text-anchor="start">osdu-delivery-logs]</text>
-<text x="943.0" y="767.9" font-size="12.0" fill="#475569" font-weight="normal" text-anchor="start">The apps&#x27; logs, kept 30</text>
+<text x="943.0" y="767.9" font-size="12.0" fill="#475569" font-weight="normal" text-anchor="start">Logs and audit logs, kept 30</text>
 <text x="943.0" y="782.9" font-size="12.0" fill="#475569" font-weight="normal" text-anchor="start">days.</text>
 </g>
 <g><title>Managed identities: osdu-delivery-control-plane-id, -worker-id, -gui-id and -mcp-id, and osdu-delivery-setup, which no app runs as. Each app reaches SQL, the vault, the storage and the model keylessly with its own identity.</title>

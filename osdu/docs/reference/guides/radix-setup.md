@@ -118,10 +118,17 @@ ALTER ROLE db_datareader ADD MEMBER [<worker identity>];
 ALTER ROLE db_datawriter ADD MEMBER [<worker identity>];
 ```
 
+Turn on the server's auditing to a Log Analytics workspace (the server's Auditing page, or a diagnostic setting on its
+`master` database with `SQLSecurityAuditEvents` and the auditing setting's Azure Monitor target) with the action groups
+the Terraform estate sets, so every `UPDATE` and `DELETE` on the ledger is recorded where neither identity reaches
+([the SQL audit](estate-security.md#the-sql-audit-the-control-on-the-ledger)).
+
 ## 4. Key Vault
 
-One vault per environment, named in `radixconfig.yaml` (`<dev key vault>` and so on), with RBAC authorization, both
-identities as `Key Vault Secrets User`, and these secrets:
+One vault per environment, named in `radixconfig.yaml` (`<dev key vault>` and so on), with RBAC authorization, purge
+protection on (except in an environment that is torn down and made again), a diagnostic setting sending its
+`AuditEvent` logs to a Log Analytics workspace, both identities as `Key Vault Secrets User`, and these secrets
+(the controls the Terraform and Bicep estates set are in [securing an Azure estate](estate-security.md)):
 
 | Secret | Read by | How | Content |
 | --- | --- | --- | --- |

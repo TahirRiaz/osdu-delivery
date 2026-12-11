@@ -235,6 +235,9 @@ type landingStorageOptions = {
 
   @description('The name a flow spells its location by in \${env:NAME}. Default LANDING_URL.')
   referenceName: string?
+
+  @description('How many days an account created here keeps a deleted file or container: 1 to 365. Default 7.')
+  softDeleteRetentionDays: int?
 }
 
 @sealed()
@@ -548,13 +551,26 @@ param mcpName string = 'osdu-delivery-mcp'
 @description('Name of the Container Apps managed environment.')
 param environmentName string = 'osdu-delivery-env'
 
-@description('Name of the Log Analytics workspace receiving container logs.')
+@description('Name of the Log Analytics workspace receiving the apps\' logs and the estate\'s audit logs: the vault\'s, the landing storage\'s, the SQL server\'s audit and the AI Foundry account\'s.')
 param logAnalyticsName string = 'osdu-delivery-logs'
+
+@description('How many days the Log Analytics workspace keeps what it receives, the SQL audit and the vault\'s audit events among it: 30 (the default) to 730. Set it to the audit retention the estate\'s owner must meet; a longer retention costs more per GB kept.')
+@minValue(30)
+@maxValue(730)
+param logAnalyticsRetentionInDays int = 30
 
 @minLength(3)
 @maxLength(24)
 @description('Key Vault name (globally unique, 3-24 alphanumerics and hyphens). Defaults to one derived from the resource group.')
 param keyVaultName string = 'osdu-kv-${uniqueString(resourceGroup().id)}'
+
+@description('Turn on the vault\'s purge protection (the default): a deleted vault or secret is kept for keyVaultSoftDeleteRetentionDays and nobody can purge it before then, not even an owner. Once on, Azure never lets it be turned off again, and a vault deleted with it on keeps its name taken until its retention ends. Off only where an estate is torn down and created again under the same names, as a dev environment is.')
+param keyVaultPurgeProtectionEnabled bool = true
+
+@description('How many days a deleted vault or secret is kept before it is gone for good: 7 to 90 (the default). Azure takes it when the vault is created and never changes it after, so an estate\'s vault keeps the value it was created with.')
+@minValue(7)
+@maxValue(90)
+param keyVaultSoftDeleteRetentionDays int = 90
 
 @description('Azure SQL logical server name (globally unique, lowercase). Defaults to one derived from the resource group.')
 param sqlServerName string = 'osdu-sql-${uniqueString(resourceGroup().id)}'
@@ -687,7 +703,9 @@ var landingStorageChecked = landingStorage == null
           ? fail('landingStorage.referenceName is named as a flow spells it in \${env:NAME}: a letter or underscore, then letters, digits and underscores, at most 64 characters.')
           : !empty(landingStorage.?existingAccountId ?? '') && (length(split(landingStorage.?existingAccountId ?? '', '/')) == 9 ? !isStorageAccountPath(split(landingStorage.?existingAccountId ?? '', '/')) : true)
               ? fail('landingStorage.existingAccountId is a storage account\'s resource id: /subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Storage/storageAccounts/<name>.')
-              : landingStorage
+              : (landingStorage.?softDeleteRetentionDays ?? 7) < 1 || (landingStorage.?softDeleteRetentionDays ?? 7) > 365
+                  ? fail('landingStorage.softDeleteRetentionDays is a whole number of days from 1 to 365.')
+                  : landingStorage
 
 // Reads of OSDU with each person's own rights need a Microsoft sign-in to give the person a token, and a registration
 // provisioned here that lists the platform's scope, which no parameter's own type can say together.
@@ -742,6 +760,8 @@ var chatAssistantEnabled = mcpOn && aiFoundryEnabled && !empty(aiFoundryModelNam
 // wait on (or cycle with) the ai-foundry module, which in turn grants the control plane's identity its role.
 var aiFoundryProjectEndpoint = aiFoundryEnabled ? 'https://${aiFoundryName}.services.ai.azure.com/api/projects/${aiFoundryProjectName}' : ''
 
+// The apps' logs, and the audit logs of the resources this template creates (diagnostic logs, below): kept for
+// logAnalyticsRetentionInDays, where no app identity has any right, so what they record stays out of the apps' reach.
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: logAnalyticsName
   location: location
@@ -750,7 +770,7 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
     sku: {
       name: 'PerGB2018'
     }
-    retentionInDays: 30
+    retentionInDays: logAnalyticsRetentionInDays
   }
 }
 
@@ -779,6 +799,9 @@ resource managedEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' = {
   }
 }
 
+// Soft delete is always on in Azure; purge protection keeps a deleted secret (or the vault) recoverable for the whole
+// retention, whoever deleted it. Purge protection, once on, cannot be turned off (Azure refuses false, so off is left
+// unsaid); the retention is fixed at creation.
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: keyVaultName
   location: location
@@ -790,6 +813,9 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
       name: 'standard'
     }
     enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: keyVaultSoftDeleteRetentionDays
+    enablePurgeProtection: keyVaultPurgeProtectionEnabled ? true : null
   }
 }
 
@@ -1210,9 +1236,22 @@ resource landingAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = if (lan
   }
 }
 
+// A file or a container deleted by a flow or a person is kept, and can be undeleted, for the retention. Blob versioning
+// would keep every overwritten version too, but Azure does not offer it on an account with a hierarchical namespace,
+// which this one needs for its dfs endpoint; soft delete is what such an account has.
 resource landingBlobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = if (landingCreated) {
   parent: landingAccount
   name: 'default'
+  properties: {
+    deleteRetentionPolicy: {
+      enabled: true
+      days: landingStorageChecked.?softDeleteRetentionDays ?? 7
+    }
+    containerDeleteRetentionPolicy: {
+      enabled: true
+      days: landingStorageChecked.?softDeleteRetentionDays ?? 7
+    }
+  }
 }
 
 resource landingContainerResource 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = if (landingCreated) {
@@ -1235,6 +1274,101 @@ module landingAccess 'landing-access.bicep' = if (landingEnabled) {
   }
   dependsOn: [
     landingContainerResource
+  ]
+}
+
+// --------------------------------------------------------------------------------------------- diagnostic logs ---
+
+// The resources this template creates send their audit logs to the estate's Log Analytics workspace, where no app
+// identity has any right: who read, wrote or deleted a secret (the vault's AuditEvent), a landing file (the blob
+// service's reads, writes and deletes, over its blob and dfs endpoints alike), what the AI Foundry account was asked (its
+// audit and request logs), and every change to the databases (the SQL server's audit, below). An adopted landing account
+// and an existing SQL server are their owners' to log.
+var diagnosticSettingName = 'osdu-delivery-audit'
+
+// The SQL server's audit, for every database on it: sign-ins that succeeded and failed, every use of a table's
+// permission (SCHEMA_OBJECT_ACCESS_GROUP: each SELECT, INSERT, UPDATE, DELETE and EXECUTE, so every UPDATE or DELETE on
+// the ledger in the osdu schema, whichever identity runs it), every change to a schema object or the database's
+// objects, and every change to permissions, role membership, principals and ownership. Written by the server to the
+// workspace, out of reach of the apps' identities: a db_owner can neither read the audit nor turn it off, since server
+// auditing is set through Azure Resource Manager alone. This is the estate's control against tampering with the ledger; a
+// DENY was not an option, since the nodes update and delete ledger rows and hold ALTER on the schema. The same groups as
+// osdu/deploy/terraform/main.tf.
+var sqlAuditActionGroups = [
+  'SUCCESSFUL_DATABASE_AUTHENTICATION_GROUP'
+  'FAILED_DATABASE_AUTHENTICATION_GROUP'
+  'SCHEMA_OBJECT_ACCESS_GROUP'
+  'SCHEMA_OBJECT_CHANGE_GROUP'
+  'DATABASE_OBJECT_CHANGE_GROUP'
+  'DATABASE_PERMISSION_CHANGE_GROUP'
+  'DATABASE_OBJECT_PERMISSION_CHANGE_GROUP'
+  'SCHEMA_OBJECT_PERMISSION_CHANGE_GROUP'
+  'DATABASE_ROLE_MEMBER_CHANGE_GROUP'
+  'DATABASE_PRINCIPAL_CHANGE_GROUP'
+  'DATABASE_PRINCIPAL_IMPERSONATION_GROUP'
+  'DATABASE_OBJECT_OWNERSHIP_CHANGE_GROUP'
+  'SCHEMA_OBJECT_OWNERSHIP_CHANGE_GROUP'
+]
+
+resource keyVaultDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  scope: keyVault
+  name: diagnosticSettingName
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      {
+        category: 'AuditEvent'
+        enabled: true
+      }
+    ]
+  }
+}
+
+resource landingDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (landingCreated) {
+  scope: landingBlobService
+  name: diagnosticSettingName
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      for category in ['StorageRead', 'StorageWrite', 'StorageDelete']: {
+        category: category
+        enabled: true
+      }
+    ]
+  }
+}
+
+// Server auditing reaches Log Analytics through the master database's diagnostic setting, which must exist before the
+// auditing setting that turns the Azure Monitor target on.
+resource sqlMasterDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' existing = if (createSql) {
+  parent: sqlServer
+  name: 'master'
+}
+
+resource sqlAuditDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (createSql) {
+  scope: sqlMasterDatabase
+  name: diagnosticSettingName
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      {
+        category: 'SQLSecurityAuditEvents'
+        enabled: true
+      }
+    ]
+  }
+}
+
+resource sqlAuditing 'Microsoft.Sql/servers/auditingSettings@2023-08-01-preview' = if (createSql) {
+  parent: sqlServer
+  name: 'default'
+  properties: {
+    state: 'Enabled'
+    isAzureMonitorTargetEnabled: true
+    auditActionsAndGroups: sqlAuditActionGroups
+  }
+  dependsOn: [
+    sqlAuditDiagnostics
   ]
 }
 
@@ -1557,6 +1691,28 @@ module aiFoundry 'ai-foundry.bicep' = if (aiFoundryEnabled) {
       : []
     tags: tags
   }
+}
+
+// The AI Foundry account the module creates, for its diagnostic logs.
+resource aiFoundryAccount 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = if (aiFoundryEnabled) {
+  name: aiFoundryName
+}
+
+resource aiFoundryDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (aiFoundryEnabled) {
+  scope: aiFoundryAccount
+  name: diagnosticSettingName
+  properties: {
+    workspaceId: logAnalytics.id
+    logs: [
+      {
+        categoryGroup: 'allLogs'
+        enabled: true
+      }
+    ]
+  }
+  dependsOn: [
+    aiFoundry
+  ]
 }
 
 // ----------------------------------------------------------------------------------------------------- outputs ---

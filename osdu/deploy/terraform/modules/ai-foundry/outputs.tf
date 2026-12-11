@@ -8,6 +8,11 @@ output "project_endpoint" {
   value       = "https://${var.name}.services.ai.azure.com/api/projects/${azurerm_cognitive_account_project.this.name}"
 }
 
+output "account_id" {
+  description = "The account's resource id, for its diagnostic logs."
+  value       = azurerm_cognitive_account.this.id
+}
+
 output "account_name" {
   description = "The account name, for later model deployments or diagnostics."
   value       = azurerm_cognitive_account.this.name

@@ -210,7 +210,7 @@
 <text x="978.0" y="806.5" font-size="11.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">[Container: Azure SQL]</text>
 <text x="978.0" y="827.4" font-size="12.0" fill="#E1EEFA" font-weight="normal" text-anchor="start">The catalog and the ledger.</text>
 </g>
-<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
+<g><title>Key Vault: osdu-kv-&lt;suffix&gt;, RBAC only, purge protection on (off in dev), a deleted secret kept 90 days, its audit events sent to Log Analytics. Terraform writes the connection strings (no credential in them); the setup script generates the JWT signing key, the first admin&#x27;s password and the node token when missing; a person puts in each partition&#x27;s client secret and the GitHub App&#x27;s key.</title>
 <rect x="1360.0" y="752.0" width="200.0" height="86.0" rx="12" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
 <rect x="1372.0" y="769.0" width="26.0" height="26.0" rx="6.2" fill="#F1F5F9"/>
 <use href="#i-azure-key-vault" xlink:href="#i-azure-key-vault" x="1376.0" y="773.0" width="18.0" height="18.0" color="#334155" style="color:#334155"/>
