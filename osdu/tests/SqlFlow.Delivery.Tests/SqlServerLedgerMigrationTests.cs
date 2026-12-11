@@ -26,6 +26,12 @@ public sealed class SqlServerLedgerMigrationTests
 
     private const string BeforeLeases = "20260916133609_CoverWorkerReads";
 
+    /// <summary>The migration that keys the ledger per flow, whose way back refuses two flows' records of one key.</summary>
+    private const string PerFlow = "20260916122135_LedgerPerFlow";
+
+    /// <summary>The migration that brings leases and record events in, whose way back refuses events not yet applied.</summary>
+    private const string Leases = "20260916154422_LeasesAndRecordEvents";
+
     private const string BeforeWaits = "20260916221306_DeliveryInterfaces";
 
     private const string BeforePartitionKeys = "20260928053849_PartitionRegistry";
@@ -178,11 +184,13 @@ public sealed class SqlServerLedgerMigrationTests
         Assert.Equal((Logs, "welldb-welllog-03-header-delivery"), (conflict.OwnerFlowId, conflict.OwnerFlowName));
         Assert.Equal(2, (await ledger.LookupAsync(delivered.ToString(), 10)).Count);
 
-        // Back down is refused while two flows hold records of one key, because the earlier ledger keeps one per key. The
-        // migrations back down run in one transaction, so a refusal leaves the ledger as it was, keys and all.
+        // Back down is refused while two flows hold records of one key, because the earlier ledger keeps one per key. Each
+        // migration runs in its own transaction, so the refusal undoes the refusing step alone: the migrations after it are
+        // already back down, and the ledger stands where that step left it, keyed per flow.
         var refused = await Assert.ThrowsAsync<SqlException>(() => database.MigrateAsync(Before));
         Assert.Contains("have records in more than one flow", refused.Message, StringComparison.Ordinal);
-        Assert.Equal(["PartitionId", "FlowId", "DeliveryKey"], await database.KeyColumnsAsync());
+        Assert.Equal(PerFlow, await database.LastAppliedAsync());
+        Assert.Equal(["FlowId", "DeliveryKey"], await database.KeyColumnsAsync());
 
         // With one record per key again, the migration goes back down to the key it replaced.
         await database.ExecuteAsync("DELETE FROM [osdu].[Record] WHERE [FlowId] = @wellbores AND [DeliveryKey] = @delivered;", ("delivered", delivered));
@@ -461,6 +469,11 @@ public sealed class SqlServerLedgerMigrationTests
         var refused = await Assert.ThrowsAsync<SqlException>(() => database.MigrateAsync(BeforeLeases));
         Assert.Contains("1 delivery event(s) in osdu.RecordEvent have not been applied to their records", refused.Message, StringComparison.Ordinal);
         Assert.Equal(1L, await database.ScalarAsync("SELECT COUNT_BIG(*) FROM [osdu].[RecordEvent];"));
+
+        // Each migration runs in its own transaction, so the refusal undid its own step alone and left the ledger at the
+        // migration that brought the events in; the ledger goes back up before its lease applies the event.
+        Assert.Equal(Leases, await database.LastAppliedAsync());
+        await database.MigrateAsync(null);
 
         // Once the lease applies it, the migration goes back and puts each lease's expiry on its batch and its records.
         Assert.Equal(LeaseApplied.None, await ledger.CheckpointLeaseAsync(batchToken, Now));
@@ -1330,6 +1343,13 @@ public sealed class SqlServerLedgerMigrationTests
 
         /// <summary>Lets the database run snapshot transactions, as the ledger's reads need.</summary>
         public Task AllowSnapshotAsync() => _database.AllowSnapshotIsolationAsync();
+
+        /// <summary>The newest migration applied to the database.</summary>
+        public async Task<string?> LastAppliedAsync()
+        {
+            await using var db = Context();
+            return (await db.Database.GetAppliedMigrationsAsync()).LastOrDefault();
+        }
 
         /// <summary>Migrates to <paramref name="target"/>, up or down, or to the newest migration when it is null.</summary>
         public async Task MigrateAsync(string? target)

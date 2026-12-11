@@ -51,7 +51,7 @@ public sealed class OsduUserRightsApiTests
             await using var factory = Host(operations, enabled: true);
             using var client = factory.CreateClient();
             await AddPersonAsync(factory, userId, username, oid);
-            var session = factory.Services.GetRequiredService<TokenIssuer>().Issue(username, ["read", "operate"], DateTime.UtcNow, "viewer", userId, DateTime.UtcNow).Token;
+            var session = factory.Services.GetRequiredService<TokenIssuer>().Issue(username, ["read", "operate"], DateTime.UtcNow, RoleNames.Operator, userId, DateTime.UtcNow).Token;
 
             // The connection says what the browser asks Microsoft for: the partition's own scope, from its own tenant.
             using (var connection = await SendAsync(client, session, HttpMethod.Get, $"/api/v1/delivery/explorer/connection?partition={partition}"))
@@ -201,7 +201,8 @@ public sealed class OsduUserRightsApiTests
         }
     }
 
-    /// <summary>An account that signed in with Microsoft, as the exchange provisions it.</summary>
+    /// <summary>An account that signed in with Microsoft, as the exchange provisions it: an operator, since the explorer is
+    /// an operator's, and a session acts with its account's role as the catalog holds it.</summary>
     private static async Task AddPersonAsync(ControlPlaneAppFactory factory, Guid id, string username, string oid)
     {
         await using var scope = factory.Services.CreateAsyncScope();
@@ -213,7 +214,7 @@ public sealed class OsduUserRightsApiTests
             Email = username,
             Provider = UserProviders.Entra,
             ExternalObjectId = oid,
-            Role = RoleNames.Viewer,
+            Role = RoleNames.Operator,
             Active = true,
             CreatedUtc = DateTime.UtcNow,
             UpdatedUtc = DateTime.UtcNow,
