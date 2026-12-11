@@ -29,25 +29,25 @@ variable "tags" {
 # -------------------------------------------------------------------------------------------------------- images ---
 
 variable "image_tag" {
-  description = "The tag of this repository's images in the estate's registry: the commit they were built from, which deploy.ps1 passes (-Infrastructure). Each app's image is <registry>/osdu-delivery-<app>:<image_tag> unless its own image variable names one. An image is set when its app is created; after that deploy.ps1 rolls the apps forward and Terraform leaves the image they serve as it is."
+  description = "The tag of this repository's images in the estate's registry: the commit they were built from, which deploy.ps1 passes (-Infrastructure). Each app's image is <registry>/osdu-delivery-<app>:<image_tag> unless its own image variable names one, as deploy.ps1 -Infrastructure names the digest it built for each app the plan creates. An image is set when its app is created; after that deploy.ps1 rolls the apps forward by digest and Terraform leaves the image they serve as it is."
   type        = string
   default     = ""
 }
 
 variable "control_plane_image" {
-  description = "Container image reference for the control plane, e.g. myregistry.azurecr.io/osdu-delivery-control-plane:<tag>. Empty: <registry>/osdu-delivery-control-plane:<image_tag>."
+  description = "Container image reference for the control plane, by digest (myregistry.azurecr.io/osdu-delivery-control-plane@sha256:<digest>, as deploy.ps1 -Infrastructure passes it) or by tag. Empty: <registry>/osdu-delivery-control-plane:<image_tag>."
   type        = string
   default     = ""
 }
 
 variable "worker_image" {
-  description = "Container image reference for the worker, e.g. myregistry.azurecr.io/osdu-delivery-worker:<tag>. Empty: <registry>/osdu-delivery-worker:<image_tag>."
+  description = "Container image reference for the worker, by digest (myregistry.azurecr.io/osdu-delivery-worker@sha256:<digest>, as deploy.ps1 -Infrastructure passes it) or by tag. Empty: <registry>/osdu-delivery-worker:<image_tag>."
   type        = string
   default     = ""
 }
 
 variable "gui_image" {
-  description = "Container image reference for the GUI, e.g. myregistry.azurecr.io/osdu-delivery-gui:<tag>. Empty: <registry>/osdu-delivery-gui:<image_tag>."
+  description = "Container image reference for the GUI, by digest (myregistry.azurecr.io/osdu-delivery-gui@sha256:<digest>, as deploy.ps1 -Infrastructure passes it) or by tag. Empty: <registry>/osdu-delivery-gui:<image_tag>."
   type        = string
   default     = ""
 }
@@ -59,7 +59,7 @@ variable "mcp_enabled" {
 }
 
 variable "mcp_image" {
-  description = "Container image for the MCP server in HTTP mode, e.g. myregistry.azurecr.io/osdu-delivery-mcp:<tag>. Naming one deploys the MCP server whatever mcp_enabled says; empty with mcp_enabled off skips it, and with it the chat assistant."
+  description = "Container image for the MCP server in HTTP mode, by digest (myregistry.azurecr.io/osdu-delivery-mcp@sha256:<digest>, as deploy.ps1 -Infrastructure passes it) or by tag. Naming one deploys the MCP server whatever mcp_enabled says; empty with mcp_enabled off skips it, and with it the chat assistant."
   type        = string
   default     = ""
 }

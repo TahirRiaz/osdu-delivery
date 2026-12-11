@@ -319,7 +319,7 @@ The Terraform takes the same choices under snake-case names:
 | `osdu_user_rights` | As the Bicep's `osduUserRights`: `{ enabled, delegated_permission, api_application_id, scope_name, scope_id, grant_admin_consent }`, all off by default; the output `osdu_user_rights_consent_reminder` says what is left. A plan refuses `enabled` on a provisioned registration without `delegated_permission`, and `grant_admin_consent` without it. |
 | `catalog_database_name` | `OsduDelivery` by default. |
 | `osdu_database_name` | No longer read: a value is ignored, since the `osdu` schema lives in the catalog's database. |
-| `image_tag`, `mcp_enabled` | The images are the repository's, `<registry>/osdu-delivery-<app>:<image_tag>`, unless an app's image variable names one; `mcp_enabled` deploys the MCP server. An image is set when its app is created, and later applies leave it: the deploy scripts roll the apps forward. |
+| `image_tag`, `mcp_enabled` | The images are the repository's, `<registry>/osdu-delivery-<app>:<image_tag>`, unless an app's image variable names one; `deploy.ps1 -Infrastructure` names the digest it built (`<registry>/osdu-delivery-<app>@sha256:...`) for each app the plan creates. `mcp_enabled` deploys the MCP server. An image is set when its app is created, and later applies leave it: the deploy scripts roll the apps forward. |
 
 The `osdu_partitions` output lists each partition with whether it is the default and the vault secret its client secret is
 read from; `sql_connections` lists each connection's vault secret, and `admin_password_secret` the one holding the initial
@@ -336,7 +336,7 @@ where its Terraform state lives. The scripts at the repository root work on one:
 
 | Command | What it does |
 | --- | --- |
-| `.\deploy-<env>.ps1` | Builds, in the environment's registry, the images whose sources changed since the commit each app serves (an image the registry already holds at the commit is reused), rolls the apps forward, checks each new revision serves, and rolls back one that does not. Naming apps deploys them anyway; `-WhatIf` shows the plan. |
+| `.\deploy-<env>.ps1` | Builds, in the environment's registry, the images whose sources changed since the commit each app serves (an image the registry already holds at the commit is reused), rolls the apps forward by digest (`<registry>/osdu-delivery-<app>@sha256:...`, the image its build produced, whatever the tag names later), checks each new revision serves, and rolls back one that does not. Naming apps deploys them anyway; `-WhatIf` shows the plan. |
 | `.\deploy-<env>.ps1 -Infrastructure` | Plans the environment's Terraform with its files and the commit's `image_tag` (building the images of apps the plan creates), applies it once the environment's name is typed back, then waits for the control plane's start-up pass and shows each step, each repository's sync and whether the chat assistant is on. `-WhatIf` stops after the plan. |
 
 No secret reaches Terraform. The partitions (`TF_VAR_osdu_partitions`, with no secret in them) come from the process

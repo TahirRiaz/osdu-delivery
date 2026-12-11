@@ -197,10 +197,12 @@ added, kept here so the estate deploys from this directory alone.
 ```bash
 az group create -n osdu-delivery -l <region>
 az acr create -g osdu-delivery -n <registry> --sku Basic
-az acr build -r <registry> -t osdu-delivery-control-plane:latest -f osdu/deploy/docker/control-plane.Dockerfile .
-az acr build -r <registry> -t osdu-delivery-worker:latest        -f osdu/deploy/docker/worker.Dockerfile .
-az acr build -r <registry> -t osdu-delivery-gui:latest           -f osdu/deploy/docker/gui.Dockerfile .
-az acr build -r <registry> -t osdu-delivery-mcp:latest           -f osdu/deploy/docker/mcp.Dockerfile .
+tag=$(git rev-parse --short HEAD)
+for app in control-plane worker gui mcp; do
+  az acr build -r <registry> -t osdu-delivery-$app:$tag -f osdu/deploy/docker/$app.Dockerfile .
+done
+# Each app is deployed by the digest its build produced, which no later move of the tag changes.
+digest() { az acr repository show -n <registry> --image "osdu-delivery-$1:$tag" --query digest -o tsv; }
 
 cat > partitions.json <<'EOF'
 [
@@ -221,10 +223,10 @@ EOF
 
 az deployment group create -g osdu-delivery -f osdu/deploy/bicep/main.bicep \
   -p acrName=<registry> \
-     controlPlaneImage=<registry>.azurecr.io/osdu-delivery-control-plane:latest \
-     workerImage=<registry>.azurecr.io/osdu-delivery-worker:latest \
-     guiImage=<registry>.azurecr.io/osdu-delivery-gui:latest \
-     mcpImage=<registry>.azurecr.io/osdu-delivery-mcp:latest \
+     controlPlaneImage=<registry>.azurecr.io/osdu-delivery-control-plane@$(digest control-plane) \
+     workerImage=<registry>.azurecr.io/osdu-delivery-worker@$(digest worker) \
+     guiImage=<registry>.azurecr.io/osdu-delivery-gui@$(digest gui) \
+     mcpImage=<registry>.azurecr.io/osdu-delivery-mcp@$(digest mcp) \
      aiFoundryName=<globally unique name> aiFoundryModelName=<model, e.g. gpt-5.1> \
      osduPartitions=@partitions.json \
      sqlAdmins='[{"name": "<group display name>", "objectId": "<group object id>", "type": "group"}]' \
@@ -243,9 +245,11 @@ az keyvault secret set --vault-name <vault> --name github-app-private-key --file
 
 Leave `mcpImage` and `aiFoundryName` out for an estate without the chat assistant. Every deployment of `main.bicep`
 sets each app's image from its parameters (ARM has no way to leave the image an app serves), so a redeploy names the
-images to run: the ones `deploy.ps1` rolled forward, or `imageTag` with `acrName`. Sign in at the `guiUrl` output as
-`admin`, with the password the deployment generated (`az keyvault secret show --vault-name <vault> --name
-osdu-delivery-admin-password --query value -o tsv`). Point CLI remotes at `controlPlaneBaseUrl`.
+images to run: the digests `deploy.ps1` rolled forward (`az containerapp show -g <group> -n <app> --query
+"properties.template.containers[0].image" -o tsv` reads the one an app serves), or `imageTag` with `acrName`, which
+names the images by tag. Sign in at the `guiUrl` output as `admin`, with the password the deployment generated
+(`az keyvault secret show --vault-name <vault> --name osdu-delivery-admin-password --query value -o tsv`). Point CLI
+remotes at `controlPlaneBaseUrl`.
 
 `osduPartitions` takes at least one partition; with several, exactly one has `"default": true`. Further values a flow
 spells go under a partition's `"properties"` (for example `OSDU_LOGTYPE_ACL_OWNER`). A partition's client secret is
@@ -346,7 +350,9 @@ into an existing resource group. Every `main.bicep` parameter has a variable of 
 
 **The images are this repository's, at `image_tag`.** An app whose image variable is empty takes
 `<registry>/osdu-delivery-<app>:<image_tag>` from the estate's registry, and `mcp_enabled` turns the MCP server on the
-same way. An image is set when its app is created: the apps ignore later image changes, because `deploy.ps1` rolls
+same way. `deploy.ps1 -Infrastructure` names, for each app the plan creates, the digest the build of its image produced
+(`control_plane_image = <registry>/osdu-delivery-control-plane@sha256:...`), unless the environment's file names that
+image itself. An image is set when its app is created: the apps ignore later image changes, because `deploy.ps1` rolls
 them forward (and back) from there, so a later apply never takes an app back to the image it was created with.
 
 **The partitions are `osdu_partitions`**, a map by data-partition-id (`url`, `token_url`, `scope`, `client_id`, the
@@ -431,6 +437,10 @@ prod files are placeholders: each environment keeps its values this way.
   is reused, so promoting a commit to an environment that shares the registry builds nothing.
 - **Only what changed.** An app is deployed when its build inputs changed since the commit it serves; naming apps
   deploys them anyway.
+- **Deployed by digest.** Each app is rolled forward to `<registry>/osdu-delivery-<app>@sha256:<digest>`: the digest
+  its ACR run recorded for an image it built, or the one the tag names for an image it reused. What runs is what was
+  built, whatever the tag names later. The commit an app serves, which decides what changed, is the registry's tag for
+  that digest; an app still on a tag from before is read by its tag.
 - **Checked and rolled back.** Each app's new revision must serve the new image, healthy, or the app goes back to the
   image it ran, and the script fails.
 - **Committed only.** A deploy, or a plan, from a tree with uncommitted changes in what it builds is refused
