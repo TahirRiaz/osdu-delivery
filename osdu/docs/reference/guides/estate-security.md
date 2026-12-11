@@ -1,8 +1,8 @@
 ---
 id: delivery-guide-estate-security
-title: "Securing an Azure estate: audit logs, secrets, storage and private networking"
+title: "Securing an Azure estate: audit logs, secrets, storage, private networking and the GUI's headers"
 type: guide
-summary: "An Azure estate's controls: audit logs and the SQL audit guarding the ledger, purge protection, per-secret access, soft delete, private endpoints."
+summary: "An Azure estate's controls: audit logs and the SQL audit on the ledger, the vault, per-secret access, private endpoints, the GUI's security headers."
 keywords:
   - security
   - audit
@@ -15,6 +15,8 @@ keywords:
   - landing storage
   - private networking
   - private endpoints
+  - content security policy
+  - security headers
 related:
   - delivery-guide-deployment
   - delivery-c4-deployment-azure
@@ -25,9 +27,11 @@ sourceRefs:
   - osdu/deploy/terraform/main.tf
   - osdu/deploy/terraform/variables.tf
   - osdu/deploy/bicep/main.bicep
+  - osdu/deploy/docker/nginx.conf
+  - osdu/deploy/docker/40-runtime-config.sh
 ---
 
-# Securing an Azure estate: audit logs, secrets, storage and private networking
+# Securing an Azure estate: audit logs, secrets, storage, private networking and the GUI's headers
 
 The Terraform configuration (`osdu/deploy/terraform`) and the Bicep templates (`osdu/deploy/bicep`) build the same
 estate with the same controls. This page says what each control records or keeps, which variable sets it, and what an
@@ -183,6 +187,40 @@ asks GitHub's token for the control plane's address, and every command line's re
 change an environment's network at all: delete the environment and its apps first
 (`az containerapp env delete`), then deploy, and delete the earlier `AllowAllWindowsAzureIps` rule, which public access
 being off leaves inert (`az sql server firewall-rule delete`).
+
+## The GUI's headers
+
+The GUI image's nginx (`osdu/deploy/docker/nginx.conf`) sends these on every response, an error answer included, in
+every layout (Container Apps, Kubernetes, Radix and compose alike):
+
+| Header | Value | Why |
+| --- | --- | --- |
+| `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | The browser reaches the GUI over HTTPS alone once it has; the ingress in front of the image terminates TLS |
+| `X-Content-Type-Options` | `nosniff` | A file is run only as what it is served as |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | A link to another site carries the GUI's origin, never a page's address |
+| `X-Frame-Options` | `SAMEORIGIN` | Only the GUI frames itself (MSAL's silent renewal); no other site can |
+| `Content-Security-Policy` | Written at container start, below | What the page may load and run |
+
+The policy is written by `40-runtime-config.sh` when the container starts, from the same settings as `config.json`:
+
+| Directive | Sources | For |
+| --- | --- | --- |
+| `default-src` | `'self'` | Everything not named below |
+| `script-src` | `'self'`, the hash of each inline script, `'wasm-unsafe-eval'` | The bundle, the theme script in `index.html` (hashed from the built file when the image is built), and the language server's WebAssembly |
+| `worker-src` | `'self' blob:` | The editor's and the language server's workers |
+| `style-src` | `'self' 'unsafe-inline'`, the design origins | The editor writes its own style elements; a design's stylesheet |
+| `img-src`, `font-src` | `'self' data:` (and `blob:` for images), the design origins | Icons, charts, fonts, and a design's mark and typeface |
+| `connect-src` | `'self'`, the control plane's origin (`SQLFLOW_API_BASE_URL`), the Entra authority (`SQLFLOW_ENTRA_AUTHORITY`) | The API, and the sign-in's token requests |
+| `frame-src` | `'self'`, the Entra authority | MSAL's hidden frame, which loads the authority and returns to the GUI's origin |
+| `frame-ancestors` | `'self'` | As `X-Frame-Options` |
+| `base-uri`, `form-action` | `'self'` | |
+| `object-src` | `'none'` | |
+
+`SQLFLOW_ENTRA_AUTHORITY` is `https://login.microsoftonline.com` unless set: set it to the control plane's
+`ControlPlane:AzureAd:Authority` where people sign in elsewhere. `SQLFLOW_GUI_DESIGN_ORIGINS` is, unless set, the
+service the bundled design loads its typeface and logo from ([the designs](../concepts/gui-designs.md)).
+A value that is not an http or https address stops the container, naming the variable, rather than reaching nginx. The
+VS Code extension does not use this image: it loads its own build of the pages with its own policy.
 
 ## What an earlier estate gains
 
