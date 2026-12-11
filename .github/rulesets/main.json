@@ -77,6 +77,10 @@
           {
             "context": "CodeQL (rust)",
             "integration_id": 15368
+          },
+          {
+            "context": "Dependency review",
+            "integration_id": 15368
           }
         ]
       }

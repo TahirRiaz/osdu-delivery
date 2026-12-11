@@ -1,0 +1,38 @@
+name: Dependency review
+
+# What a pull request changes in the repository's dependencies, as GitHub's dependency graph reads them from the
+# manifests and lock files it knows (npm, NuGet, Cargo) and from the workflows' actions, checked against GitHub's
+# advisory database. A pull request that adds or moves to a version with a high or critical advisory fails, whatever
+# the dependency's scope: a build tool runs in CI as surely as a library ships. The job's summary lists every change and
+# advisory it found. The base images are not in that graph: CI's Container images job scans them inside each image.
+#
+# That covers a pull request from Dependabot and a subtree pull of SQLFlow as much as any other: a vendored dependency
+# with such an advisory is fixed in SQLFlow first and arrives with the next pull (CONTRIBUTING.md, Dependencies).
+#
+# Its job is the check Dependency review, which the main ruleset requires (.github/rulesets/main.json): renaming the job
+# renames its check, so a rename changes both files together. A fork that turns CI off with the repository variable
+# CI_ENABLED set to false turns this off too (CONTRIBUTING.md, Forks).
+
+on:
+  pull_request:
+    branches: [ main ]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: Dependency review
+    if: vars.CI_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # Required to compare the dependency graphs of the pull request's base and head
+    steps:
+      - name: Review the dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          fail-on-scopes: runtime, development, unknown

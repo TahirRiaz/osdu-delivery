@@ -148,10 +148,10 @@ itself: the workflows' actions, the OSDU GUI's npm packages, the packages `osdu/
 MCP host's Cargo lock file, and the base images of `osdu/deploy/docker/*.Dockerfile` and the compose stack's SQL Server.
 Every action the workflows use is pinned by its commit and every base image by its digest, with the release or tag
 beside it for the reader, so a tag moved upstream changes nothing here until a Dependabot pull request moves the pin; a
-major version of a base image (.NET, Node, SQL Server) is moved by hand. It never moves anything in `sqlflow/`, whose pins come with a subtree pull, and its pull
-requests go through CI and review like any other. Dependabot's security updates are a repository setting this
-configuration does not cover; turned on, they would also propose fixes inside `sqlflow/`, and those are taken upstream
-into SQLFlow and arrive with a subtree pull instead.
+major version of a base image (.NET, Node, SQL Server) is moved by hand. It never moves anything in `sqlflow/`, whose
+pins come with a subtree pull, and its pull requests go through CI and review like any other. Dependabot's security
+updates are a repository setting this configuration does not cover; turned on, they would also propose fixes inside
+`sqlflow/`, and those are taken upstream into SQLFlow and arrive with a subtree pull instead.
 
 CI's **Container images** job scans each image it builds with Trivy, on a pull request that changes what the images are
 built from and on every push to `main`: a vulnerability rated high or critical that has a fixed version fails the job,
@@ -207,11 +207,14 @@ GitHub marks the pull request merged. If `main` moved in the meantime, start the
    vendored-SQLFlow guard, no em dash added outside `sqlflow/`, no AI attribution in the commits), **Power BI
    extractor**, **Build and test** (the unit tier: the warning-free build, the tests that need no SQL Server or host,
    both GUIs, and the MCP server's crates when the pull request changes them), **Container images** (the four images
-   built, started where they can start, given a CycloneDX SBOM each and scanned by Trivy, below; built only when what
-   the images are built from changes, and skipped, it counts as passed) and **Terraform checks**; and CodeQL's three analyses, **CodeQL (csharp)**, **CodeQL
+   built, started where they can start, given a CycloneDX SBOM each and scanned by Trivy, as
+   [Dependencies](#dependencies) says; built only when what the images are built from changes, and skipped, it counts
+   as passed) and **Terraform checks**; CodeQL's three analyses, **CodeQL (csharp)**, **CodeQL
    (javascript-typescript)** and **CodeQL (rust)** (`.github/workflows/codeql.yml`: the solution built with `-m:1` and
    analysed, the TypeScript and Rust analysed without a build; its alerts are on the Security tab, and the pull
-   request's code scanning check names those it brings). **Full test suite** is not required on a pull request: add the
+   request's code scanning check names those it brings); and **Dependency review**
+   (`.github/workflows/dependency-review.yml`: a pull request that adds or moves a dependency, of any scope, to a
+   version with a high or critical advisory fails). **Full test suite** is not required on a pull request: add the
    `full-tests` label to run it there. A job's name is its check's name, so renaming a job in a workflow changes
    `.github/rulesets/main.json` in the same pull request.
 5. One approving review from someone other than the author, with every conversation resolved. A push after the
@@ -237,8 +240,9 @@ sample under `osdu/deploy/radix` that a deployer copies into `.github/workflows`
 ## Forks
 
 A fork that builds, tests and deploys with workflows of its own leaves this repository's workflows as they are and
-turns them off with repository variables: `CI_ENABLED` set to `false` skips every job of CI and of CodeQL, and the
-Deploy workflow runs only where `DEPLOY_METHOD` is `terraform`, so a fork that leaves it unset deploys nothing.
+turns them off with repository variables: `CI_ENABLED` set to `false` skips every job of CI, CodeQL and Dependency
+review, and the Deploy workflow runs only where `DEPLOY_METHOD` is `terraform`, so a fork that leaves it unset deploys
+nothing.
 
 ```bash
 gh variable set CI_ENABLED --body false --repo <owner>/<fork>
