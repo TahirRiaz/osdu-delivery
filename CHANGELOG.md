@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Every sign-in and access change is kept in an access audit.** Sign-ins (by password, Entra ID, the bootstrap
+  secret or a device, succeeded, refused or locked out), personal access tokens, device approvals, every user and role
+  change, the configured node credential and external trigger exchanges are recorded with who, to what, how and from
+  where; an admin reads them on Admin > Access audit or at `GET /api/v1/access-audit`, and they are removed after
+  `ControlPlane:AccessAudit:RetentionDays` (400) ([Access audit](sqlflow/docs/reference/concepts/access-audit.md)).
+- **An Azure estate keeps audit logs, and can run on private networks.** The vault, the landing storage, the SQL server
+  (auditing every sign-in and every `UPDATE` and `DELETE` on the ledger) and AI Foundry send their audit logs to Log
+  Analytics for `log_analytics_retention_in_days`, deleted secrets and files are kept, and `private_networking` (off by
+  default) reaches them over private endpoints with their public access off
+  ([Securing an Azure estate](osdu/docs/reference/guides/estate-security.md)).
+- **CI checks what ships.** CodeQL analyses the C#, TypeScript and Rust, Dependency review fails a pull request that brings
+  a high or critical advisory, Container images scans each image with Trivy and keeps a CycloneDX SBOM of it, the base
+  images are pinned by digest and kept current by Dependabot, and every workflow action is pinned by commit
+  ([CONTRIBUTING](CONTRIBUTING.md#dependencies)).
 - **A removal flow's run can change its guard for itself.** A removal that finds more than its guard allows (20% of the
   keys it compares by default) waits for an approval of the count; to let a large removal through without editing the
   flow, a `remove` or `plan` run takes `guardPercent` (0 to 100) and `guardRecords` in its payload, the Trigger run
@@ -934,6 +948,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **Each role does what its scopes allow, and no more.** Read, operate and author routes now check their scope, as admin
+  routes did: a viewer reads, an operator also runs, syncs and authors, an admin also administers, and registering,
+  editing or removing a repository source is an admin's. A viewer no longer runs report queries, compute tasks or
+  explorer reads. Before deploying, give everyone who runs flows the operator role
+  ([what a viewer, an operator and an admin may do](osdu/docs/reference/concepts/authentication-and-identity.md#what-a-viewer-an-operator-and-an-admin-may-do)).
+- **An Entra user's role is the app role Entra assigns them,** `SqlFlow.Admin`, `SqlFlow.Operator` or `SqlFlow.Viewer`,
+  applied at every sign-in; anyone with none of them, `SqlFlow.User` included, is a viewer, and the Users page no longer
+  edits it. Before deploying, assign the roles to groups (`azure_ad_role_group_object_ids`)
+  ([assigning the Entra app roles](osdu/docs/reference/concepts/authentication-and-identity.md#assigning-the-entra-app-roles)).
+- **While Entra signs people in, password sign-in is the break-glass admin's alone,** and no other account is given a
+  password; `ControlPlane:Auth:LocalSignIn: all` reopens it
+  ([break-glass only](sqlflow/docs/reference/concepts/authentication-and-identity.md#password-sign-in-is-break-glass-only-with-entra)).
+- **An AI assistant or MCP client starts nothing destructive.** A delivery's reverse, undo, remove and delete-ledger, an
+  inventory's remove and restore, a removal flow's run, and the routes that remove, reverse, delete or purge answer it
+  with 403 `Not available to an AI client`; a person runs them in the GUI or with the CLI. A schedule is not fenced:
+  `run_schedule` fires one that removes records as the GUI's Run now does
+  ([what an AI client cannot start](osdu/docs/reference/guides/mcp.md#what-an-ai-client-cannot-start)).
+- **A git credential goes only to an https remote on an allowed host:** the GitHub App's host, or one
+  `SQLFLOW_GIT_CREDENTIAL_HOSTS` lists, which the templates set from `repositories`
+  ([git credentials](sqlflow/docs/reference/concepts/control-plane.md#git-credentials-a-reference-never-a-secret)).
+- **A flow's HTTP requests reach only what the host's network policy allows,** judged on every address a name resolves
+  to, with each redirect checked. A private target needs its range in `SQLFLOW_ACQUIRE_PRIVATE_NETWORKS` (the templates
+  set it from `privateNetworks`), loopback needs `SQLFLOW_ACQUIRE_ALLOW_LOOPBACK`, and `verifyTls: false` needs
+  `SQLFLOW_ACQUIRE_ALLOW_INSECURE_TLS`
+  ([acquisition network settings](sqlflow/docs/reference/concepts/environment-variables.md#acquisition-network-settings)).
+- **Each app reads only the vault secrets it needs, and the vault has purge protection.** List the secrets flows name
+  directly in `flow_vault_secrets` (`["*"]` keeps the whole vault); set `key_vault_purge_protection_enabled = false`
+  first in an environment that is torn down and made again, since purge protection cannot be turned off; a Bicep estate
+  removes its old vault-wide grant by hand; Terraform now needs the azapi provider
+  ([who reads which secret](osdu/docs/reference/guides/estate-security.md#who-reads-which-secret)).
+- **The deployment rolls each app to the digest its build produced,** so a moved tag cannot change what runs; the GUI
+  image serves from nginx 1.31; `main` requires the CodeQL and Dependency review checks once the repository settings are
+  applied ([the images](osdu/docs/reference/guides/deployment.md#the-images)).
+- **The OpenAPI description is served to signed-in callers alone**
+  ([control plane](sqlflow/docs/reference/concepts/control-plane.md#authentication-and-scopes)).
 - **A removal flow's Trigger run dialog asks nothing about its removals.** It listed the partition and every removal
   with its delivery flow under a checkbox, which read as a choice of which delivery flow to remove from, though the
   flow's document names it and nothing ticked ran them all. A run from the dialog carries out every removal the document
@@ -1999,6 +2048,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Deployment](sqlflow/docs/reference/guides/deployment.md)).
 
 ### Security
+- **A token carrying only the node scope reaches the node protocol and nothing else,** so the configured node token
+  can no longer act as the initial admin on other routes
+  ([authentication and identity](sqlflow/docs/reference/concepts/authentication-and-identity.md#tokens-scopes-and-roles)).
+- **Stored errors and log lines carry no bearer or Authorization credential, URL password, signed-URL signature or JSON
+  secret field,** and an unexpected failure is logged as redacted text with its stack, never as the exception object
+  ([secret hygiene](sqlflow/docs/reference/concepts/connections-and-secrets.md#secret-hygiene-warnings-and-redaction)).
+- **Every answer carries browser hardening headers.** The control plane sends nosniff, no-referrer, frame-deny, a
+  Content-Security-Policy and, over https, HSTS; the GUI image sends HSTS, nosniff, a strict referrer policy, same-origin
+  framing and a Content-Security-Policy written at container start (`SQLFLOW_ENTRA_AUTHORITY`,
+  `SQLFLOW_GUI_DESIGN_ORIGINS`), which blocks external images in assistant answers
+  ([securing an Azure estate](osdu/docs/reference/guides/estate-security.md)).
+- **An unzip stops a zip bomb.** An archive past 100,000 entries, 16 GiB extracted or 250 times its compressed size
+  fails its run instead of exhausting the node ([Copy flow](sqlflow/docs/reference/flow/cpy.md#operations)).
+- **The cache changes list leaves out the values before and after for an AI client,** at the control plane
+  ([caches](osdu/docs/reference/concepts/api.md#caches)).
 - Setting a limit and cleaning up on the Maintenance page need the admin scope; until now any signed-in user could change
   the SQL statements' retention and delete every statement and run event
   ([Maintenance](sqlflow/docs/reference/concepts/maintenance.md)).
