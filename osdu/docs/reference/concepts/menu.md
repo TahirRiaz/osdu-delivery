@@ -87,6 +87,7 @@ SQLFlow's.
 | | | Schema changes | `/schema-changes` |
 | | | Search | `/search` |
 | Admin | | Users | `/users` |
+| | | Access audit | `/access-audit` |
 | | | External triggers | `/external-triggers` |
 | | | AI context | `/semantic-layer` |
 | | | Access restrictions | `/delivery/access-restrictions` |

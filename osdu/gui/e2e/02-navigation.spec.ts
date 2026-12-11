@@ -61,8 +61,8 @@ const MENU: MenuGroup[] = [
     id: "admin",
     label: "Admin",
     entries: [
-      "nav-users", "nav-external-triggers", "nav-semantic-layer", "nav-delivery-access-restrictions", "nav-delivery-partitions",
-      "nav-delivery-compute-usage",
+      "nav-users", "nav-access-audit", "nav-external-triggers", "nav-semantic-layer", "nav-delivery-access-restrictions",
+      "nav-delivery-partitions", "nav-delivery-compute-usage",
     ],
     sections: [],
   },
