@@ -7,6 +7,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ### Access and safety
 
+- **An account deactivated or demoted stops or narrows at once.** Its signed-in pages, the MCP server and the CLI act
+  with the account as it stands at every request, not until the session next renews
+  ([sessions roll](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/authentication-and-identity.md#sessions-roll-they-do-not-expire-under-the-user)).
+- **A token you make lives at most a year,** unless the control plane allows longer: the Access tokens page starts at
+  90 days and offers no more than allowed, and `sqlflow login --no-expiry` gets the longest allowed
+  ([personal access tokens](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/authentication-and-identity.md)).
+- **The command line inside runs on .NET 10,** which Microsoft supports with security fixes to November 2028; .NET 9 no
+  longer gets them.
 - **Open Access Audit** opens the Access audit page for an admin: every sign-in, token, device approval and user
   change, newest first, searchable and filterable
   ([Access audit](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/access-audit.md)).
