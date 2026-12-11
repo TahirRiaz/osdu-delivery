@@ -32,6 +32,9 @@ concurrency:
 # requires (.github/rulesets/main.json): renaming a job renames its check, so a rename changes both files together. A
 # required job its condition skips counts as passed.
 #
+# Every action is taken at a commit, its release beside it as a comment, never by a tag that can be moved; Dependabot's
+# github-actions pull request moves the commits (.github/dependabot.yml).
+#
 # A repository that runs CI of its own (a fork with workflows of its own) turns this workflow off with the repository
 # variable CI_ENABLED set to false, as DEPLOY_METHOD turns off the Deploy workflow: every job then skips. Turning it off
 # that way, rather than by editing this file, keeps the file as it is here, so syncing the fork never conflicts on it.
@@ -44,7 +47,7 @@ jobs:
     if: vars.CI_ENABLED != 'false'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The guard walks back to the squashed subtree commit and the checks compare the change with what it is
           # based on, so both need the full history, not the default shallow clone.
@@ -58,7 +61,7 @@ jobs:
       # The wiki is linted whole on every change with SQLFlow's linter, through the options a product's wiki takes, after
       # the tests of SQLFlow's docs scripts the documentation is built with (CLAUDE.md, The OSDU Wiki). Both read
       # frontmatter with PyYAML.
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -131,7 +134,7 @@ jobs:
     if: vars.CI_ENABLED != 'false'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install build dependencies
         run: |
@@ -160,7 +163,7 @@ jobs:
     steps:
       # Two commits deep: a pull request's merge commit and its first parent, the base it merges into, which the MCP
       # server's checks compare to see whether the pull request changes the crates.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -169,13 +172,13 @@ jobs:
         run: bash tools/github/free-runner-disk.sh
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '9.0.x'
 
       - name: Setup Node
         id: setup-node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -343,20 +346,20 @@ jobs:
       || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-tests')))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # A clean build and the SQL Server image fill the runner's disk unless the runner's unused toolchains go first.
       - name: Free disk space
         run: bash tools/github/free-runner-disk.sh
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '9.0.x'
 
       - name: Setup Node
         id: setup-node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: npm
@@ -479,7 +482,7 @@ jobs:
 
       - name: Keep the end-to-end report
         if: ${{ !cancelled() && steps.e2e.outcome == 'failure' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osdu-gui-e2e-report
           path: |
@@ -498,7 +501,7 @@ jobs:
     outputs:
       images: ${{ steps.paths.outputs.images }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -539,7 +542,7 @@ jobs:
     if: vars.CI_ENABLED != 'false' && needs.changes.outputs.images == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # A clean build and the images fill the runner's disk unless the runner's unused toolchains go first.
       - name: Free disk space
@@ -691,10 +694,10 @@ jobs:
       run:
         working-directory: osdu/deploy/terraform
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v4
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.8.5
           terraform_wrapper: false
@@ -730,7 +733,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Sign in to the registry
         env:
@@ -792,7 +795,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Create the release
         env:
