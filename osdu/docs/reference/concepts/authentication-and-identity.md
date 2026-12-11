@@ -226,3 +226,4 @@ admin, and signs in with those users' accounts and roles.
 - [The delivery API](api.md)
 - [The ledger](ledger.md)
 - [sqlflow auth in OSDU Delivery](../cli/auth.md)
+- [The threat model](../../../../SECURITY.md#threat-model): what OSDU Delivery trusts, what it does not, and what counts as a vulnerability.
