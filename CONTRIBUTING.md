@@ -153,6 +153,15 @@ requests go through CI and review like any other. Dependabot's security updates 
 configuration does not cover; turned on, they would also propose fixes inside `sqlflow/`, and those are taken upstream
 into SQLFlow and arrive with a subtree pull instead.
 
+CI's **Container images** job scans each image it builds with Trivy, on a pull request that changes what the images are
+built from and on every push to `main`: a vulnerability rated high or critical that has a fixed version fails the job,
+listed with the package and the version that fixes it, and each image's CycloneDX SBOM is kept as the run's
+`container-image-sboms` artifact. A finding is fixed where it comes from: a base image's digest (Dependabot's docker
+pull request, or a newer tag moved by hand) or a package the hosts pin. One that has a fix the images cannot take yet,
+and that someone accepts for a while, goes in a `.trivyignore` at the repository root, which Trivy reads: its id, an
+`exp:<date>` after which it fails the job again, and a comment saying why. A push to `main` whose images fail the scan
+fails CI, so the Deploy workflow does not take it to dev and the images are not published.
+
 A move Dependabot does not make is a deliberate step someone takes and stands behind:
 
 1. Change the single `PackageVersion` line for the package you mean to move, and nothing else. A bump inside
@@ -197,8 +206,9 @@ GitHub marks the pull request merged. If `main` moved in the meantime, start the
 4. CI must pass on a branch up to date with `main`. The required checks are CI's jobs: **Conventions** (the
    vendored-SQLFlow guard, no em dash added outside `sqlflow/`, no AI attribution in the commits), **Power BI
    extractor**, **Build and test** (the unit tier: the warning-free build, the tests that need no SQL Server or host,
-   both GUIs, and the MCP server's crates when the pull request changes them), **Container images** (built only when what the images are built from changes; skipped, it counts as
-   passed) and **Terraform checks**; and CodeQL's three analyses, **CodeQL (csharp)**, **CodeQL
+   both GUIs, and the MCP server's crates when the pull request changes them), **Container images** (the four images
+   built, started where they can start, given a CycloneDX SBOM each and scanned by Trivy, below; built only when what
+   the images are built from changes, and skipped, it counts as passed) and **Terraform checks**; and CodeQL's three analyses, **CodeQL (csharp)**, **CodeQL
    (javascript-typescript)** and **CodeQL (rust)** (`.github/workflows/codeql.yml`: the solution built with `-m:1` and
    analysed, the TypeScript and Rust analysed without a build; its alerts are on the Security tab, and the pull
    request's code scanning check names those it brings). **Full test suite** is not required on a pull request: add the

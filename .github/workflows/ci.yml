@@ -535,7 +535,9 @@ jobs:
   # ready (its catalog created, SQLFlow's and the OSDU module's migrations applied) and sign in the
   # admin it provisions; the GUI image has to serve its pages and the runtime configuration it is
   # given; the MCP image has to answer its probe and turn away a request without a token. The
-  # worker image needs a control plane token to start, so it is only built.
+  # worker image needs a control plane token to start, so it is only built. Then Trivy writes each
+  # image's SBOM, kept as the run's container-image-sboms artifact, and scans each image: a high or
+  # critical vulnerability that has a fix fails the job.
   images:
     name: Container images
     needs: [ changes ]
@@ -680,6 +682,72 @@ jobs:
              || ! grep --ignore-case '^www-authenticate:' "$RUNNER_TEMP/mcp-headers" | grep --quiet 'realm="osdu-delivery-mcp"'; then
             docker logs mcp
             echo "The MCP image did not answer its probe and refuse a request that carries no token." >&2
+            exit 1
+          fi
+
+      # Trivy, pinned by the commit of setup-trivy's release and by its own version. Both are releases GitHub keeps
+      # immutable, made after the March 2026 compromise of Trivy's tags (GHSA-69fq-xp46-6x23).
+      - name: Install Trivy
+        id: trivy
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+
+      # One CycloneDX SBOM per image: the base image's OS packages and every library the image ships (the hosts' NuGet
+      # packages, the MCP server's crates where its binary records them), each with its version and licence. It is the
+      # SBOM of the image built from this commit's Dockerfile and sources, which a deployment builds again from the same
+      # commit and the same pinned base images.
+      - name: Write each image's SBOM
+        id: sbom
+        if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sbom"
+          for image in control-plane worker gui mcp; do
+            reference="osdu-delivery-${image}:ci"
+            if ! docker image inspect "$reference" > /dev/null 2>&1; then
+              echo "$reference was not built (the steps above say why), so it has no SBOM."
+              continue
+            fi
+            trivy image --quiet --timeout 10m --format cyclonedx \
+              --output "$RUNNER_TEMP/sbom/osdu-delivery-${image}.cdx.json" "$reference"
+            echo "osdu-delivery-${image}.cdx.json: $(jq '.components | length' "$RUNNER_TEMP/sbom/osdu-delivery-${image}.cdx.json") components"
+          done
+
+      - name: Keep the SBOMs
+        if: ${{ !cancelled() && steps.sbom.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-image-sboms
+          path: ${{ runner.temp }}/sbom
+          if-no-files-found: error
+          retention-days: 90
+
+      # Each image is scanned whatever the others' results, so one image's findings never hide another's. A finding is
+      # a vulnerability rated high or critical in a package the image holds, for which a fixed version exists; each is
+      # listed with that version. It is fixed where the package comes from: a base image's digest (Dependabot's docker
+      # pull request, or a newer tag by hand) or a package the hosts pin. One with no fix yet is not a finding here.
+      - name: Scan the images for fixable high and critical vulnerabilities
+        if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
+        run: |
+          set -uo pipefail
+          failed=()
+          for image in control-plane worker gui mcp; do
+            reference="osdu-delivery-${image}:ci"
+            if ! docker image inspect "$reference" > /dev/null 2>&1; then
+              echo "$reference was not built (the steps above say why), so it is not scanned."
+              continue
+            fi
+            echo "=== $reference"
+            if ! trivy image --quiet --timeout 10m --scanners vuln --pkg-types os,library \
+                 --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table "$reference"; then
+              echo "::error::$reference holds a high or critical vulnerability that has a fix, listed above with the version that fixes it."
+              failed+=("$image")
+            fi
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "Images with fixable high or critical vulnerabilities: ${failed[*]}." >&2
             exit 1
           fi
 
