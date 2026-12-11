@@ -18,6 +18,8 @@ referenceRefs:
   - delivery-concept-control-plane
   - delivery-concept-environment-variables
   - delivery-guide-deployment
+related:
+  - delivery-wiki-0065-azure-estate-hardening-defaults
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Hosting/OsduModuleDatabase.cs
   - osdu/src/SqlFlow.Delivery.ControlPlane/DeliveryControlPlaneModule.cs
@@ -29,7 +31,7 @@ sourceRefs:
   - osdu/deploy/bicep/main.bicep
   - osdu/deploy/k8s/worker-pool.yaml
   - sqlflow/src/SqlFlow.Catalog/Modules/ModuleDatabaseConnections.cs
-updated: 2026-10-23
+updated: 2026-12-11
 ---
 # 0026: The osdu schema lives in the catalog's database, reached through its one connection
 
