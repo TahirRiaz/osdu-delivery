@@ -232,12 +232,14 @@ All routes send their HTTP requests through one executor, so these rules hold on
   refused URL, a response over `reliability.maxResponseBytes`) names the request URL without its user info, query
   string or fragment, so a signed URL's credential or a URL's password stays out of it, and carries what the service
   said (its error body read for the message) rather than raw JSON. The transport's own message is redacted too. Every
-  error is redacted again before the ledger stores it. The redactor removes bearer tokens and the value of every other
-  Authorization scheme, a URL's password, and every query parameter, `name=value` pair or JSON field named as a secret
-  or a signer: passwords, secrets, tokens, assertions, signatures and API or account keys, an Azure shared access
-  signature (`sig`, `sv`, `se`, `sp`, `sr`), S3's `X-Amz-Signature`, `X-Amz-Credential`, `X-Amz-Security-Token`,
-  `AWSAccessKeyId` and `Signature`, and Google Cloud Storage's `X-Goog-Signature`, `X-Goog-Credential` and
-  `GoogleAccessId`.
+  error is redacted again before the ledger stores it. The redactor is SQLFlow's (`SecretHygiene.RedactCredentials`,
+  reading the error as a message, with `***` for each value): it removes a bearer value that looks like a token, the
+  credential of every Authorization scheme, a URL's password, and every query parameter, `name=value` pair or JSON field
+  named as a secret or a signer: passwords, secrets, tokens, assertions, signatures and API or account keys, an Azure
+  shared access signature (`sig`, `sv`, `se`, `sp`, `sr`), S3's `X-Amz-Signature`, `X-Amz-Credential`,
+  `X-Amz-Security-Token`, `AWSAccessKeyId` and `Signature`, and Google Cloud Storage's `X-Goog-Signature`,
+  `X-Goog-Credential` and `GoogleAccessId`. A failure no protocol expects is logged with its types and stack, redacted
+  the same way, never as the exception object, whose text a logger would write unredacted.
 
 ## Retries while a payload streams
 

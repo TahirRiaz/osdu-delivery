@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using SqlFlow.Catalog;
 using SqlFlow.Core;
 using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Engine.Protocols;
@@ -263,7 +264,9 @@ public sealed partial class InventoryRunner
         catch (Exception ex) when (Expected(ex, ct))
         {
             var error = HeaderRedaction.RedactMessage(ex.Message);
-            _log.LogError(ex is DeliveryException or HttpRequestException ? null : ex, "inventory '{Inventory}' failed: {Error}", inventory.Name, error);
+            // An expected failure is its message; any other is logged with its types and stack, redacted, never as the exception
+            // object, whose text a logger writes unredacted.
+            _log.LogError("inventory '{Inventory}' failed: {Error}", inventory.Name, ex is DeliveryException or HttpRequestException ? error : RedactedFailure.Describe(ex));
             await inventories.CompleteRunAsync(
                 flowId, runRow,
                 new InventoryRunState

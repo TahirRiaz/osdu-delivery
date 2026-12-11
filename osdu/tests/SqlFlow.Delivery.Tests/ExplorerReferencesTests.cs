@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlFlow.Core.Compute;
 using SqlFlow.Core.Secrets;
@@ -301,6 +302,25 @@ public sealed class ExplorerReferencesTests : IDisposable
         var ready = ExplorerReferences.Of("reference-data--TrajectoryType", index.View());
         Assert.Equal((ExplorerReferences.Ready, null), (ready.State, ready.Problem));
         Assert.Single(ready.Types);
+    }
+
+    [Fact]
+    public async Task A_pass_that_fails_is_logged_with_its_types_and_stack_never_as_the_exception_object()
+    {
+        Partition();
+        _platform.SchemaListingRefusals["PUBLISHED SHARED"] = HttpStatusCode.Forbidden;
+        var log = new EntriesLogger();
+        var index = new PartitionSchemaIndex("dev", _clock, log);
+        _owned.Add(index);
+
+        await index.Ensure(Open(), refresh: false)!;
+
+        var failed = Assert.Single(log.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Null(failed.Exception);
+        Assert.StartsWith("The schemas of dev could not be read (correlation ", failed.Message, StringComparison.Ordinal);
+        Assert.Contains("403", failed.Message, StringComparison.Ordinal);
+        Assert.Matches(@"\nSqlFlow\.Delivery\.[\w.]*Exception\n", failed.Message);
+        Assert.Contains("   at ", failed.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -632,6 +652,25 @@ public sealed class ExplorerReferencesTests : IDisposable
         arguments[ExploreOperation.ActionArgument] = ExploreOperation.ReferencedByAction;
         arguments[DeliveryOperation.PartitionArgument] = "dev";
         return new ComputeTaskPayload { Operation = ExploreOperation.OperationName, SourceRef = "explorer-refs", Arguments = arguments };
+    }
+
+    /// <summary>Every entry a schema index logs: its level, its message and the exception object handed with it.</summary>
+    private sealed class EntriesLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries)
+            {
+                Entries.Add((logLevel, formatter(state, exception), exception));
+            }
+        }
     }
 
     /// <summary>The fake platform behind a gate that holds every read of a schema by id until it is opened.</summary>

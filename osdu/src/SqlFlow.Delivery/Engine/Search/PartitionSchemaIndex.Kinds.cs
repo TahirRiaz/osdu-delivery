@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Logging;
+using SqlFlow.Catalog;
 using SqlFlow.Delivery.Http;
 
 namespace SqlFlow.Delivery.Engine.Search;
@@ -129,7 +130,7 @@ public sealed partial class PartitionSchemaIndex
                 _kindsListing = null;
             }
 
-            LogKindsFailed(_log, ex, _label, why, correlation.Id);
+            LogKindsFailed(_log, _label, correlation.Id, RedactedFailure.Describe(ex));
         }
     }
 
@@ -183,6 +184,6 @@ public sealed partial class PartitionSchemaIndex
     [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Listed the kinds of {Partition}: {Kinds} kinds of {Listed} schemas listed (correlation {CorrelationId}).")]
     private static partial void LogKinds(ILogger logger, string partition, int kinds, int listed, string correlationId);
 
-    [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The kinds of {Partition} could not be listed: {Reason} (correlation {CorrelationId}).")]
-    private static partial void LogKindsFailed(ILogger logger, Exception exception, string partition, string reason, string correlationId);
+    [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The kinds of {Partition} could not be listed (correlation {CorrelationId}): {Failure}")]
+    private static partial void LogKindsFailed(ILogger logger, string partition, string correlationId, string failure);
 }

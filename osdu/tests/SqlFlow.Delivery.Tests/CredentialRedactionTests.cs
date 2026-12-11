@@ -80,6 +80,16 @@ public class CredentialRedactionTests
         Assert.Contains("Database=delivery", message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Authorization: token ghx_notAGitHubShape and Bearer eyJhbGciOiJIUzI1NiJ9.e30.c2ln", "Authorization: token *** and Bearer ***")]
+    [InlineData("The server expects the Bearer scheme.", "The server expects the Bearer scheme.")]
+    [InlineData("GET https://x/a?sig=${env:SAS}&token=abc", "GET https://x/a?sig=***&token=***")]
+    public void A_message_is_redacted_on_sqlflows_patterns_with_its_own_marker(string message, string redacted)
+    {
+        Assert.Equal(redacted, HeaderRedaction.RedactMessage(message));
+        Assert.Equal(SecretHygiene.RedactCredentials(message, "***", RedactionScope.Message), HeaderRedaction.RedactMessage(message));
+    }
+
     [Fact]
     public void Json_fields_named_as_secrets_are_redacted_and_the_rest_kept()
     {
