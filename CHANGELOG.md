@@ -1542,6 +1542,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A file flow loads a field into a column the table spells in another case.** A field such as `NewValue` bound for a
+  table whose column is `Newvalue` stopped the run at `target.load` with `The given ColumnName 'NewValue' does not match
+  up with any column in data source.`: the schema step matched the two names ignoring case and added no column, while
+  the bulk copy looked for the exact spelling. No row loaded, and a `truncate-load` flow left its target empty until its
+  next good run. The field now loads into the table's column, and a field the table has no column for stops the load
+  before any row is sent, naming the column and the table
+  ([the SqlBulkCopy path](sqlflow/docs/reference/flow/load.md#the-sqlbulkcopy-path)).
 - **Redeliver's check of what bringing records up to date would send stays on screen.** The dialog asked its plan run
   again each time one of the flow's runs moved on, that plan run among them, so each answer showed for a few seconds before
   the next plan run took its place, for as long as the dialog was open. It is asked once each time the dialog opens
