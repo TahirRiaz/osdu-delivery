@@ -156,8 +156,11 @@ updates are a repository setting this configuration does not cover; turned on, t
 CI's **Container images** job scans each image it builds with Trivy, on a pull request that changes what the images are
 built from and on every push to `main`: a vulnerability rated high or critical that has a fixed version fails the job,
 listed with the package and the version that fixes it, and each image's CycloneDX SBOM is kept as the run's
-`container-image-sboms` artifact. A finding is fixed where it comes from: a base image's digest (Dependabot's docker
-pull request, or a newer tag moved by hand) or a package the hosts pin. One that has a fix the images cannot take yet,
+`container-image-sboms` artifact. A finding is fixed where it comes from. An OS package is fixed by its distribution:
+each image's runtime stage installs the updates the distribution has published since the base image was built, so a
+fix it has shipped reaches the next image built, days before the base image is rebuilt with it. A library is fixed by a
+base image's digest (Dependabot's docker pull request, or a newer tag moved by hand) or a package the hosts pin. One
+that has a fix the images cannot take yet,
 and that someone accepts for a while, goes in a `.trivyignore` at the repository root, which Trivy reads: its id, an
 `exp:<date>` after which it fails the job again, and a comment saying why. A push to `main` whose images fail the scan
 fails CI, so the Deploy workflow does not take it to dev and the images are not published.

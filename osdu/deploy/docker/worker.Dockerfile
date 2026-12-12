@@ -37,6 +37,12 @@ RUN dotnet publish osdu/hosts/SqlFlow.Delivery.Worker.Host/SqlFlow.Delivery.Work
     -c Release -o /app /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:521b9fe16b7ddb58d74c6b8c2a9a5cce1c1b75cfa9a76a51086a88362a10f4d8 AS runtime
+# The updates Ubuntu has published for the base image's packages since it was built, its security fixes among them: a
+# fix reaches the image when Ubuntu ships it, not when the base image is next rebuilt, and CI's scan fails an image that
+# still lacks one (CONTRIBUTING.md, Dependencies).
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 # LibGit2Sharp's bundled native git takes OpenSSL for HTTPS remotes from the runtime image, which carries it for .NET itself
 # (libssl3t64 on Ubuntu 24.04).
 WORKDIR /app

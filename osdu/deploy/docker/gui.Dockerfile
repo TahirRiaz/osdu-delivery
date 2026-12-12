@@ -38,6 +38,13 @@ RUN node /src/sqlflow/gui/docker/csp-script-hashes.mjs /src/osdu/gui/dist/index.
 
 # nginx's mainline line: 1.27 has had no image since June 2025, so its Alpine packages no longer took their fixes.
 FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
+# The updates Alpine has published for the base image's packages since it was built, its security fixes among them: a
+# fix reaches the image when Alpine ships it, not when the base image is next rebuilt, and CI's scan fails an image that
+# still lacks one (CONTRIBUTING.md, Dependencies). nginx itself comes from nginx.org's packages, which the upgrade leaves
+# as they are. The base image runs as nginx (uid 101), so the upgrade runs as root and the image goes back to 101.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 COPY --from=build --chown=nginx:nginx /src/osdu/gui/dist /usr/share/nginx/html
 COPY osdu/deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/osdu/deploy/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
