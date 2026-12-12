@@ -59,7 +59,8 @@ const NODE_HEIGHT = 52;
 const PANEL_WIDTH = 380;
 /** What the view keeps between the panel's edge and a box it brings into view. */
 const PANEL_GAP = 24;
-const FIT: FitViewOptions = { padding: 0.15, duration: 250, maxZoom: 1 };
+/** The whole order with 6.5% of the canvas left clear on each side; React Flow reads a bare number as pixels. */
+const FIT: FitViewOptions = { padding: "6.5%", duration: 250, maxZoom: 1 };
 const FIT_BESIDE_PANEL: FitViewOptions = {
   padding: { top: "24px", right: "24px", bottom: "24px", left: `${PANEL_WIDTH + PANEL_GAP}px` },
   duration: 250,
@@ -270,7 +271,9 @@ function Canvas({ nodes, links, selected, detail, onSelect, onOpen, testId }: Or
         onNodeClick={(_, node) => onSelect?.(node.id)}
         onNodeDoubleClick={(_, node) => onOpen?.(node.id)}
         onPaneClick={() => onSelect?.(null)}
-        colorMode={mode}
+        forceColorMode={mode}
+        // A selected box's arrows stay beneath the boxes, as they are drawn, rather than lifted over every node.
+        elevateEdgesOnSelect={false}
         minZoom={0.1}
         nodesConnectable={false}
         data-testid={testId}
