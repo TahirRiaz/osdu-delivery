@@ -6,6 +6,9 @@ name: Dependency review
 # the dependency's scope: a build tool runs in CI as surely as a library ships. The job's summary lists every change and
 # advisory it found. The base images are not in that graph: CI's Container images job scans them inside each image.
 #
+# The graph is a repository setting (Settings, Advanced Security, Dependency graph). Turned off, GitHub answers the
+# action's comparison with 403 Forbidden and the check fails on every pull request, whatever it changes.
+#
 # That covers a pull request from Dependabot and a subtree pull of SQLFlow as much as any other: a vendored dependency
 # with such an advisory is fixed in SQLFlow first and arrives with the next pull (CONTRIBUTING.md, Dependencies).
 #

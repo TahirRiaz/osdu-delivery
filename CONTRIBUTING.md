@@ -217,7 +217,9 @@ GitHub marks the pull request merged. If `main` moved in the meantime, start the
    analysed, the TypeScript and Rust analysed without a build; its alerts are on the Security tab, and the pull
    request's code scanning check names those it brings); and **Dependency review**
    (`.github/workflows/dependency-review.yml`: a pull request that adds or moves a dependency, of any scope, to a
-   version with a high or critical advisory fails). **Full test suite** is not required on a pull request: add the
+   version with a high or critical advisory fails; it compares the repository's dependency graph, so the graph is
+   turned on under Settings, Advanced Security, or GitHub answers `Forbidden` and every pull request fails the check).
+   **Full test suite** is not required on a pull request: add the
    `full-tests` label to run it there. A job's name is its check's name, so renaming a job in a workflow changes
    `.github/rulesets/main.json` in the same pull request.
 5. One approving review from someone other than the author, with every conversation resolved. A push after the
