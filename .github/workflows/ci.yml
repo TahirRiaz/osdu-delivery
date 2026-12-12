@@ -698,7 +698,8 @@ jobs:
       # One CycloneDX SBOM per image: the base image's OS packages and every library the image ships (the hosts' NuGet
       # packages, the MCP server's crates where its binary records them), each with its version and licence. It is the
       # SBOM of the image built from this commit's Dockerfile and sources, which a deployment builds again from the same
-      # commit and the same pinned base images.
+      # commit and the same pinned base images; the OS packages may stand at a later update there, since each runtime
+      # stage installs the updates its distribution has published by the time it builds.
       - name: Write each image's SBOM
         id: sbom
         if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
@@ -727,8 +728,9 @@ jobs:
 
       # Each image is scanned whatever the others' results, so one image's findings never hide another's. A finding is
       # a vulnerability rated high or critical in a package the image holds, for which a fixed version exists; each is
-      # listed with that version. It is fixed where the package comes from: a base image's digest (Dependabot's docker
-      # pull request, or a newer tag by hand) or a package the hosts pin. One with no fix yet is not a finding here.
+      # listed with that version. It is fixed where the package comes from: an OS package by its distribution's update,
+      # which each runtime stage installs as it builds, a library by a base image's digest (Dependabot's docker pull
+      # request, or a newer tag by hand) or a package the hosts pin. One with no fix yet is not a finding here.
       - name: Scan the images for fixable high and critical vulnerabilities
         if: ${{ !cancelled() && steps.trivy.outcome == 'success' }}
         run: |

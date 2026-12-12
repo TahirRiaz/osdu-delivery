@@ -38,8 +38,12 @@ COPY osdu/docs/ osdu/docs/
 RUN cargo build --release --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
-# TLS trust roots for the outbound rustls connection to the control plane.
+# The updates Debian has published for the base image's packages since it was built, its security fixes among them (a
+# fix reaches the image when Debian ships it, not when the base image is next rebuilt, and CI's scan fails an image that
+# still lacks one: CONTRIBUTING.md, Dependencies), then the TLS trust roots for the outbound rustls connection to the
+# control plane.
 RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --create-home delivery

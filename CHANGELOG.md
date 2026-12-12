@@ -2078,6 +2078,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Deployment](sqlflow/docs/reference/guides/deployment.md)).
 
 ### Security
+- **The images take their distribution's security fixes when they are built.** Each image's runtime stage installs the
+  updates Ubuntu, Alpine or Debian has published since its base image was built, so a fix no longer waits for the base
+  image to be rebuilt: the images now carry glibc's fix for CVE-2026-136270 and the fixes for brotli, musl, OpenSSL,
+  curl, expat, zlib, util-linux and BusyBox that their base images lacked ([CONTRIBUTING](CONTRIBUTING.md#dependencies)).
 - **A deactivated or demoted account's session stops at its next request.** A sign-in, device or assistant token is
   held to its account as it stands, as a personal access token is, rather than until its session next renews, up to
   12 hours later ([sessions roll](sqlflow/docs/reference/concepts/authentication-and-identity.md#sessions-roll-they-do-not-expire-under-the-user)).
