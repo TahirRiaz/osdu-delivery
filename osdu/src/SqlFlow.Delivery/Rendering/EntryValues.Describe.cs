@@ -89,13 +89,14 @@ internal static partial class EntryValues
     }
 
     /// <summary>
-    /// A placeholder for a value read from a row or the cache: <c>&lt;number from dataset.depth | trim, optional&gt;</c>, and
-    /// for a <c>$coalesce</c> node its alternatives in order: <c>&lt;string from dataset.log_name, else dataset.log_source&gt;</c>.
+    /// A placeholder for a value read from a row or the cache: <c>&lt;number from dataset.depth | trim, optional&gt;</c> (or
+    /// <c>required where &lt;condition&gt;</c> for a node a <c>$required</c> condition makes required), and for a
+    /// <c>$coalesce</c> node its alternatives in order: <c>&lt;string from dataset.log_name, else dataset.log_source&gt;</c>.
     /// </summary>
     private static string Placeholder(MappingEntry entry, string type)
     {
         var origin = string.Join(", else ", entry.ValueNodes.Select(Origin));
-        var optional = entry.Required ? string.Empty : ", optional";
+        var optional = !entry.Required ? ", optional" : entry.RequiredWhen is { } required ? $", required where {ShownCondition(required)}" : string.Empty;
         var when = entry.AppliesWhen is { } condition ? $", when {condition}" : string.Empty;
         return $"<{type} from {origin}{optional}{when}>";
     }

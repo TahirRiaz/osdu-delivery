@@ -252,6 +252,13 @@ public sealed record PreviewDocument
     public IReadOnlyList<string> Holds { get; init; } = [];
 
     /// <summary>
+    /// The <c>$required</c> conditions <see cref="Holds"/> name shortened, as a hold names a long one (osdu/docs/reference/flow/mapping-values.md,
+    /// $required: what an empty value does), each in full with the variable it decides for, so the record's page shows what
+    /// the hold quotes the start of. Empty when no hold names one.
+    /// </summary>
+    public IReadOnlyList<PreviewRequiredCondition> RequiredConditions { get; init; } = [];
+
+    /// <summary>
     /// The access restriction the record would go out under, restricted until complete, because values its mapping marks
     /// <c>$restrictWhenMissing</c> are missing (osdu/docs/reference/flow/mapping-restricted-access.md): the document's
     /// <c>acl</c> is already the restriction's groups, and the values are already out of it. Null for a record that goes out
@@ -429,6 +436,11 @@ public sealed record PreviewPlaceholder(string Path, string StandsFor);
 
 /// <summary>One question the render asked the platform's search, and what it found.</summary>
 public sealed record PreviewSearch(string Kind, string Field, string Value, string Outcome, string? Id);
+
+/// <summary>A <c>$required</c> condition a hold names shortened, in full.</summary>
+/// <param name="Target">The variable the node it is the <c>$required</c> of fills (<c>osdu.data.SamplingInterval</c>).</param>
+/// <param name="Condition">The condition, as the mapping writes it.</param>
+public sealed record PreviewRequiredCondition(string Target, string Condition);
 
 /// <summary>
 /// The access restriction a previewed record would go out under, restricted until complete

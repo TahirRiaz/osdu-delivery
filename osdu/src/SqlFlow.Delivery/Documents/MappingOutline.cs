@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using SqlFlow.Delivery.Expressions;
 using SqlFlow.Delivery.Json;
 using SqlFlow.Delivery.Model;
 using SqlFlow.Delivery.Rendering;
@@ -178,6 +179,10 @@ public sealed record MappingOutlineAssertion(string Label, string Expected, stri
 /// True for a node marked <c>$restrictWhenMissing</c>: a value it does not give restricts the record (it goes out under the
 /// mapping's <c>restrictedAccess</c>, the property left out) rather than holding it (osdu/docs/reference/flow/mapping-restricted-access.md).
 /// </param>
+/// <param name="RequiredWhen">
+/// The condition a node whose <c>$required</c> is one is required where (osdu/docs/reference/flow/mapping-values.md): a row it
+/// does not hold for goes without the value. Null for a node required on every row, or on none (<see cref="Required"/>).
+/// </param>
 public sealed record MappingOutlineNode(
     string Path,
     string Name,
@@ -194,7 +199,8 @@ public sealed record MappingOutlineNode(
     MappingOutlineFlow? Flow,
     IReadOnlyList<MappingOutlineAssertion> Assertions,
     IReadOnlyList<MappingOutlineNode> Children,
-    bool RestrictWhenMissing = false);
+    bool RestrictWhenMissing = false,
+    string? RequiredWhen = null);
 
 /// <summary>What identifies a record of the dataset: the <c>dataset</c> block.</summary>
 /// <param name="System">The source system; empty for an enrichment mapping.</param>
@@ -285,6 +291,8 @@ public sealed record MappingOutline(
 
         public bool RestrictWhenMissing { get; set; }
 
+        public string? RequiredWhen { get; set; }
+
         public string? Type { get; set; }
 
         public string? When { get; set; }
@@ -305,7 +313,7 @@ public sealed record MappingOutline(
 
         public MappingOutlineNode Freeze() => new(
             Path, Name, Shape, How, Required, Type, When, Where, Dataset, Description, Lines?.Line, Lines?.EndLine, Flow, Assertions,
-            Children.Select(child => child.Freeze()).ToList(), RestrictWhenMissing);
+            Children.Select(child => child.Freeze()).ToList(), RestrictWhenMissing, RequiredWhen);
     }
 
     /// <summary>A source as the outline finds it, its fields in the order the document first reads them.</summary>
@@ -604,6 +612,7 @@ public sealed record MappingOutline(
             {
                 Required = entry.Required,
                 RestrictWhenMissing = entry.RestrictWhenMissing,
+                RequiredWhen = entry.Required ? entry.RequiredWhen?.Text : null,
                 When = entry.AppliesWhen?.Text,
                 Where = entry.RowFilter?.Text,
                 Description = entry.Description ?? variable?.Description ?? variable?.Title,
@@ -626,7 +635,7 @@ public sealed record MappingOutline(
             var branch = Described(entry, path, name, MappingOutlineShape.Repeat);
             branch.Dataset = child;
             ChildTable(child);
-            foreach (var column in entry.AppliesWhen?.Columns.Concat(entry.RowFilter?.Columns ?? []) ?? entry.RowFilter?.Columns ?? [])
+            foreach (var column in new[] { entry.AppliesWhen, entry.RequiredWhen, entry.RowFilter }.OfType<MappingExpression>().SelectMany(condition => condition.Columns))
             {
                 Read(column, ConditionRole);
             }
@@ -648,6 +657,7 @@ public sealed record MappingOutline(
                 var alternative = Value(node, $"{path}|{number}", number);
                 alternative.Required = true;
                 alternative.RestrictWhenMissing = false;
+                alternative.RequiredWhen = null;
                 alternative.Type = null;
                 alternative.Description = null;
                 alternative.Lines = LinesAt($"{entry.Location}.{MappingMapper.CoalesceKey}[{place - 1}]") ?? branch.Lines;
@@ -821,10 +831,12 @@ public sealed record MappingOutline(
             return new MappingOutlineRead(id, field, ValueRole);
         }
 
+        /// <summary>What a node's conditions read, its <c>$when</c> and its <c>$required</c> condition, each a condition read.</summary>
         private IEnumerable<MappingOutlineRead> ConditionReads(MappingEntry node)
-            => node.AppliesWhen is { } condition
-                ? condition.Columns.Select(column => Read(column, ConditionRole)).Concat(condition.Parameters.Select(name => ParameterRead(name, ConditionRole))).ToList()
-                : [];
+            => new[] { node.AppliesWhen, node.RequiredWhen }
+                .OfType<MappingExpression>()
+                .SelectMany(condition => condition.Columns.Select(column => Read(column, ConditionRole)).Concat(condition.Parameters.Select(name => ParameterRead(name, ConditionRole))))
+                .ToList();
 
         /// <summary>A field read of a dataset's table, and the read that says so.</summary>
         private MappingOutlineRead Read(DatasetColumn column, string role)
@@ -905,9 +917,12 @@ public sealed record MappingOutline(
                     : searched ? ", then ignoring case where the platform's index allows"
                     : node.IgnoreSeparators ? ", then ignoring case, then ignoring punctuation and spacing" : ", then ignoring case";
                 var where = searched ? $" Searches {search?.Kind ?? type} on the platform." : string.Empty;
+                var requiredWhere = node.RequiredWhen is { } required ? $" where {EntryValues.ShownCondition(required)}" : string.Empty;
+                var elsewhere = node.RequiredWhen is null ? string.Empty : ", and gives no value elsewhere";
                 var none = !node.Required ? "; finding none gives no value"
-                    : node.RestrictWhenMissing ? "; finding none restricts the record, which goes out under the mapping's restricted access"
-                    : ", and so does finding none";
+                    : node.RestrictWhenMissing ? $"; finding none restricts the record{requiredWhere}, which goes out under the mapping's restricted access{elsewhere}"
+                    : node.RequiredWhen is null ? ", and so does finding none"
+                    : $"; finding none holds the record{requiredWhere}{elsewhere}";
                 what = $"{order}{where} A value matches as written{loose}. Several matching records hold the record{none}.";
             }
 

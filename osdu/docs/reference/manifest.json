@@ -7022,12 +7022,13 @@
       "path": "flow/mapping-expressions.md",
       "title": "Mapping expressions ($expr, $when, $where): computing values and conditions from a row",
       "type": "flow-reference",
-      "summary": "The expression language of $expr, $when and $where: columns, parameters, operators, functions, how no value, text, numbers and dates compare.",
+      "summary": "The expression language of $expr, $when, $where and $required conditions: columns, parameters, operators, functions, and how values compare.",
       "keywords": [
         "expression",
         "$expr",
         "$when",
         "$where",
+        "$required",
         "condition",
         "iif",
         "coalesce",
@@ -7039,7 +7040,7 @@
         "backticks",
         "no value"
       ],
-      "yamlPath": "record.<property>.$expr | $when | $where (documentType: mapping)",
+      "yamlPath": "record.<property>.$expr | $when | $where | $required (documentType: mapping)",
       "related": [
         "delivery-flow-mapping-transformations",
         "delivery-flow-mapping-values",
@@ -7058,7 +7059,8 @@
         "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
         "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.cs",
         "osdu/src/SqlFlow.Delivery/Rendering/SourceRow.cs",
-        "osdu/tests/SqlFlow.Delivery.Tests/ExpressionTests.cs"
+        "osdu/tests/SqlFlow.Delivery.Tests/ExpressionTests.cs",
+        "osdu/tests/SqlFlow.Delivery.Tests/ConditionalRequiredTests.cs"
       ]
     },
     {
@@ -7546,13 +7548,15 @@
       "path": "flow/mapping-values.md",
       "title": "Mapping value nodes: $from, $value, $when, $required, $coalesce, $forEach, lists and open objects",
       "type": "flow-reference",
-      "summary": "How each property in a mapping's record tree gets its value: columns, literals, conditions, required, first-of alternatives, repeated arrays and lists.",
+      "summary": "How a property of a mapping's record tree gets its value: columns, literals, conditions, $required (also where a condition holds), $coalesce, arrays, lists.",
       "keywords": [
         "value node",
         "$from",
         "$value",
         "$when",
         "$required",
+        "conditional required",
+        "required where",
         "$coalesce",
         "$foreach",
         "$item",
@@ -7595,6 +7599,7 @@
         "osdu/tests/SqlFlow.Delivery.Tests/ListOfObjectsTests.cs",
         "osdu/tests/SqlFlow.Delivery.Tests/OpenObjectTests.cs",
         "osdu/tests/SqlFlow.Delivery.Tests/ExpressionTests.cs",
+        "osdu/tests/SqlFlow.Delivery.Tests/ConditionalRequiredTests.cs",
         "osdu/docs/census/keys.mapping.json"
       ]
     },

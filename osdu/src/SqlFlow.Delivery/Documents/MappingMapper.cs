@@ -403,6 +403,13 @@ internal static partial class MappingMapper
                     $"{source}: {entry.Where}: a {ForEachKey} node's {WhenKey} decides for the whole array, so it reads the dataset's own row, not {itemColumn}; {WhereKey} decides for each row.");
             }
 
+            if (entry.IsRepeater && entry.RequiredWhen?.Columns.FirstOrDefault(c => c.Child is not null) is { } requiredColumn)
+            {
+                throw new FlowValidationException(
+                    $"{source}: {entry.Where}: a {ForEachKey} node's {RequiredKey} decides whether the record may go without the whole array, so it reads the dataset's own row, not {requiredColumn}; "
+                    + $"a property under {ItemKey} takes a {RequiredKey} of its own, which reads each row.");
+            }
+
             foreach (var column in entry.Columns)
             {
                 if (column.Child is null)

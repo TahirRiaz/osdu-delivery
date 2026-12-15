@@ -108,6 +108,14 @@ export interface DeliveryPreviewSearch {
   id?: string | null;
 }
 
+/** A `$required` condition a hold names shortened, in full. */
+export interface DeliveryPreviewRequiredCondition {
+  /** The variable the node fills (`osdu.data.SamplingInterval`). */
+  target: string;
+  /** The condition as the mapping writes it. */
+  condition: string;
+}
+
 /** The record's document: as the mapping renders it, and as the route sends it where the route adds to it. */
 export interface DeliveryPreviewDocument {
   targetId?: string | null;
@@ -123,6 +131,11 @@ export interface DeliveryPreviewDocument {
    * older control plane.
    */
   restriction?: DeliveryPreviewRestriction | null;
+  /**
+   * The `$required` conditions `holds` name shortened (a hold quotes the start of one longer than 120 characters), each in
+   * full with the variable it decides for. Absent from an older control plane.
+   */
+  requiredConditions?: DeliveryPreviewRequiredCondition[];
   rendered?: Record<string, unknown> | null;
   /** The document as the route sends it; absent when the route sends the rendered document as it is. */
   sent?: Record<string, unknown> | null;

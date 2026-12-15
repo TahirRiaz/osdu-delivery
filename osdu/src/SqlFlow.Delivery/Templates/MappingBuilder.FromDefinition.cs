@@ -79,10 +79,11 @@ public static partial class MappingBuilder
                 Target = entry.Target.Text,
                 Input = MappingDraftInput.Coalesce,
                 Alternatives = entry.ValueNodes
-                    .Select(node => DraftNode(node with { Alternatives = [], AppliesWhen = null, Required = true, RestrictWhenMissing = false, Description = null, Assertions = [] }))
+                    .Select(node => DraftNode(node with { Alternatives = [], AppliesWhen = null, Required = true, RequiredWhen = null, RestrictWhenMissing = false, Description = null, Assertions = [] }))
                     .ToList(),
                 When = entry.AppliesWhen?.Text,
                 Required = entry.Required,
+                RequiredWhen = entry.Required ? entry.RequiredWhen?.Text : null,
                 RestrictWhenMissing = entry.RestrictWhenMissing,
                 Description = entry.Description,
                 Assertions = entry.Assertions.Select(DraftAssertion).ToList(),
@@ -128,6 +129,7 @@ public static partial class MappingBuilder
                 CacheField = source.CacheField,
                 When = entry.AppliesWhen?.Text,
                 Required = entry.Required,
+                RequiredWhen = entry.Required ? entry.RequiredWhen?.Text : null,
                 RestrictWhenMissing = entry.RestrictWhenMissing,
                 Description = entry.Description,
                 Assertions = entry.Assertions.Select(DraftAssertion).ToList(),
@@ -172,6 +174,7 @@ public static partial class MappingBuilder
             When = entry.AppliesWhen?.Text,
             Where = entry.RowFilter?.Text,
             Required = entry.Required,
+            RequiredWhen = entry.Required ? entry.RequiredWhen?.Text : null,
             RestrictWhenMissing = entry.RestrictWhenMissing,
             IgnoreSeparators = entry.IgnoreSeparators,
             CaseSensitive = entry.CaseSensitive,

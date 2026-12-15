@@ -255,6 +255,12 @@ function RowPanel({ node, cards, lines, values, onPick }: {
           <p className="font-mono text-[12px] [overflow-wrap:anywhere]">{node.when}</p>
         </Section>
       )}
+      {node.required && node.requiredWhen !== null && node.requiredWhen !== undefined && node.requiredWhen !== "" && (
+        <Section title="Required where">
+          <p className="font-mono text-[12px] [overflow-wrap:anywhere]" data-testid="mapping-overview-required-where">{node.requiredWhen}</p>
+          <p className="text-[12px] text-muted-foreground">A record the condition holds for is held without the value; any other goes without it.</p>
+        </Section>
+      )}
       {node.flow !== null && node.flow !== undefined && (
         <Section title="How it is filled">
           <Way flow={node.flow} node={node} cards={cards} value={values.get(node.path)} values={values} onPick={onPick} />
@@ -490,6 +496,16 @@ export function OverviewInspector({ part, outline, tables, cached, yaml, values,
                 <span className="flex flex-wrap items-center gap-1">
                   {node.type !== null && node.type !== undefined && <Badge variant="outline" className="font-mono text-[10.5px] font-normal">{node.type}</Badge>}
                   {!node.required && <Badge variant="outline" className="text-[10.5px] font-normal">optional</Badge>}
+                  {node.required && node.requiredWhen !== null && node.requiredWhen !== undefined && node.requiredWhen !== "" && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10.5px] font-normal"
+                      title={`$required: ${node.requiredWhen}: a record the condition holds for is held without the value, and any other goes without it.`}
+                      data-testid="overview-required-where"
+                    >
+                      required where
+                    </Badge>
+                  )}
                   {node.restrictWhenMissing === true && (
                     <Badge
                       variant="outline"

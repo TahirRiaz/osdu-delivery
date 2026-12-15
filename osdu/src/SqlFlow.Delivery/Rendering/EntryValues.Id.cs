@@ -116,7 +116,7 @@ internal static partial class EntryValues
                 if (entry.Required)
                 {
                     var tokens = missing.Distinct(StringComparer.Ordinal).ToList();
-                    holds.Add($"{path}: the id {template} cannot be built, since {string.Join(", ", tokens)} {(tokens.Count == 1 ? "has" : "have")} no value, and the entry is required");
+                    holds.Add($"{path}: the id {template} cannot be built, since {string.Join(", ", tokens)} {(tokens.Count == 1 ? "has" : "have")} no value{RequiredClauseOf(entry)}");
                     return false;
                 }
 
@@ -139,7 +139,7 @@ internal static partial class EntryValues
             searched.Miss(unheld!);
             if (entry.Required)
             {
-                holds.Add(unheld!.Reason);
+                holds.Add(entry.RequiredWhen is null ? unheld!.Reason : unheld!.Reason + RequiredClauseOf(entry));
                 return false;
             }
 

@@ -166,7 +166,11 @@ public static class ValueCheckExplainer
         {
             case ValueCheckCause.Empty:
                 fixes.Add($"Fill {where} for the records listed.");
-                if (finding.Outcome == "held" && variable.Required)
+                if (finding.Outcome == "held" && variable.Required && variable.RequiredWhen is { } requiredWhen)
+                {
+                    fixes.Add($"If these records may go without it, narrow the condition the mapping makes the attribute required where (`$required: {requiredWhen}`), or make it optional (`$required: false`).");
+                }
+                else if (finding.Outcome == "held" && variable.Required)
                 {
                     fixes.Add("If a record may go without it, make the attribute optional in the mapping (`$required: false`).");
                 }

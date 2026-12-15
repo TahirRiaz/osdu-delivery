@@ -104,6 +104,12 @@ export interface MappingDraftEntry {
   where: string | null;
   required: boolean;
   /**
+   * The condition a required entry is required where (`$required: <condition>`), such as `log_source = "STAT_COMP"`: a row
+   * it does not hold for goes without the value. Null or absent for an entry required on every row; absent from an older
+   * control plane.
+   */
+  requiredWhen?: string | null;
+  /**
    * `$restrictWhenMissing`: a value the entry should give and does not restricts the record (it goes out under the mapping's
    * `restrictedAccess`, the property left out) rather than holding it. Beside a required entry only. Absent from an older
    * control plane, which reads as false.

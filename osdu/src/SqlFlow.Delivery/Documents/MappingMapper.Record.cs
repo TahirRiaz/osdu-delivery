@@ -527,7 +527,8 @@ internal static partial class MappingMapper
                 $"{at}: {ForEachKey} names the child dataset whose rows become the array's items, as the flow declares it under source.datasets, such as {ForEachKey}: curves; '{child}' is not one.");
         }
 
-        var repeatRequired = Flag(map, RequiredKey, at) ?? true;
+        // Its $required decides for the whole array, so a condition reads the row the node is in, as its $when does.
+        var repeatRequired = RequiredOf(map, NodeRequired.Always, scope, at);
         entries.Add(new MappingEntry
         {
             Index = entries.Count,
@@ -536,7 +537,8 @@ internal static partial class MappingMapper
             Source = new MappingSource { Kind = MappingSourceKind.DatasetRows, Child = child },
             AppliesWhen = Has(map, WhenKey) ? Condition(Get(map, WhenKey), WhenKey, scope, at) : null,
             RowFilter = Has(map, WhereKey) ? Condition(Get(map, WhereKey), WhereKey, scope with { Child = child }, at) : null,
-            Required = repeatRequired,
+            Required = repeatRequired.Required,
+            RequiredWhen = repeatRequired.When,
             Assertions = Assertions(map, $"a {ForEachKey} node writes an array of the rows of {child}", scope, repeatRequired, location, source),
             Description = Text(map, DescriptionKey, at),
         });
@@ -708,7 +710,7 @@ internal static partial class MappingMapper
                     $"{at}: {ModifiersKey} change a value the row gives, and a {ChildKey} node writes the reference to the record's child as OSDU names it, with the version separator and no version; remove {ModifiersKey}.");
             }
 
-            if (Flag(map, RequiredKey, at) == true)
+            if (Get(map, RequiredKey) is string or true)
             {
                 throw new FlowValidationException(
                     $"{at}: a {ChildKey} node never holds its record: the link is written once OSDU holds the child, and left out until then, since a parent waiting for a child that waits for its parent would wait for ever; remove {RequiredKey}.");
@@ -766,7 +768,7 @@ internal static partial class MappingMapper
                 $"{at}: {UnverifiedKey} lets an id the node builds with id or ref go out when the cache holds no record under it, and this node builds no id; build one, or remove {UnverifiedKey}.");
         }
 
-        var required = Flag(map, RequiredKey, at) ?? read.Kind != MappingSourceKind.Child;
+        var required = RequiredOf(map, read.Kind == MappingSourceKind.Child ? NodeRequired.Never : NodeRequired.Always, scope, at);
         var restrict = RestrictsWhenMissing(map, required, at);
         var ignoreSeparators = Flag(map, IgnoreSeparatorsKey, at) ?? false;
         var notIncoming = read.ReadsRow
@@ -789,7 +791,8 @@ internal static partial class MappingMapper
             FindAll = findAll,
             Modifiers = modifiers,
             AppliesWhen = condition,
-            Required = required,
+            Required = required.Required,
+            RequiredWhen = required.When,
             RestrictWhenMissing = restrict,
             IgnoreSeparators = ignoreSeparators,
             CaseSensitive = CaseSensitive(map, ignoreSeparators, at),
@@ -887,7 +890,7 @@ internal static partial class MappingMapper
         }
 
         var (lookup, path) = LookupPath(RequiredText(map, LookupKey, at), scope, $"{at}: {LookupKey}", LookupKey + ": wellbore.id");
-        var required = Flag(map, RequiredKey, at) ?? true;
+        var required = RequiredOf(map, NodeRequired.Always, scope, at);
         var restrict = RestrictsWhenMissing(map, required, at);
         return new MappingEntry
         {
@@ -900,7 +903,8 @@ internal static partial class MappingMapper
             IgnoreSeparators = lookup.IgnoreSeparators,
             CaseSensitive = lookup.CaseSensitive,
             AppliesWhen = condition,
-            Required = required,
+            Required = required.Required,
+            RequiredWhen = required.When,
             RestrictWhenMissing = restrict,
             Assertions = Assertions(map, $"this node's value is a field of the record lookup '{lookup.Name}' finds", scope, required, location, source),
             Description = description,
@@ -1174,14 +1178,15 @@ internal static partial class MappingMapper
             alternatives.Add(Value(alternative, path, alternativeLocation, scope, index, source) with { Required = false });
         }
 
-        var required = Flag(map, RequiredKey, at) ?? true;
+        var required = RequiredOf(map, NodeRequired.Always, scope, at);
         var restrict = RestrictsWhenMissing(map, required, at);
         return alternatives[0] with
         {
             Location = location,
             Alternatives = alternatives.Skip(1).ToList(),
             AppliesWhen = Has(map, WhenKey) ? Condition(Get(map, WhenKey), WhenKey, scope, at) : null,
-            Required = required,
+            Required = required.Required,
+            RequiredWhen = required.When,
             RestrictWhenMissing = restrict,
             Assertions = Assertions(map, "this node's value is the first its alternatives give", scope, required, location, source),
             Description = Text(map, DescriptionKey, at),
@@ -1194,10 +1199,10 @@ internal static partial class MappingMapper
     /// beside a required node only: <c>$required: false</c> already says a missing value leaves the property out with the record
     /// as it is, and the two would say opposite things of the record's access.
     /// </summary>
-    private static bool RestrictsWhenMissing(IDictionary<object, object> map, bool required, string at)
+    private static bool RestrictsWhenMissing(IDictionary<object, object> map, NodeRequired required, string at)
     {
         var restrict = Flag(map, RestrictWhenMissingKey, at) ?? false;
-        if (restrict && !required)
+        if (restrict && !required.Required)
         {
             throw new FlowValidationException(
                 $"{at}: {RestrictWhenMissingKey} restricts the record when the value is missing, and {RequiredKey}: false leaves the property out with the record's own access; keep one of them.");
@@ -1205,6 +1210,33 @@ internal static partial class MappingMapper
 
         return restrict;
     }
+
+    /// <summary>
+    /// A node's <c>$required</c>: whether an empty value holds the record, and the condition that makes it so for the rows it
+    /// holds for (null when it is true or false for every row).
+    /// </summary>
+    private sealed record NodeRequired(bool Required, MappingExpression? When)
+    {
+        public static NodeRequired Always { get; } = new(true, null);
+
+        public static NodeRequired Never { get; } = new(false, null);
+    }
+
+    /// <summary>
+    /// A node's <c>$required</c> (osdu/docs/reference/flow/mapping-values.md, $required: what an empty value does): true or
+    /// false, or a condition, written as a <c>$when</c> is and read in the node's scope, that makes the node required for the
+    /// rows it holds for and leaves the property out on the others. A condition is refused as a <c>$when</c> is: one that
+    /// gives a value, or one that reads no column, which decides the same for every row and is true or false.
+    /// <paramref name="unwritten"/> is what a node that does not write it is.
+    /// </summary>
+    private static NodeRequired RequiredOf(IDictionary<object, object> map, NodeRequired unwritten, TreeScope scope, string at) => Get(map, RequiredKey) switch
+    {
+        null when !Has(map, RequiredKey) => unwritten,
+        bool flag => flag ? NodeRequired.Always : NodeRequired.Never,
+        string written when !string.IsNullOrWhiteSpace(written) => new NodeRequired(true, Condition(written, RequiredKey, scope, at)),
+        _ => throw new FlowValidationException(
+            $"{at}: {RequiredKey} is true, false, or a condition the node is required where, such as {RequiredKey}: {ConditionExample}."),
+    };
 
     /// <summary><c>$cache: UnitOfMeasure.id</c>: the cached type, then the field read, or a path into one.</summary>
     private static MappingSource CacheSource(string text, string at)
@@ -1483,8 +1515,8 @@ internal static partial class MappingMapper
     }
 
     /// <summary>
-    /// A <c>$when</c> or a <c>$where</c>: an expression that gives true or false, such as <c>log_status = "FINAL"</c> or
-    /// <c>not empty(curve_unit)</c>, read in the node's scope.
+    /// A <c>$when</c>, a <c>$where</c> or a <c>$required</c> condition: an expression that gives true or false, such as
+    /// <c>log_status = "FINAL"</c> or <c>not empty(curve_unit)</c>, read in the node's scope.
     /// </summary>
     private static MappingExpression Condition(object? value, string key, TreeScope scope, string at)
         => ReadCondition(ExpressionText(value, key, ConditionExample, at), key, scope.Child, out var problem)
@@ -1500,7 +1532,7 @@ internal static partial class MappingMapper
     private const string ExpressionExample = "coalesce(log_name, log_source)";
 
     /// <summary>
-    /// A condition (<c>$when</c> or <c>$where</c>), or null with why it is refused: it does not read as an expression,
+    /// A condition (<c>$when</c>, <c>$where</c> or a <c>$required</c> condition), or null with why it is refused: it does not read as an expression,
     /// it gives a value rather than true or false, or it reads no column and so decides the same for every row. The
     /// loader and the builder both ask this, so a draft is refused for what the loader would refuse it for.
     /// </summary>
@@ -1522,10 +1554,12 @@ internal static partial class MappingMapper
             return null;
         }
 
+        // A $required that decides the same for every row is the true or false it always gives, which is written as such.
+        var remedy = key == RequiredKey ? $"write {key}: true or {key}: false" : "remove it";
         problem = !expression.IsCondition
             ? $"{key} '{text}' gives a value, and {key} is a condition, which gives true or false: compare the value, such as {key}: {ConditionExample}, or test it, such as {key}: not empty(log_status)."
             : expression.Columns.Count == 0
-                ? $"{key} '{text}' reads no column, so it decides the same way for every row; remove it, or compare a column, such as {key}: {ConditionExample}."
+                ? $"{key} '{text}' reads no column, so it decides the same way for every row; {remedy}, or compare a column, such as {key}: {ConditionExample}."
                 : null;
         return problem is null ? expression : null;
     }

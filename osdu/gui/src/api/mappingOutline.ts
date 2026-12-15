@@ -101,6 +101,11 @@ export interface MappingOutlineNode {
    * `restrictedAccess`, the property left out) rather than holding it. Absent from an older control plane.
    */
   restrictWhenMissing?: boolean;
+  /**
+   * The condition a node whose `$required` is one is required where: a row it does not hold for goes without the value.
+   * Null or absent for a node required on every row, or on none (`required`), and from an older control plane.
+   */
+  requiredWhen?: string | null;
 }
 
 /** What a mapping does, laid out for a person to read: everything it reads, and how each property of the record is filled. */

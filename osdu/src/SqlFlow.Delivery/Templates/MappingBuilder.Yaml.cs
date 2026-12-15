@@ -232,7 +232,8 @@ public static partial class MappingBuilder
         {
             // How the record is found is the lookup's to say, so the node holds the field it reads and its own settings alone.
             var field = $"{entry.Lookup?.Trim()}.{entry.CacheField?.Trim()}";
-            if (string.IsNullOrWhiteSpace(entry.When) && entry.Required && !entry.RestrictWhenMissing && !entry.Unverified && string.IsNullOrWhiteSpace(entry.Description) && entry.Assertions.Count == 0)
+            if (string.IsNullOrWhiteSpace(entry.When) && entry.Required && string.IsNullOrWhiteSpace(entry.RequiredWhen) && !entry.RestrictWhenMissing && !entry.Unverified
+                && string.IsNullOrWhiteSpace(entry.Description) && entry.Assertions.Count == 0)
             {
                 line(key + ": { " + MappingMapper.LookupKey + ": " + FlowScalar(field) + " }");
                 return;
@@ -256,7 +257,7 @@ public static partial class MappingBuilder
         // A child link is never required, and the node says so by leaving $required out.
         var findAll = entry.Input == MappingDraftInput.Cache ? entry.FindAll : null;
         var bare = entry.FindBy.Count == 0 && findAll is null && entry.Modifiers.Count == 0 && string.IsNullOrWhiteSpace(entry.When)
-            && (entry.Required || entry.Input == MappingDraftInput.Child) && !entry.RestrictWhenMissing
+            && (entry.Required || entry.Input == MappingDraftInput.Child) && !RequiredWhere(entry) && !entry.RestrictWhenMissing
             && !(entry.Input == MappingDraftInput.Cache && entry.IgnoreSeparators)
             && !(entry.Input is MappingDraftInput.Cache or MappingDraftInput.Search && entry.CaseSensitive)
             && !entry.Unverified && string.IsNullOrWhiteSpace(entry.Description)
@@ -352,7 +353,7 @@ public static partial class MappingBuilder
     /// What only the whole node takes is never written here.
     /// </summary>
     private static void WriteAlternative(MappingDraftEntry alternative, int indent, string? scope, Action<string> line)
-        => WriteItem(alternative with { When = null, Required = true, Description = null }, indent, scope, valueNode: true, line);
+        => WriteItem(alternative with { When = null, Required = true, RequiredWhen = null, Description = null }, indent, scope, valueNode: true, line);
 
     /// <summary>
     /// One item of a list at <paramref name="indent"/>: a node written as it would be at a key of its own, with the item's
@@ -427,8 +428,15 @@ public static partial class MappingBuilder
     }
 
     /// <summary>
-    /// The settings a node writes after its value: its condition, whether it may be left out, its assertions, and its
-    /// description. <paramref name="scope"/> is the child dataset whose rows the node reads, which the columns of an incoming
+    /// Whether a node is required only where a condition holds (<c>$required: &lt;condition&gt;</c>): a required node that
+    /// reads a value and names one. A fixed value and a child link take none, and the checks say so.
+    /// </summary>
+    private static bool RequiredWhere(MappingDraftEntry entry)
+        => entry.Required && !string.IsNullOrWhiteSpace(entry.RequiredWhen) && entry.Input is not (MappingDraftInput.Static or MappingDraftInput.Child);
+
+    /// <summary>
+    /// The settings a node writes after its value: its condition, whether it may be left out (on every row, or where a
+    /// condition holds), its assertions, and its description. <paramref name="scope"/> is the child dataset whose rows the node reads, which the columns of an incoming
     /// assertion's conditions are written in.
     /// </summary>
     private static void WriteSettings(MappingDraftEntry entry, string inner, Action<string> line, string? scope = null)
@@ -441,6 +449,10 @@ public static partial class MappingBuilder
         if (entry.Input is not (MappingDraftInput.Static or MappingDraftInput.Child) && !entry.Required)
         {
             line(inner + MappingMapper.RequiredKey + ": false");
+        }
+        else if (RequiredWhere(entry))
+        {
+            line(inner + MappingMapper.RequiredKey + ": " + ExpressionScalar(entry.RequiredWhen!.Trim()));
         }
 
         if (entry.RestrictWhenMissing)

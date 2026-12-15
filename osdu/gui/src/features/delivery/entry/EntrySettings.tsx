@@ -95,15 +95,24 @@ export function WhenSection({
   );
 }
 
-/** Whether a missing value holds the record, and whether it restricts the record instead while the value is missing. */
+/**
+ * Whether a missing value holds the record, on every row or only where a condition holds ($required: <condition>), and
+ * whether it restricts the record instead while the value is missing.
+ */
 export function RequiredSection({
-  choice, variable, isItem, required, onRequired, restrictable, restrict, onRestrict,
+  choice, variable, isItem, required, onRequired, whereOn, onWhereOn, where, onWhere, restrictable, restrict, onRestrict,
 }: {
   choice: Choice;
   variable: DeliveryTemplateVariable;
   isItem: boolean;
   required: boolean;
   onRequired: (on: boolean) => void;
+  /** Whether the entry is required only where a condition holds. */
+  whereOn: boolean;
+  onWhereOn: (on: boolean) => void;
+  /** The condition, as the record tree writes it in the entry's scope. */
+  where: string;
+  onWhere: (condition: string) => void;
   /** Whether the input chosen can restrict the record when it gives no value. */
   restrictable: boolean;
   restrict: boolean;
@@ -124,6 +133,33 @@ export function RequiredSection({
         <Switch checked={required} onCheckedChange={onRequired} data-testid="mapping-builder-entry-required" />
         Hold the record when there is no value
       </Label>
+      <Label
+        className="mt-1 flex items-center gap-2 text-[13px] font-normal"
+        title={variable.required && !isItem
+          ? "The template requires this variable, so a record without it cannot be sent on any row: it stays required everywhere."
+          : choice === "Repeat"
+            ? "$required as a condition on the dataset row: a record it holds for is held when the array has no item, and any other is written with the list empty."
+            : "$required as a condition, such as log_source = \"STAT_COMP\" or a nested iif(...): a record it holds for is held when the value is missing, and any other goes without it. A row it cannot test holds the record."}
+      >
+        <Switch
+          checked={required && whereOn}
+          // A variable the template requires stays required everywhere: a condition left on it can be turned off, never on.
+          disabled={!required || (variable.required && !isItem && !whereOn)}
+          onCheckedChange={onWhereOn}
+          data-testid="mapping-builder-entry-required-where"
+        />
+        Only where a condition holds
+      </Label>
+      {required && whereOn && (
+        <Input
+          className="h-8 font-mono"
+          placeholder={'log_source = "STAT_COMP"'}
+          value={where}
+          onChange={(event) => onWhere(event.target.value)}
+          aria-label="The condition the entry is required where"
+          data-testid="mapping-builder-entry-required-where-condition"
+        />
+      )}
       {restrictable && (
         <Label
           className="mt-1 flex items-center gap-2 text-[13px] font-normal"

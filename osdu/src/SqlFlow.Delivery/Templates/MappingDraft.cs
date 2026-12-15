@@ -222,6 +222,13 @@ public sealed record MappingDraftEntry
     public bool Required { get; init; } = true;
 
     /// <summary>
+    /// The condition a required entry is required where (<c>$required: &lt;condition&gt;</c>), as the record tree writes it in
+    /// the entry's scope (a repeat's, the dataset's own row): a row it does not hold for goes without the value. Null, or
+    /// blank, for an entry required on every row; read only beside <see cref="Required"/>.
+    /// </summary>
+    public string? RequiredWhen { get; init; }
+
+    /// <summary>
     /// <c>$restrictWhenMissing</c>: a value the entry should give and does not restricts the record (it goes out under the
     /// mapping's <c>restrictedAccess</c>, the property left out) rather than holding it. Beside a required entry only.
     /// </summary>

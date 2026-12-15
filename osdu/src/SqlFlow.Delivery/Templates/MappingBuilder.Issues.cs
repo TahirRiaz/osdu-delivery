@@ -146,6 +146,13 @@ public static partial class MappingBuilder
                 Error($"{target}: {whenProblem}", target);
             }
 
+            // So does a repeat's required condition, which decides whether the record may go without the whole array.
+            RequiredWhenIssues(entry, target, target, entry.Input == MappingDraftInput.Repeat ? null : scope, Error);
+            foreach (var alternative in entry.Alternatives.Where(a => !string.IsNullOrWhiteSpace(a.RequiredWhen)))
+            {
+                Error($"{target}: {MappingMapper.RequiredKey} decides for the whole coalesce entry; give the entry the condition, not one of its alternatives.", target);
+            }
+
             if (!string.IsNullOrWhiteSpace(entry.Where))
             {
                 if (entry.Input != MappingDraftInput.Repeat)
@@ -171,6 +178,43 @@ public static partial class MappingBuilder
         // without the other (osdu/docs/reference/flow/mapping-restricted-access.md), and the draft says so before it is written.
         RestrictionIssues(draft, Error);
         return issues;
+    }
+
+    /// <summary>
+    /// What an entry's required condition (<c>$required: &lt;condition&gt;</c>) lacks, as the loader would refuse it: it goes on
+    /// a required entry that reads a value (never a fixed value, a child link, a list or an object item, which take no
+    /// <c>$required</c> condition), and it is a condition that reads a column of the row the entry reads
+    /// (<paramref name="scope"/>), as a <c>$when</c> is.
+    /// </summary>
+    private static void RequiredWhenIssues(MappingDraftEntry entry, string name, string target, string? scope, Action<string, string?> error)
+    {
+        if (string.IsNullOrWhiteSpace(entry.RequiredWhen))
+        {
+            return;
+        }
+
+        if (entry.Input is MappingDraftInput.Static or MappingDraftInput.Child or MappingDraftInput.List or MappingDraftInput.Group)
+        {
+            var what = entry.Input switch
+            {
+                MappingDraftInput.Static => "a fixed value always gives its value",
+                MappingDraftInput.Child => "a child link never holds its record",
+                _ => "a list or an object is written as its items, which take their own",
+            };
+            error($"{name}: {MappingMapper.RequiredKey} with a condition says where a missing value holds the record, and {what}; clear the condition.", target);
+            return;
+        }
+
+        if (!entry.Required)
+        {
+            error($"{name}: the condition says where the entry is required, and the entry is not required on any row; make it required where the condition holds, or clear the condition.", target);
+            return;
+        }
+
+        if (MappingMapper.ReadCondition(entry.RequiredWhen.Trim(), MappingMapper.RequiredKey, scope, out var problem) is null)
+        {
+            error($"{name}: {problem}", target);
+        }
     }
 
     /// <summary>

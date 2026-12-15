@@ -1174,7 +1174,7 @@ public static partial class Preflight
         {
             var by = string.Join("/", lines.Select(f => ReferenceField.Normalize(f.Field)).Distinct(StringComparer.OrdinalIgnoreCase));
             issues.Add(ValidationIssue.Warning(
-                $"{name}: {unresolved.Count} of the {gives.Count} value(s) its replace can give find no {target.Name} by {by} in cache version '{references.Version}': {Listed(unresolved)}. A record whose value becomes one of them is {(entry.Required ? "held" : "left without it")}."));
+                $"{name}: {unresolved.Count} of the {gives.Count} value(s) its replace can give find no {target.Name} by {by} in cache version '{references.Version}': {Listed(unresolved)}. A record whose value becomes one of them is {(!entry.Required ? "left without it" : entry.RequiredWhen is { } required ? $"held where {EntryValues.ShownCondition(required)}, and left without it elsewhere" : "held")}."));
         }
     }
 
