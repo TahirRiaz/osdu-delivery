@@ -857,6 +857,12 @@ public sealed class MappingRenderer
                 continue;
             }
 
+            // Whether a record without any item is held is the array's to say, for the record's row: a $required condition the
+            // row cannot be tested for holds the record, as the array's $when does.
+            var deciding = holds.Count;
+            var required = whole && values.Requires(repeater);
+            own.AddRange(holds.Skip(deciding));
+
             var array = new JsonArray();
             var ordinal = -1;
             var kept = 0;
@@ -927,10 +933,10 @@ public sealed class MappingRenderer
             {
                 SetPath(document, repeater.Target.Segments.Select(s => s.Name).ToList(), array);
             }
-            else if (repeater.Required && whole)
+            else if (required)
             {
                 // Whether the array is empty is known only when every entry of its items was evaluated.
-                var none = $"{repeater.Target.Text}: {repeater.Source} has no rows with values, and the entry is required";
+                var none = $"{repeater.Target.Text}: {repeater.Source} has no rows with values{EntryValues.RequiredClauseOf(repeater)}";
                 holds.Add(none);
                 own.Add(none);
             }
@@ -1117,6 +1123,12 @@ public sealed class MappingRenderer
         /// <summary>Whether the repeater's condition lets it write its array.</summary>
         bool Applies(MappingEntry repeater);
 
+        /// <summary>
+        /// Whether a record whose repeater writes no item is held: its <c>$required</c>, and a condition written there tested
+        /// against the record's row, which holds the record when the row cannot be tested.
+        /// </summary>
+        bool Requires(MappingEntry repeater);
+
         /// <summary>The child rows the repeater reads, each of which <see cref="Keeps"/> decides on.</summary>
         IEnumerable<SourceRow?> Items(MappingEntry repeater);
 
@@ -1154,6 +1166,10 @@ public sealed class MappingRenderer
         public bool Applies(MappingEntry repeater)
             => repeater.AppliesWhen is not { } condition || EntryValues.Applies(condition, record.Row, item: null, renderer, holds, repeater.Target.Text);
 
+        public bool Requires(MappingEntry repeater)
+            => repeater.Required
+                && (repeater.RequiredWhen is not { } condition || EntryValues.RequiredFor(repeater, condition, record.Row, item: null, renderer, holds) == true);
+
         public IEnumerable<SourceRow?> Items(MappingEntry repeater) => record.ScopeRows(repeater.Source!.Child!);
 
         public bool Keeps(MappingEntry repeater, SourceRow? row)
@@ -1181,11 +1197,15 @@ public sealed class MappingRenderer
 
         public bool Applies(MappingEntry repeater) => true;
 
+        public bool Requires(MappingEntry repeater) => repeater.Required;
+
         public IEnumerable<SourceRow?> Items(MappingEntry repeater)
         {
             var when = repeater.AppliesWhen is { } condition ? $", only when {condition}" : string.Empty;
             var where = repeater.RowFilter is { } filter ? $" where {filter}" : string.Empty;
-            var none = repeater.Required ? "a record without any is held" : "left out when there are none";
+            var none = !repeater.Required ? "left out when there are none"
+                : repeater.RequiredWhen is { } required ? $"a record without any is held where {EntryValues.ShownCondition(required)}, and goes without the array elsewhere"
+                : "a record without any is held";
             notes.Add($"{repeater.Target.Text}: one item per row of {repeater.Source}{where}{when}; {none}");
             return [null];
         }

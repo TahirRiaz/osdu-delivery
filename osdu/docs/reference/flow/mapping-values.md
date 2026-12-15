@@ -2,13 +2,15 @@
 id: delivery-flow-mapping-values
 title: "Mapping value nodes: $from, $value, $when, $required, $coalesce, $forEach, lists and open objects"
 type: flow-reference
-summary: "How each property in a mapping's record tree gets its value: columns, literals, conditions, required, first-of alternatives, repeated arrays and lists."
+summary: "How a property of a mapping's record tree gets its value: columns, literals, conditions, $required (also where a condition holds), $coalesce, arrays, lists."
 keywords:
   - value node
   - "$from"
   - "$value"
   - "$when"
   - "$required"
+  - conditional required
+  - required where
   - "$coalesce"
   - "$foreach"
   - "$item"
@@ -49,6 +51,7 @@ sourceRefs:
   - osdu/tests/SqlFlow.Delivery.Tests/ListOfObjectsTests.cs
   - osdu/tests/SqlFlow.Delivery.Tests/OpenObjectTests.cs
   - osdu/tests/SqlFlow.Delivery.Tests/ExpressionTests.cs
+  - osdu/tests/SqlFlow.Delivery.Tests/ConditionalRequiredTests.cs
   - osdu/docs/census/keys.mapping.json
 ---
 
@@ -141,7 +144,7 @@ and takes its settings beside it:
 | --- | --- | --- |
 | `$modifiers` | Changes to an incoming dataset value, top to bottom. See [mapping modifiers](mapping-modifiers.md). | `$from`, `$expr`, `$cache`, `$search`, and `$parent` and `$base` on a single value |
 | `$when` | A condition: when the property applies to the row. See [$when](#when-when-a-property-applies). | every node |
-| `$required` | What an empty value does: `true` (the default) holds the record, `false` leaves the property out. See [$required](#required-what-an-empty-value-does). | every node but `$value` and `$link`; only `false` on `$child`, its default |
+| `$required` | What an empty value does: `true` (the default) holds the record, `false` leaves the property out, and a condition holds it only for the rows the condition holds for. See [$required](#required-what-an-empty-value-does). | every node but `$value` and `$link`; only `false` on `$child`, its default |
 | `$restrictWhenMissing` | `true` leaves the property out of a record missing the value and sends the record restricted, under the mapping's `restrictedAccess`, rather than holding it; it gets its own access back once a delivery finds the value. See [restricted until complete](mapping-restricted-access.md). | a required value node, `$lookup` or `$coalesce`; never `$forEach`, `$value`, `$child`, `$link` or an alternative |
 | `$description` | Free text. | every node |
 | `$findBy` | Which record to read: one line or a list, tried in order. | `$cache`, `$search` |
@@ -304,6 +307,72 @@ osdu.data.Curves: dataset.curves has no rows with values, and the entry is requi
 A property the schema requires in `data` must not be `$required: false`; the [preflight](../concepts/preflight.md)
 refuses that, since the record could go out without it.
 
+### Required where a condition holds
+
+`$required` also takes a condition, written as a `$when` is (an [expression](mapping-expressions.md) that gives true or
+false). The node is required for a row the condition holds for, and a row it does not hold for goes without the value, as
+with `$required: false`. What a record must carry often depends on what it is, so one mapping can say it for every kind
+of row, rather than one mapping version for each:
+
+```yaml
+record:
+  data:
+    TopMeasuredDepth:
+      $from: top_depth
+      $required: log_source = "STAT_COMP"     # held without a top depth only for STAT_COMP logs
+    SamplingInterval:
+      $from: index_increment
+      $required: >                             # several branches: nested iif
+        iif(log_source = "STAT_COMP", true,
+          iif(log_source in ["STAT_CPI", "STAT_PRESS"], index_unit in ["M", "FT"],
+            false))
+    Curves:
+      $forEach: curves
+      $item:
+        CurveUnit:
+          $from: curve_unit
+          $required: $dataset.log_source = "STAT_COMP" and curve_id != "MD"
+```
+
+- **What it reads.** The row the node reads: the record table's row, or under a `$forEach` the child row by bare names
+  and the record table's row as `$dataset.<column>`. On a `$forEach` node itself it reads the record table's row, and
+  decides whether a record that ends with no item is held.
+- **Several branches.** `iif(test, then, other)` gives `then` where `test` holds and `other` elsewhere, and `then` and
+  `other` are conditions, `true` or `false`, so nested `iif`s say a rule per kind of row, and the last `other` says what
+  every other row does.
+- **Order.** `$when` decides first: a row the property is not written for is never asked whether it is required. A row
+  without a value under the condition's column does not meet a comparison, so it goes without the property.
+- **A row it cannot test** (text where a number is compared) holds the record, as a `$when` does, since whether the
+  record may go without the property is then unknown:
+  `osdu.data.Count: $required cannot be decided for the row: depth_limit > 100: ...`.
+- **Where it goes.** Wherever `$required` goes: a value node, a `$lookup`, a `$coalesce` (for all its alternatives) and
+  a `$forEach`. Never on `$value`, `$link` or `$child`, nor in an alternative of a `$coalesce`.
+- **Beside other settings.** `$restrictWhenMissing: true` restricts the record only where the condition holds
+  ([restricted until complete](mapping-restricted-access.md)). An assertion with `onFail: omit` is refused beside it, as
+  beside `$required: true`, since a record may be one that cannot go without the property. A property the schema
+  requires in `data` is refused a condition by the preflight, as it is refused `$required: false`.
+- **What the loader refuses.** What it refuses of a `$when`: a condition that gives a value
+  (`$required 'upper(log_source)' gives a value, and $required is a condition, which gives true or false: ...`), and one
+  that reads no column, which decides the same way for every row and is written `true` or `false`
+  (`$required 'true' reads no column, so it decides the same way for every row; write $required: true or $required: false, or compare a column, ...`).
+  The [preflight](../concepts/preflight.md) checks its columns against the ingestion tables, as it checks a `$when`'s.
+
+A record held where the condition holds names it, wherever the reason is shown (the preview, a dry run, the ledger, its
+issue and the record's Render tab), and records held for it fall into one issue as any required value's do:
+
+```text
+osdu.data.TopMeasuredDepth: dataset.top_depth is empty, and the entry is required where log_source = "STAT_COMP"
+osdu.data.Curves[].CurveUnit, in 3 of 12 items: dataset.curves.curve_unit is empty, and the entry is required where $dataset.log_source = "STAT_COMP" and curve_id != "MD"
+```
+
+A condition longer than 120 characters is shortened in the reason, its start followed by `...`, and the record's Render
+tab shows it in full under the holds. The mapping's outline and its shape say `required where <condition>`.
+
+Changing a node's `$required` (true to a condition, or one condition to another) changes the mapping, so the next run
+reads every row of its scope again: a record held under the old rule is rendered again, and sent when it now renders
+([a record held at its render](../concepts/record-lifecycle.md#a-record-held-at-its-render)). `$required: true` and
+`$required: false` render as they always did.
+
 A value that decides who may read the record (a security classification, an export control) can send the record
 **restricted until complete** instead of holding it: `$restrictWhenMissing: true` beside a required node leaves the
 property out wherever `$required: false` would, and the record goes out under the access restriction the mapping names
@@ -370,7 +439,7 @@ Curves:
 | `$item` | The properties each row fills, each a node as anywhere in the tree. |
 | `$where` | A condition each child row must hold to become an item, read against the child row. |
 | `$when` | Whether the array is written at all, read against the record table's row. |
-| `$required` | `true` (default) holds a record that ends with no item; `false` writes the list empty. |
+| `$required` | `true` (default) holds a record that ends with no item; `false` writes the list empty; a condition, read against the record table's row, holds it only where it holds. |
 | `$description` | Free text. |
 
 A reason a property of the items holds the record for is said once, with how many of the items the `$where` kept say it,

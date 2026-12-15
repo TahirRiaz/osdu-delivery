@@ -96,7 +96,9 @@ record:
 
 `$restrictWhenMissing` changes what a missing value does and nothing else. Wherever `$required: false` would leave the
 property out, the node leaves it out and restricts the record; wherever `$required: false` would still hold the record,
-the node holds it too. A value that is there but wrong is never a reason to restrict.
+the node holds it too. A value that is there but wrong is never a reason to restrict. Beside a `$required` condition
+([required where a condition holds](mapping-values.md#required-where-a-condition-holds)), a row the condition does not
+hold for goes without the value with the record's own access, and only a row it holds for restricts the record.
 
 | Situation | `$restrictWhenMissing: true` |
 | --- | --- |
@@ -120,7 +122,7 @@ Each missing value is said as a hold would say it, without its required clause:
 
 | Node | Takes `$restrictWhenMissing` |
 | --- | --- |
-| A value node (`$from`, `$expr`, `$cache`, `$search`, `$parent`), a `$lookup` node, a `$coalesce` node | Yes, beside `$required` left true |
+| A value node (`$from`, `$expr`, `$cache`, `$search`, `$parent`), a `$lookup` node, a `$coalesce` node | Yes, beside `$required` left true, or beside a `$required` condition, where it restricts only the rows the condition holds for |
 | An item of a list of values, a property of an item of a list of objects, a property of a `$forEach` item | Yes |
 | A `$forEach` node itself, an alternative of a `$coalesce`, a literal `$value`, a `$child` or a `$link` node, the `lookups` block | No, refused naming what to write instead |
 | Beside `$required: false` | No: `$restrictWhenMissing restricts the record when the value is missing, and $required: false leaves the property out with the record's own access; keep one of them.` |

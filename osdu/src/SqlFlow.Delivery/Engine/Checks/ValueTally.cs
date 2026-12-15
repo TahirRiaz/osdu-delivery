@@ -680,6 +680,7 @@ internal sealed partial class ValueTally
             Entry = entry?.Where,
             Columns = Reads.Select(c => c.ToString()).ToList(),
             Required = entry?.Required ?? true,
+            RequiredWhen = entry is { Required: true } ? entry.RequiredWhen?.Text : null,
             Repeater = repeater,
             Rows = Counts(_rows) with { Asserted = _asserted },
             // An item failing assertions of both stages is named by the row and by the record, so the count is held to the items.

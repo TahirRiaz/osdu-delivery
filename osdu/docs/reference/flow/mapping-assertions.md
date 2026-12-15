@@ -269,7 +269,9 @@ Several assertions on one value are each judged on their own, and each failure i
 - On a list of values judged value by value, the failing value is removed from the list; the list stays, empty when it
   held nothing else.
 - `omit` needs `$required: false` on the node, since the record may then go without the property, and the preflight
-  refuses `$required: false` on a property the schema requires. It is not taken with `values: any`, which judges the
+  refuses `$required: false` on a property the schema requires. A `$required` condition is not enough
+  ([required where a condition holds](mapping-values.md#required-where-a-condition-holds)): a record it holds for cannot
+  go without the property, so `omit` is refused beside it. It is not taken with `values: any`, which judges the
   values together, so no one value fails.
 - What is left out is out of the document before it is hashed, so the change detection sees the record OSDU will hold.
 
@@ -474,6 +476,7 @@ The conditions are refused with the assertion flows' own messages ([assertion fl
 | Incoming on a value not from the row | `stage: incoming judges the value the row gives a node before its modifiers, and this node's value comes from the partition's cache; an assertion of this node judges the value the record carries (stage: record, the default).` |
 | `values` on the incoming stage | `values says whether every value of a property holding several has to meet the assertion, or one of them, and stage: incoming judges the one value the row gives the node; remove values.` |
 | `omit` on a required node | `onFail: omit leaves the value out of the record, and the node is required ($required is true unless it says false); write $required: false beside it so the record may go without it, or hold the record (onFail: hold) or send it as it is (onFail: report).` |
+| `omit` beside a `$required` condition | `onFail: omit leaves the value out of the record, and the node is required where log_source = "STAT_COMP" ($required), so a record may be one that cannot go without it; write $required: false beside it so every record may go without it, or hold the record (onFail: hold) or send it as it is (onFail: report).` |
 | `omit` with `values: any` | `onFail: omit leaves out each value that fails the assertion, and values: any judges the values together, so no one value fails it; write values: all, or hold or report the record.` |
 | `resolves` | `record.data.WellboreID.$assert[0].resolves asks whether a reference resolves, which a mapping does not assert: an id the id or ref modifier builds is looked up in the partition's cache, and target.verifyReferences: storage looks every reference up in OSDU before the record is sent.` |
 | A column on the record stage | `... reads a column of the row, and the assertion judges the value the record carries (stage: record), so its conditions read fields of the record, such as where: [ { field: data.ReferenceCurveID, equals: MD } ]; an assertion that judges the row's value is written with stage: incoming.` |

@@ -79,7 +79,8 @@ A property's value passes through these steps, in this order:
 2. **The node reads a value**: a column, an expression, a literal, the cache or a search.
 3. **`$modifiers`** change it, top to bottom, each working on what the one before gave.
 4. **`$required`** decides what an empty value does: the record is held (the default), or with `$required: false` the
-   property is left out. With **`$restrictWhenMissing: true`** the property is left out and the record goes out
+   property is left out, or with a condition such as `$required: log_source = "STAT_COMP"` the record is held only for
+   the rows the condition holds for ([required where a condition holds](mapping-values.md#required-where-a-condition-holds)). With **`$restrictWhenMissing: true`** the property is left out and the record goes out
    [restricted until complete](mapping-restricted-access.md), under the access restriction the mapping names.
 5. **The template** converts the value to the property's type.
 6. **`$assert`** judges the value, if the mapping states rules for it. A `stage: incoming` rule judges it earlier, between

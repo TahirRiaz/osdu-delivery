@@ -33,8 +33,9 @@ internal static partial class EntryValues
             return value;
         }
 
+        // Asked as a node required for the row, which it is when it restricts: a $required condition has already held.
         var said = new List<string>();
-        Evaluate(entry with { RestrictWhenMissing = false, AppliesWhen = null }, root, item, renderer, said, [], new RenderTrail { Base = searched.Base });
+        Evaluate(entry with { RestrictWhenMissing = false, AppliesWhen = null, RequiredWhen = null }, root, item, renderer, said, [], new RenderTrail { Base = searched.Base });
         if (said.Count > 0)
         {
             searched.Restrict(Missed(said[0], entry.Target.Text));
@@ -106,7 +107,7 @@ internal static partial class EntryValues
                 reasons.Add($"{i + 1}. {(said.Count > 0 ? Reason(said[0], path) : "gives no value")}");
             }
 
-            holds.Add($"{path}: none of the {alternatives.Count} alternatives of $coalesce gives a value, and the entry is required: {string.Join("; ", reasons)}");
+            holds.Add($"{path}: none of the {alternatives.Count} alternatives of $coalesce gives a value{RequiredClauseOf(entry)}: {string.Join("; ", reasons)}");
         }
 
         return null;
@@ -119,7 +120,7 @@ internal static partial class EntryValues
     internal static IReadOnlyList<MappingEntry> Alternatives(MappingEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        return [entry with { Alternatives = [], AppliesWhen = null, Required = false, RestrictWhenMissing = false, Location = null, Assertions = [] }, .. entry.Alternatives];
+        return [entry with { Alternatives = [], AppliesWhen = null, Required = false, RequiredWhen = null, RestrictWhenMissing = false, Location = null, Assertions = [] }, .. entry.Alternatives];
     }
 
     /// <summary>

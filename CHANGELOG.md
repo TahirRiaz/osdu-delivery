@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A mapping's `$required` takes a condition.** `$required: log_source = "STAT_COMP"`, or a nested `iif(...)` for several
+  branches, makes a node required only for the rows the condition holds for, read against the row the node reads (under
+  a `$forEach`, the child row, and the record's row as `$dataset.<column>`); other rows go without the value, and a held
+  record's reason names the condition (`..., and the entry is required where log_source = "STAT_COMP"`). It goes on
+  value nodes, `$lookup`, `$coalesce` and `$forEach`, restricts only where it holds beside `$restrictWhenMissing`, and
+  is shown in the outline, the shape and the mapping builder; `true` and `false` render as before. See
+  [required where a condition holds](osdu/docs/reference/flow/mapping-values.md#required-where-a-condition-holds).
 - **An ingestion run can give its key match a threshold of its own.** A key match withholds its marks when more of the
   table would be marked than `matchKeys.thresholdPercent` allows (20% by default); one run of the flow now takes
   `matchKeysThresholdPercent` (0 to 100) in place of it, from the Trigger run dialog's Run settings (**Key match

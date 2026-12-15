@@ -886,6 +886,16 @@ public sealed partial record MappingEntry
     public bool Required { get; init; } = true;
 
     /// <summary>
+    /// The node's <c>$required</c> written as a condition (osdu/docs/reference/flow/mapping-values.md, $required: what an empty
+    /// value does): the entry is required only for a row the condition holds for, read against the row the node reads (a
+    /// <c>$forEach</c> node's, the dataset's own row), and a row it does not hold for leaves the variable out when it has no
+    /// value, as <c>$required: false</c> does. A row it cannot be tested for holds the record, as a <c>$when</c> does. Set
+    /// only beside <see cref="Required"/>, which stays true; null for <c>$required: true</c> or <c>false</c>, and for an
+    /// alternative of a <c>$coalesce</c>, whose node decides for all of them.
+    /// </summary>
+    public MappingExpression? RequiredWhen { get; init; }
+
+    /// <summary>
     /// The node's <c>$restrictWhenMissing: true</c> (osdu/docs/reference/flow/mapping-restricted-access.md): a value the node
     /// should give and does not leaves the variable out, as <c>$required: false</c> does, and the record goes out under the
     /// access restriction its mapping names (<see cref="MappingDefinition.RestrictedAccess"/>) instead of being held, until a
@@ -999,8 +1009,8 @@ public sealed partial record MappingEntry
     public string Where => Location ?? Target.Text;
 
     /// <summary>
-    /// The entry's expressions: the one its value is computed by, its <c>$when</c> and its <c>$where</c>, then those of its
-    /// alternatives, its items and an object item's properties.
+    /// The entry's expressions: the one its value is computed by, its <c>$when</c>, its <c>$required</c> condition and its
+    /// <c>$where</c>, then those of its alternatives, its items and an object item's properties.
     /// </summary>
     public IEnumerable<MappingExpression> Expressions
     {
@@ -1014,6 +1024,11 @@ public sealed partial record MappingEntry
             if (AppliesWhen is { } condition)
             {
                 yield return condition;
+            }
+
+            if (RequiredWhen is { } required)
+            {
+                yield return required;
             }
 
             if (RowFilter is { } filter)

@@ -174,7 +174,7 @@ internal static partial class EntryValues
 
                 if (entry.Required)
                 {
-                    holds.Add($"{nothing}, and the entry is required");
+                    holds.Add(nothing + RequiredClauseOf(entry));
                 }
             }
 

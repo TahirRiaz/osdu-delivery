@@ -79,6 +79,8 @@ public static partial class MappingBuilder
             {
                 error($"{name}: {whenProblem}", target);
             }
+
+            RequiredWhenIssues(item, name, target, scope, error);
         }
     }
 
@@ -131,7 +133,7 @@ public static partial class MappingBuilder
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(item.When) || !string.IsNullOrWhiteSpace(item.Description) || !item.Required || item.RestrictWhenMissing)
+        if (!string.IsNullOrWhiteSpace(item.When) || !string.IsNullOrWhiteSpace(item.Description) || !item.Required || !string.IsNullOrWhiteSpace(item.RequiredWhen) || item.RestrictWhenMissing)
         {
             error($"{name}: an object item is written as its properties alone, so it takes no condition, required flag, {MappingMapper.RestrictWhenMissingKey} or description; give them to its properties.", target);
         }
@@ -194,6 +196,8 @@ public static partial class MappingBuilder
             {
                 error($"{at}: {whenProblem}", target);
             }
+
+            RequiredWhenIssues(property, at, target, scope, error);
         }
 
         foreach (var left in leftOut.Where(l => l.Reason is not null))

@@ -330,6 +330,8 @@ export interface DeliveryValueCheckVariable {
   /** Where the mapping writes its entry; absent for a variable of data the schema requires that no entry fills directly. */
   entry?: string | null;
   required: boolean;
+  /** The condition the entry is required where (`$required: <condition>`); absent when it is required on every row or none, and from an older node. */
+  requiredWhen?: string | null;
   /** For an entry of a repeated item, the array its items are written into. */
   repeater?: string | null;
   rows: DeliveryValueCheckCounts;

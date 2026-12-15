@@ -171,7 +171,7 @@ public sealed class RecordPreviewer
 
             var targetState = decided.Existing?.TargetStateJson is { } state ? JsonMerge.ToValues(state) : null;
             rehearsal = RouteRehearsal.Rehearse(flow, render.Document, render.TargetId, payload, targetState, resolved.Mapping.LinkPaths());
-            document = Document(render, resolved.Mapping.Kind, rehearsal, flow.Enrich ?? []);
+            document = Document(render, resolved.Mapping.Kind, rehearsal, flow.Enrich ?? []) with { RequiredConditions = ShortenedConditions(resolved.Mapping, render.Holds) };
         }
 
         var preview = new RecordPreview
@@ -536,6 +536,22 @@ public sealed class RecordPreviewer
                 : null,
         };
     }
+
+    /// <summary>
+    /// The <c>$required</c> conditions of <paramref name="mapping"/> that <paramref name="holds"/> name shortened, each in full
+    /// with the variable it decides for: a hold quotes a long condition's start (<see cref="EntryValues.ShownCondition"/>), and
+    /// the record's page shows the rest.
+    /// </summary>
+    private static List<PreviewRequiredCondition> ShortenedConditions(MappingDefinition mapping, IReadOnlyList<string> holds)
+        => holds.Count == 0
+            ? []
+            : mapping.Entries
+                .SelectMany(entry => entry.ValueNodes)
+                .Where(node => node.Required && node.RequiredWhen is { } condition && EntryValues.IsShortened(condition)
+                    && holds.Any(hold => hold.Contains(EntryValues.RequiredClauseOf(node), StringComparison.Ordinal)))
+                .Select(node => new PreviewRequiredCondition(node.Target.Text, node.RequiredWhen!.Text))
+                .Distinct()
+                .ToList();
 
     /// <summary>The record's document whole, as rendered and as the route sends it; <see cref="Bound"/> decides what is shown of it.</summary>
     private static PreviewDocument Document(RenderResult render, string kind, RehearsedRoute rehearsal, IReadOnlyList<EnrichStep> steps)

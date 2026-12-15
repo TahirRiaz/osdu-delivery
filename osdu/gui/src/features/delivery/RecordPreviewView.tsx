@@ -107,9 +107,17 @@ export function PreviewActionBadge({ decision }: { decision: DeliveryPreviewDeci
  * holds it at the check before sending, its document kept. Sized like the facts it sits among.
  */
 export function HoldReasons({ document, testId }: { document: DeliveryPreviewDocument; testId: string }) {
+  // A hold quotes the start of a long $required condition; the rest is said here, under the holds that name it.
+  const conditions = document.requiredConditions ?? [];
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid={testId}>
       {document.holds.map((hold) => <IssueMessage key={hold} text={hold} compact />)}
+      {conditions.map((required) => (
+        <p key={`${required.target}|${required.condition}`} className="min-w-0 text-[12px] leading-5 text-muted-foreground" data-testid={`${testId}-required-where`}>
+          <span className="font-mono text-foreground">{required.target}</span> is required where{" "}
+          <span className="font-mono text-foreground [overflow-wrap:anywhere]">{required.condition}</span>
+        </p>
+      ))}
       {heldByAssertion(document) && <span className="text-[12px] leading-5" data-testid={`${testId}-assertion`}>{assertionHoldText(document)}</span>}
     </div>
   );

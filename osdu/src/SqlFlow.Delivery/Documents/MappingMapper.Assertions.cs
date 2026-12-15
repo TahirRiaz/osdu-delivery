@@ -62,11 +62,11 @@ internal static partial class MappingMapper
     /// partition's cache</c>); null for a node that reads the row, with <c>$from</c> or <c>$expr</c>.
     /// </param>
     /// <param name="scope">The row a column the incoming stage's conditions name reads.</param>
-    /// <param name="required">The node's <c>$required</c>: <c>omit</c> needs a node that may be left out.</param>
+    /// <param name="required">The node's <c>$required</c>: <c>omit</c> needs a node that may be left out on every row.</param>
     /// <param name="location">Where the document writes the node.</param>
     /// <param name="source">The file.</param>
     private static List<NodeAssertion> Assertions(
-        IDictionary<object, object> map, string? notIncoming, TreeScope scope, bool required, string location, string source)
+        IDictionary<object, object> map, string? notIncoming, TreeScope scope, NodeRequired required, string location, string source)
     {
         if (!Has(map, AssertKey))
         {
@@ -109,7 +109,7 @@ internal static partial class MappingMapper
         return assertions;
     }
 
-    private static NodeAssertion Assertion(object? written, string? notIncoming, TreeScope scope, bool required, string location, string source)
+    private static NodeAssertion Assertion(object? written, string? notIncoming, TreeScope scope, NodeRequired required, string location, string source)
     {
         var at = $"{source}: {location}";
         if (written is not IDictionary<object, object> { Count: > 0 } item)
@@ -152,7 +152,14 @@ internal static partial class MappingMapper
                 $"{at}: {ValuesSetting} says whether every value of a property holding several has to meet the assertion, or one of them, and stage: incoming judges the one value the row gives the node; remove {ValuesSetting}.");
         }
 
-        if (onFail == AssertionAction.Omit && required)
+        if (onFail == AssertionAction.Omit && required.When is { } requiredWhen)
+        {
+            throw new FlowValidationException(
+                $"{at}: onFail: omit leaves the value out of the record, and the node is required where {requiredWhen} ({RequiredKey}), so a record may be one that cannot go without it; "
+                + $"write {RequiredKey}: false beside it so every record may go without it, or hold the record (onFail: hold) or send it as it is (onFail: report).");
+        }
+
+        if (onFail == AssertionAction.Omit && required.Required)
         {
             throw new FlowValidationException(
                 $"{at}: onFail: omit leaves the value out of the record, and the node is required ({RequiredKey} is true unless it says false); write {RequiredKey}: false beside it so the record may go without it, "

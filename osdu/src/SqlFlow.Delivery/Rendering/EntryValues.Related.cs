@@ -58,7 +58,7 @@ internal static partial class EntryValues
         {
             if (entry.Required)
             {
-                holds.Add($"{path}: the record's parent {question.Id} holds no {section}, and the entry is required");
+                holds.Add($"{path}: the record's parent {question.Id} holds no {section}{RequiredClauseOf(entry)}");
             }
 
             return null;
@@ -86,7 +86,7 @@ internal static partial class EntryValues
         {
             if (entry.Required)
             {
-                holds.Add($"{path}: the parent's {section} gives no value once modified, and the entry is required");
+                holds.Add($"{path}: the parent's {section} gives no value once modified{RequiredClauseOf(entry)}");
             }
 
             return null;
@@ -147,7 +147,7 @@ internal static partial class EntryValues
         {
             if (entry.Required)
             {
-                holds.Add($"{path}: the record holds no {section} when the fragment renders, and the entry is required");
+                holds.Add($"{path}: the record holds no {section} when the fragment renders{RequiredClauseOf(entry)}");
             }
 
             return null;
@@ -175,7 +175,7 @@ internal static partial class EntryValues
         {
             if (entry.Required)
             {
-                holds.Add($"{path}: the record's {section} gives no value once modified, and the entry is required");
+                holds.Add($"{path}: the record's {section} gives no value once modified{RequiredClauseOf(entry)}");
             }
 
             return null;

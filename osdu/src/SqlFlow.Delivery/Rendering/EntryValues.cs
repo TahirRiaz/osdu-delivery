@@ -28,6 +28,44 @@ internal static partial class EntryValues
     public static JsonNode? Evaluate(
         MappingEntry entry, SourceRow root, SourceRow? item, MappingRenderer renderer, List<string> holds, List<CacheUsage> usages, RenderTrail searched, out bool applied)
     {
+        ArgumentNullException.ThrowIfNull(entry);
+        var path = entry.Target.Text;
+        applied = true;
+        if (entry.RequiredWhen is { } requiredWhen && entry.Required)
+        {
+            // Its $when decides first: a row the property is not written for is not asked whether it may go without it.
+            if (entry.AppliesWhen is { } applies && !Applies(applies, root, item, renderer, holds, path))
+            {
+                applied = false;
+                return null;
+            }
+
+            return RequiredFor(entry, requiredWhen, root, item, renderer, holds) switch
+            {
+                // A row the condition cannot be tested for has held the record, with the reason.
+                null => null,
+
+                // Required for the row: what holds the record names the condition, which is not asked again.
+                true => Decided(entry with { AppliesWhen = null }, root, item, renderer, holds, usages, searched, out applied),
+
+                // Not required for the row: an empty value leaves the property out, as $required: false does.
+                false => Decided(
+                    entry with { AppliesWhen = null, Required = false, RestrictWhenMissing = false, RequiredWhen = null },
+                    root, item, renderer, holds, usages, searched, out applied),
+            };
+        }
+
+        return Decided(entry, root, item, renderer, holds, usages, searched, out applied);
+    }
+
+    /// <summary>
+    /// The value of <paramref name="entry"/> once whether it is required for the row is settled: a node required only where a
+    /// condition holds reaches here with the condition when it holds, which the holds name, and as <c>$required: false</c> when
+    /// it does not.
+    /// </summary>
+    private static JsonNode? Decided(
+        MappingEntry entry, SourceRow root, SourceRow? item, MappingRenderer renderer, List<string> holds, List<CacheUsage> usages, RenderTrail searched, out bool applied)
+    {
         if (entry.RestrictWhenMissing)
         {
             return Restricting(entry, root, item, renderer, holds, usages, searched, out applied);
@@ -106,7 +144,7 @@ internal static partial class EntryValues
 
                     if (entry.Required)
                     {
-                        holds.Add($"{empty}, and the entry is required");
+                        holds.Add(empty + RequiredClauseOf(entry));
                     }
                 }
 
@@ -189,7 +227,8 @@ internal static partial class EntryValues
         ArgumentNullException.ThrowIfNull(renderer);
         var said = new List<string>();
         var log = entry.IncomingAssertions.Any() ? new AssertionLog(renderer.Mapping.Reference) : null;
-        var value = Evaluate(entry with { Required = true, RestrictWhenMissing = false, AppliesWhen = null }, root, item, renderer, said, [], new RenderTrail { Assertions = log, Base = baseRecord }, out _);
+        var value = Evaluate(
+            entry with { Required = true, RequiredWhen = null, RestrictWhenMissing = false, AppliesWhen = null }, root, item, renderer, said, [], new RenderTrail { Assertions = log, Base = baseRecord }, out _);
         if (said.Count > 0)
         {
             return Reason(said[0], entry.Target.Text);
@@ -225,6 +264,61 @@ internal static partial class EntryValues
         holds.Add($"{path}: {problem}");
         return false;
     }
+
+    /// <summary>
+    /// Whether a node's <c>$required</c> condition holds for the row (osdu/docs/reference/flow/mapping-values.md, $required: what
+    /// an empty value does), read against the row the node reads: true makes the node required for the row, false lets the
+    /// record go without its value. Null when the row gives a value the condition cannot test, which holds the record with
+    /// the reason, as a <c>$when</c> does: whether the record may go without the property is then unknown.
+    /// </summary>
+    internal static bool? RequiredFor(MappingEntry entry, MappingExpression condition, SourceRow root, SourceRow? item, MappingRenderer renderer, List<string> holds)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(condition);
+        ArgumentNullException.ThrowIfNull(holds);
+        if (condition.TryTest(Input(root, item, renderer), out var required, out var problem))
+        {
+            return required;
+        }
+
+        holds.Add($"{entry.Target.Text}: {Documents.MappingMapper.RequiredKey} cannot be decided for the row: {problem}");
+        return null;
+    }
+
+    /// <summary>
+    /// The clause a hold ends with when the record is held because a required entry gave no value: <c>, and the entry is
+    /// required</c>, and for an entry required only where a condition holds, <c>, and the entry is required where
+    /// &lt;condition&gt;</c>, the condition shortened when it is long (<see cref="ShownCondition"/>).
+    /// </summary>
+    internal static string RequiredClauseOf(MappingEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.RequiredWhen is { } condition ? $"{RequiredClause} where {ShownCondition(condition)}" : RequiredClause;
+    }
+
+    /// <summary>How long a condition a hold names is, at most, before it is shortened.</summary>
+    internal const int ShownConditionLength = 120;
+
+    /// <summary>
+    /// A condition as a hold names it: on one line, its runs of spaces and line breaks one space, and when longer than
+    /// <see cref="ShownConditionLength"/> its start and <c>...</c>, so a reason stays readable wherever it is listed. The
+    /// record's Render tab shows a shortened one in full.
+    /// </summary>
+    internal static string ShownCondition(MappingExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        var text = OneLine(condition);
+        return text.Length <= ShownConditionLength ? text : text[..(ShownConditionLength - 3)].TrimEnd() + "...";
+    }
+
+    /// <summary>True for a condition <see cref="ShownCondition"/> shortens.</summary>
+    internal static bool IsShortened(MappingExpression condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+        return OneLine(condition).Length > ShownConditionLength;
+    }
+
+    private static string OneLine(MappingExpression condition) => Whitespace().Replace(condition.Text, " ").Trim();
 
     /// <summary>What an expression reads for a row: the row's columns, the dataset's own row's, and the render's parameters.</summary>
     private static ExpressionInput Input(SourceRow root, SourceRow? item, MappingRenderer renderer)
@@ -275,14 +369,15 @@ internal static partial class EntryValues
 
     /// <summary>
     /// A value the cache or the platform does not have: noted on the trail, and then a required entry holds the record and an
-    /// optional one leaves the variable out.
+    /// optional one leaves the variable out. An entry required only where a condition holds names it, since the condition is
+    /// why a row without the value is held.
     /// </summary>
     private static object? Missing(MappingEntry entry, RenderMiss miss, List<string> holds, RenderTrail searched)
     {
         searched.Miss(miss);
         if (entry.Required)
         {
-            holds.Add(miss.Reason);
+            holds.Add(entry.RequiredWhen is null ? miss.Reason : miss.Reason + RequiredClauseOf(entry));
         }
 
         return null;

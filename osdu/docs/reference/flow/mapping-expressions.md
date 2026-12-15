@@ -2,12 +2,13 @@
 id: delivery-flow-mapping-expressions
 title: "Mapping expressions ($expr, $when, $where): computing values and conditions from a row"
 type: flow-reference
-summary: "The expression language of $expr, $when and $where: columns, parameters, operators, functions, how no value, text, numbers and dates compare."
+summary: "The expression language of $expr, $when, $where and $required conditions: columns, parameters, operators, functions, and how values compare."
 keywords:
   - expression
   - "$expr"
   - "$when"
   - "$where"
+  - "$required"
   - condition
   - iif
   - coalesce
@@ -26,7 +27,7 @@ related:
   - delivery-concept-preflight
   - delivery-cli-values
   - flow-ing
-yamlPath: "record.<property>.$expr | $when | $where (documentType: mapping)"
+yamlPath: "record.<property>.$expr | $when | $where | $required (documentType: mapping)"
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Expressions/MappingExpression.cs
   - osdu/src/SqlFlow.Delivery/Expressions/ExpressionParser.cs
@@ -37,18 +38,20 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery/Rendering/EntryValues.cs
   - osdu/src/SqlFlow.Delivery/Rendering/SourceRow.cs
   - osdu/tests/SqlFlow.Delivery.Tests/ExpressionTests.cs
+  - osdu/tests/SqlFlow.Delivery.Tests/ConditionalRequiredTests.cs
 ---
 
 # Mapping expressions ($expr, $when, $where): computing values and conditions from a row
 
 An expression computes a value, or decides a condition, from the row a [mapping](mapping.md) node reads. It is written in
-three places and nowhere else:
+four places and nowhere else:
 
 | Where | What it gives | Example |
 | --- | --- | --- |
 | `$expr` | The property's value, which then passes through `$modifiers` and `$required` like a column's | `$expr: coalesce(log_name, log_source)` |
 | `$when` | Whether the property is written for the row | `$when: depth_coding = "REGULAR"` |
 | `$where` on a `$forEach` | Whether a child row becomes an item | `$where: curve_id != "DEPT" and not empty(curve_unit)` |
+| `$required`, written as a condition | Whether a missing value holds the record for the row ([required where a condition holds](mapping-values.md#required-where-a-condition-holds)) | `$required: log_source = "STAT_COMP"` |
 
 **Compute in the ingestion SQL; shape in the mapping.** An expression is for choosing, combining and cleaning the values
 of one row on the way into the record: the first value that is there, a name built from two columns, a flag from a
@@ -187,11 +190,12 @@ A name from another language is refused with the function this one calls it: `is
 `parse` and `val` are `number`; `isEmpty` and `isBlank` are `empty`. A near miss (`trimm`) is answered with the
 function it most likely meant, `concat` with `&`, and `if`, `case`, `when` and `choose` with `iif`.
 
-## Conditions: $when and $where
+## Conditions: $when, $where and $required
 
-A `$when` or a `$where` must be a condition: a comparison, a test (`empty`, `contains`, `startsWith`, `endsWith`, `in`), or
-a join of them with `and`, `or` and `not`. It must read a column, since one that reads none decides the same for every
-row:
+A `$when`, a `$where` or a `$required` written as a condition must be a condition: a comparison, a test (`empty`,
+`contains`, `startsWith`, `endsWith`, `in`), a join of them with `and`, `or` and `not`, or an `iif` whose two results are
+conditions (`iif(log_source = "STAT_COMP", true, index_unit in ["M", "FT"])`). It must read a column, since one that reads
+none decides the same for every row; a `$required` that would is written `true` or `false`:
 
 ```text
 record.data.Description: $when 'upper(b)' gives a value, and $when is a condition, which gives true or false: compare the value, such as $when: log_status = "FINAL", or test it, such as $when: not empty(log_status).
@@ -206,8 +210,9 @@ record.data.Name: $when 'log_status is FINAL' is a condition as the mapping lang
 
 (`x is not FINAL` becomes `x != "FINAL"`, `x is empty` becomes `empty(x)`, `x is not empty` becomes `not empty(x)`.)
 
-A `$where` reads the child row by bare names and the record table's row with `$dataset.<column>`. A `$when` on a
-`$forEach` reads the record table's row, since it decides for the whole array. An `$expr` may be a condition too: it then
+A `$where` reads the child row by bare names and the record table's row with `$dataset.<column>`. A `$when` or a
+`$required` condition on a `$forEach` reads the record table's row, since it decides for the whole array; one on a property
+of its items reads the child row, as the property does. An `$expr` may be a condition too: it then
 gives true or false, which suits a boolean property (`IsRegular: { $expr: depth_coding = "REGULAR" }`).
 
 ## Writing an expression in YAML
@@ -269,8 +274,8 @@ osdu.data.Depth: nullif(depth, -999) * 0.3048: nullif(depth, -999) is 'deep', wh
 osdu.data.Count: flag in ["REGULAR", "IRREGULAR"] and depth > 10: depth is 'deep', which is not a number, and '>' compares it with the number 10
 ```
 
-A `$when` or a `$where` the row cannot test holds the record the same way: whether the property, or the child row,
-belongs in the record is then unknown. Division by zero (`depth / 0 divides by zero`), a result too large to hold, a
+A `$when`, a `$where` or a `$required` condition the row cannot test holds the record the same way: whether the
+property, or the child row, belongs in the record, or whether the record may go without it, is then unknown. Division by zero (`depth / 0 divides by zero`), a result too large to hold, a
 `substring` start below 1, a negative or fractional count, and `round` beyond 15 decimals hold the record too. An
 `$expr` that gives no value is an empty value, and `$required` decides
 ([mapping values](mapping-values.md#required-what-an-empty-value-does)).
@@ -281,7 +286,7 @@ To see what an expression makes of every row of a scope before anything is sent,
 ## Related
 
 - [Mapping transformations](mapping-transformations.md): every function and modifier on one page, with results.
-- [Mapping values](mapping-values.md): `$expr`, `$when` and `$where` among the other words of a node.
+- [Mapping values](mapping-values.md): `$expr`, `$when`, `$where` and `$required` among the other words of a node.
 - [Mapping modifiers](mapping-modifiers.md): `trim`, `replace`, `date`, `number` and the id builders, applied after `$expr`.
 - [Mapping](mapping.md): the document as a whole.
 - SQLFlow's [ingestion flow](../../../../sqlflow/docs/reference/flow/ing.md), where heavier computation belongs.

@@ -34,6 +34,11 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   it that define the procedures, functions and views it keeps on its target; the editor checks the key and describes
   it on hover, and `validate` reads each file
   ([SQL modules](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/sql-modules.md)).
+- **A mapping's `$required` takes a condition.** `$required: log_source = "STAT_COMP"`, or a nested `iif(...)`,
+  makes a property required only for the rows the condition holds for. The editor takes it without a warning,
+  `validate` refuses a condition that gives a value or reads no column, a held record names the condition, and the
+  mapping builder and overview show it as **Required where**
+  ([required where a condition holds](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-values.md#required-where-a-condition-holds)).
 
 ### The assistants
 

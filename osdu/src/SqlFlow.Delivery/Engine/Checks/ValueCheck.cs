@@ -241,6 +241,12 @@ public sealed record ValueCheckVariable
     /// <summary>What an empty value does: true holds the record, false leaves the variable out.</summary>
     public bool Required { get; init; }
 
+    /// <summary>
+    /// The entry's <c>$required</c> condition, when it is required only for the rows a condition holds for; null when it is
+    /// required on every row, or on none.
+    /// </summary>
+    public string? RequiredWhen { get; init; }
+
     /// <summary>For an entry of a repeated item: the array its items are written into.</summary>
     public string? Repeater { get; init; }
 

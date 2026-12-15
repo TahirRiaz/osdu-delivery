@@ -109,6 +109,9 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
   const [whereOn, setWhereOn] = useState(entry !== null && entry.where !== null);
   const [where, setWhere] = useState(entry?.where ?? "");
   const [required, setRequired] = useState(entry?.required ?? true);
+  // $required written as a condition: required only for the rows it holds for, the others going without the value.
+  const [requiredWhereOn, setRequiredWhereOn] = useState((entry?.requiredWhen ?? "").trim() !== "");
+  const [requiredWhere, setRequiredWhere] = useState(entry?.requiredWhen ?? "");
   // $restrictWhenMissing: a missing value sends the record restricted under the mapping's restrictedAccess instead of holding it.
   const [restrict, setRestrict] = useState(entry?.restrictWhenMissing ?? false);
   const [description, setDescription] = useState(entry?.description ?? "");
@@ -191,6 +194,9 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
       where: kind === "Repeat" && whereOn && where.trim() !== "" ? where.trim() : null,
       // A child link never holds its record, so it is never required.
       required: kind === "Child" ? false : kind === "Static" || kind === "List" || kind === "Group" || isAlternative || objectItem ? true : required,
+      // A condition goes only where the form offers one: a required node that reads a value, never a fixed value, a child
+      // link, an alternative (the coalesce decides for all of them), a list, a group or an object item.
+      requiredWhen: own && kind !== "Static" && kind !== "Child" && required && requiredWhereOn && requiredWhere.trim() !== "" ? requiredWhere.trim() : null,
       // Only a required node that reads a value restricts the record when it has none: never a literal, a list or an object as a
       // whole, a child link, a repeat, an alternative (the coalesce decides for all of them) or an object item.
       restrictWhenMissing: restrictable(kind) && required && restrict,
@@ -198,7 +204,7 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
       // Matching case decides how a findBy line finds one record, in the cache or on the platform; a find all reads every row.
       caseSensitive: ((kind === "Cache" && !all) || kind === "Search") && caseSensitive,
       unverified: (kind === "Dataset" || kind === "Expression") && buildsId && unverified,
-      alternatives: kind === "Coalesce" ? alternatives.map((alternative) => ({ ...alternative, target: newTarget, restrictWhenMissing: false, assertions: [] })) : [],
+      alternatives: kind === "Coalesce" ? alternatives.map((alternative) => ({ ...alternative, target: newTarget, requiredWhen: null, restrictWhenMissing: false, assertions: [] })) : [],
       items: kind === "List" ? items.map((item) => ({ ...item, target: newTarget, assertions: [] })) : [],
       properties: kind === "Group" ? properties : [],
       static: kind === "Static" ? staticResult.json : null,
@@ -216,7 +222,7 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
       // What the form already reads becomes the first alternative, so turning an entry into a coalesce keeps it; its
       // assertions stay the entry's, which judge whichever alternative gives the value.
       if (alternatives.length === 0 && reads) {
-        setAlternatives([{ ...build(previous), when: null, required: true, restrictWhenMissing: false, description: null, assertions: [] }]);
+        setAlternatives([{ ...build(previous), when: null, required: true, requiredWhen: null, restrictWhenMissing: false, description: null, assertions: [] }]);
       }
 
       return;
@@ -469,6 +475,10 @@ export function EntryForm({ target, draft, variables, cacheTypes, parent, childK
             isItem={isItem}
             required={required}
             onRequired={setRequired}
+            whereOn={requiredWhereOn}
+            onWhereOn={setRequiredWhereOn}
+            where={requiredWhere}
+            onWhere={setRequiredWhere}
             restrictable={restrictable(choice)}
             restrict={restrict}
             onRestrict={setRestrict}

@@ -74,7 +74,9 @@ public static partial class MappingBuilder
 
             if (onFail == AssertionWords.Omit && entry.Required)
             {
-                yield return $"{at}: omit leaves the value out of the record, and the property is required; make it not required, or hold or report the record.";
+                yield return string.IsNullOrWhiteSpace(entry.RequiredWhen)
+                    ? $"{at}: omit leaves the value out of the record, and the property is required; make it not required, or hold or report the record."
+                    : $"{at}: omit leaves the value out of the record, and the property is required where {entry.RequiredWhen.Trim()}; make it not required on any row, or hold or report the record.";
             }
 
             if (onFail == AssertionWords.Omit && assertion.AnyValue)
