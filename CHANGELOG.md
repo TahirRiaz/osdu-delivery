@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **One approval lets a large removal of source rows through.** When a source loses many rows at once on purpose, the
+  ingestion flow's key match holds them and so does a removal's guard; **Approve**, on the delivery flow's card, the
+  removal's page or the ingestion run's page, says what it runs and then runs the ingestion flow again letting through
+  exactly the rows shown, followed by each removal that reads those rows' marks, with the keys it already held, as one run
+  group under your name (`GET` and `POST /api/v1/runs/{runId}/key-match-approval`). If the source lost more in between,
+  nothing more is let through and you are asked again
+  ([approving the rows a key match held](osdu/docs/reference/flow/removal-marks.md#approving-the-rows-a-key-match-held)).
+- **A delivery flow's card says what its removals wait on, with Approve beside it.** Rows a key match held and keys a
+  removal's guard held lead the card's verdict (or sit under failed and held records), so a removal waiting on a person
+  is never a tab away; the flow counts carry them as `removals`
+  ([the Delivery page](osdu/docs/reference/concepts/gui-ledger.md#delivery)).
+- **A run can bound the rows its key match marks.** `matchKeysThresholdRows` (Run settings: **Key match, rows at most**,
+  `POST /api/v1/runs`, `--match-keys-threshold-rows` on `sqlflow run` and `sqlflow trigger`) withholds the action when
+  more rows would be marked or deleted, whatever their share, and is kept on the run beside who gave it
+  ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).
 - **A mapping's `$required` takes a condition.** `$required: log_source = "STAT_COMP"`, or a nested `iif(...)` for several
   branches, makes a node required only for the rows the condition holds for, read against the row the node reads (under
   a `$forEach`, the child row, and the record's row as `$dataset.<column>`); other rows go without the value, and a held
@@ -968,6 +983,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A key match weighs its threshold against the rows it could still mark.** The share is of the target's rows within its
+  filter, and when it marks, those not marked yet, so rows marked long ago no longer dilute it: after a large removal, a
+  broken read of what is left is held instead of marking everything. A table with many marks withholds sooner than before
+  ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md)).
 - **A key match that withholds its marks is a run warning.** The ingestion run still succeeds, now with a warning its
   warning count includes, keeps what it withheld in `run.json` (`result.matchKeys`), and leaves the note
   `SqlFlow_MatchKeysWithheld` on its table until a key match marks again; leaving or dropping the note needs `ALTER` on
