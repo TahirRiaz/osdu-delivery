@@ -153,6 +153,13 @@ public interface ILedgerRemovals
     Task<IReadOnlyList<RemovalRunState>> ListRemovalRunsOfLedgerAsync(Guid ledgerFlowId, int max, CancellationToken ct = default);
 
     /// <summary>
+    /// What the ledger's removals wait on a person for (osdu/docs/reference/flow/removal-guard.md): how many of its deletions a guard
+    /// holds for approval, the latest run of the removal that holds them, and the latest run of a removal that read the record
+    /// table's marks while a key match had withheld them. Read from the ledger alone, by index, for a page that shows every flow.
+    /// </summary>
+    Task<RemovalAttention> RemovalAttentionAsync(Guid ledgerFlowId, CancellationToken ct = default);
+
+    /// <summary>
     /// The ledger's deletions, in key order after <paramref name="after"/>, at most <paramref name="max"/>, of one state when
     /// <paramref name="state"/> names it, of those one removal run found when <paramref name="detectedRunId"/> names it.
     /// </summary>

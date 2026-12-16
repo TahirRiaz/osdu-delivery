@@ -2,7 +2,29 @@
 // the checks of its target and of the access it can restrict, the partitions it delivers to, and the scope naming one
 // of its ledgers, with the label and the page link of that ledger.
 
+import type { RemovalKeyMatch } from "../removals";
 import type { DeliverySubmission } from "./submissions";
+
+/** One removal of a removal flow in a partition: the flow's pipeline and name, the removal, and the deletions its latest run left waiting. */
+export interface DeliveryRemovalHolder {
+  pipelineId: string;
+  flow: string;
+  entry: string;
+  partition: string;
+  awaiting: number;
+}
+
+/**
+ * What a delivery flow's removals wait on a person for (osdu/docs/reference/flow/removal-guard.md), shown on its card beside its
+ * held records: the deletions a removal's guard holds for approval and the removal holding them, and the note of a key match
+ * that withheld the marks a removal reads (its run is the one to approve) with the removal that read it.
+ */
+export interface DeliveryRemovalAttention {
+  awaiting: number;
+  held?: DeliveryRemovalHolder | null;
+  keyMatch?: RemovalKeyMatch | null;
+  keyMatchRemoval?: DeliveryRemovalHolder | null;
+}
 
 /** A delivery flow's record counts by state, drift, throughput, and its last submission. */
 export interface DeliveryFlowStats {
@@ -57,6 +79,8 @@ export interface DeliveryFlowStats {
    * Restricted figure. Each is counted under its status too, so it is never part of the total. Absent from an older control plane.
    */
   accessRestricted?: number;
+  /** What the flow's removals wait on a person for; absent when nothing does, and from an older control plane. */
+  removals?: DeliveryRemovalAttention | null;
   deliveredLast24h: number;
   lastDeliveredUtc: string | null;
   lastVerifiedUtc: string | null;

@@ -140,14 +140,14 @@ That key match has a guard of its own, `matchKeys.thresholdPercent`, and it hold
 marked than it allows, it marks nothing, so the removal finds nothing to guard, whatever its own guard allows. The removal
 says so, naming the key match's run ([When the key match withheld its marks](removal-marks.md#when-the-key-match-withheld-its-marks)).
 
-A large removal of the marks alone goes through in two runs, each given its own threshold for that run alone:
+A large removal of the marks alone goes through both with one approval: **Approve** on the delivery flow's card, the
+removal's page or the ingestion run's page runs the ingestion flow again letting through exactly the rows shown, then this
+removal with a guard of those rows plus the keys it already holds
+([approving the rows a key match held](removal-marks.md#approving-the-rows-a-key-match-held)). A schedule's runs keep both
+documents' values.
 
-1. the ingestion flow, with **Key match threshold, %** under its Trigger run dialog's Run settings (or
-   `--match-keys-threshold 100`), which marks what left the source;
-2. the removal flow, with **Guard, % of compared keys** (`guardPercent`) when what it finds is more than its guard allows.
-
-A section or node run gives neither: a group takes no single-flow override, and a schedule's runs keep both documents'
-values.
+Keys a guard held on its own (a removal with `keys`, or marks the key match let through) wait on the delivery flow's card
+too, as `N removals held for approval`, whose **Approve** opens this removal's approval.
 
 ## Validation errors
 

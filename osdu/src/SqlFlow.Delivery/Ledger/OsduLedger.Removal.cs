@@ -310,6 +310,33 @@ public sealed partial class OsduLedger
         return rows.Select(r => Run(r, name)).ToList();
     }
 
+    /// <summary>How many of a ledger's latest removal runs are read to find what its removals wait on: the latest run of each removal is among them.</summary>
+    private const int AttentionRunsRead = 50;
+
+    public async Task<RemovalAttention> RemovalAttentionAsync(Guid ledgerFlowId, CancellationToken ct = default)
+    {
+        if (await PartitionOfAsync(ledgerFlowId, ct).ConfigureAwait(false) is not { } partition)
+        {
+            return RemovalAttention.None;
+        }
+
+        var awaiting = await ReadAsync(
+            db => db.DeliveryRemovedKeys.AsNoTracking().LongCountAsync(k =>
+                k.PartitionId == partition && k.FlowId == ledgerFlowId && k.State == SourceRemovals.AwaitingApproval, ct),
+            ct).ConfigureAwait(false);
+        var runs = await ListRemovalRunsOfLedgerAsync(ledgerFlowId, AttentionRunsRead, ct).ConfigureAwait(false);
+
+        // The runs come newest first, so the first of each removal is its latest, which says where that removal stands now: an
+        // earlier run's held keys or withheld note is superseded by it.
+        var latest = runs.GroupBy(r => (r.FlowName, r.Entry)).Select(g => g.First()).ToList();
+        return new RemovalAttention
+        {
+            Awaiting = awaiting,
+            Held = awaiting > 0 ? latest.FirstOrDefault(r => r.Tally.AwaitingApproval > 0) : null,
+            Withheld = latest.FirstOrDefault(r => r.KeyMatch is not null),
+        };
+    }
+
     public async Task<IReadOnlyList<RemovedKeyState>> ListRemovedKeysAsync(
         Guid ledgerFlowId, string? state, long? detectedRunId, DeliveryKey? after, int max, CancellationToken ct = default)
     {

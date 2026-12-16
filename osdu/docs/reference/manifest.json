@@ -2954,6 +2954,7 @@
         "osdu/gui/src/features/delivery/RecordParentChips.tsx",
         "osdu/gui/src/features/delivery/DeliveryOverviewPage.tsx",
         "osdu/gui/src/features/delivery/FlowCard.tsx",
+        "osdu/gui/src/features/delivery/RemovalApprove.tsx",
         "osdu/gui/src/features/delivery/flowHealth.ts",
         "osdu/gui/src/features/delivery/RepositorySyncControl.tsx",
         "osdu/gui/src/features/delivery/DeliveryRecordsPage.tsx",
@@ -7871,7 +7872,11 @@
         "re-emerged record",
         "delivered again as a new record",
         "Marked",
-        "Unmarked"
+        "Unmarked",
+        "approve",
+        "bulk removal",
+        "large removal",
+        "key match approval"
       ],
       "yamlPath": "removals[] (flowType: removal)",
       "related": [
@@ -7892,6 +7897,8 @@
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/RemovalKeyMatchFollowers.cs",
+        "osdu/gui/src/features/delivery/RemovalApprove.tsx",
         "osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Removal.cs",
         "osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs",
         "osdu/src/SqlFlow.Delivery/Source/IngestionSql.cs",
@@ -14122,7 +14129,8 @@
       ],
       "related": [
         "delivery-wiki-0022-removal-flows",
-        "delivery-wiki-0043-removal-marks-the-ingestion-table"
+        "delivery-wiki-0043-removal-marks-the-ingestion-table",
+        "delivery-wiki-0067-one-approval-lets-a-large-removal-through"
       ],
       "sourceRefs": [
         "sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs",
@@ -14133,6 +14141,42 @@
         "osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs",
         "osdu/src/SqlFlow.Delivery/Source/SqlServerIngestionSource.cs"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0067-one-approval-lets-a-large-removal-through",
+      "corpus": "wiki",
+      "path": "decisions/0067-one-approval-lets-a-large-removal-through.md",
+      "title": "Decision 0067: one approval lets a large removal of source rows through every gate, given where the held rows show",
+      "type": "decision",
+      "summary": "Why a withheld key match is approved by count on its run, the removals reading its marks follow it, and the flow card offers Approve.",
+      "keywords": [
+        "bulk removal",
+        "large removal",
+        "approve",
+        "key match approval",
+        "matchKeysThresholdRows",
+        "IKeyMatchApprovalFollowers",
+        "removal guard",
+        "withheld marks",
+        "flow card"
+      ],
+      "related": [
+        "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read",
+        "delivery-wiki-0022-removal-flows",
+        "delivery-wiki-0043-removal-marks-the-ingestion-table"
+      ],
+      "sourceRefs": [
+        "sqlflow/src/SqlFlow.SqlServer/Schema/MatchKeyGenerator.cs",
+        "sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs",
+        "sqlflow/src/SqlFlow.Core/Runs/RunParameters.cs",
+        "sqlflow/src/SqlFlow.ControlPlane/Api/KeyMatchApprovalEndpoints.cs",
+        "sqlflow/gui/src/features/runs/KeyMatchApprovalDialog.tsx",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/RemovalKeyMatchFollowers.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Stats.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs",
+        "osdu/gui/src/features/delivery/FlowCard.tsx",
+        "osdu/gui/src/features/delivery/RemovalApprove.tsx"
       ]
     },
     {

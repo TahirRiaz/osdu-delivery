@@ -3,6 +3,19 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### A flow's pages
+
+- **A large removal is approved in one place.** A delivery flow's card on the Delivery page says when rows left its
+  source and wait for an approval, or a removal's guard holds keys, with **Approve** beside it; the removal's page and the
+  ingestion run's page offer the same **Approve**. Its dialog says what runs (the ingestion flow again for exactly the rows
+  shown, then the removal) before anything is queued
+  ([approving the rows a key match held](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-marks.md#approving-the-rows-a-key-match-held)).
+- **An ingestion flow's run dialog bounds the rows its key match marks** under Run settings, **Key match, rows at most**,
+  and the command line takes `--match-keys-threshold-rows`
+  ([the key match's threshold](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).
+
 ## [1.0.13]
 
 ### Access and safety

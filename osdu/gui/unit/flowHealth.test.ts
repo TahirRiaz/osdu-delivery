@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, ringArcs, statusShares, type FlowCounts,
+  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalVerdict, ringArcs, statusShares, type FlowCounts,
 } from "../src/features/delivery/flowHealth.ts";
 
 const NONE: FlowCounts = {
@@ -111,6 +111,56 @@ describe("flowVerdict", () => {
     assert.equal(verdict.kind, "reverted");
     assert.equal(verdict.tone, "muted");
     assert.match(verdict.explanation, /It is blocked until its source changes/);
+  });
+});
+
+describe("removalVerdict", () => {
+  const WITHHELD = { flow: "welllog-02-ing", runId: "r1", withheld: 640, rows: 800, reason: "threshold" };
+
+  it("says nothing when no removal waits on anyone", () => {
+    assert.equal(removalVerdict(null), null);
+    assert.equal(removalVerdict(undefined), null);
+    assert.equal(removalVerdict({ awaiting: 0 }), null);
+    assert.equal(removalVerdict({ awaiting: 0, keyMatch: { ...WITHHELD, withheld: 0 } }), null);
+  });
+
+  it("says rows a key match held left the source and wait for an approval, naming the flow and the share on hover", () => {
+    const verdict = removalVerdict({ awaiting: 0, keyMatch: WITHHELD })!;
+    assert.equal(verdict.kind, "removals");
+    assert.equal(verdict.tone, "warning");
+    assert.equal(verdict.headline, "640 rows left the source, held for approval");
+    assert.match(verdict.explanation, /found 640 of 800 rows \(80%\) gone from its source/);
+    assert.match(verdict.explanation, /Approve runs welllog-02-ing again letting through exactly these rows/);
+    assert.equal(verdict.target, null);
+  });
+
+  it("says the keys a removal holds go with an approval of the key match", () => {
+    const verdict = removalVerdict({ awaiting: 12, keyMatch: WITHHELD })!;
+    assert.match(verdict.explanation, /takes the 12 keys a removal already holds out with them/);
+  });
+
+  it("counts the keys a removal's guard holds when no key match held anything", () => {
+    assert.equal(removalVerdict({ awaiting: 1 })!.headline, "1 removal held for approval");
+    const verdict = removalVerdict({ awaiting: 640, keyMatch: null })!;
+    assert.equal(verdict.headline, "640 removals held for approval");
+    assert.match(verdict.explanation, /more than its guard lets through without a person/);
+  });
+
+  it("asks for the source to be checked, offering nothing to approve, when the key match read no key at all", () => {
+    const verdict = removalVerdict({ awaiting: 3, keyMatch: { ...WITHHELD, reason: "empty-source" } })!;
+    assert.equal(verdict.tone, "destructive");
+    assert.equal(verdict.headline, "Source read no keys, nothing removed");
+    assert.match(verdict.explanation, /Check what welllog-02-ing reads/);
+  });
+
+  it("leads a card whose records are otherwise delivered, ranked with held records, after failed and held ones", () => {
+    const delivered = counts({ total: 800, delivered: 800, removals: { awaiting: 0, keyMatch: WITHHELD } });
+    const verdict = flowVerdict(delivered);
+    assert.equal(verdict.kind, "removals");
+    assert.equal(verdict.rank, flowVerdict(counts({ total: 1, held: 1 })).rank);
+    assert.equal(flowVerdict(counts({ total: 800, failed: 1, removals: { awaiting: 5 } })).kind, "failed");
+    assert.equal(flowVerdict(counts({ total: 800, held: 1, removals: { awaiting: 5 } })).kind, "held");
+    assert.equal(flowVerdict(counts({ total: 800, delivered: 700, drifted: 2, removals: { awaiting: 5 } })).kind, "removals");
   });
 });
 

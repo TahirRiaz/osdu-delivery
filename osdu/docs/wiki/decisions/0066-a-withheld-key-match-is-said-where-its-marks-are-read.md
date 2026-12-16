@@ -14,7 +14,7 @@ keywords:
   - removal of the marks alone
   - bulk removal
   - guardPercent
-updated: 2026-12-11
+updated: 2026-12-16
 sourceRefs:
   - sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs
   - sqlflow/src/SqlFlow.SqlServer/Schema/MatchKeyGenerator.cs
@@ -32,6 +32,7 @@ referenceRefs:
 related:
   - delivery-wiki-0022-removal-flows
   - delivery-wiki-0043-removal-marks-the-ingestion-table
+  - delivery-wiki-0067-one-approval-lets-a-large-removal-through
 ---
 # 0066: A withheld key match is said where its marks are read, and a run may give the key match its own threshold
 
