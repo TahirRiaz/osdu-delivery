@@ -595,7 +595,7 @@ public sealed class RemovalFlowTests : IDisposable
         var plan = Assert.Single((await RemoveAsync(Removal(sources: string.Empty), DeliveryOperations.Plan)).Removals);
         Assert.Equal(note, plan.KeyMatch);
         Assert.Contains("withheld 21 of 25 marks (84%) above its 20% threshold, so this removal read no mark of them", plan.Describe(), StringComparison.Ordinal);
-        Assert.Contains("approve them (Approve, on the delivery flow's card, this removal's page or run", plan.Describe(), StringComparison.Ordinal);
+        Assert.Contains("approve them (Approve removals, on the delivery flow's Delivery tab, this removal's page or run", plan.Describe(), StringComparison.Ordinal);
         Assert.Contains("which runs welldb-welllog-02-ing again letting through exactly these rows and this removal after it", plan.Describe(), StringComparison.Ordinal);
 
         var log = new WarningLog();

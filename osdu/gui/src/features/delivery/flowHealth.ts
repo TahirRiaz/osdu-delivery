@@ -12,6 +12,8 @@ export type HealthTone = "success" | "warning" | "destructive" | "info" | "muted
  */
 export interface RemovalAsk {
   awaiting: number;
+  /** The removal whose latest run holds keys for an approval, which an Approve of those keys alone opens. */
+  held?: { flow: string; entry: string } | null;
   keyMatch?: { flow: string; runId: string; withheld: number; rows: number; reason: string } | null;
 }
 
@@ -146,9 +148,9 @@ function these(count: number): string {
 /**
  * What a flow's removals wait on a person for, as a line of its card (osdu/docs/reference/flow/removal-guard.md): rows a key
  * match found gone from the source and held, since a loss that large is more often a broken read, and keys a removal's guard
- * held. Their records stay in OSDU until someone approves, which the card offers beside the line, so it is never a tab away.
- * A key match that held because the source read no key at all asks for the source to be checked instead, and offers nothing to
- * approve. Null when nothing waits.
+ * held. Their records stay in OSDU until someone approves them with Approve removals, beside Release blocked on the flow's
+ * Delivery tab, where the line leads. A key match that held because the source read no key at all asks for the source to be
+ * checked instead, and offers nothing to approve. Null when nothing waits.
  */
 export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict | null {
   const awaiting = removals?.awaiting ?? 0;
@@ -161,7 +163,7 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       explanation: `The key match of ${keyMatch.flow} read no key at all from its source, so it marked nothing and no record left OSDU: an empty read is more often a broken one (a wrong folder, an expired share) than a source that removed everything. Check what ${keyMatch.flow} reads, then run it again.`,
       moving: false,
       rank: 1,
-      target: null,
+      target: { tab: "delivery" },
     };
   }
 
@@ -172,10 +174,10 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       kind: "removals",
       tone: "warning",
       headline: `${keyMatch.withheld.toLocaleString()} row${keyMatch.withheld === 1 ? "" : "s"} left the source, held for approval`,
-      explanation: `The key match of ${keyMatch.flow} found ${keyMatch.withheld.toLocaleString()} of ${keyMatch.rows.toLocaleString()} rows (${share}) gone from its source and held them, since a sudden loss that large is more often a broken read than real removals: their records stay in OSDU. If the source did lose them, Approve runs ${keyMatch.flow} again letting through exactly these rows, then the removal that takes their records out of OSDU.${alsoHeld}`,
+      explanation: `The key match of ${keyMatch.flow} found ${keyMatch.withheld.toLocaleString()} of ${keyMatch.rows.toLocaleString()} rows (${share}) gone from its source and held them, since a sudden loss that large is more often a broken read than real removals: no row is marked removed, so the removal flow finds nothing to take out and their records stay in OSDU. If the source did lose them, Approve removals runs ${keyMatch.flow} again letting through exactly these rows, then the removal that takes their records out of OSDU.${alsoHeld}`,
       moving: false,
       rank: 1,
-      target: null,
+      target: { tab: "delivery" },
     };
   }
 
@@ -184,14 +186,30 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       kind: "removals",
       tone: "warning",
       headline: `${awaiting.toLocaleString()} removal${awaiting === 1 ? "" : "s"} held for approval`,
-      explanation: `A removal found ${awaiting.toLocaleString()} key${awaiting === 1 ? "" : "s"} gone from the source, more than its guard lets through without a person, since a sudden loss is more often a broken read: ${awaiting === 1 ? "its record stays" : "their records stay"} in OSDU until approved. Approve takes ${awaiting === 1 ? "it" : "them"} out with a soft delete OSDU can undo; the removal's page lists ${awaiting === 1 ? "it" : "them"} first.`,
+      explanation: `A removal found ${awaiting.toLocaleString()} key${awaiting === 1 ? "" : "s"} gone from the source, more than its guard lets through without a person, since a sudden loss is more often a broken read: ${awaiting === 1 ? "its record stays" : "their records stay"} in OSDU until approved. Approve removals takes ${awaiting === 1 ? "it" : "them"} out with a soft delete OSDU can undo; the Deletions tab lists ${awaiting === 1 ? "it" : "them"} under Awaiting approval.`,
       moving: false,
       rank: 1,
-      target: null,
+      target: { tab: "delivery" },
     };
   }
 
   return null;
+}
+
+/**
+ * How many removals one Approve lets through, as the button that approves them counts them (beside Release blocked on a flow's
+ * Delivery tab): the rows a key match held, with the keys a removal's guard already holds, which the same approval takes out
+ * after them; or those keys alone. None when nothing waits, and none for a key match whose source read no key at all, since
+ * that is checked rather than approved.
+ */
+export function removalsToApprove(removals: RemovalAsk | null | undefined): number {
+  const awaiting = Math.max(0, removals?.awaiting ?? 0);
+  const keyMatch = removals?.keyMatch ?? null;
+  if (keyMatch !== null && keyMatch.reason === "threshold" && keyMatch.withheld > 0) {
+    return keyMatch.withheld + awaiting;
+  }
+
+  return removals?.held !== null && removals?.held !== undefined ? awaiting : 0;
 }
 
 /**

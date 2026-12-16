@@ -189,12 +189,13 @@ guard holds what it finds. Nothing needs running by hand, in any order:
 
 1. Check the source: the files or rows really are gone, and the read is not cut short.
 2. On the Delivery page, the flow's card says `640 rows left the source, held for approval`; its hover says which flow held
-   them and why. Click **Approve**.
+   them and why. Click it: the flow's Delivery tab counts `640 removals held` beside its held records. Click
+   **Approve removals (640)**, beside **Release blocked**.
 3. The dialog says what runs: the ingestion flow again, letting through exactly the 640 rows, then the removal, which takes
    their records out of OSDU (and the keys it already held). Type the partition and approve.
 
-The run opens; when it is done the card no longer says it. If the source lost more in between, nothing more is marked or
-taken out, and the card asks again with the new count
+The run opens; when it is done the card and the tab no longer say it. If the source lost more in between, nothing more is
+marked or taken out, and the tab asks again with the new count
 ([approving the rows a key match held](../flow/removal-marks.md#approving-the-rows-a-key-match-held)).
 
 ## What happens when a row comes back
@@ -250,5 +251,5 @@ after the removal, or the removal did not take: its **OSDU** tab reads it, with 
 | `removals[0] declares neither keys nor removed, so the record table's deleted marks are its only source of removed keys, and ... carries no soft-delete column ...` | The record table has no `DeletedDate_DW`: turn on the ingestion flow's `systemColumns.deletedDate` or its key match, or declare `keys` or `removed`. |
 | A removal fails with `the source database refused to mark rows deleted for ...` | The delivery flow's source connection may not update the record table. Grant `UPDATE`; the deletions it found wait, `pending`, for the next run. |
 | A row is marked, unmarked and marked again, run after run | The ingestion flow's key match and the removal's `keys` read different sources and disagree about the key. Keep one source of truth ([SQLFlow's key match beside a removal](../flow/removal-marks.md#sqlflows-key-match-beside-a-removal)). |
-| Files or rows were deleted, the ingestion run succeeded with a warning, and a removal of the marks alone found nothing | The key match withheld its marks: more of the table left the source than its `matchKeys.thresholdPercent` allows. The flow's card says so. Check the source read, then **Approve** on the card ([A large removal](#a-large-removal)). |
-| A run waits for approval | More was found removed than the guard allows: check the source read (a truncated export, a wrong folder), then **Approve** on the flow's card or the Removals page, or correct the source. |
+| Files or rows were deleted, the ingestion run succeeded with a warning, and a removal of the marks alone found nothing | The key match withheld its marks: more of the table left the source than its `matchKeys.thresholdPercent` allows. The flow's card says so, and its Deletions tab shows the marks withheld under **Found**. Check the source read, then **Approve removals** on the flow's Delivery tab ([A large removal](#a-large-removal)). |
+| A run waits for approval | More was found removed than the guard allows: check the source read (a truncated export, a wrong folder), then **Approve removals** on the flow's Delivery tab or **Approve** on the Removals page, or correct the source. |

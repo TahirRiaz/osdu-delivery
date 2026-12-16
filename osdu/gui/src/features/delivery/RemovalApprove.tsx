@@ -1,40 +1,46 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthContext";
 import { Button } from "@/components/ui/button";
+import { ExplainTip } from "@/components/ExplainTip";
 import { isApiError } from "@/api/client";
+import { cn } from "@/lib/utils";
 import { KeyMatchApprovalDialog } from "@/features/runs/KeyMatchApprovalDialog";
 import type { DeliveryRemovalAttention, DeliveryRemovalHolder } from "../../api/delivery/flows";
 import { removalApi } from "../../api/removals";
 import { ApproveDialog } from "./removals/RemovalDialogs";
 import { FLOW_COUNTS_KEY } from "./followRuns";
+import { removalsToApprove, removalVerdict } from "./flowHealth";
 import { useRunStarted } from "./runStarted";
 
 /**
- * Approve, where a flow's removals wait on a person (its card on the Delivery page): the one button for both gates a large
- * removal of source rows meets (osdu/docs/reference/flow/removal-guard.md). When a key match held the rows a removal reads, it
- * opens the approval of that key match, which runs the ingestion flow again letting through exactly those rows and then the
- * removal, with what the removal already holds; when only a removal's guard held keys, it opens that removal's approval. Either
- * dialog says what it runs before anything is queued, and the run it starts opens. Shown to an operator only.
+ * Approve removals (N), where a flow's removals are acted on: beside Release blocked on its Delivery tab, and on its Deletions
+ * tab. The one button for both gates a large removal of source rows meets (osdu/docs/reference/flow/removal-guard.md), counting
+ * what it lets through. When a key match held the rows a removal reads, it opens the approval of that key match, which runs the
+ * ingestion flow again letting through exactly those rows and then the removal, with what the removal already holds; when only
+ * a removal's guard held keys, it opens that removal's approval. Either dialog says what it runs before anything is queued, and
+ * the run it starts opens. Shown to an operator only, and only while something waits.
  */
-export function RemovalApprove({ removals, testId }: { removals: DeliveryRemovalAttention; testId: string }) {
+export function RemovalApprove({ removals, testId }: { removals: DeliveryRemovalAttention | null | undefined; testId: string }) {
   const canOperate = useAuth().hasScope("operate");
   const [open, setOpen] = useState(false);
   const runStarted = useRunStarted();
   const queryClient = useQueryClient();
-  const keyMatch = removals.keyMatch ?? null;
-  const approvesKeyMatch = keyMatch !== null && keyMatch.reason === "threshold" && keyMatch.withheld > 0;
-  const held = approvesKeyMatch ? null : removals.held ?? null;
-  if (!canOperate || (!approvesKeyMatch && (held === null || removals.awaiting <= 0))) {
+  const count = removalsToApprove(removals);
+  if (!canOperate || removals === null || removals === undefined || count === 0) {
     return null;
   }
 
-  // The card's counts and the removal pages read what waits again, so the line goes once the approval has run.
+  const keyMatch = removals.keyMatch ?? null;
+  const approvesKeyMatch = keyMatch !== null && keyMatch.reason === "threshold" && keyMatch.withheld > 0;
+  const held = approvesKeyMatch ? null : removals.held ?? null;
+  // The flow's counts and the removal pages read what waits again, so the button goes once the approval has run.
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: FLOW_COUNTS_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["delivery", "stats"] });
     void queryClient.invalidateQueries({ queryKey: ["delivery", "removals"] });
   };
 
@@ -42,16 +48,13 @@ export function RemovalApprove({ removals, testId }: { removals: DeliveryRemoval
     <>
       <Button
         variant="outline"
-        size="xs"
-        className="shrink-0 border-warning/60"
-        onClick={(event) => {
-          event.stopPropagation();
-          setOpen(true);
-        }}
+        size="sm"
+        onClick={() => setOpen(true)}
+        title={removalVerdict(removals)?.explanation}
         data-testid={`${testId}-approve`}
       >
         <ShieldCheck />
-        Approve
+        {`Approve removals (${count.toLocaleString()})`}
       </Button>
       {approvesKeyMatch && keyMatch !== null && (
         <KeyMatchApprovalDialog
@@ -73,7 +76,37 @@ export function RemovalApprove({ removals, testId }: { removals: DeliveryRemoval
   );
 }
 
-/** The approval of the keys a removal's guard held, opened from the card: the removal flow is read when the dialog opens. */
+/**
+ * What a flow's removals wait on a person for, said first where its deletions are listed (its Deletions tab): the line the
+ * Delivery page's card says, why on hover, and Approve removals beside it. A removal run that found nothing because a key match
+ * held the rows reads as what it is. Nothing when no removal waits.
+ */
+export function RemovalNotice({ removals, testId }: { removals: DeliveryRemovalAttention | null | undefined; testId: string }) {
+  const verdict = removalVerdict(removals);
+  if (verdict === null) {
+    return null;
+  }
+
+  const destructive = verdict.tone === "destructive";
+  return (
+    <div
+      className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2", destructive ? "border-destructive/50" : "border-warning/50")}
+      data-testid={testId}
+    >
+      <ShieldAlert className={cn("size-4 shrink-0", destructive ? "text-destructive" : "text-warning")} aria-hidden />
+      <ExplainTip title={verdict.headline} text={verdict.explanation} testId={`${testId}-why`} side="bottom">
+        <span tabIndex={0} className="min-w-0 flex-1 rounded-sm text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+          {verdict.headline}
+        </span>
+      </ExplainTip>
+      <span className="ml-auto flex shrink-0 items-center">
+        <RemovalApprove removals={removals} testId={testId} />
+      </span>
+    </div>
+  );
+}
+
+/** The approval of the keys a removal's guard held, opened from Approve removals: the removal flow is read when the dialog opens. */
 function HeldApproval({ holder, open, onClose, onQueued }: { holder: DeliveryRemovalHolder; open: boolean; onClose: () => void; onQueued: () => void }) {
   const navigate = useNavigate();
   const runStarted = useRunStarted();

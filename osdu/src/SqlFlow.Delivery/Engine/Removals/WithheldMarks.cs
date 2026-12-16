@@ -16,7 +16,7 @@ public static class WithheldMarks
         ArgumentNullException.ThrowIfNull(note);
         var remedy = note.Reason == MatchKeyWithheldReasons.EmptySource
             ? $"check what {note.Flow} reads, then run it and this removal again"
-            : $"if the source did lose them, approve them (Approve, on the delivery flow's card, this removal's page or run {note.RunId} of {note.Flow}), which runs {note.Flow} again letting through exactly these rows and this removal after it; or raise matchKeys.thresholdPercent of {note.Flow}";
+            : $"if the source did lose them, approve them (Approve removals, on the delivery flow's Delivery tab, this removal's page or run {note.RunId} of {note.Flow}), which runs {note.Flow} again letting through exactly these rows and this removal after it; or raise matchKeys.thresholdPercent of {note.Flow}";
         return $"{note.Describe()}, so this removal read no mark of them: {remedy}";
     }
 }

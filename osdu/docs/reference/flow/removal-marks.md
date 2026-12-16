@@ -180,9 +180,10 @@ through the delivery flow's source connection, and when the table carries one:
 
 - its run warns, and its outcome, the Removals tab (beside the removal's last run), `sqlflow removal runs` and the MCP
   server's `delivery_removals` say which run withheld how many marks:
-  `the key match of welllogtemplate-02-ing run 01a2628c-... at 2026-12-11 00:25 UTC withheld 21 of 24 marks (87.5%) above its 20% threshold, so this removal read no mark of them: if the source did lose them, approve them (Approve, on the delivery flow's card, this removal's page or run 01a2628c-... of welllogtemplate-02-ing), which runs welllogtemplate-02-ing again letting through exactly these rows and this removal after it; or raise matchKeys.thresholdPercent of welllogtemplate-02-ing`;
+  `the key match of welllogtemplate-02-ing run 01a2628c-... at 2026-12-11 00:25 UTC withheld 21 of 24 marks (87.5%) above its 20% threshold, so this removal read no mark of them: if the source did lose them, approve them (Approve removals, on the delivery flow's Delivery tab, this removal's page or run 01a2628c-... of welllogtemplate-02-ing), which runs welllogtemplate-02-ing again letting through exactly these rows and this removal after it; or raise matchKeys.thresholdPercent of welllogtemplate-02-ing`;
 - the removal run keeps it (`MarksWithheld` and `KeyMatchNote` on [the removal run](../tables/removal-run.md));
-- the delivery flow's card on the Delivery page says it, with **Approve** beside it;
+- the delivery flow's card on the Delivery page says it, and so do its Delivery tab and its Deletions tab, where the removal
+  run's **Found** reads its marks withheld;
 - a plan says it the same way.
 
 A removal with `keys` of its own finds the keys the source lost through them, whatever the marks say, and reads no note. A
@@ -191,14 +192,20 @@ note that does not read (edited by hand) is a warning, and the removal goes on.
 ## Approving the rows a key match held
 
 A large removal of source rows meets two gates: the key match's threshold, which leaves the rows unmarked, and the removal's
-[guard](removal-guard.md), which holds what it finds. One approval lets it through both, given where the held rows show:
+[guard](removal-guard.md), which holds what it finds. One approval lets it through both. The delivery flow's card on the
+Delivery page says `640 rows left the source, held for approval` and leads to the flow, where it is approved as held records
+are released:
 
-- the delivery flow's card on the Delivery page: `640 rows left the source, held for approval`, with **Approve**;
+- the flow's **Delivery** tab: `640 removals held` beside its held records, and **Approve removals (640)** beside
+  **Release blocked**;
+- its **Deletions** tab: the same line first, with **Approve removals (640)**; the removal run that found nothing says
+  `640` marks withheld under **Found**;
 - the removal's page (its Removals tab, and the Removals page): `The key match of <flow> withheld 640 of 800 marks`, with
   **Approve** beside **Open its run**;
 - the ingestion run's own page, with **Approve** under the run's details.
 
-Each opens the same dialog, which says what the key match held and why, then what approving runs, in order:
+The count is the rows held plus the keys the removal's guard already holds, which the same approval takes out. Each opens
+the same dialog, which says what the key match held and why, then what approving runs, in order:
 
 1. the ingestion flow again, its key match letting through at most the rows shown (a threshold of 100% and a bound of
    exactly those rows); if the source has lost more by then, it marks none and holds them all for you to look at again;
@@ -208,14 +215,16 @@ Each opens the same dialog, which says what the key match held and why, then wha
 
 Type the partition to confirm, and both run as one group, the removal only once the ingestion run has succeeded; the run it
 starts opens. Nothing beyond what was shown is let through: the removal holds anything it finds over its guard for
-approval again. Approving is refused while either flow is queued or running, when a later run of the ingestion flow
-supersedes the one shown, and to an AI client; a key match that read no key at all cannot be approved
+approval again. The count approved is always that of the ingestion flow's latest key match: opened from an
+earlier run (a note a removal read before the flow ran again), the dialog shows the later run's count and says so. Approving
+is refused while either flow is queued or running, when that latest key match acted, and to an AI client; a key match that
+read no key at all cannot be approved
 ([approving what it held](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md#approving-what-it-held)). When a
 removal flow that reads the marks removes in several partitions, the approval is refused and says so, naming it: give the
 ingestion flow's run its own threshold (Run settings), then approve the removal's keys on its page, partition by partition.
 A key match that deletes rows leaves no marks, so nothing follows it.
 
-The card reads this from the flow's counts (`GET /api/v1/delivery/flows/stats`, `GET /flows/{pipelineId}/stats`) as
+The card and the tabs read this from the flow's counts (`GET /api/v1/delivery/flows/stats`, `GET /flows/{pipelineId}/stats`) as
 `removals`: `awaiting`, the deletions a guard holds for approval, and `held`, the removal holding them (`pipelineId`,
 `flow`, `entry`, `partition`, `awaiting`); `keyMatch`, the note of a key match that withheld the marks a removal reads,
 whose `runId` is the run to approve (`POST /api/v1/runs/{runId}/key-match-approval`), and `keyMatchRemoval`, the removal

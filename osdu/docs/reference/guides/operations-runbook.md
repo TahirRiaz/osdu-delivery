@@ -82,7 +82,7 @@ give them `--db <conn-ref>` or set `SQLFLOW_CATALOG_DB`, `--partition` for a flo
 
 | Place | What it shows |
 | --- | --- |
-| A delivery flow's **Delivery** tab | Counts by status, the last submission, **Probe target**, **Release blocked**, **Adopt** (when OSDU holds records at ids the flow's keys make), **Redeliver**, **Sync timelines**, **Delete ledger**, **Unfinished deliveries to undo**. |
+| A delivery flow's **Delivery** tab | Counts by status, the last submission, **Probe target**, **Release blocked**, **Approve removals** (when removals wait on a person), **Adopt** (when OSDU holds records at ids the flow's keys make), **Redeliver**, **Sync timelines**, **Delete ledger**, **Unfinished deliveries to undo**. |
 | The flow's **Records** tab | The records, filtered by status, search, **Drifted only**, issue, submission or run; the selection bar's **Redeliver**, **Adopt**, **Sync timelines**, **Remove**; **Export**, the filtered records as an Excel workbook. |
 | The flow's **Issues** tab | Blocked records grouped by the problem that keeps them blocked, each released as one. |
 | The flow's **Submissions** tab, a submission's page | Each plan, its counts, its batches, its attempts. |

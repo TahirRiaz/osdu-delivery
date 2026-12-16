@@ -94,7 +94,7 @@ public sealed class RemovalKeyMatchApprovalApiTests
                 removals.GetProperty("keyMatch").GetProperty("flow").GetString(), removals.GetProperty("keyMatch").GetProperty("runId").GetGuid(),
                 removals.GetProperty("keyMatch").GetProperty("withheld").GetInt64(), removals.GetProperty("keyMatch").GetProperty("rows").GetInt64(),
                 removals.GetProperty("keyMatch").GetProperty("reason").GetString()));
-            Assert.Contains("approve them (Approve, on the delivery flow's card", removals.GetProperty("keyMatch").GetProperty("message").GetString(), StringComparison.Ordinal);
+            Assert.Contains("approve them (Approve removals, on the delivery flow's Delivery tab", removals.GetProperty("keyMatch").GetProperty("message").GetString(), StringComparison.Ordinal);
             Assert.Equal(removalName, removals.GetProperty("keyMatchRemoval").GetProperty("flow").GetString());
 
             // The approval of the key match's run: the removal of the marks alone follows it, in its partition, with a guard of
@@ -197,9 +197,10 @@ public sealed class RemovalKeyMatchApprovalApiTests
             RunId = withheldRun, PipelineId = CatalogIdentity.Pipeline(repoId, ingName), RepoId = repoId, FlowName = ingName, FlowKind = "ing",
             Status = RunStatuses.Succeeded, Success = true, StartUtc = now.AddMinutes(-21), EndUtc = now.AddMinutes(-20), WrittenUtc = now.AddMinutes(-20),
             WarningCount = 1,
-            ResultJson = """
-                {"matchKeys":{"action":"tag","thresholdPercent":20,"flowThresholdPercent":20,"thresholdFromRun":false,"sourceKeys":3,
-                 "totalRows":24,"candidateRows":21,"affectedRows":0,"resurrectedRows":0,"withheld":"threshold"}}
+            // What its key match came to, as the catalog keeps it on an ingestion run's row from the run's run.json.
+            MatchKeysJson = """
+                {"action":"tag","thresholdPercent":20,"flowThresholdPercent":20,"thresholdFromRun":false,"sourceKeys":3,
+                 "totalRows":24,"candidateRows":21,"affectedRows":0,"resurrectedRows":0,"withheld":"threshold"}
                 """,
         });
         await db.SaveChangesAsync();
