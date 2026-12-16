@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Lock, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { cn } from "@/lib/utils";
 import type { DeliveryFlowStats } from "../../api/delivery";
-import { percentOf, statusShares } from "./flowHealth";
+import { percentOf, removalsToApprove, removalVerdict, statusShares } from "./flowHealth";
 import { restrictedExplanation, restrictedFigure } from "./recordAccess";
 import { STATUS_LOOK } from "./statusLook";
 
@@ -14,14 +14,16 @@ import { STATUS_LOOK } from "./statusLook";
  * Where a flow's records stand, as one bar: the whole is every record the ledger holds for the flow, each segment a
  * status, drawn in the tone the record badges give it. The legend names the statuses that hold records, with their counts,
  * so a flow whose records are all delivered reads as one line rather than a row of zeros; the records whose access in OSDU
- * is restricted, which the Delivery page's card counts too, and drift since the last verify sit beside them. The headline
- * and the flow's actions ride on the first line.
+ * is restricted, which the Delivery page's card counts too, the removals that wait on a person, and drift since the last
+ * verify sit beside them. The headline and the flow's actions ride on the first line.
  */
-export function FlowStatusBar({ stats, actions, restrictedHref }: {
+export function FlowStatusBar({ stats, actions, restrictedHref, removalsHref }: {
   stats: DeliveryFlowStats;
   actions: ReactNode;
   /** The Records tab narrowed to the restricted records, which the Restricted figure opens. */
   restrictedHref: string;
+  /** The Deletions tab's removal runs, which the removals figure opens: what each removal found, and why it found nothing. */
+  removalsHref: string;
 }) {
   const parts = statusShares(stats).map((share) => ({ ...share, ...STATUS_LOOK[share.key] }));
   const shown = parts.filter((part) => part.count > 0);
@@ -74,11 +76,45 @@ export function FlowStatusBar({ stats, actions, restrictedHref }: {
                 );
               })}
               <Restricted stats={stats} href={restrictedHref} />
+              <Removals stats={stats} href={removalsHref} />
               <Drift stats={stats} />
             </div>
           </>
         )}
     </div>
+  );
+}
+
+/**
+ * The removals that wait on a person, as the Delivery page's card says them, beside the held records: how many Approve removals
+ * lets through (in the row of actions above), or that the source read no keys, which is checked rather than approved. It opens
+ * the removal runs, which say what each found. Named only while something waits.
+ */
+function Removals({ stats, href }: { stats: DeliveryFlowStats; href: string }) {
+  const verdict = removalVerdict(stats.removals);
+  if (verdict === null) {
+    return null;
+  }
+
+  const count = removalsToApprove(stats.removals);
+  return (
+    <RichTooltip title={verdict.headline} body={`${verdict.explanation} Click for the removal runs.`}>
+      <Link
+        to={href}
+        className="inline-flex items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+        data-testid="delivery-kpi-removals"
+      >
+        <ShieldAlert className={cn("size-3.5", verdict.tone === "destructive" ? "text-destructive" : "text-warning")} aria-hidden="true" />
+        {count > 0
+          ? (
+            <>
+              <span className="font-mono tabular-nums">{count.toLocaleString()}</span>
+              <span className="text-muted-foreground">{count === 1 ? "removal held" : "removals held"}</span>
+            </>
+          )
+          : <span className="text-muted-foreground">source read no keys</span>}
+      </Link>
+    </RichTooltip>
   );
 }
 

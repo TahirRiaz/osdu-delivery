@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalVerdict, ringArcs, statusShares, type FlowCounts,
+  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalsToApprove, removalVerdict, ringArcs, statusShares, type FlowCounts,
 } from "../src/features/delivery/flowHealth.ts";
 
 const NONE: FlowCounts = {
@@ -130,8 +130,10 @@ describe("removalVerdict", () => {
     assert.equal(verdict.tone, "warning");
     assert.equal(verdict.headline, "640 rows left the source, held for approval");
     assert.match(verdict.explanation, /found 640 of 800 rows \(80%\) gone from its source/);
-    assert.match(verdict.explanation, /Approve runs welllog-02-ing again letting through exactly these rows/);
-    assert.equal(verdict.target, null);
+    assert.match(verdict.explanation, /no row is marked removed, so the removal flow finds nothing to take out/);
+    assert.match(verdict.explanation, /Approve removals runs welllog-02-ing again letting through exactly these rows/);
+    // The card says it; the flow's Delivery tab, where Approve removals sits beside Release blocked, acts on it.
+    assert.deepEqual(verdict.target, { tab: "delivery" });
   });
 
   it("says the keys a removal holds go with an approval of the key match", () => {
@@ -151,6 +153,7 @@ describe("removalVerdict", () => {
     assert.equal(verdict.tone, "destructive");
     assert.equal(verdict.headline, "Source read no keys, nothing removed");
     assert.match(verdict.explanation, /Check what welllog-02-ing reads/);
+    assert.deepEqual(verdict.target, { tab: "delivery" });
   });
 
   it("leads a card whose records are otherwise delivered, ranked with held records, after failed and held ones", () => {
@@ -161,6 +164,29 @@ describe("removalVerdict", () => {
     assert.equal(flowVerdict(counts({ total: 800, failed: 1, removals: { awaiting: 5 } })).kind, "failed");
     assert.equal(flowVerdict(counts({ total: 800, held: 1, removals: { awaiting: 5 } })).kind, "held");
     assert.equal(flowVerdict(counts({ total: 800, delivered: 700, drifted: 2, removals: { awaiting: 5 } })).kind, "removals");
+  });
+});
+
+describe("removalsToApprove", () => {
+  const WITHHELD = { flow: "welllog-02-ing", runId: "r1", withheld: 248, rows: 277, reason: "threshold" };
+  const HELD = { flow: "welllog-04-removal", entry: "WellLog" };
+
+  it("counts the rows a key match held, with the keys a removal already holds, which the same approval takes out", () => {
+    assert.equal(removalsToApprove({ awaiting: 0, keyMatch: WITHHELD }), 248);
+    assert.equal(removalsToApprove({ awaiting: 12, held: HELD, keyMatch: WITHHELD }), 260);
+  });
+
+  it("counts the keys a removal's guard holds when no key match held rows", () => {
+    assert.equal(removalsToApprove({ awaiting: 40, held: HELD }), 40);
+    assert.equal(removalsToApprove({ awaiting: 40, held: HELD, keyMatch: { ...WITHHELD, withheld: 0 } }), 40);
+  });
+
+  it("counts none when nothing waits, when no removal holds the keys, and for a source read that landed no key", () => {
+    assert.equal(removalsToApprove(null), 0);
+    assert.equal(removalsToApprove(undefined), 0);
+    assert.equal(removalsToApprove({ awaiting: 0 }), 0);
+    assert.equal(removalsToApprove({ awaiting: 5, held: null }), 0);
+    assert.equal(removalsToApprove({ awaiting: 0, keyMatch: { ...WITHHELD, reason: "empty-source" } }), 0);
   });
 });
 

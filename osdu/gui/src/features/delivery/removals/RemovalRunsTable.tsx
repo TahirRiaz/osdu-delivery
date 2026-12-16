@@ -6,7 +6,7 @@ import { RichTooltip } from "@/components/RichTooltip";
 import { TruncatedText } from "@/components/TruncatedText";
 import { cn } from "@/lib/utils";
 import type { RemovalRun } from "../../../api/removals";
-import { RemovalRunPill } from "./RemovalBadges";
+import { MarksWithheld, RemovalRunPill } from "./RemovalBadges";
 import { finished, finishedText, instant, leftOver, leftText, readText } from "./removalFormat";
 
 /** A count as data, drawn quiet when it is none, so the counts that need a look stand out. */
@@ -79,6 +79,8 @@ export function RemovalRunsTable({ runs, showRemoval = false, toolbar, emptyMess
       render: (row) => (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <Count value={row.tally.detected} title="Found removed" body="Keys the source no longer holds that the ledger kept no deletion of yet." testId={`${testId}-found`} />
+          {/* A run that found nothing because a key match held the rows says so beside its count. */}
+          <MarksWithheld keyMatch={row.keyMatch} testId={`${testId}-withheld`} />
           {row.tally.awaitingApproval > 0 && (
             <RichTooltip title="Held" body="The guard held these for an operator's approval.">
               <span className="rounded-sm border border-warning/40 px-1 font-mono text-[10.5px] tabular-nums text-warning" data-testid={`${testId}-held`}>

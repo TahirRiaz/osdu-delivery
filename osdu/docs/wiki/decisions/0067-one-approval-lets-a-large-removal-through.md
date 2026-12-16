@@ -2,7 +2,7 @@
 id: delivery-wiki-0067-one-approval-lets-a-large-removal-through
 title: "Decision 0067: one approval lets a large removal of source rows through every gate, given where the held rows show"
 type: decision
-summary: "Why a withheld key match is approved by count on its run, the removals reading its marks follow it, and the flow card offers Approve."
+summary: "Why a withheld key match is approved by count, the removals reading its marks follow it, the flow card says it and the flow's Delivery tab approves it."
 keywords:
   - bulk removal
   - large removal
@@ -13,17 +13,20 @@ keywords:
   - removal guard
   - withheld marks
   - flow card
+  - Approve removals
 updated: 2026-12-16
 sourceRefs:
   - sqlflow/src/SqlFlow.SqlServer/Schema/MatchKeyGenerator.cs
   - sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs
   - sqlflow/src/SqlFlow.Core/Runs/RunParameters.cs
   - sqlflow/src/SqlFlow.ControlPlane/Api/KeyMatchApprovalEndpoints.cs
+  - sqlflow/src/SqlFlow.Catalog/CatalogProjection.cs
   - sqlflow/gui/src/features/runs/KeyMatchApprovalDialog.tsx
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/RemovalKeyMatchFollowers.cs
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Stats.cs
   - osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs
   - osdu/gui/src/features/delivery/FlowCard.tsx
+  - osdu/gui/src/features/delivery/DeliveryFlowPanel.tsx
   - osdu/gui/src/features/delivery/RemovalApprove.tsx
 referenceRefs:
   - flow-ing-match-keys-threshold
@@ -65,10 +68,18 @@ large removal, a broken read of everything left was a small share of the table, 
   delivery flow reads that table, in its partition, with a guard of the rows approved plus the keys it already holds. The
   approval is one run group (mode `approval`): the removal runs only once the ingestion run has succeeded, under the same
   person's name. A follower that cannot say what follows stops the approval rather than letting it go without it.
-- **One code path, met where the held rows show.** The run's page, the removal's page and the delivery flow's card open the
-  same dialog over the same endpoint, which says what runs before anything is queued. The card carries what the flow's
-  removals wait on (from the ledger, by index), counts it in the verdict, and puts **Approve** beside it, or under a worse
-  verdict, so a removal that waits is never a tab away.
+- **The run keeps its key match.** An ingestion run's whole result is not kept on its row (its SQL trace alone is over
+  the row's bound, and SQLFlow's own kinds are counted from typed columns), so the catalog keeps the key match's outcome in
+  a column of its own, on every path a run is recorded by (the queue's completion and a repository sync). The approval, the
+  run's page and `sqlflow runs show` read it there.
+- **The latest key match stands.** Whichever run the approval is opened on (a removal's note can name one the flow has run
+  again since), the plan is the flow's latest key match, names that run, and approves its count.
+- **Said on the card, approved like held records.** The delivery flow's card says what the flow's removals wait on (from the
+  ledger, by index) in its verdict, or under a worse verdict, and leads to the flow, as every verdict does. The flow's
+  Delivery tab counts them beside its held records and approves them with **Approve removals (N)** beside
+  **Release blocked**; its Deletions tab says it first, with the same button, and a removal run that found nothing reads its
+  marks withheld. The run's page and the removal's page open the same dialog over the same endpoint, which says what runs
+  before anything is queued.
 - **The key match weighs only the rows it could still mark.** The share's denominator is the target's unmarked rows within
   its filter and window, the population its candidates are drawn from.
 
@@ -90,4 +101,6 @@ large removal, a broken read of everything left was a small share of the table, 
   That is the intent, and it is named under Changed.
 - `matchKeysThresholdRows` is offered in every key match flow's run settings and on the command line
   (`--match-keys-threshold-rows`), so a person can give the same bound without the dialog.
-- An approval group is not re-run: a later withheld key match is approved on its own run, whose count is the one that stands.
+- An approval group is not re-run: a later withheld key match is approved as the one that stands.
+- A run recorded before the catalog kept its key match has nothing to approve: its plan says so until the flow runs again,
+  and then leads to that run.

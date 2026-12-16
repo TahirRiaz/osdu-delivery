@@ -930,3 +930,13 @@ for it.
 Added decision 0067; updated SQLFlow's `flow-ing-match-keys-threshold`, `flow-ing-load`, `concept-upsert-and-change-detection`,
 `concept-run-inputs` and `concept-control-plane`, and `delivery-flow-removal-marks`, `delivery-flow-removal-guard`,
 `delivery-guide-rows-deleted-in-the-source`, `delivery-concept-gui` and `delivery-concept-api`.
+
+## [2026-12-16] ingest | An ingestion run keeps its key match, and removals are approved on the flow's tabs
+
+Source: the operator's report that Approve on a delivery flow's card failed for every ingestion run (the catalog kept no
+result for SQLFlow's own kinds, so the approval found no key match), that the flow's Delivery and Deletions tabs said
+nothing of what the card said, and that a card should say and the flow's tabs act, as for held records.
+
+Updated decision 0067; SQLFlow's `flow-ing-match-keys-threshold`; and `delivery-flow-removal-marks`,
+`delivery-flow-removal-guard`, `delivery-concept-gui`, `delivery-concept-gui-ledger`,
+`delivery-guide-rows-deleted-in-the-source` and `delivery-guide-operations-runbook`.

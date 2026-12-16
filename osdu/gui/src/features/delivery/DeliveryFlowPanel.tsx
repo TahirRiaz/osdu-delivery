@@ -42,6 +42,7 @@ import { useInterfaceChoice } from "./useInterfaceChoice";
 import { useFollowDeliveryRuns } from "./followRuns";
 import { useRunStarted } from "./runStarted";
 import { RunsUnderWay } from "./RunsUnderWay";
+import { RemovalApprove } from "./RemovalApprove";
 import { RemovalDialog, type RemovalSelection } from "./RemovalDialog";
 import { DeleteLedgerDialog } from "./DeleteLedgerDialog";
 import { OpenUndosCard, UndoUnfinishedButton } from "./DeliveryOpenUndos";
@@ -369,6 +370,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                 // The counts are the whole source's, so the figure opens the source's restricted records in the partition,
                 // as the Delivery page's card does, rather than the interface picked above them.
                 restrictedHref={flowLedgerRoute(pipelineId, { partition: scope.partition }, { tab: "records", accessRestricted: "true" })}
+                removalsHref={flowLedgerRoute(pipelineId, { partition: scope.partition }, { tab: "deletions", view: "runs" })}
                 actions={canOperate ? (
                   <>
                     <Button variant="outline" size="sm" onClick={() => probeTarget.mutate()} disabled={probeTarget.isPending} data-testid="delivery-probe">
@@ -379,6 +381,8 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                       <Unlock />
                       Release blocked ({blocked})
                     </Button>
+                    {/* Beside the records held back, the removals held back: shown while any wait, counting what it lets through. */}
+                    <RemovalApprove removals={s.removals} testId="delivery-removals" />
                     {(s.adoptable ?? 0) > 0 && (
                       <Button
                         variant="outline"

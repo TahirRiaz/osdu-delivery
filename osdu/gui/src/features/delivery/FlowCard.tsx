@@ -20,7 +20,6 @@ import {
   deliveredPercent, elsewhereLine, flowVerdict, percentOf, removalVerdict, ringArcs, statusShares, type StatusKey, type StatusShare, type Verdict,
   type VerdictTarget,
 } from "./flowHealth";
-import { RemovalApprove } from "./RemovalApprove";
 import { restrictedExplanation, restrictedFigure, type RestrictedFigure } from "./recordAccess";
 import { STATUS_LOOK, TONE_INK } from "./statusLook";
 
@@ -160,11 +159,8 @@ function HealthRing({ shares, total, percent, testId }: { shares: StatusShare[];
   );
 }
 
-/**
- * The verdict under the flow's name: its glyph in its tone, its words, a link to where it is acted on, and why on hover; and an
- * action beside it when it is acted on here, on the card (Approve, for removals that wait on a person).
- */
-function VerdictLine({ verdict, href, action, testId }: { verdict: Verdict; href: string | null; action?: ReactNode; testId: string }) {
+/** The verdict under the flow's name: its glyph in its tone, its words, a link to where it is acted on, and why on hover. */
+function VerdictLine({ verdict, href, testId }: { verdict: Verdict; href: string | null; testId: string }) {
   const Icon = VERDICT_GLYPH[verdict.kind];
   // What asks nothing of anyone reads quietly, so the cards that need someone are the ones that stand out.
   const calm = verdict.tone === "success" || verdict.tone === "muted";
@@ -192,7 +188,6 @@ function VerdictLine({ verdict, href, action, testId }: { verdict: Verdict; href
           </Link>
         )}
       </ExplainTip>
-      {action !== undefined && <span className="ml-auto flex shrink-0 items-center pl-1">{action}</span>}
     </div>
   );
 }
@@ -361,11 +356,11 @@ export function FlowCard({ pipeline, stats, problem = null, active, elsewhere }:
   const batch = pipeline.batch !== null && pipeline.batch !== "default" ? pipeline.batch : null;
   const shares = stats === undefined ? [] : statusShares(stats);
   const verdict = stats === undefined || elsewhere ? null : flowVerdict(stats);
-  // Removals that wait on a person are said on the card whatever else leads it, with Approve beside them: the verdict line when
-  // they are its news, a line of their own under a worse one (failed or held records).
+  // Removals that wait on a person are said on the card whatever else leads it: the verdict line when they are its news, a line
+  // of their own under a worse one (failed or held records). The card says it; the flow's Delivery tab, where the line leads,
+  // approves it (Approve removals, beside Release blocked).
   const removals = stats === undefined || elsewhere ? null : stats.removals ?? null;
   const removalLine = removals === null ? null : removalVerdict(removals);
-  const approve = removals === null ? undefined : <RemovalApprove removals={removals} testId={`${testId}-removals`} />;
   const uncounted = stats === undefined && problem !== null;
 
   return (
@@ -444,11 +439,14 @@ export function FlowCard({ pipeline, stats, problem = null, active, elsewhere }:
                 <VerdictLine
                   verdict={verdict}
                   href={verdict.target === null ? null : targetHref(verdict.target, pipeline.id, counted)}
-                  action={verdict.kind === "removals" ? approve : undefined}
                   testId={`${testId}-verdict`}
                 />
                 {removalLine !== null && verdict.kind !== "removals" && (
-                  <VerdictLine verdict={removalLine} href={null} action={approve} testId={`${testId}-removals`} />
+                  <VerdictLine
+                    verdict={removalLine}
+                    href={removalLine.target === null ? null : targetHref(removalLine.target, pipeline.id, counted)}
+                    testId={`${testId}-removals`}
+                  />
                 )}
               </>
             )

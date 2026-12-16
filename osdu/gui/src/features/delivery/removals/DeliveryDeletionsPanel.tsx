@@ -1,11 +1,12 @@
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ledgerLabel } from "../../../api/delivery";
+import { deliveryApi, ledgerLabel } from "../../../api/delivery";
 import { REMOVED_KEY_STATES, removalApi, type RemovedKeyState } from "../../../api/removals";
 import { InterfacePicker } from "../InterfacePicker";
 import { OutsidePartition } from "../PartitionNotice";
 import { ProblemView } from "../TemplateSheet";
+import { RemovalNotice } from "../RemovalApprove";
 import { useInterfaceChoice } from "../useInterfaceChoice";
 import { RemovalRunsTable } from "./RemovalRunsTable";
 import { RemovedKeysGrid } from "./RemovedKeysGrid";
@@ -26,11 +27,19 @@ const SCOPED_TO_LEDGER = ["state"] as const;
 export function DeliveryDeletionsPanel({ pipelineId, flowName }: { pipelineId: string; flowName: string }) {
   const [params, setParams] = useSearchParams();
   const {
-    names, many, interfaceName, current, partitions, headerPartition, outside, unplaced, active, scope, ready, selectInterface,
+    names, many, interfaceName, current, partitions, partition, headerPartition, outside, unplaced, active, scope, ready, selectInterface,
   } = useInterfaceChoice(pipelineId, SCOPED_TO_LEDGER);
   const ledgerFlowId = current?.flowId;
   const view = params.get("view") === "runs" ? "runs" : "deletions";
   const state: RemovedKeyState | null = REMOVED_KEY_STATES.find((s) => s === params.get("state")) ?? null;
+  // What the flow's removals wait on, read as its Delivery tab reads it (the same counts, in the partition in view), so the tab
+  // says first why a removal found nothing, with Approve removals beside it.
+  const stats = useQuery({
+    queryKey: ["delivery", "stats", pipelineId, null, partition],
+    queryFn: () => deliveryApi.stats(pipelineId, { interfaceName: null, partition }),
+    enabled: ready,
+    refetchInterval: 15000,
+  });
   const runs = useQuery({
     queryKey: ["delivery", "removals", "ledger-runs", ledgerFlowId],
     queryFn: () => removalApi.ledgerRuns(ledgerFlowId!, RUNS),
@@ -72,6 +81,7 @@ export function DeliveryDeletionsPanel({ pipelineId, flowName }: { pipelineId: s
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="delivery-deletions">
+      <RemovalNotice removals={stats.data?.removals} testId="delivery-deletions-removals" />
       {many && (
         <InterfacePicker names={names} interfaceName={interfaceName} onSelect={selectInterface} caption={`of ${names.length} interfaces of ${flowName}`} />
       )}
