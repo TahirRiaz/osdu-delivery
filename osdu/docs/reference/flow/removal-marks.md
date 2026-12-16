@@ -214,3 +214,9 @@ supersedes the one shown, and to an AI client; a key match that read no key at a
 removal flow that reads the marks removes in several partitions, the approval is refused and says so, naming it: give the
 ingestion flow's run its own threshold (Run settings), then approve the removal's keys on its page, partition by partition.
 A key match that deletes rows leaves no marks, so nothing follows it.
+
+The card reads this from the flow's counts (`GET /api/v1/delivery/flows/stats`, `GET /flows/{pipelineId}/stats`) as
+`removals`: `awaiting`, the deletions a guard holds for approval, and `held`, the removal holding them (`pipelineId`,
+`flow`, `entry`, `partition`, `awaiting`); `keyMatch`, the note of a key match that withheld the marks a removal reads,
+whose `runId` is the run to approve (`POST /api/v1/runs/{runId}/key-match-approval`), and `keyMatchRemoval`, the removal
+that read it. It is absent when nothing waits.
