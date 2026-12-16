@@ -9,16 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **One approval lets a large removal of source rows through.** When a source loses many rows at once on purpose, the
-  ingestion flow's key match holds them and so does a removal's guard; **Approve**, on the delivery flow's card, the
-  removal's page or the ingestion run's page, says what it runs and then runs the ingestion flow again letting through
+  ingestion flow's key match holds them and so does a removal's guard; **Approve removals (N)** on the delivery flow's
+  Delivery tab (beside **Release blocked**) or its Deletions tab, or **Approve** on the removal's page or the ingestion
+  run's page, says what it runs and then runs the ingestion flow again letting through
   exactly the rows shown, followed by each removal that reads those rows' marks, with the keys it already held, as one run
   group under your name (`GET` and `POST /api/v1/runs/{runId}/key-match-approval`). If the source lost more in between,
   nothing more is let through and you are asked again
   ([approving the rows a key match held](osdu/docs/reference/flow/removal-marks.md#approving-the-rows-a-key-match-held)).
-- **A delivery flow's card says what its removals wait on, with Approve beside it.** Rows a key match held and keys a
-  removal's guard held lead the card's verdict (or sit under failed and held records), so a removal waiting on a person
-  is never a tab away; the flow counts carry them as `removals`
+- **A delivery flow's card and tabs say what its removals wait on.** Rows a key match held and keys a removal's guard
+  held lead the card's verdict (or sit under failed and held records) and lead to the flow, whose Delivery tab counts them
+  beside its held records and whose Deletions tab says them first; a removal run that found nothing because the key match
+  held the rows shows its marks withheld under **Found**. The flow counts carry them as `removals`
   ([the Delivery page](osdu/docs/reference/concepts/gui-ledger.md#delivery)).
+- **A run keeps what its key match came to.** The catalog keeps every run's key match on its row, an ingestion run's
+  included, and the run's page, `GET /api/v1/runs/{runId}` (`matchKeysJson`) and `sqlflow runs show` say it
+  ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md)).
 - **A run can bound the rows its key match marks.** `matchKeysThresholdRows` (Run settings: **Key match, rows at most**,
   `POST /api/v1/runs`, `--match-keys-threshold-rows` on `sqlflow run` and `sqlflow trigger`) withholds the action when
   more rows would be marked or deleted, whatever their share, and is kept on the run beside who gave it
