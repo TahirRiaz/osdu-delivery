@@ -27,7 +27,8 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// the workbench's partition filters it as it filters the rest; a request never names it, since such a flow takes none.
 /// <c>Blocked</c> counts the records blocked until their row moves or someone releases them, and <c>Stranded</c> the held or
 /// failed ones nothing will move (what a release answered by a plan that left the record parked used to leave): together,
-/// what a release of every blocked record reaches.
+/// what a release of every blocked record reaches. <c>Removals</c> is what the flow's removals wait on a person for, null when
+/// nothing does.
 /// </summary>
 public sealed record DeliveryFlowStatsDto(
     Guid PipelineId, string FlowName, Guid FlowId, long Total, long Pending, long Delivering, long Delivered, long Held, long Failed,
@@ -35,7 +36,20 @@ public sealed record DeliveryFlowStatsDto(
     DeliverySubmissionDto? LastSubmission, string? Interface = null, int Interfaces = 1, long Waiting = 0, string? Partition = null,
     IReadOnlyList<string>? Partitions = null, string? HeaderPartition = null, IReadOnlyList<string>? RedeliverParts = null, long Reverted = 0,
     long Blocked = 0, long Stranded = 0, long Adoptable = 0, long StepsHeld = 0, long Restricted = 0, long RestrictedUntilComplete = 0,
-    long AccessRestricted = 0);
+    long AccessRestricted = 0, DeliveryRemovalAttentionDto? Removals = null);
+
+/// <summary>
+/// What a delivery flow's removals wait on a person for (osdu/docs/reference/flow/removal-guard.md), which its card shows beside
+/// its held records: <c>Awaiting</c>, the removed keys a removal's guard holds for an approval, and <c>Held</c>, the removal that
+/// holds them; <c>KeyMatch</c>, the note of a key match that withheld the marks a removal reads (its run is the one to approve),
+/// and <c>KeyMatchRemoval</c>, the removal that read it.
+/// </summary>
+public sealed record DeliveryRemovalAttentionDto(
+    long Awaiting, DeliveryRemovalHolderDto? Held, DeliveryRemovalKeyMatchDto? KeyMatch, DeliveryRemovalHolderDto? KeyMatchRemoval);
+
+/// <summary>One removal of a removal flow in a partition: the flow's pipeline and name, the removal, the partition, and how many
+/// deletions its latest run left waiting for approval.</summary>
+public sealed record DeliveryRemovalHolderDto(Guid PipelineId, string Flow, string Entry, string Partition, long Awaiting);
 
 /// <summary>
 /// One delivery flow's counts as the pages that show every flow at once read them (the Delivery page's cards, the home
@@ -220,12 +234,14 @@ public static partial class DeliveryEndpoints
         }
 
         var stats = new List<(FlowDefinition Flow, FlowStats Stats)>(flows.Count);
+        var attention = new List<RemovalAttention>(flows.Count);
         foreach (var flow in flows)
         {
             stats.Add((flow, await ledger.StatsAsync(flow.Id, now, ct).ConfigureAwait(false)));
+            attention.Add(await ledger.RemovalAttentionAsync(flow.Id, ct).ConfigureAwait(false));
         }
 
-        return (StatsDto(source.Pipeline, stats, await HeaderPartitionAsync(ledger, flows, ct).ConfigureAwait(false)), null);
+        return (StatsDto(source.Pipeline, stats, await HeaderPartitionAsync(ledger, flows, ct).ConfigureAwait(false), attention), null);
     }
 
     /// <summary>
@@ -321,12 +337,13 @@ public static partial class DeliveryEndpoints
         foreach (var flow in listed)
         {
             var stats = await ledger.StatsAsync(flow.Id, now, ct).ConfigureAwait(false);
+            var attention = await ledger.RemovalAttentionAsync(flow.Id, ct).ConfigureAwait(false);
             var kind = described.FirstOrDefault(d => d.LedgerFlowId == flow.Id)?.Kind;
             var name = flow.Interface ?? string.Empty;
             result.Add(new DeliveryInterfaceDto(
                 flow.Interface, flow.Id, flow.LedgerName, DeliveryProtocols.Name(flow.Target.Protocol), flow.RouteReason, flow.Render.Mapping,
                 string.IsNullOrEmpty(kind) ? null : kind, flow.Source.Record.Object, flow.After,
-                StatsDto(source.Pipeline, [(flow, stats)], await HeaderPartitionAsync(ledger, [flow], ct).ConfigureAwait(false)),
+                StatsDto(source.Pipeline, [(flow, stats)], await HeaderPartitionAsync(ledger, [flow], ct).ConfigureAwait(false), [attention]),
                 order.WaveOf(name),
                 order.WaitsFor(name).Select(d => Wait(d, d.DependsOn)).ToList(),
                 order.NotWaitedFor.Where(d => string.Equals(d.Interface, name, StringComparison.OrdinalIgnoreCase)).Select(d => Wait(d, d.DependsOn)).ToList(),
@@ -408,7 +425,8 @@ public static partial class DeliveryEndpoints
     /// The dashboard card of one ledger, or of several added up: a source's interfaces, a flow's partitions, or both. It
     /// names the interface and the partition when every ledger counted shares one, and lists the partitions it covers.
     /// </summary>
-    private static DeliveryFlowStatsDto StatsDto(CatalogPipeline pipeline, IReadOnlyList<(FlowDefinition Flow, FlowStats Stats)> stats, string? headerPartition)
+    private static DeliveryFlowStatsDto StatsDto(
+        CatalogPipeline pipeline, IReadOnlyList<(FlowDefinition Flow, FlowStats Stats)> stats, string? headerPartition, IReadOnlyList<RemovalAttention> attention)
     {
         var one = stats.Count == 1 ? stats[0].Flow : null;
         var interfaces = stats.Select(s => s.Flow.Interface ?? string.Empty).Distinct(StringComparer.Ordinal).ToList();
@@ -434,6 +452,31 @@ public static partial class DeliveryEndpoints
             stats.Sum(s => s.Stats.StepsHeld),
             stats.Sum(s => s.Stats.Restricted),
             stats.Sum(s => s.Stats.RestrictedUntilComplete),
-            stats.Sum(s => s.Stats.AccessRestricted));
+            stats.Sum(s => s.Stats.AccessRestricted),
+            RemovalsDto(pipeline, attention));
     }
+
+    /// <summary>
+    /// What the removals of one ledger, or of several added up, wait on a person for: the deletions a guard holds, with the latest
+    /// removal run holding some, and the newest note of a withheld key match a removal read; null when nothing waits.
+    /// </summary>
+    private static DeliveryRemovalAttentionDto? RemovalsDto(CatalogPipeline pipeline, IReadOnlyList<RemovalAttention> attention)
+    {
+        var asking = attention.Where(a => a.Asks).ToList();
+        if (asking.Count == 0)
+        {
+            return null;
+        }
+
+        var held = asking.Select(a => a.Held).OfType<RemovalRunState>().OrderByDescending(r => r.StartedUtc).FirstOrDefault();
+        var withheld = asking.Select(a => a.Withheld).OfType<RemovalRunState>().OrderByDescending(r => r.StartedUtc).FirstOrDefault();
+        return new DeliveryRemovalAttentionDto(
+            asking.Sum(a => a.Awaiting),
+            held is null ? null : Holder(pipeline, held),
+            withheld is null ? null : DeliveryRemovalEndpoints.ToDto(withheld).KeyMatch,
+            withheld is null ? null : Holder(pipeline, withheld));
+    }
+
+    private static DeliveryRemovalHolderDto Holder(CatalogPipeline pipeline, RemovalRunState run)
+        => new(CatalogIdentity.Pipeline(pipeline.RepoId, run.FlowName), run.FlowName, run.Entry, run.Partition, run.Tally.AwaitingApproval);
 }

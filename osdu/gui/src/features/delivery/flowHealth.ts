@@ -6,6 +6,15 @@
 /** A tone of the status palette (DESIGN.md 3.2), or the quiet text tone for what asks nothing of anyone. */
 export type HealthTone = "success" | "warning" | "destructive" | "info" | "muted";
 
+/**
+ * What a flow's removals wait on a person for, as the stats endpoint answers it (DeliveryRemovalAttention): the deletions a
+ * removal's guard holds for approval, and the rows a key match left unmarked when a removal reads its marks.
+ */
+export interface RemovalAsk {
+  awaiting: number;
+  keyMatch?: { flow: string; runId: string; withheld: number; rows: number; reason: string } | null;
+}
+
 /** A flow's counts, as the stats endpoint answers them (DeliveryFlowStats). */
 export interface FlowCounts {
   total: number;
@@ -26,6 +35,8 @@ export interface FlowCounts {
   /** Records whose access in OSDU is restricted either way, each once: the card's Restricted count. */
   accessRestricted?: number;
   stepsHeld?: number;
+  /** What the flow's removals wait on a person for; absent or null when nothing does. */
+  removals?: RemovalAsk | null;
   lastSubmission: { submissionId: string; status: string; error: string | null } | null;
 }
 
@@ -108,7 +119,7 @@ export type VerdictTarget =
 
 /** The one thing a flow's card says first: what most needs someone, in a line, and why at more length on hover. */
 export interface Verdict {
-  kind: "empty" | "submission-failed" | "failed" | "held" | "drifted" | "delivering" | "waiting" | "reverted" | "delivered";
+  kind: "empty" | "submission-failed" | "failed" | "held" | "removals" | "drifted" | "delivering" | "waiting" | "reverted" | "delivered";
   tone: HealthTone;
   /** The line under the flow's name: a few words a reader takes in at a glance. */
   headline: string;
@@ -133,9 +144,60 @@ function these(count: number): string {
 }
 
 /**
- * The verdict on a flow's records, worst first: a failed submission or failed records, then held ones, then drift, then
- * work still moving, and last a flow whose records are all delivered. Each says what it is in a few words and, on hover,
- * what it means and where to act on it.
+ * What a flow's removals wait on a person for, as a line of its card (osdu/docs/reference/flow/removal-guard.md): rows a key
+ * match found gone from the source and held, since a loss that large is more often a broken read, and keys a removal's guard
+ * held. Their records stay in OSDU until someone approves, which the card offers beside the line, so it is never a tab away.
+ * A key match that held because the source read no key at all asks for the source to be checked instead, and offers nothing to
+ * approve. Null when nothing waits.
+ */
+export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict | null {
+  const awaiting = removals?.awaiting ?? 0;
+  const keyMatch = removals?.keyMatch ?? null;
+  if (keyMatch !== null && keyMatch.reason === "empty-source") {
+    return {
+      kind: "removals",
+      tone: "destructive",
+      headline: "Source read no keys, nothing removed",
+      explanation: `The key match of ${keyMatch.flow} read no key at all from its source, so it marked nothing and no record left OSDU: an empty read is more often a broken one (a wrong folder, an expired share) than a source that removed everything. Check what ${keyMatch.flow} reads, then run it again.`,
+      moving: false,
+      rank: 1,
+      target: null,
+    };
+  }
+
+  if (keyMatch !== null && keyMatch.withheld > 0) {
+    const share = keyMatch.rows > 0 ? `${Math.round((keyMatch.withheld * 1000) / keyMatch.rows) / 10}%` : "all";
+    const alsoHeld = awaiting > 0 ? ` Approving takes the ${awaiting.toLocaleString()} key${awaiting === 1 ? "" : "s"} a removal already holds out with them.` : "";
+    return {
+      kind: "removals",
+      tone: "warning",
+      headline: `${keyMatch.withheld.toLocaleString()} row${keyMatch.withheld === 1 ? "" : "s"} left the source, held for approval`,
+      explanation: `The key match of ${keyMatch.flow} found ${keyMatch.withheld.toLocaleString()} of ${keyMatch.rows.toLocaleString()} rows (${share}) gone from its source and held them, since a sudden loss that large is more often a broken read than real removals: their records stay in OSDU. If the source did lose them, Approve runs ${keyMatch.flow} again letting through exactly these rows, then the removal that takes their records out of OSDU.${alsoHeld}`,
+      moving: false,
+      rank: 1,
+      target: null,
+    };
+  }
+
+  if (awaiting > 0) {
+    return {
+      kind: "removals",
+      tone: "warning",
+      headline: `${awaiting.toLocaleString()} removal${awaiting === 1 ? "" : "s"} held for approval`,
+      explanation: `A removal found ${awaiting.toLocaleString()} key${awaiting === 1 ? "" : "s"} gone from the source, more than its guard lets through without a person, since a sudden loss is more often a broken read: ${awaiting === 1 ? "its record stays" : "their records stay"} in OSDU until approved. Approve takes ${awaiting === 1 ? "it" : "them"} out with a soft delete OSDU can undo; the removal's page lists ${awaiting === 1 ? "it" : "them"} first.`,
+      moving: false,
+      rank: 1,
+      target: null,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * The verdict on a flow's records, worst first: a failed submission or failed records, then held ones, then removals waiting
+ * for an approval, then drift, then work still moving, and last a flow whose records are all delivered. Each says what it is in
+ * a few words and, on hover, what it means and where to act on it.
  */
 export function flowVerdict(counts: FlowCounts): Verdict {
   const submission = counts.lastSubmission;
@@ -193,6 +255,11 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       rank: 1,
       target: allAdoptable ? { tab: "delivery" } : { tab: "issues" },
     };
+  }
+
+  const removals = removalVerdict(counts.removals);
+  if (removals !== null) {
+    return removals;
   }
 
   if (counts.drifted > 0) {

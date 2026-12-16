@@ -27,6 +27,7 @@ sourceRefs:
   - osdu/gui/src/features/delivery/RecordParentChips.tsx
   - osdu/gui/src/features/delivery/DeliveryOverviewPage.tsx
   - osdu/gui/src/features/delivery/FlowCard.tsx
+  - osdu/gui/src/features/delivery/RemovalApprove.tsx
   - osdu/gui/src/features/delivery/flowHealth.ts
   - osdu/gui/src/features/delivery/RepositorySyncControl.tsx
   - osdu/gui/src/features/delivery/DeliveryRecordsPage.tsx
@@ -74,6 +75,10 @@ to bottom:
 - the flow's batch and how many records it holds (which opens its Records tab), above the flow's **name**;
 - the **verdict**, the one thing that most needs someone, in a line; its hover says what it means and what to do, with a
   copy button, and it links to where that is done;
+- what the flow's **removals** wait on a person for, with **Approve** beside it, whatever else leads the card: rows a key
+  match found gone from the source and held, and keys a removal's guard held. It is the verdict when nothing worse is, and
+  a line of its own under failed or held records otherwise, so a removal that waits is never a tab away
+  ([one approval for a large removal](../flow/removal-marks.md#approving-the-rows-a-key-match-held));
 - **Delivered**, **Pending**, **Held** and **Failed**, in the same place on every card; a count of some opens those records
   in the flow's Records tab, and its hover says what the status means;
 - **Restricted**, after a rule and with a lock where the status counts have the ring's dot: the records whose access in
@@ -92,6 +97,9 @@ to bottom:
 | Last submission failed | the flow's newest submission failed; its error is on the hover | the submission's page |
 | N failed (, M held) | records failed on every try | the Issues tab |
 | N held, all adoptable / M adoptable | records held back; some or all because OSDU already holds a record at their ids | the Delivery tab's **Adopt** when all are, else the Issues tab |
+| N rows left the source, held for approval | a key match held the rows a removal reads as marks; their records stay in OSDU | **Approve**, on the card: the key match's approval, then the removal |
+| N removals held for approval | a removal's guard held keys it found gone; their records stay in OSDU | **Approve**, on the card: the removal's approval |
+| Source read no keys, nothing removed | a key match read no key at all, which no approval lets through | |
 | N drifted since the last verify | the last verify found OSDU holding something else, or nothing | the drifted records |
 | Delivering, N to go / Planning a submission | records planned and not yet delivered, or a submission still being planned | the pending records |
 | N waiting for records they refer to | records waiting for a record they refer to | the waiting records |
@@ -100,7 +108,7 @@ to bottom:
 | All N delivered (, M removed) | every record delivered as its latest version | |
 
 The verdicts are in that order of precedence, and the cards take it too, once every flow's counts have answered: failed
-and a failed submission, then held, then drifted, then delivering and waiting, then the rest; a flow that delivers only to
+and a failed submission, then held and removals waiting for an approval, then drifted, then delivering and waiting, then the rest; a flow that delivers only to
 other partitions comes last, dimmed, saying where it delivers, without counts. The header line says how many flows deliver
 to the partition, the share of their records delivered, and only the counts that ask for someone (failed, held, drifted,
 pending), with how many flows need attention. **Filter flows**, first in the header, narrows the cards to the flows whose

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthContext";
+import { KeyMatchApprovalDialog } from "@/features/runs/KeyMatchApprovalDialog";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -68,6 +69,8 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
   const runStarted = useRunStarted();
   const queryClient = useQueryClient();
   const [approving, setApproving] = useState(false);
+  // Approving the rows the key match held, which the removal reads as marks: one approval for both gates.
+  const [approvingKeyMatch, setApprovingKeyMatch] = useState(false);
   // Approving what a guard held is an operate action; a viewer reads that keys wait without the button.
   const canOperate = useAuth().hasScope("operate");
   const runs = useQuery({
@@ -206,15 +209,44 @@ export function RemovalEntryView({ flow, entry, view, state, onShow, omitName = 
               text={`${withheldSentence(last.keyMatch)} This removal reads only the record table's deleted marks, and the rows the key match left unmarked carry none.`}
               testId="removal-marks-withheld-why"
             />
-            <Link to={`/runs/${last.keyMatch.runId}`} className="ml-auto text-[12px] text-primary hover:underline" data-testid="removal-marks-withheld-run">
-              Open its run
-            </Link>
+            <span className="ml-auto flex items-center gap-2">
+              <Link to={`/runs/${last.keyMatch.runId}`} className="text-[12px] text-primary hover:underline" data-testid="removal-marks-withheld-run">
+                Open its run
+              </Link>
+              {canOperate && last.keyMatch.reason === "threshold" && (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  className="border-warning/60"
+                  onClick={() => setApprovingKeyMatch(true)}
+                  data-testid="removal-marks-withheld-approve"
+                >
+                  <ShieldCheck />
+                  Approve
+                </Button>
+              )}
+            </span>
           </div>
         )}
       </Card>
 
       {below}
 
+      {last?.keyMatch !== undefined && (
+        <KeyMatchApprovalDialog
+          runId={last.keyMatch.runId}
+          open={approvingKeyMatch}
+          onClose={() => setApprovingKeyMatch(false)}
+          onApproved={(accepted, plan) => {
+            runStarted({
+              message: `Approval queued: ${plan.flowName} runs again letting through ${plan.rows.toLocaleString("en-US")} rows${plan.followers.length > 0 ? `, then ${plan.followers.map((f) => f.flowName).join(", ")} takes their records out of OSDU` : ""}.`,
+              runId: accepted.runId,
+              title: `Approve key match · ${plan.flowName}`,
+            });
+            void queryClient.invalidateQueries({ queryKey: ["delivery", "removals"] });
+          }}
+        />
+      )}
       {flow.partition !== undefined && (
         <ApproveDialog
           open={approving}

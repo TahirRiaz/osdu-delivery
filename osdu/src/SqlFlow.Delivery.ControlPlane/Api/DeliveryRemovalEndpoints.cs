@@ -396,7 +396,7 @@ public static class DeliveryRemovalEndpoints
     /// The partition a request about a removal flow names, checked against the flow's: required when the flow names several, the
     /// flow's own when it names one, and a registered one for a flow that names none.
     /// </summary>
-    private static async Task<(string? Partition, ProblemHttpResult? Problem)> PartitionAsync(OsduDbContext osdu, RemovalFlowDefinition flow, string? requested, CancellationToken ct)
+    internal static async Task<(string? Partition, ProblemHttpResult? Problem)> PartitionAsync(OsduDbContext osdu, RemovalFlowDefinition flow, string? requested, CancellationToken ct)
     {
         var wanted = string.IsNullOrWhiteSpace(requested) ? null : requested.Trim();
         if (wanted is not null && PartitionProblem(wanted) is { } bad)
@@ -435,7 +435,7 @@ public static class DeliveryRemovalEndpoints
     /// The delivery flow a removal names in the removal flow's repository, and the ledger its interface keeps in the partition, as
     /// the catalog's read model describes them; nulls while the catalog knows neither.
     /// </summary>
-    private static async Task<(Guid? PipelineId, Guid? LedgerFlowId)> LedgerOfAsync(
+    internal static async Task<(Guid? PipelineId, Guid? LedgerFlowId)> LedgerOfAsync(
         CatalogDbContext db, OsduDbContext osdu, Guid repoId, RemovalEntry entry, string partition, CancellationToken ct)
     {
         var pipelineId = await db.Pipelines.AsNoTracking()

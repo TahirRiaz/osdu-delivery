@@ -920,3 +920,13 @@ removal of the marks alone then found nothing of; the code as built for it.
 Added decision 0066 and SQLFlow's reference page `flow-ing-match-keys-threshold`; updated `delivery-flow-removal-marks`,
 `delivery-flow-removal-guard`, `delivery-table-removal-run`, `delivery-concept-gui`, `delivery-cli-removal` and
 `delivery-guide-rows-deleted-in-the-source`.
+
+## [2026-12-16] ingest | One approval lets a large removal through every gate, decision 0067
+
+Source: the operator's account that removing 80% of a dataset meant knowing two gates, their run settings and their order,
+with nothing on the Delivery page saying a removal waited; that some estates have only the key match; and the code as built
+for it.
+
+Added decision 0067; updated SQLFlow's `flow-ing-match-keys-threshold`, `flow-ing-load`, `concept-upsert-and-change-detection`,
+`concept-run-inputs` and `concept-control-plane`, and `delivery-flow-removal-marks`, `delivery-flow-removal-guard`,
+`delivery-guide-rows-deleted-in-the-source`, `delivery-concept-gui` and `delivery-concept-api`.

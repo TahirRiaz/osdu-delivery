@@ -157,6 +157,29 @@ public sealed record RemovalRunStart
     public SqlFlow.Core.Ingestion.MatchKeyNote? KeyMatch { get; init; }
 }
 
+/// <summary>What a ledger's removals wait on a person for: deletions a guard holds, and marks a key match withheld.</summary>
+public sealed record RemovalAttention
+{
+    /// <summary>Nothing waits on anyone.</summary>
+    public static readonly RemovalAttention None = new();
+
+    /// <summary>The ledger's deletions a removal's guard holds for an operator's approval.</summary>
+    public long Awaiting { get; init; }
+
+    /// <summary>The latest run of the removal that holds them (its tally says some wait), where they are approved; null when none does.</summary>
+    public RemovalRunState? Held { get; init; }
+
+    /// <summary>
+    /// The latest run of a removal that read the record table's marks while SQLFlow's key match had withheld them
+    /// (<see cref="RemovalRunState.KeyMatch"/>): the rows the key match left unmarked, which an approval of that key match lets
+    /// through; null when the latest run of every removal of the ledger found no such note.
+    /// </summary>
+    public RemovalRunState? Withheld { get; init; }
+
+    /// <summary>True when something waits on a person.</summary>
+    public bool Asks => Awaiting > 0 || Withheld is not null;
+}
+
 /// <summary>A removal run as the ledger keeps it (<c>osdu.RemovalRun</c>).</summary>
 public sealed record RemovalRunState
 {

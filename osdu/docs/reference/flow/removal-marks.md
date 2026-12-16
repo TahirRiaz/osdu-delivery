@@ -21,6 +21,10 @@ keywords:
   - delivered again as a new record
   - Marked
   - Unmarked
+  - approve
+  - bulk removal
+  - large removal
+  - key match approval
 yamlPath: "removals[] (flowType: removal)"
 related:
   - delivery-flow-removal
@@ -39,6 +43,8 @@ related:
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Engine/Removals/RemovalRunner.cs
   - osdu/src/SqlFlow.Delivery/Engine/Removals/WithheldMarks.cs
+  - osdu/src/SqlFlow.Delivery.ControlPlane/Api/RemovalKeyMatchFollowers.cs
+  - osdu/gui/src/features/delivery/RemovalApprove.tsx
   - osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Removal.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs
   - osdu/src/SqlFlow.Delivery/Source/IngestionSql.cs
@@ -164,21 +170,47 @@ source.
 
 ### When the key match withheld its marks
 
-The key match marks nothing when more of the table would be marked than its `matchKeys.thresholdPercent` allows (20% by
-default), since a mass disappearance is more often a broken read; its run succeeds with a warning and leaves a note on the
-table, `SqlFlow_MatchKeysWithheld`, until a key match marks again
+The key match marks nothing when more of the rows it weighs would be marked than its `matchKeys.thresholdPercent` allows
+(20% by default; the rows not marked yet, so earlier marks never dilute the share), since a mass disappearance is more often
+a broken read; its run succeeds with a warning and leaves a note on the table, `SqlFlow_MatchKeysWithheld`, until a key
+match marks again
 ([the key match's threshold](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md)). A removal of the marks
 alone then finds none of those rows removed: they carry no mark. So a removal that reads no `keys` reads the note
 through the delivery flow's source connection, and when the table carries one:
 
 - its run warns, and its outcome, the Removals tab (beside the removal's last run), `sqlflow removal runs` and the MCP
   server's `delivery_removals` say which run withheld how many marks:
-  `the key match of welllogtemplate-02-ing run 01a2628c-... at 2026-12-11 00:25 UTC withheld 21 of 25 marks (84%) above its 20% threshold, so this removal read no mark of them: raise matchKeys.thresholdPercent of welllogtemplate-02-ing, or give one run of it its own threshold (Trigger run, Run settings: Key match threshold, %), then run this removal again`;
+  `the key match of welllogtemplate-02-ing run 01a2628c-... at 2026-12-11 00:25 UTC withheld 21 of 24 marks (87.5%) above its 20% threshold, so this removal read no mark of them: if the source did lose them, approve them (Approve, on the delivery flow's card, this removal's page or run 01a2628c-... of welllogtemplate-02-ing), which runs welllogtemplate-02-ing again letting through exactly these rows and this removal after it; or raise matchKeys.thresholdPercent of welllogtemplate-02-ing`;
 - the removal run keeps it (`MarksWithheld` and `KeyMatchNote` on [the removal run](../tables/removal-run.md));
+- the delivery flow's card on the Delivery page says it, with **Approve** beside it;
 - a plan says it the same way.
 
-To take out what the key match withheld, run the ingestion flow once with a key match threshold of its own (its Trigger
-run dialog's Run settings, `--match-keys-threshold`), then the removal; when what it finds is more than its own
-[guard](removal-guard.md#a-removal-of-the-marks-alone) allows, give that run a guard of its own too. A schedule's runs
-keep both documents' thresholds. A removal with `keys` of its own finds the keys the source lost through them, whatever the
-marks say, and reads no note. A note that does not read (edited by hand) is a warning, and the removal goes on.
+A removal with `keys` of its own finds the keys the source lost through them, whatever the marks say, and reads no note. A
+note that does not read (edited by hand) is a warning, and the removal goes on.
+
+## Approving the rows a key match held
+
+A large removal of source rows meets two gates: the key match's threshold, which leaves the rows unmarked, and the removal's
+[guard](removal-guard.md), which holds what it finds. One approval lets it through both, given where the held rows show:
+
+- the delivery flow's card on the Delivery page: `640 rows left the source, held for approval`, with **Approve**;
+- the removal's page (its Removals tab, and the Removals page): `The key match of <flow> withheld 640 of 800 marks`, with
+  **Approve** beside **Open its run**;
+- the ingestion run's own page, with **Approve** under the run's details.
+
+Each opens the same dialog, which says what the key match held and why, then what approving runs, in order:
+
+1. the ingestion flow again, its key match letting through at most the rows shown (a threshold of 100% and a bound of
+   exactly those rows); if the source has lost more by then, it marks none and holds them all for you to look at again;
+2. each removal flow with a removal of the marks alone (no `keys`, no `removed`) whose delivery flow reads that table, in
+   its partition: it takes the records of the rows marked out of OSDU, with a guard of the rows approved plus the keys its
+   earlier runs hold for approval, under your name, so the keys it already held go with them.
+
+Type the partition to confirm, and both run as one group, the removal only once the ingestion run has succeeded; the run it
+starts opens. Nothing beyond what was shown is let through: the removal holds anything it finds over its guard for
+approval again. Approving is refused while either flow is queued or running, when a later run of the ingestion flow
+supersedes the one shown, and to an AI client; a key match that read no key at all cannot be approved
+([approving what it held](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md#approving-what-it-held)). When a
+removal flow that reads the marks removes in several partitions, the approval is refused and says so, naming it: give the
+ingestion flow's run its own threshold (Run settings), then approve the removal's keys on its page, partition by partition.
+A key match that deletes rows leaves no marks, so nothing follows it.

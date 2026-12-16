@@ -315,6 +315,10 @@ other packages adopt the same contract.
   why a key match withheld above its threshold warns and leaves the note `SqlFlow_MatchKeysWithheld` on its table, why a
   removal of the marks alone reads that note rather than the catalog, why one ingestion run may give the key match its own
   threshold, and why a section run does not carry a removal's guard to it. Builds on 0043.
+- [0067: one approval lets a large removal of source rows through every gate, given where the held rows show](decisions/0067-one-approval-lets-a-large-removal-through.md):
+  why a withheld key match is approved on its run by a bound of exactly the rows shown, why the removals that read its marks
+  follow it in one run group through a module's followers, why the key match weighs only the rows it could still mark, and
+  why the delivery flow's card offers Approve. Builds on 0066.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an
