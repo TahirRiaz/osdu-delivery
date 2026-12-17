@@ -74,6 +74,8 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/RunSearchContributor.cs
   - sqlflow/src/SqlFlow.ControlPlane/Hosting/ControlPlaneHost.cs
   - sqlflow/gui/src/auth/AuthContext.tsx
+  - sqlflow/gui/src/components/TraceLog.tsx
+  - sqlflow/gui/src/lib/traceText.ts
 ---
 
 # The OSDU pages of the workbench
@@ -308,6 +310,11 @@ stays behind the title bar's trace indicator once the panel is closed, which mar
 queued, with **Open run** too. It is the run's own trace, the one its page shows. An issue's **Try** leaves the issue in
 the panel and holds the trace behind the indicator alone. An action that queues no run (a release left to the flow's
 next run) says so in the toast.
+
+The panel's header counts the trace's warnings and errors, and a click on the count, or on the band that names the
+first of them, shows those lines alone. While it does, **Copy trace** is **Copy problems** and puts only the lines shown
+on the clipboard, each with its time, level, step and message and its SQL and error under it, the way the whole trace's
+text writes a line; **Download** still saves the whole trace, and with every line shown Copy takes the whole trace too.
 
 While a run of the flow is queued or running, whatever started it (an action here, the trigger dialog, a schedule), the
 flow's **Delivery** tab names it in its status card, under the actions, and the **Records** and **Submissions** tabs
