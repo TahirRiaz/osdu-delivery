@@ -166,12 +166,18 @@ public sealed class DeliveryCliModule : ICliModule
                 "sqlflow records lift-removal <flow.yaml> --key <delivery key>... [--interface <name>] [--partition <id>]",
                 "                                   Lift the deletion of the records named: their keys are no longer kept",
                 "                                   out, and the flow's next run delivers each again under its id (needs --db)",
+                "sqlflow records leave-in-osdu <flow.yaml> --expected <n> [--interface <name>] [--partition <id>]",
+                "                                   Leave in OSDU the removals OSDU refused the flow's credentials, as no",
+                "                                   owner of the records: their deletions are done in the ledger and the",
+                "                                   records kept out of every delivery; nothing is asked of OSDU. --expected",
+                "                                   is how many you mean; 'records removed --state pending' lists them, each",
+                "                                   refused one saying so (needs --db)",
             ],
             DeliveryRecordVerbs.RecordsAsync)
         {
-            Subcommands = ["list", "export", "show", "issues", "findings", "release", "adopt", "reverse", "reversals", "artifacts", "enrichments", "undos", "removed", "lift-removal"],
+            Subcommands = ["list", "export", "show", "issues", "findings", "release", "adopt", "reverse", "reversals", "artifacts", "enrichments", "undos", "removed", "lift-removal", "leave-in-osdu"],
             Flags = ["--contains", "--preview", "--access-restricted", "--restricted", "--incomplete", "--all"],
-            ValueOptions = ["--interface", "--partition", "--search", "--status", "--max", "--key", "--attempts", "--issue", "--finding", "--missing", "--confirm", "--run", "--submission", "--outcome", "--state", "--after", "--out"],
+            ValueOptions = ["--interface", "--partition", "--search", "--status", "--max", "--key", "--attempts", "--issue", "--finding", "--missing", "--confirm", "--run", "--submission", "--outcome", "--state", "--after", "--out", "--expected"],
         },
         new CliVerb(
             "config",

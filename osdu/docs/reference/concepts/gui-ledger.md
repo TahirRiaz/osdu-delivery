@@ -76,9 +76,9 @@ to bottom:
 - the **verdict**, the one thing that most needs someone, in a line; its hover says what it means and what to do, with a
   copy button, and it links to where that is done;
 - what the flow's **removals** wait on a person for, whatever else leads the card: rows a key match found gone from the
-  source and held, and keys a removal's guard held. It is the verdict when nothing worse is, and a line of its own under
-  failed or held records otherwise; like every verdict it says, and the flow's Delivery tab acts, with
-  **Approve removals (N)** beside **Release blocked**
+  source and held, keys a removal's guard held, and removals OSDU refused. It is the verdict when nothing worse is, and a
+  line of its own under failed or held records otherwise; like every verdict it says, and the flow's Delivery tab acts, with
+  **Approve removals (N)** or **Leave in OSDU (N)** beside **Release blocked**
   ([one approval for a large removal](../flow/removal-marks.md#approving-the-rows-a-key-match-held));
 - **Delivered**, **Pending**, **Held** and **Failed**, in the same place on every card; a count of some opens those records
   in the flow's Records tab, and its hover says what the status means;
@@ -101,6 +101,7 @@ to bottom:
 | N rows left the source, held for approval | a key match held the rows a removal reads as marks; their records stay in OSDU | the Delivery tab's **Approve removals**: the key match's approval, then the removal |
 | N removals held for approval | a removal's guard held keys it found gone; their records stay in OSDU | the Delivery tab's **Approve removals**: the removal's approval |
 | Source read no keys, nothing removed | a key match read no key at all, which no approval lets through | the Delivery tab |
+| N removals OSDU refused | OSDU refused the flow's credentials their removal, as no owner of the records; they stay in OSDU | the Delivery tab's **Leave in OSDU** ([when OSDU refuses a removal](../flow/removal-refused.md)) |
 | N drifted since the last verify | the last verify found OSDU holding something else, or nothing | the drifted records |
 | Delivering, N to go / Planning a submission | records planned and not yet delivered, or a submission still being planned | the pending records |
 | N waiting for records they refer to | records waiting for a record they refer to | the waiting records |

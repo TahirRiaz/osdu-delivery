@@ -102,6 +102,9 @@ public enum InterventionRefusal
 
     /// <summary>The record named moved on since it was shown, so nothing was asked of it.</summary>
     MovedOn,
+
+    /// <summary>The count the operator was shown is no longer the count the ledger holds, so nothing was done.</summary>
+    CountChanged,
 }
 
 /// <summary>An operator's release or adoption refused before it changed anything (<see cref="InterventionRefusal"/>).</summary>

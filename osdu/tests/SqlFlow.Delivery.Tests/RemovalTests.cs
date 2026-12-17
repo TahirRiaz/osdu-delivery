@@ -134,7 +134,10 @@ public class RemovalProtocolTests
             Assert.Equal((true, false), (results["dev:x:a"].Outcome!.Deleted, results["dev:x:a"].Outcome!.AlreadyGone));
             Assert.Equal((true, false), (results["dev:x:c"].Outcome!.Deleted, results["dev:x:c"].Outcome!.AlreadyGone));
             Assert.Equal((false, true), (results["dev:x:b"].Outcome!.Deleted, results["dev:x:b"].Outcome!.AlreadyGone));
-            Assert.Equal(403, Assert.IsType<OsduStatusException>(results["dev:x:d"].Failure).StatusCode);
+            // The refusal is the record's: the flow's credentials are no owner of it, and the failure names it so a removal can tell.
+            var refused = Assert.IsType<OsduStatusException>(results["dev:x:d"].Failure);
+            Assert.Equal((403, "dev:x:d"), (refused.StatusCode, refused.RefusedRecordId));
+            Assert.Contains("OSDU refused to remove dev:x:d (403): the flow's credentials are no owner of the record (its acl.owners)", refused.Message, StringComparison.Ordinal);
             Assert.Equal(3, handler.Calls.Count);
             Assert.EndsWith("/records/delete", handler.Calls[0].Uri.AbsolutePath, StringComparison.Ordinal);
             Assert.EndsWith(":b:delete", handler.Calls[1].Uri.AbsolutePath, StringComparison.Ordinal);
@@ -206,6 +209,41 @@ public class RemovalProtocolTests
             // Twice, not once per record: the client retries a 401 once under a freshly resolved token, and stops.
             Assert.Equal(2, handler.Calls.Count);
             Assert.All(handler.Calls, c => Assert.EndsWith("/records/delete", c.Uri.AbsolutePath, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task A_bulk_removal_refused_as_a_whole_is_the_callers_and_names_no_record()
+    {
+        // A 403 to the whole list is the caller's (it lacks the storage service's group, say), not a verdict on any record: no
+        // record is named as refused, so a removal fails the try rather than offering to leave the records in OSDU.
+        var handler = new FakeHttpHandler()
+            .On(HttpMethod.Post, "/records/delete", HttpStatusCode.Forbidden, """{"code":403,"reason":"Access denied","message":"The user is not authorized to perform this action"}""");
+        var (client, runtime) = Client(handler);
+        using (runtime)
+        {
+            var protocol = new OsduRecordProtocol(client, new ProtocolOptions());
+            var results = await protocol.DeleteBatchAsync(Removals("a", "b"), RemovalScope.Record);
+
+            Assert.All(results, r => Assert.Null(Assert.IsType<OsduStatusException>(r.Failure).RefusedRecordId));
+            Assert.Single(handler.Calls);
+        }
+    }
+
+    [Fact]
+    public async Task A_record_the_credentials_do_not_own_is_refused_by_name_on_every_scope()
+    {
+        var handler = new FakeHttpHandler()
+            .On(HttpMethod.Post, ":delete", HttpStatusCode.Forbidden, """{"code":403,"reason":"Access denied"}""")
+            .On(HttpMethod.Delete, "/versions", HttpStatusCode.Forbidden, """{"code":403,"reason":"Access denied"}""");
+        var (client, runtime) = Client(handler);
+        using (runtime)
+        {
+            var protocol = new OsduRecordProtocol(client, new ProtocolOptions());
+            var soft = await Assert.ThrowsAsync<OsduStatusException>(() => protocol.DeleteAsync(RecordId, RemovalScope.Record));
+            Assert.Equal((403, RecordId), (soft.StatusCode, soft.RefusedRecordId));
+            var history = await Assert.ThrowsAsync<OsduStatusException>(() => protocol.DeleteAsync(RecordId, RemovalScope.History));
+            Assert.Equal(RecordId, history.RefusedRecordId);
         }
     }
 

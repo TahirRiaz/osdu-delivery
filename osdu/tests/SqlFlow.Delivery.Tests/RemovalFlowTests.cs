@@ -725,6 +725,83 @@ public sealed class RemovalFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task A_record_osdu_refuses_stays_refused_until_an_operator_leaves_it_in_osdu_which_asks_nothing_of_osdu()
+    {
+        await DeliverEverythingAsync();
+        var refused = await RecordAsync(0);
+        KeysFile("current", Enumerable.Range(1, Logs.Count - 1));
+        _protocol.NotOwned.Add(TargetOf(refused));
+
+        // OSDU refuses the flow's credentials the removal: the deletion stays pending, refused, saying why and what to do, and
+        // the record stays as the ledger knew it.
+        var first = Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals);
+        Assert.Equal((SourceRemovals.Completed, 1L, 0L, 0L), (first.Status, first.Tally.Refused, first.Tally.Removed, first.Tally.Failed));
+        var deletion = Assert.Single(await DeletionsAsync());
+        Assert.Equal((SourceRemovals.Pending, SourceRemovals.Refused, 1), (deletion.State, deletion.Outcome, deletion.Tries));
+        Assert.Contains("no owner of the record (its acl.owners)", deletion.Detail, StringComparison.Ordinal);
+        Assert.Contains("leave it there (Leave in OSDU, on the delivery flow's Delivery tab)", deletion.Detail, StringComparison.Ordinal);
+        Assert.Equal(RecordStatus.Delivered, (await RecordAsync(0)).Status);
+        Assert.Equal(1L, (await _ledger.GetRemovalRunAsync(Samples.SamplePartition, first.RemovalRunId!.Value))!.Tally.Refused);
+        Assert.Equal(1L, (await _ledger.RemovalAttentionAsync(LedgerId)).Refused);
+
+        // Every run tries again, in case the credentials came to own it.
+        var second = Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals);
+        Assert.Equal(1L, second.Tally.Refused);
+        Assert.Equal(2, Assert.Single(await DeletionsAsync()).Tries);
+
+        // Left in OSDU for another count than the ledger holds, nothing is done.
+        var changed = await Assert.ThrowsAsync<InterventionRefusedException>(() => _delivery.LeaveRefusedRemovalsAsync(2));
+        Assert.Equal(InterventionRefusal.CountChanged, changed.Refusal);
+        Assert.Equal(SourceRemovals.Refused, Assert.Single(await DeletionsAsync()).Outcome);
+
+        // Left in OSDU for the count it holds: done in the ledger, the record retired and kept out, nothing asked of OSDU.
+        var asked = _protocol.Deletes.Count;
+        var leave = await _delivery.LeaveRefusedRemovalsAsync(1);
+        Assert.Equal((Key(0), 0), (Assert.Single(leave.Left), leave.Passed));
+        Assert.Equal(asked, _protocol.Deletes.Count);
+        var left = Assert.Single(await DeletionsAsync());
+        Assert.Equal((SourceRemovals.Done, SourceRemovals.Left), (left.State, left.Outcome));
+        Assert.Contains("left in OSDU by", left.Detail, StringComparison.Ordinal);
+        Assert.NotNull(left.DoneUtc);
+        var record = await RecordAsync(0);
+        Assert.Equal((RecordStatus.Deleted, TargetOf(refused)), (record.Status, record.TargetId));
+        var attempt = (await _ledger.ListAttemptsAsync(LedgerId, Key(0), 10))[0];
+        Assert.Equal((AttemptOutcome.Skipped, AttemptPhases.SourceRemoved), (attempt.Outcome, attempt.Phase));
+        Assert.Equal(0L, (await _ledger.RemovalAttentionAsync(LedgerId)).Refused);
+
+        // Nothing is left to leave, and the next run asks OSDU nothing of it.
+        await Assert.ThrowsAsync<InterventionRefusedException>(() => _delivery.LeaveRefusedRemovalsAsync(1));
+        var third = Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals);
+        Assert.Equal((0L, 0L), (third.Tally.Detected, third.Tally.Refused));
+        Assert.Equal(asked, _protocol.Deletes.Count);
+
+        // Deliver again brings it back, as for any removal.
+        Assert.Equal([Key(0)], (await _delivery.LiftRemovalsAsync([Key(0)])).Lifted.ToList());
+    }
+
+    [Fact]
+    public async Task Leaving_in_osdu_passes_over_a_record_another_removal_holds_and_takes_it_once_it_is_let_go()
+    {
+        await DeliverEverythingAsync();
+        var refused = await RecordAsync(0);
+        KeysFile("current", Enumerable.Range(1, Logs.Count - 1));
+        _protocol.NotOwned.Add(TargetOf(refused));
+        Assert.Equal(1L, Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals).Tally.Refused);
+
+        // Another removal holds the record: what it comes to stands, so leaving it waits for it.
+        var hold = await _ledger.HoldForRemovalAsync(LedgerId, [Key(0)], "another-removal", TimeSpan.FromMinutes(5), _clock.GetUtcNow().UtcDateTime);
+        Assert.Equal([Key(0)], hold.Held.ToList());
+        var passed = await _delivery.LeaveRefusedRemovalsAsync(1);
+        Assert.Equal((0, 1), (passed.Left.Count, passed.Passed));
+        Assert.Equal(SourceRemovals.Refused, Assert.Single(await DeletionsAsync()).Outcome);
+
+        await _ledger.CloseLeaseAsync(hold.Token!, new LeaseClosing { End = LeaseEnd.Done }, _clock.GetUtcNow().UtcDateTime);
+        var left = await _delivery.LeaveRefusedRemovalsAsync(1);
+        Assert.Equal((1, 0), (left.Left.Count, left.Passed));
+        Assert.Equal(SourceRemovals.Left, Assert.Single(await DeletionsAsync()).Outcome);
+    }
+
+    [Fact]
     public async Task A_record_whose_references_cannot_be_checked_stays_in_osdu_for_the_next_run()
     {
         await DeliverEverythingAsync();

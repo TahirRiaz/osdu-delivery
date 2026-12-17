@@ -1,5 +1,6 @@
 import {
-  Ban, CircleCheck, CircleDashed, CircleSlash, CircleX, Hourglass, Link2, ListX, Loader2, SearchX, ShieldAlert, Trash2, Users, type LucideIcon,
+  Archive, Ban, CircleCheck, CircleDashed, CircleSlash, CircleX, Hourglass, Link2, ListX, Loader2, Lock, SearchX, ShieldAlert, Trash2, Users,
+  type LucideIcon,
 } from "lucide-react";
 import { parseUtc } from "@/lib/time";
 import type { RemovalEntry, RemovalFlow, RemovalKeyMatch, RemovalRun, RemovalSource, RemovalTally, RemovedKey, RemovedKeyState } from "../../../api/removals";
@@ -47,8 +48,16 @@ export const OUTCOME_VISUALS: Record<string, RemovalVisual> = {
   "already-gone": { icon: CircleSlash, label: "Already gone", tone: "text-muted-foreground", hint: "OSDU no longer held it when the removal reached it; the ledger was settled as for a removal." },
   settled: { icon: CircleCheck, label: "Settled", tone: "text-muted-foreground", hint: "The ledger held it and OSDU did not: its queued work was dropped and it was marked removed, nothing asked of OSDU." },
   "kept-out": { icon: Ban, label: "Kept out", tone: "text-muted-foreground", hint: "Only the record table held it, never delivered: it is kept out, so no run delivers it." },
+  left: {
+    icon: Archive, label: "Left in OSDU", tone: "text-muted-foreground",
+    hint: "OSDU refused the flow's credentials its removal, and an operator left it in OSDU for its owners: done in the ledger and kept out, so no run delivers it; nothing was asked of OSDU. Deliver again brings it back.",
+  },
   referenced: { icon: Link2, label: "Referenced", tone: "text-warning", hint: "Left in OSDU: other records there still name it, and the removal keeps referenced records. The next run tries again." },
   shared: { icon: Users, label: "Shared", tone: "text-warning", hint: "Left in OSDU: another ledger of the partition holds the same id live. The next run tries again." },
+  refused: {
+    icon: Lock, label: "Refused by OSDU", tone: "text-warning",
+    hint: "OSDU refused the flow's credentials its removal (403): they are no owner of the record. It stays in OSDU and the next run tries again; if its owners keep it, Leave in OSDU (on the flow's Delivery tab) stops that.",
+  },
   busy: { icon: Loader2, label: "Busy", tone: "text-info", hint: "A worker was sending it, or another removal held it: the next run takes it." },
   failed: { icon: CircleX, label: "Failed", tone: "text-destructive", hint: "OSDU refused or failed the removal; the detail says what it answered. The next run tries again." },
 };
@@ -160,14 +169,14 @@ export function ledgerName(entry: Pick<RemovalEntry, "flow" | "interface">): str
   return entry.interface === undefined ? entry.flow : `${entry.flow} / ${entry.interface}`;
 }
 
-/** How many deletions a run finished (taken out, settled, kept out or already gone). */
+/** How many deletions a run finished (taken out, settled, kept out or already gone): leaving in OSDU is an operator's, not a run's. */
 export function finished(tally: RemovalTally): number {
   return tally.removed + tally.alreadyGone + tally.settled + tally.keptOut;
 }
 
-/** How many deletions a run left for the next one (referenced, shared, busy or failed). */
+/** How many deletions a run left for the next one (referenced, shared, refused by OSDU, busy or failed). */
 export function leftOver(tally: RemovalTally): number {
-  return tally.referenced + tally.shared + tally.busy + tally.failed;
+  return tally.referenced + tally.shared + (tally.refused ?? 0) + tally.busy + tally.failed;
 }
 
 /** What a run read, in the words a tooltip uses. */
@@ -188,6 +197,7 @@ export function leftText(tally: RemovalTally): string {
   return [
     `${tally.referenced.toLocaleString("en-US")} referenced: other records in OSDU still name them`,
     `${tally.shared.toLocaleString("en-US")} shared: another ledger holds the same id`,
+    `${(tally.refused ?? 0).toLocaleString("en-US")} refused by OSDU: the flow's credentials own no such record`,
     `${tally.busy.toLocaleString("en-US")} busy: a worker or another removal held them`,
     `${tally.failed.toLocaleString("en-US")} failed: OSDU refused or failed`,
   ].join("\n");

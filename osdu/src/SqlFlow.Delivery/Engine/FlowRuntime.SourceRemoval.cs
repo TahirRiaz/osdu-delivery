@@ -37,6 +37,11 @@ public sealed record SourceRemovalWork
 /// </param>
 public sealed record RemovalLift(IReadOnlySet<DeliveryKey> Lifted, string? MarksKept);
 
+/// <summary>What an operator's leaving in OSDU of the removals OSDU refused came to.</summary>
+/// <param name="Left">The keys whose deletion is done in the ledger: their records are kept out of every delivery and stay in OSDU.</param>
+/// <param name="Passed">How many were passed over, since a worker or a removal held their record; leaving them again takes them.</param>
+public sealed record RemovalLeave(IReadOnlyList<DeliveryKey> Left, int Passed);
+
 /// <summary>What taking out the pending deletions of one delivery flow's ledger came to.</summary>
 public sealed record SourceRemovalSummary
 {
@@ -74,6 +79,7 @@ public sealed record SourceRemovalSummary
         Add(t.AlreadyGone, "already gone");
         Add(t.Referenced, "left in OSDU since other records name them");
         Add(t.Shared, "left in OSDU since another ledger holds them");
+        Add(t.Refused, "refused by OSDU, whose records the flow's credentials do not own, so left in OSDU until they do or an operator leaves them there");
         Add(t.Busy, "busy, taken by the next run");
         Add(t.Failed, "failed");
         return "the source no longer holds them: " + string.Join(", ", parts);
@@ -138,6 +144,75 @@ public sealed partial class FlowRuntime
                 : string.Create(CultureInfo.InvariantCulture, $"lifted the removal of {lifted.Count} record(s): the flow's next run delivers them again")
                     + (kept is null ? string.Empty : "; " + kept);
             return (new RemovalLift(lifted, kept), summary, (Guid?)null, lifted.Count == 0);
+        }, ct);
+    }
+
+    /// <summary>
+    /// Whether OSDU refused the removal as a verdict on the record: a 403 to the request about that one record, whose credentials
+    /// are no owner of it (<see cref="OsduStatusException.RefusedRecordId"/>). A 403 to a request about many records is the caller's,
+    /// and fails the try as any other failure does.
+    /// </summary>
+    private static bool Refused(RemovalResult result)
+        => result.Failure is OsduStatusException { StatusCode: 403, RefusedRecordId: { } refused }
+           && string.Equals(refused, result.Removal.TargetId, StringComparison.Ordinal);
+
+    /// <summary>The most refused deletions one leaving in OSDU reads from the ledger at a time.</summary>
+    private const int LeavePage = 500;
+
+    /// <summary>
+    /// Leaves in OSDU, as an operator decided, every pending deletion of this flow's ledger whose last try OSDU refused the flow's
+    /// credentials (osdu/docs/reference/flow/removal-refused.md): the operator was shown
+    /// <paramref name="expected"/> of them, and nothing is done when the ledger holds another count, since what was decided on is
+    /// what is left. Each deletion is done (outcome <see cref="SourceRemovals.Left"/>) and its record retired in the ledger, kept out
+    /// so no run delivers it; nothing is asked of OSDU, where the records stay for their owners. The records are held as a removal
+    /// holds them, so a worker sending one or a removal taking one out is never raced: such a record is passed over, and counted.
+    /// Recorded as one <c>leave-in-osdu</c> activity naming every record left.
+    /// </summary>
+    /// <exception cref="InterventionRefusedException">The ledger holds another count of refused deletions than was shown.</exception>
+    public Task<RemovalLeave> LeaveRefusedRemovalsAsync(long expected, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(expected, 1);
+        return TrackAsync(SourceRemovals.LeaveActivityKind, new { expected }, null, async (long? activity) =>
+        {
+            var ledger = RequireLedger();
+            var refused = new List<DeliveryKey>();
+            DeliveryKey? after = null;
+            while (true)
+            {
+                var page = await ledger.RefusedRemovalsAsync(Flow.Id, after, LeavePage, ct).ConfigureAwait(false);
+                refused.AddRange(page.Select(k => k.Key));
+                if (page.Count < LeavePage)
+                {
+                    break;
+                }
+
+                after = page[^1].Key;
+            }
+
+            if (refused.Count != expected)
+            {
+                throw new InterventionRefusedException(InterventionRefusal.CountChanged, string.Create(CultureInfo.InvariantCulture,
+                    $"The ledger of '{Flow.Label}' holds {refused.Count} removal(s) OSDU refused, and {expected} were to be left in OSDU. Nothing was left; look at them again and leave them again."));
+            }
+
+            var left = new List<DeliveryKey>(refused.Count);
+            foreach (var chunk in refused.Chunk(LeavePage))
+            {
+                var done = await UnderRemovalHoldAsync(ledger, chunk, holder => ledger.LeaveRefusedRemovalsAsync(
+                    Flow.Id, chunk, Actor, holder, activity, _context.Time.GetUtcNow().UtcDateTime, ct), ct).ConfigureAwait(false);
+                left.AddRange(done);
+            }
+
+            if (left.Count > 0)
+            {
+                await EmitAsync("record.removal-left", [.. left], $"left in OSDU by {Actor}: OSDU refused the flow's credentials their removal, so they stay there for their owners and are kept out of every delivery", ct).ConfigureAwait(false);
+            }
+
+            var passed = refused.Count - left.Count;
+            var summary = string.Create(CultureInfo.InvariantCulture,
+                $"left {left.Count} record(s) in OSDU whose removal OSDU refused: done in the ledger and kept out, nothing asked of OSDU")
+                + (passed > 0 ? string.Create(CultureInfo.InvariantCulture, $"; {passed} passed over, since a worker or a removal held them: leave them again once it ends") : string.Empty);
+            return (new RemovalLeave(left, passed), summary, (Guid?)null, left.Count == 0);
         }, ct);
     }
 
@@ -230,7 +305,7 @@ public sealed partial class FlowRuntime
                 ActivityId = activity,
                 RemovedIds = removed,
             };
-            var reached = tally.Removed + tally.AlreadyGone + tally.Settled + tally.KeptOut + tally.Referenced + tally.Shared + tally.Busy + tally.Failed;
+            var reached = tally.Removed + tally.AlreadyGone + tally.Settled + tally.KeptOut + tally.Referenced + tally.Shared + tally.Busy + tally.Failed + tally.Refused;
             return (summary, summary.Describe(), (Guid?)null, reached == 0);
         }, ct);
     }
@@ -375,6 +450,13 @@ public sealed partial class FlowRuntime
                 {
                     removed.Add(record.TargetId!);
                     outcomes.Add(new RemovalKeyOutcome(result.Removal.Key, result.Outcome!.AlreadyGone ? SourceRemovals.AlreadyGone : SourceRemovals.Removed, announced.Detail));
+                }
+                else if (Refused(result))
+                {
+                    // A verdict on the record, not on the run: its owners are others, so it stays, and the next run tries again in
+                    // case the credentials come to own it, until an operator leaves it in OSDU.
+                    outcomes.Add(new RemovalKeyOutcome(result.Removal.Key, SourceRemovals.Refused,
+                        announced.Detail + ". It stays in OSDU; if its owners keep it, leave it there (Leave in OSDU, on the delivery flow's Delivery tab), or make the flow's credentials an owner of it and the next run takes it out"));
                 }
                 else
                 {

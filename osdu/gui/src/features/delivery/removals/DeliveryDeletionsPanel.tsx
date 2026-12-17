@@ -81,7 +81,13 @@ export function DeliveryDeletionsPanel({ pipelineId, flowName }: { pipelineId: s
 
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="delivery-deletions">
-      <RemovalNotice removals={stats.data?.removals} testId="delivery-deletions-removals" />
+      <RemovalNotice
+        removals={stats.data?.removals}
+        pipelineId={pipelineId}
+        scope={scope}
+        needsInterface={many && interfaceName === null}
+        testId="delivery-deletions-removals"
+      />
       {many && (
         <InterfacePicker names={names} interfaceName={interfaceName} onSelect={selectInterface} caption={`of ${names.length} interfaces of ${flowName}`} />
       )}

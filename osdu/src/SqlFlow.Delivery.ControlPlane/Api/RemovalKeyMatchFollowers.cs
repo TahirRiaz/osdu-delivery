@@ -19,13 +19,19 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// table's marks (no <c>keys</c>, no <c>removed</c>) of a delivery flow whose record table is the table the key match marks. Each runs
 /// once, in its partition, with a guard of exactly the rows the person approves plus the deletions its earlier runs hold for
 /// approval, so the one approval lets the removal through its own guard and nothing more: what the key match marks beyond that,
-/// or anything else the removal finds, is held again. A key match that deletes rows leaves no mark a removal reads, so it has no
+/// or anything else the removal finds, is held again. When the key match already marked the rows (the subject's
+/// <see cref="KeyMatchApprovalSubject.MarkedUtc"/>), a removal follows only while it has not read those marks since: a remove
+/// run that started after they were written and compared (it took out what it found, or held it for approval) has nothing of
+/// them left, and what it held is approved on its own. A key match that deletes rows leaves no mark a removal reads, so it has no
 /// followers. A removal flow that removes in several partitions is refused loudly, naming it, since an approval runs each flow
 /// once.
 /// </summary>
 internal sealed class RemovalKeyMatchFollowers(CatalogDbContext db, OsduDbContext osdu, DeliveryDocumentLoader documents, ILedgerRemovals ledger)
     : IKeyMatchApprovalFollowers
 {
+    /// <summary>How many of a removal's newest runs are read to find the last remove run that compared.</summary>
+    private const int RunsRead = 20;
+
     public async Task<IReadOnlyList<KeyMatchApprovalFollower>> FollowersAsync(KeyMatchApprovalSubject subject, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(subject);
@@ -79,13 +85,22 @@ internal sealed class RemovalKeyMatchFollowers(CatalogDbContext db, OsduDbContex
             foreach (var entry in reading)
             {
                 var target = await DeliveryRemovalEndpoints.LedgerOfAsync(db, osdu, pipeline.RepoId, entry, partition, ct).ConfigureAwait(false);
-                if (target.LedgerFlowId is { } ledgerFlowId)
+                if (target.LedgerFlowId is not { } ledgerFlowId)
                 {
-                    held.Add((entry, await ledger.CountAwaitingApprovalAsync(ledgerFlowId, flow.Name, entry.Name, ct).ConfigureAwait(false)));
+                    continue;
                 }
+
+                // Marks a removal already read are done with here: it took them out, or holds them for an approval of its own.
+                if (subject.MarkedUtc is { } markedUtc && await ReadMarksSinceAsync(partition, flow.Name, entry.Name, markedUtc, ct).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
+                held.Add((entry, await ledger.CountAwaitingApprovalAsync(ledgerFlowId, flow.Name, entry.Name, ct).ConfigureAwait(false)));
             }
 
-            // A delivery flow that keeps no ledger in the partition delivered nothing there, so the removal has nothing to take out.
+            // A delivery flow that keeps no ledger in the partition delivered nothing there, and a removal that read the marks already
+            // has nothing of them to follow with.
             if (held.Count == 0)
             {
                 continue;
@@ -99,10 +114,25 @@ internal sealed class RemovalKeyMatchFollowers(CatalogDbContext db, OsduDbContex
                 Values = new Dictionary<string, string>(StringComparer.Ordinal) { [PartitionNames.RunValue] = partition },
                 Payload = new DeliveryRunPayload { Entries = held.Select(h => h.Entry.Name).ToList(), GuardPercent = 100, GuardRecords = bound }.ToJson(),
             };
-            followers.Add(new KeyMatchApprovalFollower(pipeline.Name, pipeline.Kind, parameters, Does(partition, held, subject.Rows, bound), bound, partition));
+            followers.Add(new KeyMatchApprovalFollower(
+                pipeline.Name, pipeline.Kind, parameters, Does(partition, held, subject.Rows, bound, subject.MarkedUtc is not null), bound, partition));
         }
 
         return followers;
+    }
+
+    /// <summary>
+    /// Whether a removal read the record table's marks since <paramref name="markedUtc"/>: its last remove run that compared
+    /// (completed, or guarded when its guard held what it found) started at or after then. A plan reads but holds nothing, and a
+    /// run that failed may have stopped before it compared, so neither counts.
+    /// </summary>
+    private async Task<bool> ReadMarksSinceAsync(string partition, string removalFlow, string entry, DateTime markedUtc, CancellationToken ct)
+    {
+        var runs = await ledger.ListRemovalRunsAsync(partition, removalFlow, entry, RunsRead, ct).ConfigureAwait(false);
+        var compared = runs.FirstOrDefault(r =>
+            string.Equals(r.Operation, DeliveryOperations.Remove, StringComparison.Ordinal)
+            && (string.Equals(r.Status, SourceRemovals.Completed, StringComparison.Ordinal) || string.Equals(r.Status, SourceRemovals.Guarded, StringComparison.Ordinal)));
+        return compared is not null && compared.StartedUtc >= markedUtc;
     }
 
     /// <summary>
@@ -147,7 +177,7 @@ internal sealed class RemovalKeyMatchFollowers(CatalogDbContext db, OsduDbContex
            && string.Equals(table.Name, subject.Target.Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>What the removal run does, in a sentence for the person approving.</summary>
-    private static string Does(string partition, IReadOnlyList<(RemovalEntry Entry, long Awaiting)> held, long rows, long bound)
+    private static string Does(string partition, IReadOnlyList<(RemovalEntry Entry, long Awaiting)> held, long rows, long bound, bool marked)
     {
         var names = string.Join(", ", held.Select(h => h.Entry.Name));
         var waiting = held.Sum(h => h.Awaiting);
@@ -157,7 +187,10 @@ internal sealed class RemovalKeyMatchFollowers(CatalogDbContext db, OsduDbContex
         var referenced = held.Any(h => h.Entry.KeepReferenced)
             ? " A record other records still name stays until they are gone."
             : string.Empty;
+        var what = marked
+            ? string.Create(CultureInfo.InvariantCulture, $"Takes the records of the {rows} row(s) the key match marked out of OSDU")
+            : "Takes the records of the rows marked out of OSDU";
         return string.Create(CultureInfo.InvariantCulture,
-            $"Takes the records of the rows marked out of OSDU in partition {partition} (removal {names}){earlier}, with a soft delete OSDU can undo: at most {bound} key(s) under your name. If it finds more than the {rows} row(s) you approve, it holds them all for approval again.{referenced}");
+            $"{what} in partition {partition} (removal {names}){earlier}, with a soft delete OSDU can undo: at most {bound} key(s) under your name. If it finds more than the {rows} row(s) you approve, it holds them all for approval again; a record OSDU refuses this flow (it is no owner of it) stays, for you to leave in OSDU.{referenced}");
     }
 }

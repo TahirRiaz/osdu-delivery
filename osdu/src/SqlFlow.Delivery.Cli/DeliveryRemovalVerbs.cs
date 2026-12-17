@@ -133,6 +133,61 @@ internal static class DeliveryRemovalVerbs
         return 0;
     }
 
+    /// <summary>
+    /// Leaves in OSDU, as the local account, the removals OSDU refused the flow's credentials
+    /// (osdu/docs/reference/flow/removal-refused.md): their deletions are done in the ledger and their records kept out; nothing is
+    /// asked of OSDU.
+    /// --expected is how many the person means, and nothing is left when the ledger holds another count.
+    /// </summary>
+    public static async Task<int> LeaveAsync(CliVerbContext context, EngineContext engine, FlowDefinition flow, string label, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(flow);
+        if (context.Arguments.GetOption("--expected") is not { } given)
+        {
+            return context.UsageError("give --expected <n>, how many removals OSDU refused you mean to leave in OSDU; 'records removed --state pending' lists them, each with what its last try came to.");
+        }
+
+        if (!long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) || expected < 1)
+        {
+            return context.UsageError($"--expected '{given}' is not a count of 1 or more.");
+        }
+
+        using var runtime = CliInterventions.Runtime(engine, flow);
+        RemovalLeave leave;
+        try
+        {
+            leave = await runtime.LeaveRefusedRemovalsAsync(expected, ct).ConfigureAwait(false);
+        }
+        catch (InterventionRefusedException refused)
+        {
+            return CliInterventions.Refused(refused, context.UsageError);
+        }
+
+        if (context.Json)
+        {
+            context.Out.WriteLine(CanonicalJson.Pretty(new JsonObject
+            {
+                ["flow"] = label,
+                ["flowId"] = flow.Id.ToString(),
+                ["left"] = new JsonArray(leave.Left.Select(k => (JsonNode)k.ToString()).ToArray()),
+                ["passed"] = leave.Passed,
+            }));
+            return 0;
+        }
+
+        context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"{label}: left {leave.Left.Count} record(s) in OSDU whose removal OSDU refused; their deletions are done in the ledger and no run delivers them. Nothing was asked of OSDU."));
+        if (leave.Passed > 0)
+        {
+            context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"  {leave.Passed} passed over, since a worker or a removal held them: leave them again once it ends."));
+        }
+
+        return 0;
+    }
+
     /// <summary>Lifts the deletion of the records --key names, as the local account: the flow's next run delivers each again.</summary>
     public static async Task<int> LiftAsync(CliVerbContext context, EngineContext engine, FlowDefinition flow, string label, CancellationToken ct)
     {
@@ -209,7 +264,7 @@ internal static class DeliveryRemovalVerbs
             context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"          {t.SourceKeys} source key(s), {t.ListedKeys} listed, {t.IngestionKeys} in the table, {t.Compared} compared; {t.Detected} found removed ({t.AwaitingApproval} held), {t.CameBack} came back, {t.Lifted} lifted; {t.Marked} row(s) marked deleted, {t.Unmarked} unmarked"));
             context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"          {t.Removed} removed from OSDU, {t.AlreadyGone} already gone, {t.Settled} settled, {t.KeptOut} kept out; {t.Referenced} referenced, {t.Shared} shared, {t.Busy} busy, {t.Failed} failed"));
+                $"          {t.Removed} removed from OSDU, {t.AlreadyGone} already gone, {t.Settled} settled, {t.KeptOut} kept out; {t.Referenced} referenced, {t.Shared} shared, {t.Refused} refused by OSDU, {t.Busy} busy, {t.Failed} failed"));
             if (run.Error is { Length: > 0 } error)
             {
                 context.Out.WriteLine("          " + error);
@@ -253,6 +308,7 @@ internal static class DeliveryRemovalVerbs
         ["shared"] = run.Tally.Shared,
         ["busy"] = run.Tally.Busy,
         ["failed"] = run.Tally.Failed,
+        ["refused"] = run.Tally.Refused,
         ["cameBack"] = run.Tally.CameBack,
         ["lifted"] = run.Tally.Lifted,
         ["marked"] = run.Tally.Marked,

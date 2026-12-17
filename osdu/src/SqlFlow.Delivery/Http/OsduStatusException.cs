@@ -26,4 +26,11 @@ public sealed class OsduStatusException : DeliveryException
 
     /// <summary>How long the service asked the caller to wait before trying again, when it said so; null otherwise.</summary>
     public TimeSpan? RetryAfter { get; }
+
+    /// <summary>
+    /// The OSDU id of the one record the service refused the caller, when the refusal is a verdict on that record rather than on
+    /// the caller: a 403 to a request about one record whose credentials are no owner of it (its <c>acl.owners</c>). Null for any
+    /// other failure, a 403 to a request about many records (the caller lacks the service's group, say) among them.
+    /// </summary>
+    public string? RefusedRecordId { get; init; }
 }

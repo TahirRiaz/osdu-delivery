@@ -940,3 +940,15 @@ nothing of what the card said, and that a card should say and the flow's tabs ac
 Updated decision 0067; SQLFlow's `flow-ing-match-keys-threshold`; and `delivery-flow-removal-marks`,
 `delivery-flow-removal-guard`, `delivery-concept-gui`, `delivery-concept-gui-ledger`,
 `delivery-guide-rows-deleted-in-the-source` and `delivery-guide-operations-runbook`.
+
+## [2026-12-17] ingest | A removal OSDU refuses is left in OSDU by a person, decision 0068
+
+Source: the operator's account that an estate's rights were cut down to part of a dataset, that the removal of the rest
+was refused by OSDU and the records went back to held, that the approval said nothing waited once the rows were marked,
+and that a refusal for want of rights should be settled in the ledger without removing anything from OSDU.
+
+Added decision 0068 and `delivery-flow-removal-refused`; updated decision 0067, SQLFlow's `flow-ing-match-keys-threshold`,
+and `delivery-flow-removal`, `delivery-flow-removal-marks`, `delivery-cli-records`, `delivery-concept-api`,
+`delivery-concept-api-flow-kinds`, `delivery-concept-gui`, `delivery-concept-gui-ledger`, `delivery-concept-ledger`,
+`delivery-table-activity`, `delivery-table-removal-run`, `delivery-table-removed-key` and
+`delivery-guide-rows-deleted-in-the-source`.

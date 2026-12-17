@@ -310,8 +310,10 @@ an operator's removal holds them, and each key comes to one outcome:
 | `already-gone` | OSDU no longer held it when the removal reached it; the ledger was settled as for a removal. | yes |
 | `settled` | The ledger held it and OSDU held nothing of it for the flow (never delivered, or already removed): its queued work was dropped and it was marked removed, nothing asked of OSDU. | yes |
 | `kept-out` | Only the record table held it: no record, nothing in OSDU; it is kept out, so no run delivers it. | yes |
+| `left` | OSDU refused it, and a person left it in OSDU ([when OSDU refuses a removal](removal-refused.md)): done in the ledger and kept out, nothing asked of OSDU. Not a run's outcome. | yes |
 | `referenced` | Left in OSDU: other records there still name it (`keepReferenced`), found by OSDU's search for records mentioning its id, less the ones this run takes out. | no |
 | `shared` | Left in OSDU: another ledger of the partition holds the same id live, so it is that ledger's to keep. | no |
+| `refused` | Left in OSDU: OSDU refused the flow's credentials its removal (403), as no owner of the record; a person may leave it there ([when OSDU refuses a removal](removal-refused.md)). | no |
 | `busy` | A worker was sending it, or another removal held it. | no |
 | `failed` | OSDU refused or failed the removal, its reference check could not be asked, or what an unfinished delivery of it left could not be undone yet; the detail says which. | no |
 

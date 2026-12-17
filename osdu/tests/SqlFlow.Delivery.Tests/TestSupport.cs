@@ -308,6 +308,12 @@ public sealed class FakeProtocol : IDeliveryProtocol
     /// <summary>Target ids whose removal the fake target refuses.</summary>
     public HashSet<string> Refuse { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Target ids the flow's credentials own no record of: their removal is refused as OSDU's storage refuses it, a 403 naming
+    /// the record (OsduRecordProtocol, <see cref="OsduStatusException.RefusedRecordId"/>).
+    /// </summary>
+    public HashSet<string> NotOwned { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Runs before each removal call; lets a test act while a removal is under way.</summary>
     public Func<string, Task>? BeforeDelete { get; set; }
 
@@ -326,6 +332,14 @@ public sealed class FakeProtocol : IDeliveryProtocol
         if (Refuse.Contains(targetId))
         {
             throw new DeliveryException($"HTTP 403 Forbidden from DELETE {targetId}: the fake target refuses this removal");
+        }
+
+        if (NotOwned.Contains(targetId))
+        {
+            throw new OsduStatusException(403, $"OSDU refused to remove {targetId} (403): the flow's credentials are no owner of the record (its acl.owners), so it is still in OSDU")
+            {
+                RefusedRecordId = targetId,
+            };
         }
 
         return Gone.Contains(targetId)

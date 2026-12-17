@@ -128,6 +128,24 @@ public interface ILedgerRemovals
     Task<IReadOnlyList<RemovedKeyState>> PendingRemovalsAsync(Guid ledgerFlowId, DeliveryKey? after, int max, CancellationToken ct = default);
 
     /// <summary>
+    /// The ledger's pending deletions whose last try OSDU refused the flow's credentials (<see cref="SourceRemovals.Refused"/>), in
+    /// key order after <paramref name="after"/>, at most <paramref name="max"/>: what leaving them in OSDU works through.
+    /// </summary>
+    Task<IReadOnlyList<RemovedKeyState>> RefusedRemovalsAsync(Guid ledgerFlowId, DeliveryKey? after, int max, CancellationToken ct = default);
+
+    /// <summary>
+    /// Leaves in OSDU, as <paramref name="actor"/> decided, the deletions of <paramref name="keys"/> OSDU refused the flow's
+    /// credentials (osdu/docs/reference/flow/removal-refused.md): each is done (outcome
+    /// <see cref="SourceRemovals.Left"/>, saying who left it and why) and its record retired in the ledger, kept out so no run
+    /// delivers it, with an attempt in its history; nothing is asked of OSDU, where the record stays for its owners, and the
+    /// records that name it are left as they are. A key whose deletion is no longer pending and refused (taken out since, or
+    /// lifted) is not touched, nor one whose record anything but <paramref name="holder"/> holds. Every record left is named under
+    /// <paramref name="activityId"/>. Returns the keys left.
+    /// </summary>
+    Task<IReadOnlyList<DeliveryKey>> LeaveRefusedRemovalsAsync(
+        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default);
+
+    /// <summary>
     /// Records what tries to take out deletions came to: a finishing outcome (<see cref="SourceRemovals.Finishing"/>) makes the
     /// deletion removed, naming the run, and it is never asked of OSDU again; any other leaves it pending for the next run, with
     /// the outcome and why. Either way the try is counted.

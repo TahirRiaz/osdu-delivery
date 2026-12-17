@@ -166,7 +166,8 @@ interface picker whose choice is in the address; a flow that names its partition
   tab), with **Probe target**, **Release blocked (N)** (N counts the blocked
   records and the held ones nothing moves, what the release reaches), **Approve removals (N)** while removals wait on a
   person (the rows a key match held and the keys a removal's guard holds, which the legend counts as `N removals held`
-  and opens the removal runs; [approving them](../flow/removal-marks.md#approving-the-rows-a-key-match-held)),
+  and opens the removal runs; [approving them](../flow/removal-marks.md#approving-the-rows-a-key-match-held)), **Leave in
+  OSDU (N)** while removals OSDU refused wait (counted as `N refused by OSDU`; [leaving them](../flow/removal-refused.md)),
   **Adopt (N)** while records are held because OSDU
   already holds a record at the ids their keys make (N counts them over every interface; it asks them all to adopt those
   records once the partition is typed back, and can queue a deliver run of the source straight after,
@@ -380,7 +381,7 @@ again; the download open, its tab and its state live in the address). A download
 run takes and whether it writes every record again. A delivery flow also gains **Deletions**:
 the keys removal flows found its source no longer holds, as the Removals page's grid shows them, with **Deliver again** for
 picked records, and the removal runs that wrote to its ledger, a run whose key match held the rows with their count under
-**Found**. What the removals wait on comes first, with **Approve removals (N)**.
+**Found**. What the removals wait on comes first, with **Approve removals (N)** or **Leave in OSDU (N)**.
 
 ## OSDU
 

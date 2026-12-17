@@ -35,6 +35,7 @@ referenceRefs:
   - delivery-guide-rows-deleted-in-the-source
   - delivery-concept-gui
 related:
+  - delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person
   - delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read
   - delivery-wiki-0022-removal-flows
   - delivery-wiki-0043-removal-marks-the-ingestion-table
@@ -104,3 +105,6 @@ large removal, a broken read of everything left was a small share of the table, 
 - An approval group is not re-run: a later withheld key match is approved as the one that stands.
 - A run recorded before the catalog kept its key match has nothing to approve: its plan says so until the flow runs again,
   and then leads to that run.
+- Rows a run of the ingestion flow already marked are approved through the removal alone, while it has not read them; what
+  OSDU then refuses the flow's credentials is left in OSDU by a person
+  ([0068](0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person.md)).

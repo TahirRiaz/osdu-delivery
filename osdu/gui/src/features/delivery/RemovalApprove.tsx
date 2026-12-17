@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -9,11 +9,12 @@ import { ExplainTip } from "@/components/ExplainTip";
 import { isApiError } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { KeyMatchApprovalDialog } from "@/features/runs/KeyMatchApprovalDialog";
-import type { DeliveryRemovalAttention, DeliveryRemovalHolder } from "../../api/delivery/flows";
+import type { DeliveryFlowScope, DeliveryRemovalAttention, DeliveryRemovalHolder } from "../../api/delivery/flows";
 import { removalApi } from "../../api/removals";
 import { ApproveDialog } from "./removals/RemovalDialogs";
 import { FLOW_COUNTS_KEY } from "./followRuns";
-import { removalsToApprove, removalVerdict } from "./flowHealth";
+import { removalsRefused, removalsToApprove, removalVerdict, type Verdict } from "./flowHealth";
+import { LeaveInOsdu } from "./LeaveInOsdu";
 import { useRunStarted } from "./runStarted";
 
 /**
@@ -62,8 +63,12 @@ export function RemovalApprove({ removals, testId }: { removals: DeliveryRemoval
           open={open}
           onClose={() => setOpen(false)}
           onApproved={(accepted, plan) => {
+            const followers = plan.followers.map((f) => f.flowName).join(", ");
             runStarted({
-              message: `Approval queued: ${plan.flowName} runs again letting through ${plan.rows.toLocaleString("en-US")} rows${plan.followers.length > 0 ? `, then ${plan.followers.map((f) => f.flowName).join(", ")} takes their records out of OSDU` : ""}.`,
+              // Rows the key match already marked need none of it again: the approval is what follows it alone.
+              message: plan.marked === true
+                ? `Approval queued: ${followers} takes the records of the ${plan.rows.toLocaleString("en-US")} rows ${plan.flowName} marked out of OSDU.`
+                : `Approval queued: ${plan.flowName} runs again letting through ${plan.rows.toLocaleString("en-US")} rows${followers !== "" ? `, then ${followers} takes their records out of OSDU` : ""}.`,
               runId: accepted.runId,
               title: `Approve key match · ${plan.flowName}`,
             });
@@ -77,16 +82,49 @@ export function RemovalApprove({ removals, testId }: { removals: DeliveryRemoval
 }
 
 /**
- * What a flow's removals wait on a person for, said first where its deletions are listed (its Deletions tab): the line the
- * Delivery page's card says, why on hover, and Approve removals beside it. A removal run that found nothing because a key match
- * held the rows reads as what it is. Nothing when no removal waits.
+ * What a flow's removals wait on a person for, said first where its deletions are listed (its Deletions tab): the lines the
+ * Delivery page's card says, why on hover, each with its action beside it: Approve removals for what a key match or a guard
+ * held, Leave in OSDU for what OSDU refused. A removal run that found nothing because a key match held the rows reads as what it
+ * is. Nothing when no removal waits.
  */
-export function RemovalNotice({ removals, testId }: { removals: DeliveryRemovalAttention | null | undefined; testId: string }) {
-  const verdict = removalVerdict(removals);
-  if (verdict === null) {
+export function RemovalNotice({ removals, pipelineId, scope, needsInterface, testId }: {
+  removals: DeliveryRemovalAttention | null | undefined;
+  pipelineId: string;
+  /** The ledger in view, which Leave in OSDU acts on. */
+  scope: DeliveryFlowScope;
+  /** True for a source of several interfaces with none picked. */
+  needsInterface: boolean;
+  testId: string;
+}) {
+  if (removals === null || removals === undefined) {
     return null;
   }
 
+  const held = removalVerdict({ ...removals, refused: 0 });
+  const refused = removalsRefused(removals);
+  const refusedLine = refused > 0 ? removalVerdict({ awaiting: 0, refused }) : null;
+  if (held === null && refusedLine === null) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-2" data-testid={testId}>
+      {held !== null && (
+        <NoticeLine verdict={held} testId={`${testId}-held`}>
+          <RemovalApprove removals={removals} testId={testId} />
+        </NoticeLine>
+      )}
+      {refusedLine !== null && (
+        <NoticeLine verdict={refusedLine} testId={`${testId}-refused`}>
+          <LeaveInOsdu pipelineId={pipelineId} scope={scope} refused={refused} needsInterface={needsInterface} testId={testId} />
+        </NoticeLine>
+      )}
+    </div>
+  );
+}
+
+/** One line of the notice: the verdict's glyph in its tone, its words with why on hover, and its action at the end. */
+function NoticeLine({ verdict, testId, children }: { verdict: Verdict; testId: string; children: ReactNode }) {
   const destructive = verdict.tone === "destructive";
   return (
     <div
@@ -99,9 +137,7 @@ export function RemovalNotice({ removals, testId }: { removals: DeliveryRemovalA
           {verdict.headline}
         </span>
       </ExplainTip>
-      <span className="ml-auto flex shrink-0 items-center">
-        <RemovalApprove removals={removals} testId={testId} />
-      </span>
+      <span className="ml-auto flex shrink-0 items-center">{children}</span>
     </div>
   );
 }

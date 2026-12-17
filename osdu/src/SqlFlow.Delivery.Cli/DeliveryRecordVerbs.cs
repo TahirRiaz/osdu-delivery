@@ -76,7 +76,8 @@ internal static class DeliveryRecordVerbs
             "undos" => await DeliveryArtifactVerbs.UndosAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "removed" => await DeliveryRemovalVerbs.RemovedAsync(context, ledger, flowId, label, ct).ConfigureAwait(false),
             "lift-removal" => await DeliveryRemovalVerbs.LiftAsync(context, engine, flow, label, ct).ConfigureAwait(false),
-            _ => context.UsageError("say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal."),
+            "leave-in-osdu" => await DeliveryRemovalVerbs.LeaveAsync(context, engine, flow, label, ct).ConfigureAwait(false),
+            _ => context.UsageError("say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed, lift-removal or leave-in-osdu."),
         };
     }
 

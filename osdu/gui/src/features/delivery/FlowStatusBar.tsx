@@ -6,7 +6,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { cn } from "@/lib/utils";
 import type { DeliveryFlowStats } from "../../api/delivery";
-import { percentOf, removalsToApprove, removalVerdict, statusShares } from "./flowHealth";
+import { percentOf, removalsRefused, removalsToApprove, removalVerdict, statusShares } from "./flowHealth";
 import { restrictedExplanation, restrictedFigure } from "./recordAccess";
 import { STATUS_LOOK } from "./statusLook";
 
@@ -77,6 +77,7 @@ export function FlowStatusBar({ stats, actions, restrictedHref, removalsHref }: 
               })}
               <Restricted stats={stats} href={restrictedHref} />
               <Removals stats={stats} href={removalsHref} />
+              <Refused stats={stats} href={removalsHref} />
               <Drift stats={stats} />
             </div>
           </>
@@ -91,7 +92,8 @@ export function FlowStatusBar({ stats, actions, restrictedHref, removalsHref }: 
  * the removal runs, which say what each found. Named only while something waits.
  */
 function Removals({ stats, href }: { stats: DeliveryFlowStats; href: string }) {
-  const verdict = removalVerdict(stats.removals);
+  // The removals OSDU refused are a figure of their own beside this one, with their own action.
+  const verdict = removalVerdict(stats.removals === undefined || stats.removals === null ? stats.removals : { ...stats.removals, refused: 0 });
   if (verdict === null) {
     return null;
   }
@@ -113,6 +115,33 @@ function Removals({ stats, href }: { stats: DeliveryFlowStats; href: string }) {
             </>
           )
           : <span className="text-muted-foreground">source read no keys</span>}
+      </Link>
+    </RichTooltip>
+  );
+}
+
+/**
+ * The removals OSDU refused the flow's credentials, as no owner of the records, beside the removals held: they stay in OSDU and
+ * every removal run tries them again, until Leave in OSDU (in the row of actions above) leaves them there. It opens the removal
+ * runs. Named only while some wait.
+ */
+function Refused({ stats, href }: { stats: DeliveryFlowStats; href: string }) {
+  const refused = removalsRefused(stats.removals);
+  const verdict = refused > 0 ? removalVerdict({ awaiting: 0, refused }) : null;
+  if (verdict === null) {
+    return null;
+  }
+
+  return (
+    <RichTooltip title={verdict.headline} body={`${verdict.explanation} Click for the removal runs.`}>
+      <Link
+        to={href}
+        className="inline-flex items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/60"
+        data-testid="delivery-kpi-refused"
+      >
+        <Lock className="size-3.5 text-warning" aria-hidden="true" />
+        <span className="font-mono tabular-nums">{refused.toLocaleString()}</span>
+        <span className="text-muted-foreground">refused by OSDU</span>
       </Link>
     </RichTooltip>
   );

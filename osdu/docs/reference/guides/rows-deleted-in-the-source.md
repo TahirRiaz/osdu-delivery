@@ -196,7 +196,18 @@ guard holds what it finds. Nothing needs running by hand, in any order:
 
 The run opens; when it is done the card and the tab no longer say it. If the source lost more in between, nothing more is
 marked or taken out, and the tab asks again with the new count
-([approving the rows a key match held](../flow/removal-marks.md#approving-the-rows-a-key-match-held)).
+([approving the rows a key match held](../flow/removal-marks.md#approving-the-rows-a-key-match-held)). When the rows were
+already marked (the ingestion flow ran with a bound of its own), the same button runs the removal alone.
+
+## When you may maintain only part of a dataset
+
+A source cut down to the part of a dataset this estate may maintain drops the rest on purpose, and the records of the rows it
+dropped may be owned in OSDU by others: OSDU refuses this flow's credentials their removal (403, no owner of the record). A
+removal run leaves each such record `refused`, in OSDU, and tries it again every run. The card says `N removals OSDU refused`;
+on the flow's Delivery tab, **Leave in OSDU (N)**, beside **Release blocked**, marks their deletions done in the ledger and keeps
+the records out of every delivery, so they are no longer held or sent, asking nothing of OSDU. If this flow should remove them
+after all, make its credentials an owner of them instead; the next removal run takes them out
+([when OSDU refuses a removal](../flow/removal-refused.md)).
 
 ## What happens when a row comes back
 
@@ -253,3 +264,4 @@ after the removal, or the removal did not take: its **OSDU** tab reads it, with 
 | A row is marked, unmarked and marked again, run after run | The ingestion flow's key match and the removal's `keys` read different sources and disagree about the key. Keep one source of truth ([SQLFlow's key match beside a removal](../flow/removal-marks.md#sqlflows-key-match-beside-a-removal)). |
 | Files or rows were deleted, the ingestion run succeeded with a warning, and a removal of the marks alone found nothing | The key match withheld its marks: more of the table left the source than its `matchKeys.thresholdPercent` allows. The flow's card says so, and its Deletions tab shows the marks withheld under **Found**. Check the source read, then **Approve removals** on the flow's Delivery tab ([A large removal](#a-large-removal)). |
 | A run waits for approval | More was found removed than the guard allows: check the source read (a truncated export, a wrong folder), then **Approve removals** on the flow's Delivery tab or **Approve** on the Removals page, or correct the source. |
+| Records stay held after a removal, and its runs say `refused by OSDU` | OSDU refuses the flow's credentials their removal: they are no owner of the records. **Leave in OSDU** on the flow's Delivery tab when their owners keep them; otherwise make the credentials an owner ([When you may maintain only part of a dataset](#when-you-may-maintain-only-part-of-a-dataset)). |

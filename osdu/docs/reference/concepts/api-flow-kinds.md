@@ -124,7 +124,8 @@ is the one the query names, else the workbench's (`X-Osdu-Partition`).
 | `POST /removals/flows/{pipelineId}/approve` | operate | body `entry`, `expected` (the count the operator was shown waiting for approval), `confirm` (the partition, typed back), `pool` | 202 with the `remove` run that approves what the removal's guard held and takes it out ([Approving what a guard held](../flow/removal-guard.md#approving-what-a-guard-held)); the run checks the count again on the node. 400 without a removal, a count or a partition; 404 for a removal the flow does not declare; 409 when the delivery flow keeps no ledger in the partition, another number waits than the caller was shown, or a run of the flow is queued or running. |
 
 The deletions of a record are also on its detail (`GET /records/{flowId}/{key}`, `removedKey`), and delivering records
-again is an intervention (`POST /flows/{pipelineId}/lift-removal`, [Interventions](#interventions)).
+again is an intervention (`POST /flows/{pipelineId}/lift-removal`, [Interventions](#interventions)), as is leaving in OSDU
+the removals OSDU refused (`POST /flows/{pipelineId}/leave-in-osdu`, [when OSDU refuses a removal](../flow/removal-refused.md)).
 
 ## Downloads
 

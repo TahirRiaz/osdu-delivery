@@ -319,6 +319,10 @@ other packages adopt the same contract.
   why a withheld key match is approved on its run by a bound of exactly the rows shown, why the removals that read its marks
   follow it in one run group through a module's followers, why the key match weighs only the rows it could still mark, and
   why the delivery flow's card offers Approve. Builds on 0066.
+- [0068: a removal OSDU refuses stays refused, and a person leaves it in OSDU](decisions/0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person.md):
+  why a 403 to the removal of one record is an outcome of its own, retried every run, why leaving such records in OSDU is a
+  person's decision beside Release blocked rather than a run's, and why marks already written are approved through the
+  removal alone. Builds on 0067.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

@@ -42,6 +42,8 @@ import { useInterfaceChoice } from "./useInterfaceChoice";
 import { useFollowDeliveryRuns } from "./followRuns";
 import { useRunStarted } from "./runStarted";
 import { RunsUnderWay } from "./RunsUnderWay";
+import { removalsRefused } from "./flowHealth";
+import { LeaveInOsdu } from "./LeaveInOsdu";
 import { RemovalApprove } from "./RemovalApprove";
 import { RemovalDialog, type RemovalSelection } from "./RemovalDialog";
 import { DeleteLedgerDialog } from "./DeleteLedgerDialog";
@@ -381,8 +383,15 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
                       <Unlock />
                       Release blocked ({blocked})
                     </Button>
-                    {/* Beside the records held back, the removals held back: shown while any wait, counting what it lets through. */}
+                    {/* Beside the records held back, the removals held back, and those OSDU refused: each shown while any wait. */}
                     <RemovalApprove removals={s.removals} testId="delivery-removals" />
+                    <LeaveInOsdu
+                      pipelineId={pipelineId}
+                      scope={scope}
+                      refused={removalsRefused(s.removals)}
+                      needsInterface={many && interfaceName === null}
+                      testId="delivery-removals"
+                    />
                     {(s.adoptable ?? 0) > 0 && (
                       <Button
                         variant="outline"
