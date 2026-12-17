@@ -7913,9 +7913,9 @@
       "id": "delivery-flow-removal-refused",
       "corpus": "reference",
       "path": "flow/removal-refused.md",
-      "title": "When OSDU refuses a removal: records the flow's credentials do not own, and leaving them in OSDU",
+      "title": "When OSDU refuses a removal: records the flow's credentials do not own, and leaving records in OSDU",
       "type": "flow-reference",
-      "summary": "A removal OSDU refuses with 403 (the flow's credentials are no owner of the record) stays refused, counted and retried; Leave in OSDU settles it in the ledge...",
+      "summary": "A removal OSDU refuses (403) stays refused and retried; Leave in OSDU settles it, or any record picked, in the ledger without asking OSDU.",
       "keywords": [
         "refused",
         "refused by OSDU",
@@ -7929,7 +7929,10 @@
         "removal rights",
         "subset of a dataset",
         "records owned by others",
-        "held records after a removal"
+        "held records after a removal",
+        "remove from the ledger only",
+        "nothing in OSDU",
+        "endless loop"
       ],
       "yamlPath": "removals (flowType: removal)",
       "related": [
@@ -7941,7 +7944,9 @@
         "delivery-table-removal-run",
         "delivery-guide-rows-deleted-in-the-source",
         "delivery-concept-gui",
-        "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person"
+        "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person",
+        "delivery-wiki-0069-any-record-can-be-left-in-osdu",
+        "delivery-concept-removal-and-reversal"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Protocols/OsduRecordProtocol.cs",
@@ -7950,7 +7955,9 @@
         "osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs",
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Interventions.cs",
         "osdu/src/SqlFlow.Delivery.Cli/DeliveryRemovalVerbs.cs",
-        "osdu/gui/src/features/delivery/LeaveInOsdu.tsx"
+        "osdu/gui/src/features/delivery/LeaveInOsdu.tsx",
+        "osdu/gui/src/features/delivery/RemovalDialog.tsx",
+        "osdu/gui/src/features/delivery/RecordSituation.tsx"
       ]
     },
     {
@@ -14244,7 +14251,8 @@
       ],
       "related": [
         "delivery-wiki-0067-one-approval-lets-a-large-removal-through",
-        "delivery-wiki-0022-removal-flows"
+        "delivery-wiki-0022-removal-flows",
+        "delivery-wiki-0069-any-record-can-be-left-in-osdu"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Engine/Protocols/OsduRecordProtocol.cs",
@@ -14252,6 +14260,34 @@
         "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs",
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Interventions.cs",
         "osdu/gui/src/features/delivery/LeaveInOsdu.tsx"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0069-any-record-can-be-left-in-osdu",
+      "corpus": "wiki",
+      "path": "decisions/0069-any-record-can-be-left-in-osdu.md",
+      "title": "Decision 0069: any record, and a whole ledger, can be left in OSDU, and nothing then sends it again",
+      "type": "decision",
+      "summary": "Why Remove offers Leave in OSDU for any record, why a record left there never asks for its row again, and why Delete ledger can leave OSDU as it is.",
+      "keywords": [
+        "leave in OSDU",
+        "remove from the ledger only",
+        "endless loop",
+        "held again",
+        "leaveInOsdu",
+        "delete ledger"
+      ],
+      "related": [
+        "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person",
+        "delivery-wiki-0022-removal-flows"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerLedgerBulk.Purges.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/FlowRuntime.SourceRemoval.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/FlowRuntime.LedgerDeletion.cs",
+        "osdu/gui/src/features/delivery/RemovalDialog.tsx",
+        "osdu/gui/src/features/delivery/DeleteLedgerDialog.tsx"
       ]
     },
     {

@@ -134,19 +134,34 @@ internal static class DeliveryRemovalVerbs
     }
 
     /// <summary>
-    /// Leaves in OSDU, as the local account, the removals OSDU refused the flow's credentials
-    /// (osdu/docs/reference/flow/removal-refused.md): their deletions are done in the ledger and their records kept out; nothing is
-    /// asked of OSDU.
-    /// --expected is how many the person means, and nothing is left when the ledger holds another count.
+    /// Leaves in OSDU, as the local account, the removals OSDU refused the flow's credentials, or with --key the records named
+    /// (osdu/docs/reference/flow/removal-refused.md): nothing is asked of OSDU, the ledger marks the records removed, and the
+    /// deletions waiting on them are done, so their keys stay out. For the refused removals, --expected is how many the person
+    /// means, and nothing is left when the ledger holds another count; for named records, --purge-ledger deletes them from the
+    /// ledger too, one line of each kept.
     /// </summary>
     public static async Task<int> LeaveAsync(CliVerbContext context, EngineContext engine, FlowDefinition flow, string label, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(flow);
+        var named = context.Arguments.GetOptions("--key").ToList();
+        var purge = context.Arguments.HasFlag("--purge-ledger");
+        if (named.Count > 0)
+        {
+            return context.Arguments.GetOption("--expected") is not null
+                ? context.UsageError("name the records to leave in OSDU with --key, or give --expected for the removals OSDU refused, not both.")
+                : await LeaveRecordsAsync(context, engine, flow, label, named, purge, ct).ConfigureAwait(false);
+        }
+
+        if (purge)
+        {
+            return context.UsageError("--purge-ledger deletes the records --key names from the ledger once they are left in OSDU; name them with --key.");
+        }
+
         if (context.Arguments.GetOption("--expected") is not { } given)
         {
-            return context.UsageError("give --expected <n>, how many removals OSDU refused you mean to leave in OSDU; 'records removed --state pending' lists them, each with what its last try came to.");
+            return context.UsageError("give --expected <n>, how many removals OSDU refused you mean to leave in OSDU ('records removed --state pending' lists them, each with what its last try came to), or name records to leave there with --key <delivery key>.");
         }
 
         if (!long.TryParse(given, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) || expected < 1)
@@ -182,10 +197,44 @@ internal static class DeliveryRemovalVerbs
         if (leave.Passed > 0)
         {
             context.Out.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"  {leave.Passed} passed over, since a worker or a removal held them: leave them again once it ends."));
+                $"  {leave.Passed} passed over, since a worker or a removal held them or their access is restricted: leave them again once that ends."));
         }
 
         return 0;
+    }
+
+    /// <summary>Leaves the records --key names in OSDU as they are, as the local account, and with --purge-ledger deletes them from the ledger.</summary>
+    private static async Task<int> LeaveRecordsAsync(
+        CliVerbContext context, EngineContext engine, FlowDefinition flow, string label, IReadOnlyList<string> named, bool purge, CancellationToken ct)
+    {
+        var keys = named
+            .Select(value => Guid.TryParse(value, CultureInfo.InvariantCulture, out var parsed)
+                ? new DeliveryKey(parsed)
+                : throw new FlowValidationException($"--key '{value}' is not a delivery key; 'records list' and 'records show' give each record's."))
+            .Distinct()
+            .ToList();
+        using var runtime = CliInterventions.Runtime(engine, flow);
+        var summary = await runtime.LeaveInOsduAsync(keys, purge, ct).ConfigureAwait(false);
+        if (context.Json)
+        {
+            context.Out.WriteLine(CanonicalJson.Pretty(new JsonObject
+            {
+                ["flow"] = label,
+                ["flowId"] = flow.Id.ToString(),
+                ["selected"] = summary.Selected,
+                ["left"] = summary.Left,
+                ["alreadyRemoved"] = summary.AlreadyRemoved,
+                ["busy"] = summary.Busy,
+                ["restricted"] = summary.Restricted,
+                ["notInLedger"] = summary.NotInLedger,
+                ["purged"] = summary.Purged,
+                ["summary"] = summary.Describe(),
+            }));
+            return 0;
+        }
+
+        context.Out.WriteLine($"{label}: {summary.Describe()}.");
+        return summary.Left + summary.AlreadyRemoved == summary.Selected ? 0 : 1;
     }
 
     /// <summary>Lifts the deletion of the records --key names, as the local account: the flow's next run delivers each again.</summary>

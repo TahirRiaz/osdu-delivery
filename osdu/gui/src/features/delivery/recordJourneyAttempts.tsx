@@ -2,7 +2,7 @@
 // and left the record in, with its steps, and tries that ended alike folded into one entry.
 
 import {
-  CheckCircle2, CircleDashed, Eraser, FileQuestion, Hourglass, Link2, Lock, LockOpen, PauseCircle, RefreshCw, Trash2, Undo2,
+  Archive, CheckCircle2, CircleDashed, Eraser, FileQuestion, Hourglass, Link2, Lock, LockOpen, PauseCircle, RefreshCw, Trash2, Undo2,
   XCircle, type LucideIcon,
 } from "lucide-react";
 import { RelativeTime } from "@/components/RelativeTime";
@@ -25,6 +25,7 @@ const PHASE_TEXT: Record<string, string> = {
   payload: "payload only",
   "metadata+payload": "record and payload",
   "source-removed": "a removal flow found its source no longer holds the key",
+  "leave-in-osdu": "left in OSDU by an operator, nothing asked of OSDU",
   restrict: "access restricted in OSDU, no new version",
   "lift-restriction": "access given back in OSDU, no new version",
 };
@@ -214,6 +215,21 @@ function attemptShape(attempt: DeliveryAttempt, refusal: Refusal | null, reached
             icon: Trash2,
             then: { text: "Kept out: a row of the key newer than its removal is delivered again.", tone: "muted" },
             outcome: { text: "Removed by its source", tone: "muted" },
+          };
+        case "leave-in-osdu":
+          // An operator left the record in OSDU as it is: marked removed here, with nothing asked of OSDU. A removal flow's
+          // deletion of its key, done with it, keeps the key out; with none, its row decides.
+          return {
+            title: "Left in OSDU: nothing was asked of OSDU, where it stays as it is",
+            tone: "muted",
+            icon: Archive,
+            then: {
+              text: attempt.sourceDeletedUtc != null
+                ? "Kept out: a row of the key newer than its removal is delivered again; Deliver again brings it back."
+                : "Marked removed here: not sent again unless its row changes; Redeliver brings it back.",
+              tone: "muted",
+            },
+            outcome: { text: "Left in OSDU", tone: "muted" },
           };
         case "source-missing":
           return { title: "Not found in the ingestion table", tone: "warning", icon: FileQuestion, then: { text: "The row is gone; the record keeps its status.", tone: "muted" }, outcome: null };

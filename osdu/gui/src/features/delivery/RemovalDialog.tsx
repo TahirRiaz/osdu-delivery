@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CircleAlert, Eraser, Info, Loader2, Lock, LockOpen, RotateCcw, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { Archive, CircleAlert, Eraser, Info, Loader2, Lock, LockOpen, RotateCcw, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -27,6 +27,7 @@ import {
   type DeliveryFlowScope,
   type DeliveryLedgerPurgeResult,
   type DeliveryRecordFilter,
+  type DeliveryRecordsLeaveResult,
   type DeliveryRemovalAccepted,
   type DeliveryRemovalRequest,
   type DeliveryTarget,
@@ -99,10 +100,14 @@ interface LedgerRemovalProps {
   alreadyRemoved?: boolean;
   /** The dialog opens on lifting the records' access restriction, as a restricted record's page asks. */
   opensOnLift?: boolean;
+  /** The dialog opens on leaving the records in OSDU, as a record whose removal OSDU refused asks. */
+  opensOnLeave?: boolean;
   /** A removal that reaches OSDU was queued on a node. */
   onQueued: (accepted: DeliveryRemovalAccepted) => void;
   /** Records already removed from OSDU were deleted from the ledger, here and now. */
   onPurged: (result: DeliveryLedgerPurgeResult) => void;
+  /** Records were left in OSDU, and deleted from the ledger when that was asked, here and now. */
+  onLeft: (result: DeliveryRecordsLeaveResult) => void;
 }
 
 /** The ids of an inventory the dialog removes, or restores. */
@@ -115,8 +120,8 @@ interface InventoryRemovalProps {
 type RemovalDialogProps = { open: boolean; onClose: () => void } & (LedgerRemovalProps | InventoryRemovalProps);
 
 /**
- * What to do in OSDU: one of the removal scopes, nothing, for records already removed from it, or, for an inventory's gone ids,
- * bring them back.
+ * What to do in OSDU: one of the removal scopes; nothing ("none"), leaving the records in OSDU as they are while the ledger
+ * marks them removed, or for an inventory's gone ids leaving them as they are; or, for those gone ids, bring them back.
  */
 type OsduChoice = RemovalScope | "none" | "restore";
 
@@ -214,13 +219,15 @@ const SCOPES: ScopeChoice[] = [
   },
   {
     scope: "none",
-    title: "Leave as it is",
-    effect: "For records already removed.",
-    ledger: "Nothing is asked of OSDU. Deleting from the ledger reaches only the records already removed from it.",
+    title: "Leave in OSDU",
+    effect: "Nothing is asked of OSDU. It stays there as it is.",
+    ledger: "Marked removed here, with nothing asked of OSDU, so it stays there for whoever owns it: what to do when OSDU refuses "
+      + "the flow a write or a removal. A deletion a removal flow found for it is done, and its key stays out. Otherwise it is "
+      + "not sent again unless its row changes; Redeliver brings it back.",
     reversible: null,
     call: () => null,
     refusal: () => null,
-    confirmLabel: "Delete from ledger",
+    confirmLabel: "Leave in OSDU",
   },
   {
     // Offered only for an inventory's gone ids, which no ledger holds: a record a ledger holds comes back through its flow.
@@ -235,9 +242,17 @@ const SCOPES: ScopeChoice[] = [
   },
 ];
 
-/** The choices that leave a record out of OSDU, after which the ledger may delete it. */
+/**
+ * The choices after which the ledger marks a record removed, so it may delete it: the ones that take it out of OSDU, and leaving
+ * it in OSDU as it is.
+ */
 function leavesItOut(scope: OsduChoice): boolean {
   return scope === "record" || scope === "everything" || scope === "none";
+}
+
+/** What a choice is called: leaving an inventory's gone ids, which OSDU no longer serves, is leaving them as they are. */
+function titleOf(option: ScopeChoice, inventory: boolean): string {
+  return inventory && option.scope === "none" ? "Leave as it is" : option.title;
 }
 
 /** The call a scope makes for an inventory's removal or restore, through the inventory flow's source; null for one it does not offer. */
@@ -507,9 +522,9 @@ export function ChoiceRow({ active, permanent, unavailable, children }: { active
 /**
  * The one removal surface, for what goes in OSDU and what goes in the ledger: which records, how much of each goes, and
  * whether it can be undone. Its two parts say where each choice acts. In OSDU, the scopes are genuinely different calls
- * with different promises, each named with one line of what it does; "Leave as it is" is offered for records already
- * removed. In the ledger, deleting the records' history is a step of its own, offered only with a choice that leaves them
- * out of OSDU. Every row carries the same mark of whether it can be undone, and anything permanent asks for the partition
+ * with different promises, each named with one line of what it does; "Leave in OSDU" asks nothing of OSDU and has the ledger
+ * mark the records removed, the way out for a record OSDU refuses the flow. In the ledger, deleting the records' history is a
+ * step of its own, offered only with a choice after which the ledger marks them removed. Every row carries the same mark of whether it can be undone, and anything permanent asks for the partition
  * to be typed back. What the ledger does and the call each choice makes are on hover, beside it; the endpoint and route
  * are beside the partition, which stays in sight.
  *
@@ -529,12 +544,13 @@ export function RemovalDialog(props: RemovalDialogProps) {
   const of = ids?.inventory ?? null;
   const alreadyRemoved = ledger?.alreadyRemoved ?? false;
   const opensOnLift = ledger?.opensOnLift ?? false;
+  const opensOnLeave = ledger?.opensOnLeave ?? false;
   // Gone ids are out of OSDU already: they are brought back there, or left as they are there and removed from the inventory.
   // What one removal removed is only brought back.
   const byRemoval = of?.restoresRemoval !== undefined;
   const fromInventory = of !== null && of.finding === GONE_FINDING;
   const startsOut = alreadyRemoved || fromInventory;
-  const opensOn: OsduChoice = byRemoval || of?.opensOn === "restore" ? "restore" : opensOnLift ? "unrestrict" : startsOut ? "none" : "record";
+  const opensOn: OsduChoice = byRemoval || of?.opensOn === "restore" ? "restore" : opensOnLift ? "unrestrict" : startsOut || opensOnLeave ? "none" : "record";
   const [scope, setScope] = useState<OsduChoice>(opensOn);
   // Deleting here: the records from the ledger, or the gone ids from the inventory.
   const [deleteHere, setDeleteHere] = useState(startsOut && opensOn !== "restore");
@@ -633,6 +649,23 @@ export function RemovalDialog(props: RemovalDialogProps) {
     onError: (error) => toast.error(isApiError(error) ? error.detail ?? error.title : String(error)),
   });
 
+  // Leaving records in OSDU asks nothing of OSDU either: the ledger marks them removed here and now, and deletes them as well
+  // when that is asked, through the same deletion.
+  const leave = useMutation({
+    mutationFn: () => deliveryApi.leaveRecordsInOsdu(
+      ledger!.pipelineId,
+      {
+        ...(ledger!.selection.kind === "keys" ? { keys: ledger!.selection.keys } : { filter: ledger!.selection.filter, expected: ledger!.selection.expected }),
+        ...(purging ? { purgeLedger: true } : {}),
+      },
+      ledger!.flowScope),
+    onSuccess: (result) => {
+      ledger!.onLeft(result);
+      onClose();
+    },
+    onError: (error) => toast.error(isApiError(error) ? error.detail ?? error.title : String(error)),
+  });
+
   // Deleting from the ledger alone asks nothing of OSDU: the ledger answers here and now, through the same deletion the
   // removal's extra step makes.
   const purge = useMutation({
@@ -654,6 +687,10 @@ export function RemovalDialog(props: RemovalDialogProps) {
   const word = of === null ? confirmationWord(target, flowName) : of.inventory.partition;
   const records = of !== null ? of.count : preview.data?.records ?? (selection!.kind === "keys" ? selection!.keys.length : selection!.expected);
   const removed = of !== null ? 0 : preview.data?.removed ?? (alreadyRemoved ? records : 0);
+  // Of the selection, the records left in OSDU already: marked removed here, while OSDU still holds them.
+  const left = of !== null ? 0 : preview.data?.left ?? 0;
+  // The records the ledger marks removed, taken out of OSDU or left there: what deleting from the ledger alone reaches.
+  const settled = removed + left;
   // Of the selection, the records whose access is restricted: what a lift reaches, and what a restriction passes over.
   const restricted = of !== null ? 0 : preview.data?.restricted ?? (opensOnLift ? records : 0);
   // More than one removal takes: the API would refuse it, so the dialog says so and does not offer it.
@@ -661,15 +698,22 @@ export function RemovalDialog(props: RemovalDialogProps) {
   const callOf = (option: ScopeChoice) => (of !== null ? inventoryCall(option.scope, of.policy) : target === undefined ? null : option.call(target));
   const refusalFor = (option: ScopeChoice) => (of !== null ? inventoryRefusal(option.scope, of.policy) : target === undefined ? null : option.refusal(target));
   const refused = refusalFor(choice);
-  const busy = remove.isPending || purge.isPending;
+  const busy = remove.isPending || purge.isPending || leave.isPending;
   // One inventory removal may take millions of ids, so it is typed back whatever it takes.
   const needsTyping = of !== null || choice.reversible === false || purging;
   const confirmed = !needsTyping || typed.trim() === word;
-  // Nothing in OSDU and nothing in the ledger (or the inventory) is no request at all.
-  const nothingAsked = scope === "none" && !purging && !dropping;
-  const acting = fromInventory || byRemoval ? records : scope === "none" ? removed : scope === "unrestrict" ? restricted : records;
   // Every record of the selection is out of OSDU already: only purging what OSDU keeps of it, or leaving it, still acts on it.
   const allRemoved = records > 0 && removed >= records;
+  // Every record of the selection is marked removed here already, taken out of OSDU or left there: leaving asks nothing more.
+  const allSettled = records > 0 && settled >= records;
+  // Nothing in OSDU and nothing in the ledger (or the inventory) is no request at all: leaving records the ledger marks removed
+  // already, without deleting them from it, changes nothing.
+  const nothingAsked = scope === "none" && (of !== null ? !dropping : !purging && allSettled);
+  // What the choice acts on: leaving in OSDU reaches the records not marked removed yet, and deleting them from the ledger
+  // every record of the selection.
+  const acting = fromInventory || byRemoval
+    ? records
+    : scope === "none" ? (purging ? records : records - settled) : scope === "unrestrict" ? restricted : records;
   // Gone ids are brought back or left as they are in OSDU; what one removal removed is only brought back; served ids are
   // removed or purged. The ledger's records never see the restore, which only an inventory's gone ids take.
   const offered = of !== null
@@ -677,7 +721,6 @@ export function RemovalDialog(props: RemovalDialogProps) {
       ? option.scope === "restore"
       : fromInventory ? option.scope === "none" || option.scope === "restore" : option.scope === "record" || option.scope === "everything"))
     : SCOPES.filter((option) => option.scope !== "restore"
-      && (option.scope !== "none" || removed > 0 || scope === "none")
       && (option.scope !== "unrestrict" || restricted > 0 || scope === "unrestrict"));
   const known = of !== null || target !== undefined;
 
@@ -698,16 +741,17 @@ export function RemovalDialog(props: RemovalDialogProps) {
         : selection!.kind === "filter"
           ? `${records.toLocaleString()} records matching the filter`
           : `${records.toLocaleString()} records`;
-  const removedNote = removed === 0
-    ? null
-    : records === 1 ? "removed from OSDU" : `${removed.toLocaleString()} of them removed from OSDU`;
+  const removedNote = [
+    removed === 0 ? null : records === 1 ? "removed from OSDU" : `${removed.toLocaleString()} of them removed from OSDU`,
+    left === 0 ? null : records === 1 ? "left in OSDU" : `${left.toLocaleString()} of them left in OSDU`,
+  ].filter((note): note is string => note !== null).join(" · ") || null;
 
   const confirmLabel = restoring
     ? choice.confirmLabel
     : fromInventory
       ? "Remove from inventory"
-      : scope === "none"
-        ? choice.confirmLabel
+      : scope === "none" && allSettled
+        ? "Delete from ledger"
         : purging ? `${choice.confirmLabel} and delete from ledger` : choice.confirmLabel;
 
   // What the run is held to before it starts: as many ids as the operator was shown, of the inventory, the match or the removal.
@@ -821,7 +865,7 @@ export function RemovalDialog(props: RemovalDialogProps) {
               // nothing left to act on: a record out of OSDU has no latest version to step back from or earlier ones to purge.
               const refusal = !known || option.scope === "none" ? null : refusalFor(option);
               const unavailable: { line: string; why: string } | null = option.scope === "none"
-                ? removed === 0 && !fromInventory ? { line: "None of these is removed yet.", why: "None of these is removed from OSDU yet." } : null
+                ? null
                 : allRemoved && option.scope !== "everything" && option.scope !== "restore" && option.scope !== "unrestrict"
                   ? { line: "Removed from OSDU already.", why: "Every record here is removed from OSDU already, so there is nothing of it for this to act on." }
                   : refusal !== null
@@ -849,7 +893,7 @@ export function RemovalDialog(props: RemovalDialogProps) {
                         data-testid={id}
                       />
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="text-[13px] font-medium leading-tight">{option.title}</span>
+                        <span className="text-[13px] font-medium leading-tight">{titleOf(option, of !== null)}</span>
                         <span className="text-[12px] leading-snug text-muted-foreground">
                           {unavailable !== null
                             ? unavailable.line
@@ -857,14 +901,18 @@ export function RemovalDialog(props: RemovalDialogProps) {
                               ? option.effect
                               : fromInventory
                                 ? "OSDU no longer serves them."
-                                : option.scope === "none" && records > 1 ? `For the ${removed.toLocaleString()} already removed.` : option.effect}
+                                : option.scope === "none" && allRemoved
+                                  ? `Nothing is asked of OSDU, which no longer holds ${records === 1 ? "it" : "them"}.`
+                                  : option.scope === "none" && left >= records
+                                    ? `Left in OSDU already: ${records === 1 ? "it stays" : "they stay"} there as ${records === 1 ? "it is" : "they are"}.`
+                                    : option.effect}
                         </span>
                       </span>
                     </label>
                     <span className="flex items-center gap-1 pt-1.5">
                       {option.reversible !== null && <Permanence reversible={option.reversible} />}
                       {known && (
-                        <InfoTip label={`About ${option.title.toLowerCase()}`} testId={`${id}-info`}>
+                        <InfoTip label={`About ${titleOf(option, of !== null).toLowerCase()}`} testId={`${id}-info`}>
                           {unavailable !== null
                             ? <span>{unavailable.why}</span>
                             : (
@@ -922,7 +970,13 @@ export function RemovalDialog(props: RemovalDialogProps) {
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="text-[13px] font-medium leading-tight">Delete from the ledger</span>
                   <span className="text-[12px] leading-snug text-muted-foreground">
-                    {leavesItOut(scope) ? "Its history here goes; one line of each is kept. The next run delivers it again." : "Only with a choice that leaves it out of OSDU."}
+                    {!leavesItOut(scope)
+                      ? "Only with a choice after which the ledger marks it removed."
+                      : scope !== "none" || allRemoved
+                        ? "Its history here goes; one line of each is kept. The next run delivers it again."
+                        : removed === 0
+                          ? "Its history here goes; one line of each is kept. It is not sent again unless its row changes."
+                          : "Its history here goes; one line of each is kept. What was taken out of OSDU is delivered again by the next run; what is left there is not sent again unless its row changes."}
                   </span>
                 </span>
               </label>
@@ -932,13 +986,14 @@ export function RemovalDialog(props: RemovalDialogProps) {
                   <InfoTip label="About deleting from the ledger" testId="removal-purge-ledger-info">
                     <div className="flex flex-col gap-1.5">
                       <span>
-                        Each record out of OSDU is deleted from the ledger: its attempts and search entries go. One line is kept of
-                        it: what it was, its OSDU id and last version, who deleted it and when.
+                        Each record the ledger marks removed is deleted from the ledger: its attempts and search entries go. One line
+                        is kept of it: what it was, its OSDU id and last version, who deleted it and when.
                       </span>
                       <span>
-                        Only a record OSDU no longer holds goes: one whose removal failed, or that OSDU still holds, stays as it was.
-                        If its row is still in the source, the flow&apos;s next run reads it again and delivers it as a new record. To
-                        keep a record out of OSDU, mark its row deleted in the source.
+                        Only a record taken out of OSDU or left there goes: one whose removal failed stays as it was. One taken out is
+                        read again from its row, if the row is still in the source, and delivered as a new record by the flow&apos;s
+                        next run. One left in OSDU is not sent again unless its row changes. To keep a record out of OSDU, mark its
+                        row deleted in the source.
                       </span>
                     </div>
                   </InfoTip>
@@ -1042,9 +1097,9 @@ export function RemovalDialog(props: RemovalDialogProps) {
             Cancel
           </Button>
           <Button
-            variant={scope === "previous" || scope === "restrict" || scope === "unrestrict" || restoring ? "default" : "destructive"}
+            variant={scope === "previous" || scope === "restrict" || scope === "unrestrict" || restoring || (scope === "none" && !purging && !dropping) ? "default" : "destructive"}
             size="sm"
-            onClick={() => (scope === "none" && !fromInventory ? purge.mutate() : remove.mutate())}
+            onClick={() => (scope === "none" && !fromInventory ? (allSettled ? purge.mutate() : leave.mutate()) : remove.mutate())}
             disabled={busy || nothingAsked || !confirmed || acting === 0 || capped || (ledger !== null && preview.isError) || refused !== null
               || (scope === "restrict" && (restriction === null || !restrictionUsable))}
             data-testid="removal-confirm"
@@ -1053,7 +1108,7 @@ export function RemovalDialog(props: RemovalDialogProps) {
               ? <Loader2 className="animate-spin" />
               : scope === "previous"
                 ? <Undo2 />
-                : scope === "restrict" ? <Lock /> : scope === "unrestrict" ? <LockOpen /> : restoring ? <RotateCcw /> : scope === "none" ? <Eraser /> : null}
+                : scope === "restrict" ? <Lock /> : scope === "unrestrict" ? <LockOpen /> : restoring ? <RotateCcw /> : scope === "none" ? (allSettled || fromInventory ? <Eraser /> : <Archive />) : null}
             {confirmLabel}
             {acting > 1 ? ` (${acting.toLocaleString()})` : ""}
           </Button>

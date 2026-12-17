@@ -217,6 +217,8 @@ public sealed class DeliveryAssistantAccessTests
     [InlineData("/api/v1/delivery/flows/" + SomeGuid + "/records/purge")]
     [InlineData("/api/v1/delivery/flows/" + SomeGuid + "/reverse")]
     [InlineData("/api/v1/delivery/flows/" + SomeGuid + "/ledger/delete")]
+    [InlineData("/api/v1/delivery/flows/" + SomeGuid + "/leave-in-osdu")]
+    [InlineData("/api/v1/delivery/flows/" + SomeGuid + "/records/leave-in-osdu")]
     [InlineData("/api/v1/delivery/inventories/dev/1/removals")]
     [InlineData("/api/v1/delivery/inventories/dev/1/restores")]
     [InlineData("/api/v1/delivery/removals/flows/" + SomeGuid + "/approve")]

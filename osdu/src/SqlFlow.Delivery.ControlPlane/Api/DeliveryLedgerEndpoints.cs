@@ -17,18 +17,22 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 
 /// <summary>
 /// Deleting a flow's ledger: <c>Confirm</c> names the partition the ledger is kept in, as the operator typed it, and nothing
-/// is queued unless it is that partition. <c>Pool</c> names the pool the run is queued on.
+/// is queued unless it is that partition. <c>Pool</c> names the pool the run is queued on. With <c>LeaveInOsdu</c>, the run
+/// asks nothing of OSDU, where every record stays as it is, rather than removing each from OSDU first.
 /// </summary>
-public sealed record DeliveryLedgerDeleteRequest(string? Confirm = null, string? Pool = null);
+public sealed record DeliveryLedgerDeleteRequest(string? Confirm = null, string? Pool = null, bool LeaveInOsdu = false);
 
-/// <summary>The run a request to delete the ledger queued, the partition it acts in, and the interfaces whose ledgers it deletes.</summary>
-public sealed record DeliveryLedgerDeleteAccepted(Guid RunId, string Status, string Partition, IReadOnlyList<string> Interfaces);
+/// <summary>
+/// The run a request to delete the ledger queued, the partition it acts in, the interfaces whose ledgers it deletes, and whether it
+/// leaves every record in OSDU.
+/// </summary>
+public sealed record DeliveryLedgerDeleteAccepted(Guid RunId, string Status, string Partition, IReadOnlyList<string> Interfaces, bool LeaveInOsdu = false);
 
 /// <summary>
 /// Deleting a flow's ledger (osdu/docs/reference/concepts/removal-and-reversal.md, Deleting the ledger) for every
 /// interface of the pipeline at once: a request queues the <c>delete-ledger</c> run, which removes every record from
-/// OSDU reversibly and then deletes everything the ledgers keep, on a node, as a run of the pipeline, so no delivery of
-/// the pipeline runs beside it.
+/// OSDU reversibly, or as asked leaves every one there as it is, and then deletes everything the ledgers keep, on a node, as a
+/// run of the pipeline, so no delivery of the pipeline runs beside it.
 /// </summary>
 public static class DeliveryLedgerEndpoints
 {
@@ -103,12 +107,12 @@ public static class DeliveryLedgerEndpoints
         var parameters = new RunParameters
         {
             Operation = DeliveryOperations.DeleteLedger,
-            Payload = new DeliveryRunPayload { Confirm = kept }.ToJson(),
+            Payload = new DeliveryRunPayload { Confirm = kept, LeaveInOsdu = request!.LeaveInOsdu }.ToJson(),
         };
-        var runId = await DeliveryEndpoints.EnqueueRunAsync(db, dispatcher, flow, parameters, request!.Pool, user, ct).ConfigureAwait(false);
+        var runId = await DeliveryEndpoints.EnqueueRunAsync(db, dispatcher, flow, parameters, request.Pool, user, ct).ConfigureAwait(false);
         return TypedResults.Accepted(
             $"/api/v1/runs/{runId}",
-            new DeliveryLedgerDeleteAccepted(runId, RunStatuses.Queued, kept, source.Source.Names.ToList()));
+            new DeliveryLedgerDeleteAccepted(runId, RunStatuses.Queued, kept, source.Source.Names.ToList(), request.LeaveInOsdu));
     }
 
     /// <summary>The partition the ledger's directory holds a ledger of one of <paramref name="source"/>'s interfaces in, or null when it holds none.</summary>

@@ -592,7 +592,7 @@ public static partial class DeliveryEndpoints
         return TypedResults.Problem(
             detail: string.Create(
                 CultureInfo.InvariantCulture,
-                $"Record {purged.Label ?? purged.SourceKey}{osdu} was deleted from the ledger by {purged.PurgedBy} at {purged.PurgedUtc:u}, after it was removed from OSDU; its {purged.Attempts} attempt(s) went with it.{next}"),
+                $"Record {purged.Label ?? purged.SourceKey}{osdu} was deleted from the ledger by {purged.PurgedBy} at {purged.PurgedUtc:u}, once the ledger marked it removed (taken out of OSDU, or left there as it was); its {purged.Attempts} attempt(s) went with it.{next}"),
             statusCode: StatusCodes.Status404NotFound,
             title: "Deleted from the ledger",
             extensions: new Dictionary<string, object?>(StringComparer.Ordinal) { ["purged"] = dto });

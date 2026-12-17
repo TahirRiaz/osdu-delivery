@@ -80,15 +80,17 @@ public sealed class DeliveryLedgerApiTests
             var unrun = await ProblemAsync(client, token, $"/api/v1/delivery/flows/{unrunId:D}/ledger/delete", """{"confirm":"dev"}""", HttpStatusCode.Conflict);
             Assert.Equal("Nothing to delete", unrun.GetProperty("title").GetString());
 
-            // Named in any case, the run is queued as the pipeline's, carrying the partition as the ledger spells it.
-            var accepted = await JsonAsync(client, token, path, """{"confirm":" DEV "}""", HttpStatusCode.Accepted);
-            Assert.Equal(TestLedgers.Partition, accepted.GetProperty("partition").GetString());
+            // Named in any case, the run is queued as the pipeline's, carrying the partition as the ledger spells it, and leaving every
+            // record in OSDU when that is asked.
+            var accepted = await JsonAsync(client, token, path, """{"confirm":" DEV ","leaveInOsdu":true}""", HttpStatusCode.Accepted);
+            Assert.Equal((TestLedgers.Partition, true), (accepted.GetProperty("partition").GetString(), accepted.GetProperty("leaveInOsdu").GetBoolean()));
             var runId = accepted.GetProperty("runId").GetGuid();
             await using (var db = CatalogDatabase.Create(cs))
             {
                 var run = await db.Runs.AsNoTracking().SingleAsync(r => r.RunId == runId);
                 Assert.Equal((DeliveryOperations.DeleteLedger, pipelineId), (run.Operation, run.PipelineId));
                 Assert.Contains($"\"confirm\":\"{TestLedgers.Partition}\"", run.Payload!, StringComparison.Ordinal);
+                Assert.Contains("\"leaveInOsdu\":true", run.Payload!, StringComparison.Ordinal);
             }
 
             // While it is queued, a second request is refused rather than queuing a second run.

@@ -50,13 +50,13 @@ export const OUTCOME_VISUALS: Record<string, RemovalVisual> = {
   "kept-out": { icon: Ban, label: "Kept out", tone: "text-muted-foreground", hint: "Only the record table held it, never delivered: it is kept out, so no run delivers it." },
   left: {
     icon: Archive, label: "Left in OSDU", tone: "text-muted-foreground",
-    hint: "OSDU refused the flow's credentials its removal, and an operator left it in OSDU for its owners: done in the ledger and kept out, so no run delivers it; nothing was asked of OSDU. Deliver again brings it back.",
+    hint: "An operator left it in OSDU as it is, after OSDU refused the flow's credentials its removal or as they chose: done in the ledger and kept out, so no run delivers it; nothing was asked of OSDU. Deliver again brings it back.",
   },
   referenced: { icon: Link2, label: "Referenced", tone: "text-warning", hint: "Left in OSDU: other records there still name it, and the removal keeps referenced records. The next run tries again." },
   shared: { icon: Users, label: "Shared", tone: "text-warning", hint: "Left in OSDU: another ledger of the partition holds the same id live. The next run tries again." },
   refused: {
     icon: Lock, label: "Refused by OSDU", tone: "text-warning",
-    hint: "OSDU refused the flow's credentials its removal (403): they are no owner of the record. It stays in OSDU and the next run tries again; if its owners keep it, Leave in OSDU (on the flow's Delivery tab) stops that.",
+    hint: "OSDU refused the flow's credentials its removal (403): they are no owner of the record. It stays in OSDU and the next run tries again; if its owners keep it, Leave in OSDU (on the flow's Delivery tab, or the record's page) stops that.",
   },
   busy: { icon: Loader2, label: "Busy", tone: "text-info", hint: "A worker was sending it, or another removal held it: the next run takes it." },
   failed: { icon: CircleX, label: "Failed", tone: "text-destructive", hint: "OSDU refused or failed the removal; the detail says what it answered. The next run tries again." },

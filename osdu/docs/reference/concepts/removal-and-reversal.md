@@ -175,10 +175,12 @@ dialog shows the exact call each scope makes for the flow before anything is que
 
 **Where.** **Remove** on a record's page and on a flow's Records tab selection opens the one removal dialog: an **In OSDU**
 part (**Remove the record**, **Restore the previous version**, **Purge earlier versions**, **Purge everything**,
-**Restrict access** and **Lift the restriction** ([Restricting access](access-restriction.md)), and **Leave as it is** for
-records removed already) and an **In the ledger** part (**Delete from the ledger**, offered only with
-a choice that leaves the records out of OSDU). Anything permanent asks for the partition to be typed back. Once the
-removal is queued, **Open run** on the notice opens its run. The API is
+**Restrict access** and **Lift the restriction** ([Restricting access](access-restriction.md)), and **Leave in OSDU**,
+which asks nothing of OSDU and has the ledger mark the records removed, the way out for records OSDU refuses the flow
+([Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu))) and an **In the ledger** part
+(**Delete from the ledger**, offered only with a choice after which the ledger marks the records removed). Anything
+permanent asks for the partition to be typed back. Once the removal is queued, **Open run** on the notice opens its run;
+leaving records in OSDU, and deleting records removed already from the ledger, are done at once. The API is
 `POST /api/v1/delivery/records/{flowId}/{key}/delete` and `POST /api/v1/delivery/flows/{pipelineId}/records/remove` (with
 `/remove/preview`), each queuing the `remove` run and answering its `runId`. From a terminal, the run itself (a source of
 several interfaces names the one it removes in, with `"interface"`):
@@ -227,10 +229,10 @@ platform endpoint) does not offer it.
 
 ## Deleting removed records from the ledger
 
-A record removed from OSDU can be deleted from the ledger: as the removal's extra step (`purgeLedger`, **Delete from the
-ledger** in the dialog), or later on its own, asking nothing of OSDU (**Leave as it is** with the ledger step,
-`POST /flows/{pipelineId}/records/purge` for keys, a filter or every removed record, `POST /records/{flowId}/{key}/purge`).
-It is an activity of kind `purge`.
+A record removed from OSDU, or left there, can be deleted from the ledger: as the removal's extra step (`purgeLedger`,
+**Delete from the ledger** in the dialog), with leaving it in OSDU, or later on its own, asking nothing of OSDU (**Leave in
+OSDU** with the ledger step, `POST /flows/{pipelineId}/records/purge` for keys, a filter or every removed record,
+`POST /records/{flowId}/{key}/purge`). It is an activity of kind `purge`, or part of the `leave-in-osdu` one.
 
 Only a record the ledger marks `deleted` goes, none a lease holds, none whose access is restricted
 ([Restricting access](access-restriction.md#what-a-restriction-holds-off)), and none with something an unfinished delivery
@@ -247,8 +249,10 @@ key tuple and asks for its row to be read again, so the flow's next run reads th
 to be planned again, and delivers it as a record the ledger never held. Once a run has planned the row, or found it gone
 from the ingestion table, the request is answered; a row outside the run's scope keeps it for the run of its own scope.
 Deleting the record again later moves the request to the new line. No request is left by a record a reversal took out
-(it is blocked, and stays out), by one the ledger holds no key tuple for (its row is read again when it changes), or by
-[deleting the ledger](#deleting-the-ledger), whose next run reads every row. The record's page, asked for a record deleted
+(it is blocked, and stays out), by one an operator left in OSDU (OSDU still holds it, and sending it again is what leaving it
+gave up; [Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu)), by one the ledger holds no
+key tuple for (its row is read again when it changes), or by [deleting the ledger](#deleting-the-ledger), whose next run
+reads every row. The record's page, asked for a record deleted
 from the ledger, says so while the request stands. To have every row read and delivered again, delete the ledger, or run
 `replan`.
 
@@ -290,6 +294,27 @@ the OSDU id its mapping gives, which is the id the record had.
 
 ```bash
 sqlflow run flows/welldb-wellbore-03-delivery.yaml --operation delete-ledger --set partition=dev --payload '{"confirm":"dev"}'
+```
+
+### Deleting the ledger and leaving OSDU as it is
+
+When OSDU will not remove the records (the flow's credentials own none of them, or not all), removing them first keeps the
+ledger for ever. **Delete ledger** offers **Leave every record in OSDU** under "In OSDU" instead: the run asks nothing of OSDU,
+where every record stays as it is, and deletes the ledger whole as in step 3 (`"leaveInOsdu": true` beside `confirm`, in the
+request and in the run's payload). It makes the same checks first: the partition typed back, no record whose access is
+restricted, and no lease. It still refuses while something unfinished deliveries left in OSDU is to be undone
+(`<n> item(s) the unfinished deliveries of '<flow>' left in OSDU are still to be undone, so nothing was deleted: ...`), since
+the ledger is the one place that names it; the undo takes it back, then the ledger goes. The route does not matter, since
+nothing is removed.
+
+The next run reads every row and writes each under the same OSDU id: where the mapping makes the id from the key and OSDU
+still holds a record there, the record is held until someone adopts it
+([Adopting a record OSDU already holds](record-lifecycle.md#adopting-a-record-osdu-already-holds)); where it makes it from
+the delivery key, the record is written as its next version, or held when OSDU refuses the flow. Nothing is duplicated.
+The run's result says `leftInOsdu`, and its activity `nothing asked of OSDU, where every record of the ledger stays as it was`.
+
+```bash
+sqlflow run flows/welldb-wellbore-03-delivery.yaml --operation delete-ledger --set partition=dev --payload '{"confirm":"dev","leaveInOsdu":true}'
 ```
 
 ## Reversing a run or a submission

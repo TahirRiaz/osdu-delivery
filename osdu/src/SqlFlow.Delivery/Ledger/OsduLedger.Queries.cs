@@ -210,6 +210,14 @@ public sealed partial class OsduLedger
             rows = everDelivered ? rows.Where(r => r.LastDeliveredUtc != null) : rows.Where(r => r.LastDeliveredUtc == null);
         }
 
+        if (query.LeftInOsdu is { } leftInOsdu)
+        {
+            var deleted = StatusText.Of(RecordStatus.Deleted);
+            rows = leftInOsdu
+                ? rows.Where(r => r.Status == deleted && r.LastError != null && r.LastError.StartsWith(SourceRemovals.LeftNote))
+                : rows.Where(r => r.Status != deleted || r.LastError == null || !r.LastError.StartsWith(SourceRemovals.LeftNote));
+        }
+
         return rows;
     }
 
@@ -217,7 +225,7 @@ public sealed partial class OsduLedger
     private static bool Narrows(RecordQuery query)
         => query.Status is not null || query.SubmissionId is not null || query.DeliveredBySubmissionId is not null || query.RunId is not null
             || query.Drifted || query.StepHeld || query.Restricted || query.Incomplete || query.Missing is not null || query.AccessRestricted
-            || query.Finding is not null || query.EverDelivered is not null;
+            || query.Finding is not null || query.EverDelivered is not null || query.LeftInOsdu is not null;
 
     /// <summary>The listing's search term when it is a prefix search: not empty, not a delivery key, not a contains search.</summary>
     private static string? PrefixTerm(RecordQuery query)

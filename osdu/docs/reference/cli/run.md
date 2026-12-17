@@ -171,7 +171,7 @@ parameter instead. A partition named for a flow that follows the registry has to
 | | `reverse` | Put OSDU back as it was before one run or submission: remove what it created, restore the version it replaced, and block those records until their source changes or they are released. | yes |
 | | `undo` | Undo what deliveries that did not complete left in OSDU. Deliver runs, and drains of the whole flow, end with the same sweep. | yes |
 | | `remove` | Remove the records the payload names, by key or by a listing filter, from OSDU to the extent its `scope` asks, and with `purgeLedger` delete each one OSDU answered for from the ledger too. **Remove** on the Records tab and on a record's page queues it ([Removing records from OSDU](../concepts/removal-and-reversal.md#removing-records-from-osdu)). | yes |
-| | `delete-ledger` | Remove every record of the ledger from OSDU (reversibly), then delete the whole ledger, so the next run reads every row and delivers each as a new record. | yes |
+| | `delete-ledger` | Remove every record of the ledger from OSDU (reversibly), then delete the whole ledger, so the next run reads every row and delivers each as a new record; with `leaveInOsdu`, leave every record in OSDU as it is and delete the ledger alone ([Deleting the ledger and leaving OSDU as it is](../concepts/removal-and-reversal.md#deleting-the-ledger-and-leaving-osdu-as-it-is)). | yes |
 | `retrieval` | `retrieve` (default) | Retrieve the records the query matches into files on the lake, from where the last run stopped. | no |
 | | `plan` | Count what the query matches and say where a retrieve would write. | no |
 | `cache` | `refresh` (default) | Capture every declared type (from OSDU, a dictionary or an ingestion table) and merge it into the partition's cache, writing a version when the content moved. | no |
@@ -233,6 +233,7 @@ no engine path could honour is refused before anything is queued.
 | `restriction` | text | With `scope` `restrict`, the registered access restriction the records are restricted under, by name, in the partition the run acts in ([the registry](../concepts/access-restriction.md#the-registry)). Required by it, and refused with any other scope. |
 | `filter` | object | The listing a `remove` run empties instead of naming `recordKeys`: `status`, `search` with `mode` (`prefix` or `contains`), `submissionId`, `deliveredBySubmissionId`, `runId` with `runParts` (the parts the run split its delivery into, which the control plane reads when it queues the removal; refused without `runId`), `drifted`, `stepHeld`, `restricted`, `incomplete`, `accessRestricted`, `missing` and `issue`, as the records list names them. The run resolves it when it removes the records and refuses a filter that matches more than 25,000. Any other property is refused. |
 | `purgeLedger` | `true`/`false` | With `scope` `record` or `everything`, a `remove` run also deletes from the ledger each record OSDU answered for, keeping one line of it. |
+| `leaveInOsdu` | `true`/`false` | A `delete-ledger` run asks nothing of OSDU, where every record stays as it is, and deletes the ledger alone; it is still refused while something unfinished deliveries left in OSDU is to be undone. Taken by no other operation. |
 | `references`, `partitionReferences` | objects | The central configuration the control plane supplies with every delivery, cache, retrieval, assertion, dimension, inventory, removal and download run it queues ([sqlflow config](config.md)). Not written by hand. |
 
 Which fields each operation takes:
@@ -249,16 +250,16 @@ Which fields each operation takes:
 | `reverse` | `submissionId` or `runId` (exactly one), `interface` | `force`, `recordKeys`, `maxRecords`, `redeliver`, `rerender`, `slices`, `rateShare`, `interfaces` |
 | `undo` | `force`, `interface`, `interfaces` | `submissionId`, `recordKeys`, `maxRecords`, `redeliver`, `rerender`, `slices`, `rateShare` |
 | `remove` | `scope` (required), `recordKeys` or `filter` (exactly one), `purgeLedger` (with `scope` `record` or `everything`), `restriction` (with `scope` `restrict`, required), `interface` | `force`, `submissionId`, `maxRecords`, `redeliver`, `rerender`, `slices`, `rateShare`, `interfaces` |
-| `delete-ledger` | `confirm` (required), `interface`, `interfaces` | `force`, `submissionId`, `recordKeys`, `maxRecords`, `redeliver`, `rerender`, `slices`, `rateShare` |
+| `delete-ledger` | `confirm` (required), `leaveInOsdu`, `interface`, `interfaces` | `force`, `submissionId`, `recordKeys`, `maxRecords`, `redeliver`, `rerender`, `slices`, `rateShare` |
 
 Across every operation: `submissionId` and `recordKeys` never together; a `maxRecords` above 0 never with `recordKeys`,
 `submissionId` or `slices`; `interface` and `interfaces` never together;
-`interfaces` never with `submissionId`, `recordKeys` or `slices`; `runId` only on `reverse`; `confirm` only on
+`interfaces` never with `submissionId`, `recordKeys` or `slices`; `runId` only on `reverse`; `confirm` and `leaveInOsdu` only on
 `delete-ledger`; `scope`, `restriction`, `filter` and `purgeLedger` only on `remove`; and `tests`, `tags`, `dimensions`, `inventories`, `removal`, `selection`, `duplicateCheck`, `types`, `entries`, `approve` and `downloads`, which belong to the other kinds, never.
 A refusal names the field and why, for example
 `payload redeliver does not apply to the plan operation: a plan sends nothing.`, and a property of another kind is
 refused in the shape every kind uses (below):
-`payload tests does not apply to a delivery flow: only an assertion flow's runs select tests; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, filter and purgeLedger.`
+`payload tests does not apply to a delivery flow: only an assertion flow's runs select tests; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter, purgeLedger and leaveInOsdu.`
 
 A redelivery or a release of many records is planned by the next deliver run whole: the records the ledger was asked
 to plan again are read by key, 5,000 to a pass and each pass in a submission of its own, before the run's own pass.
@@ -310,7 +311,7 @@ summary a GitHub job writes say the run did ([External triggers](../../../../sql
 | `reverse` | `reversalId`, `source`, `sourceId`, `records`, `taken`, `restored`, `removed`, `skipped`, `failed`, `open`, and `outcomes` across every run of the reversal. |
 | `undo` | `records`, `removed`, `restored`, `gone`, `kept`, `superseded`, `failed`. |
 | `remove` (delivery) | `scope`, `selected`, `removed`, `restored`, `alreadyGone`, `skipped`, `failed`, `purged` (of those removed or already gone, the ones deleted from the ledger), `records` (at most 200, failures first, each with its `deliveryKey`, `sourceKey`, `label`, `targetId`, `outcome`, `detail` and `submissionId`), `truncated`, `undone`, `cacheAfter`, `summary` and `rowsLoaded` (the records it changed in OSDU). A run OSDU refused any record of fails and still carries all of it. |
-| `delete-ledger` | `partition`, `removed`, `alreadyGone`, `alreadyRemoved`, `neverInOsdu`, and what was deleted: `records`, `submissions`, `workBatches`, `watermarks`, `reversals`; `undone`. |
+| `delete-ledger` | `partition`, `removed`, `alreadyGone`, `alreadyRemoved`, `neverInOsdu`, and what was deleted: `records`, `submissions`, `workBatches`, `watermarks`, `reversals`; `undone`; `leftInOsdu`, true when every record was left in OSDU and nothing was asked of it. |
 | A source with interfaces | `operation`, `source` and `interfaces`, each with its `interface`, `flowId`, `ledger`, `route`, `routeReason`, `waitsFor`, `waitReasons`, `wave`, `state` (`completed`, `stopped` or `skipped`), `reason`, `startedUtc`, `completedUtc` and `result` (what a run of it alone returns), with totals added up. |
 | `refresh` | `scope` (the partition), `flow`, `version`, `previousVersion`, `written`, `capturedUtc`, `types` (each with its origin, records, change and the delivered records its changes reach) and `systemProperties`. A run over several partitions gives `partitions`, each with its `outcome` or `error`. |
 | cache `plan` | `scope`, `flow`, `currentVersion`, `types` (each with what it would hold), `records`, `systemProperties`. |

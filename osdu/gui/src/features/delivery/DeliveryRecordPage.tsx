@@ -89,8 +89,9 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
   const [redeliverOpen, setRedeliverOpen] = useState(false);
   const [adoptOpen, setAdoptOpen] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
-  // Whether the removal dialog opens on lifting the record's restriction, as the restriction's line asks, or on removing it.
-  const [removeLifts, setRemoveLifts] = useState(false);
+  // What the removal dialog opens on: removing the record, lifting its restriction as the restriction's line asks, or leaving it
+  // in OSDU as the line of a removal OSDU refused asks.
+  const [removeOpensOn, setRemoveOpensOn] = useState<"remove" | "lift" | "leave">("remove");
   // A render of the record from its current source row, with a read of what OSDU holds beside it, shown on the Render
   // tab where it was asked for; kept here so it is still there after a look at another tab.
   const [renderResults, setRenderResults] = useState<RenderResults | null>(null);
@@ -365,7 +366,7 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
               variant="destructive-outline"
               size="sm"
               onClick={() => {
-                setRemoveLifts(false);
+                setRemoveOpensOn("remove");
                 setRemoveOpen(true);
               }}
               // A record removed from OSDU already is still the dialog's: deleting it from the ledger starts there.
@@ -412,7 +413,13 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
           restriction={detail.restriction}
           onLiftRestriction={canOperate && detail.pipelineId !== null
             ? () => {
-              setRemoveLifts(true);
+              setRemoveOpensOn("lift");
+              setRemoveOpen(true);
+            }
+            : undefined}
+          onLeaveInOsdu={canOperate && detail.pipelineId !== null
+            ? () => {
+              setRemoveOpensOn("leave");
               setRemoveOpen(true);
             }
             : undefined}
@@ -534,8 +541,13 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
           singleLabel={record.label ?? record.sourceKey}
           // A restricted record is never deleted from the ledger, so one removed from OSDU opens on the choices that act on it.
           alreadyRemoved={record.status === "deleted" && record.restrictionId == null}
-          opensOnLift={removeLifts}
+          opensOnLift={removeOpensOn === "lift"}
+          opensOnLeave={removeOpensOn === "leave"}
           onPurged={(result) => {
+            toast.success(result.summary);
+            refresh();
+          }}
+          onLeft={(result) => {
             toast.success(result.summary);
             refresh();
           }}

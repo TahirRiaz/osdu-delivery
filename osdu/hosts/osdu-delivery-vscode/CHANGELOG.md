@@ -17,6 +17,11 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   (they own no such record) are counted on the card and the Delivery tab; **Leave in OSDU (N)**, beside
   **Release blocked**, settles them in the ledger without asking anything of OSDU, so they stop coming back as held
   ([when OSDU refuses a removal](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-refused.md)).
+- **Any record can be left in OSDU.** **Remove** offers **Leave in OSDU** for any records: nothing is asked of OSDU, the
+  ledger marks them removed, and with **Delete from the ledger** forgets them without a run ever sending them again. A
+  record whose removal OSDU refused offers it on its page, which says what the removal's last try came to; **Delete
+  ledger** can leave every record in OSDU
+  ([leaving any record in OSDU](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-refused.md#leaving-any-record-in-osdu)).
 - **An ingestion flow's run dialog bounds the rows its key match marks** under Run settings, **Key match, rows at most**,
   and the command line takes `--match-keys-threshold-rows`
   ([the key match's threshold](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).

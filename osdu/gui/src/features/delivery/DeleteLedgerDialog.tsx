@@ -14,6 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { cn } from "@/lib/utils";
 import { isApiError } from "@/api/client";
 import { deliveryApi, type DeliveryFlowStats, type DeliveryInterface, type DeliveryLedgerDeleteAccepted } from "../../api/delivery";
 import { ChoiceRow, PartHeading, Permanence } from "./RemovalDialog";
@@ -42,13 +44,40 @@ function Step({ title, effect, reversible, testId }: { title: string; effect: st
   );
 }
 
+/** What deleting the ledger does in OSDU: removes every record it holds there first, or leaves every one as it is. */
+type InOsdu = "remove" | "leave";
+
+/** One choice of what deleting the ledger does in OSDU, in the frame the removal dialog gives each of its choices. */
+function Choice({ value, active, title, effect, reversible, disabled, testId }: {
+  value: InOsdu; active: boolean; title: string; effect: string; reversible: boolean | null; disabled: boolean; testId: string;
+}) {
+  const id = `delete-ledger-${value}`;
+  return (
+    <ChoiceRow active={active} permanent={reversible === false} unavailable={false}>
+      <label htmlFor={id} className={cn("flex min-w-0 flex-1 items-start gap-2.5 py-2", disabled ? "cursor-not-allowed" : "cursor-pointer")}>
+        <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" data-testid={testId} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[13px] font-medium leading-tight">{title}</span>
+          <span className="text-[12px] leading-snug text-muted-foreground">{effect}</span>
+        </span>
+      </label>
+      {reversible !== null && (
+        <span className="flex items-center pt-2 pr-2">
+          <Permanence reversible={reversible} />
+        </span>
+      )}
+    </ChoiceRow>
+  );
+}
+
 /**
  * Deleting a flow's whole ledger, every interface's, in the partition in view
  * (osdu/docs/reference/concepts/removal-and-reversal.md, Deleting the ledger). It says what the run does, in the two
- * places it acts: every record OSDU holds is removed from it first, reversibly, and then everything the ledger keeps
- * goes for good, so the next run reads every row and delivers each as a new record. A source's interfaces are listed in
- * the order the run takes them. Nothing is queued until the partition is typed back, and the run checks it again before
- * it removes or deletes anything.
+ * places it acts. In OSDU, every record OSDU holds is removed from it first, reversibly; or, picked, every record is left
+ * there as it is and nothing is asked of OSDU, the way out when OSDU refuses the flow records it does not own. Then
+ * everything the ledger keeps goes for good, and the next run reads every row and writes each under the same OSDU id. A
+ * source's interfaces are listed in the order the run takes them. Nothing is queued until the partition is typed back, and
+ * the run checks it again before it removes or deletes anything.
  */
 export function DeleteLedgerDialog({
   open, onClose, pipelineId, flowName, partition, word, stats, interfaces, onQueued,
@@ -67,18 +96,22 @@ export function DeleteLedgerDialog({
   onQueued: (accepted: DeliveryLedgerDeleteAccepted) => void;
 }) {
   const [typed, setTyped] = useState("");
+  const [inOsdu, setInOsdu] = useState<InOsdu>("remove");
   const [wasOpen, setWasOpen] = useState(open);
 
-  // Every opening starts with nothing typed: a deletion is never one click away from the last one.
+  // Every opening starts with nothing typed and on removing the records from OSDU: a deletion is never one click away from
+  // the last one.
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setTyped("");
+      setInOsdu("remove");
     }
   }
 
+  const leaving = inOsdu === "leave";
   const remove = useMutation({
-    mutationFn: () => deliveryApi.deleteLedger(pipelineId, { confirm: typed.trim() }, partition),
+    mutationFn: () => deliveryApi.deleteLedger(pipelineId, { confirm: typed.trim(), ...(leaving ? { leaveInOsdu: true } : {}) }, partition),
     onSuccess: (accepted) => {
       onQueued(accepted);
       onClose();
@@ -115,21 +148,46 @@ export function DeleteLedgerDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5" data-testid="delete-ledger-osdu">
           <PartHeading>In OSDU</PartHeading>
-          <Step
-            title="Remove every record OSDU holds"
-            effect="Each stops resolving there, the soft delete OSDU can undo. If OSDU refuses any of them, the ledger is kept as it was."
-            reversible
-            testId="delete-ledger-osdu"
-          />
+          <RadioGroup
+            value={inOsdu}
+            onValueChange={(next) => {
+              setInOsdu(next as InOsdu);
+              setTyped("");
+            }}
+            disabled={busy}
+            aria-label="What to do in OSDU"
+            className="gap-1.5"
+          >
+            <Choice
+              value="remove"
+              active={!leaving}
+              title="Remove every record OSDU holds"
+              effect="Each stops resolving there, the soft delete OSDU can undo. If OSDU refuses any of them, the ledger is kept as it was."
+              reversible
+              disabled={busy}
+              testId="delete-ledger-remove"
+            />
+            <Choice
+              value="leave"
+              active={leaving}
+              title="Leave every record in OSDU"
+              effect="Nothing is asked of OSDU, where every record stays as it is: the way out when OSDU refuses the flow records it does not own."
+              reversible={null}
+              disabled={busy}
+              testId="delete-ledger-leave"
+            />
+          </RadioGroup>
         </div>
 
         <div className="flex flex-col gap-1.5">
           <PartHeading>In the ledger</PartHeading>
           <Step
             title="Delete everything"
-            effect="Records, attempts, submissions, watermarks and reversals go. The audit trail and one line of each record stay. The next run reads every row and delivers each as a new record, under the same OSDU ids."
+            effect={leaving
+              ? "Records, attempts, submissions, watermarks and reversals go. The audit trail and one line of each record stay. The next run reads every row and writes each under the same OSDU id: where OSDU still holds a record at an id a key makes, the record is held until someone adopts it."
+              : "Records, attempts, submissions, watermarks and reversals go. The audit trail and one line of each record stay. The next run reads every row and delivers each as a new record, under the same OSDU ids."}
             reversible={false}
             testId="delete-ledger-ledger"
           />
@@ -172,7 +230,7 @@ export function DeleteLedgerDialog({
             data-testid="delete-ledger-confirm"
           >
             {busy ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            Delete ledger
+            {leaving ? "Delete ledger, leave OSDU" : "Delete ledger"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

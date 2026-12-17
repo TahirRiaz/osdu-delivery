@@ -100,6 +100,7 @@ sqlflow records undos     <flow.yaml> [--max <n>]
 sqlflow records removed   <flow.yaml> [--state <state>] [--after <delivery key>] [--max <n>]
 sqlflow records lift-removal <flow.yaml> --key <delivery key>...
 sqlflow records leave-in-osdu <flow.yaml> --expected <n>
+sqlflow records leave-in-osdu <flow.yaml> --key <delivery key>... [--purge-ledger]
 
 every form: [--interface <name>] [--partition <id>] [--db <conn-ref>] [--json] [-v|--verbose]
 ```
@@ -533,8 +534,24 @@ how many the ledger holds. Every record left is named under one `leave-in-osdu` 
 welldb-wellbore-03-delivery: left 248 record(s) in OSDU whose removal OSDU refused; their deletions are done in the ledger and no run delivers them. Nothing was asked of OSDU.
 ```
 
-A record a worker or a removal holds is passed over (`  N passed over, since a worker or a removal held them: leave them again
-once it ends.`). `--json`: `flow`, `flowId`, `left` (the delivery keys) and `passed`.
+A record a worker or a removal holds, or whose access is restricted, is passed over (`  N passed over, since a worker or a
+removal held them or their access is restricted: leave them again once that ends.`). `--json`: `flow`, `flowId`, `left` (the
+delivery keys) and `passed`.
+
+With `--key`, it leaves the records named in OSDU as they are, whatever OSDU holds of them
+([Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu)): nothing is asked of OSDU, the ledger
+marks each removed and drops its queued work, and a deletion a removal flow found for its key, pending or awaiting approval,
+is done, so its key stays out. `--purge-ledger` then deletes them from the ledger too, one line of each kept, none asking
+for its row to be read again. `--key` and `--expected` are not given together.
+
+```text
+welldb-wellbore-03-delivery: left 1 of 2 record(s) in OSDU: nothing was asked of OSDU, and the ledger marks them removed; 1 marked removed already; 2 deleted from the ledger, one line of each kept.
+```
+
+A record a worker or a removal holds, one whose access is restricted, one marked removed already and a key the ledger does
+not hold are counted in the line; the command exits 1 when any named record was neither left nor marked removed already.
+`--json`: `flow`, `flowId`, `selected`, `left`, `alreadyRemoved`, `busy`, `restricted`, `notInLedger`, `purged` and
+`summary`.
 
 ## Examples
 

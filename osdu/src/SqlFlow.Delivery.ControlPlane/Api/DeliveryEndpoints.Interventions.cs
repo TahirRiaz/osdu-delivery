@@ -137,6 +137,20 @@ public sealed record DeliveryLedgerPurgeRequest(IReadOnlyList<Guid>? Keys, Deliv
 public sealed record DeliveryLedgerPurgeResult(int Selected, int Purged, int Left, string Summary);
 
 /// <summary>
+/// Records to leave in OSDU as they are (osdu/docs/reference/flow/removal-refused.md, Leaving any record in OSDU): those
+/// <c>Keys</c> names, or every one <c>Filter</c> matches (refused when it no longer matches the <c>Expected</c> count the operator
+/// was shown). Exactly one of the two names the records. With <c>PurgeLedger</c>, every one of them the ledger marks removed then
+/// is deleted from the ledger too, one line of each kept.
+/// </summary>
+public sealed record DeliveryRecordsLeaveRequest(IReadOnlyList<Guid>? Keys, DeliveryRecordFilterDto? Filter, int? Expected, bool PurgeLedger = false);
+
+/// <summary>
+/// What leaving records in OSDU did: records asked about, left, marked removed already, passed over (a worker or a removal held
+/// them, their access is restricted, or the ledger holds none), and deleted from the ledger, with the one line the activity carries.
+/// </summary>
+public sealed record DeliveryRecordsLeaveResult(int Selected, int Left, int AlreadyRemoved, int Passed, int Purged, string Summary);
+
+/// <summary>
 /// The interventions that act on a flow's records in the ledger under the caller's name: a release, a lift of a
 /// removal, an adoption, a redelivery, bringing records up to date (and the plan run that says what that would send)
 /// and deleting removed records from the ledger, each with the deliver run it can queue; and what they share: how a
@@ -351,9 +365,10 @@ public static partial class DeliveryEndpoints
 
     /// <summary>
     /// What a many-record intervention is called in what it answers: its noun and verb, the records <c>all</c> reaches
-    /// (<paramref name="Every"/>), and whether it names records by a filter as well as by keys.
+    /// (<paramref name="Every"/>), whether it names records by a filter as well as by keys, and whether it can be asked of
+    /// every record at once (<paramref name="Everything"/>).
     /// </summary>
-    private sealed record Intervention(string Noun, string Verb, string Every, bool Filters = true)
+    private sealed record Intervention(string Noun, string Verb, string Every, bool Filters = true, bool Everything = true)
     {
         public static Intervention Release { get; } = new("A release", "release", "every blocked record of the interface", Filters: false);
 
@@ -365,8 +380,21 @@ public static partial class DeliveryEndpoints
 
         public static Intervention Adoption { get; } = new("An adoption", "adopt", "every record held because OSDU holds one at its id");
 
+        public static Intervention Leave { get; } = new("Leaving records in OSDU", "leave in OSDU", "every record of the ledger", Everything: false);
+
         /// <summary>The ways it names its records, as a refusal lists them.</summary>
-        public string Ways => Filters ? "by keys, by a filter, or all: true" : "by keys or all: true";
+        public string Ways => (Filters, Everything) switch
+        {
+            (true, true) => "by keys, by a filter, or all: true",
+            (true, false) => "by keys or by a filter",
+            (false, true) => "by keys or all: true",
+            (false, false) => "by keys",
+        };
+
+        /// <summary>What to do instead of a selection too large for one intervention: ask it of every record, or <paramref name="narrow"/>.</summary>
+        public string Wider(string narrow) => Everything
+            ? $"Ask it of {Every} with all: true, or {narrow}."
+            : $"{char.ToUpperInvariant(narrow[0])}{narrow[1..]} and ask it in parts.";
     }
 
     /// <summary>
@@ -587,12 +615,16 @@ public static partial class DeliveryEndpoints
 
         if (ways == 0)
         {
-            return (null, Invalid($"{intervention.Noun} names no records. Name them {intervention.Ways} for {intervention.Every}."));
+            return (null, Invalid(intervention.Everything
+                ? $"{intervention.Noun} names no records. Name them {intervention.Ways} for {intervention.Every}."
+                : $"{intervention.Noun} names no records. Name them {intervention.Ways}."));
         }
 
         if (all)
         {
-            return (null, null);
+            return intervention.Everything
+                ? (null, null)
+                : (null, Invalid($"{intervention.Noun} names its records {intervention.Ways}; it is never asked of every record at once."));
         }
 
         if (byKeys)
@@ -601,7 +633,7 @@ public static partial class DeliveryEndpoints
             if (named.Count > RemovalLimits.MaxSelection)
             {
                 return (null, TypedResults.Problem(
-                    detail: $"{intervention.Noun} names at most {RemovalLimits.MaxSelection} records; {named.Count} were selected. Ask it of {intervention.Every} with all: true, or narrow the selection.",
+                    detail: $"{intervention.Noun} names at most {RemovalLimits.MaxSelection} records; {named.Count} were selected. {intervention.Wider("narrow the selection")}",
                     statusCode: StatusCodes.Status400BadRequest, title: "Too many records"));
             }
 
@@ -628,7 +660,7 @@ public static partial class DeliveryEndpoints
         if (!matched.Exact || matched.Count > RemovalLimits.MaxSelection)
         {
             return (null, TypedResults.Problem(
-                detail: $"The filter matches more than {RemovalLimits.MaxSelection} records as far as the listing counts; ask it of {intervention.Every} with all: true, or narrow the filter.",
+                detail: $"The filter matches more than {RemovalLimits.MaxSelection} records as far as the listing counts; {intervention.Wider("narrow the filter")}",
                 statusCode: StatusCodes.Status409Conflict, title: "Too many records"));
         }
 
@@ -797,6 +829,36 @@ public static partial class DeliveryEndpoints
         {
             return Refused(refused);
         }
+    }
+
+    /// <summary>
+    /// Leaves in OSDU, as the caller decided, the records the request names, whatever OSDU holds of them
+    /// (osdu/docs/reference/flow/removal-refused.md, Leaving any record in OSDU): nothing is asked of OSDU, the ledger marks each
+    /// removed, and a deletion a removal flow found for one is done, so its key stays out; with <c>purgeLedger</c> they are then
+    /// deleted from the ledger too. In this process, as deleting from the ledger is. A record a worker or a removal holds, one whose
+    /// access is restricted and one marked removed already are passed over (the last still deleted from the ledger when that is
+    /// asked), each counted.
+    /// </summary>
+    private static async Task<Results<Ok<DeliveryRecordsLeaveResult>, ProblemHttpResult>> LeaveRecordsInOsduAsync(
+        Guid pipelineId, DeliveryRecordsLeaveRequest? request, [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db,
+        DeliveryDocumentLoader documents, IPartitionRegistry partitions, EngineContext engine, DeliveryConfigStore config, ILedger ledger, ClaimsPrincipal user, CancellationToken ct)
+    {
+        var (flow, problem) = await ResolveAsync(db, documents, partitions, pipelineId, interfaceName, partition, ct).ConfigureAwait(false);
+        if (flow is null)
+        {
+            return problem!;
+        }
+
+        var (keys, unselected) = await SelectedAsync(db, flow, request?.Keys, request?.Filter, request?.Expected, all: false, Intervention.Leave, ledger, ct).ConfigureAwait(false);
+        if (unselected is not null)
+        {
+            return unselected;
+        }
+
+        using var runtime = await InterventionAsync(engine, config, flow, user, ct).ConfigureAwait(false);
+        var summary = await runtime.LeaveInOsduAsync(keys!, request!.PurgeLedger, ct).ConfigureAwait(false);
+        return TypedResults.Ok(new DeliveryRecordsLeaveResult(
+            summary.Selected, summary.Left, summary.AlreadyRemoved, summary.Busy + summary.Restricted + summary.NotInLedger, summary.Purged, summary.Describe()));
     }
 
     /// <summary>

@@ -718,6 +718,11 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
               toast.success(result.summary);
               void queryClient.invalidateQueries({ queryKey: ["delivery"] });
             }}
+            onLeft={(result) => {
+              clearSelection();
+              toast.success(result.summary);
+              void queryClient.invalidateQueries({ queryKey: ["delivery"] });
+            }}
             onQueued={(accepted) => {
               clearSelection();
               // A remove run of the flow: the page follows the flow's runs, so its counts and records move once it ends.
@@ -776,7 +781,9 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
           interfaces={many ? rows ?? null : null}
           onQueued={(accepted) => {
             runStarted({
-              message: `Deleting the ledger of ${flowName} in ${accepted.partition}: queued as a run.`,
+              message: accepted.leaveInOsdu === true
+                ? `Deleting the ledger of ${flowName} in ${accepted.partition}, leaving every record in OSDU: queued as a run.`
+                : `Deleting the ledger of ${flowName} in ${accepted.partition}: queued as a run.`,
               runId: accepted.runId,
               title: `Delete ledger · ${flowName} in ${accepted.partition}`,
             });

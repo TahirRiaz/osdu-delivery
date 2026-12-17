@@ -35,7 +35,8 @@ function deliveredCaption(record: DeliveryRecord, attempts: DeliveryAttempt[]): 
 function milestones(record: DeliveryRecord, attempts: DeliveryAttempt[], chain: DeliveryRecordChain | undefined): SummaryCell[] {
   const dispatched = attempts.filter((a) => a.outcome === "delivered" || a.outcome === "failed" || (a.outcome === "held" && reachedTarget(a)));
   const failed = dispatched.filter((a) => a.outcome === "failed").length;
-  const removed = attempts.find((a) => a.outcome === "deleted");
+  // The newest removal of the record: taken out of OSDU, or left there as it is by an operator, which the ledger marks removed too.
+  const removed = attempts.find((a) => a.outcome === "deleted" || a.phase === "leave-in-osdu");
   const changes = chain?.changes ?? [];
   const arrival = [...changes].reverse().find(isArrival);
   const since = arrival === undefined ? changes : changes.filter((c) => parseUtc(c.atUtc).getTime() > parseUtc(arrival.atUtc).getTime());
@@ -96,13 +97,15 @@ function milestones(record: DeliveryRecord, attempts: DeliveryAttempt[], chain: 
   ];
   if (record.status === "deleted" || removed !== undefined) {
     cells.push({
-      label: "Removed",
+      label: removed?.phase === "leave-in-osdu" && record.status === "deleted" ? "Left in OSDU" : "Removed",
       value: removed === undefined ? "yes" : <RelativeTime value={removed.startedUtc} />,
       caption: record.status !== "deleted"
         ? "delivered again since"
-        : removed?.phase === "source-removed"
+        : removed?.phase === "source-removed" || (removed?.phase === "leave-in-osdu" && removed.sourceDeletedUtc != null)
           ? "its source no longer holds the key"
-          : record.blocked ? "blocked until its row changes or it is released" : "sent again when its row is read",
+          : removed?.phase === "leave-in-osdu"
+            ? "nothing asked of OSDU; sent again if its row changes"
+            : record.blocked ? "blocked until its row changes or it is released" : "sent again when its row is read",
       tone: "destructive",
       testId: "milestone-removed",
     });

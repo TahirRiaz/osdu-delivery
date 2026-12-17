@@ -76,8 +76,8 @@ public static class SourceRemovals
     public const string Refused = "refused";
 
     /// <summary>
-    /// Left in OSDU by an operator, after OSDU refused its removal (<see cref="Refused"/>): marked removed in the ledger and kept
-    /// out, so no run delivers it, and nothing asked of OSDU, where it stays for its owners.
+    /// Left in OSDU by an operator, after OSDU refused its removal (<see cref="Refused"/>) or as they chose for the record: marked
+    /// removed in the ledger and kept out, so no run delivers it, and nothing asked of OSDU, where it stays as it is.
     /// </summary>
     public const string Left = "left";
 
@@ -106,10 +106,18 @@ public static class SourceRemovals
     public const string LiftActivityKind = "lift-removal";
 
     /// <summary>
-    /// The activity an operator's leaving in OSDU of the removals OSDU refused is recorded under: their deletions are done in the
-    /// ledger, and nothing is asked of OSDU.
+    /// The activity an operator's leaving of records in OSDU is recorded under, of the removals OSDU refused or of the records
+    /// they picked: the records are marked removed and the deletions waiting on them done in the ledger, and nothing is asked
+    /// of OSDU.
     /// </summary>
     public const string LeaveActivityKind = "leave-in-osdu";
+
+    /// <summary>
+    /// The words the last word of a record left in OSDU begins with, written the same way by every leaving: what tells a record
+    /// the ledger marks removed while OSDU still holds it from one taken out, so deleting it from the ledger never asks for its
+    /// row to be read again (osdu/docs/reference/flow/removal-refused.md).
+    /// </summary>
+    public const string LeftNote = "left in OSDU by ";
 
     /// <summary>
     /// How far before the moment a source's read began a row may have changed and still be taken for a row the source no longer
@@ -613,3 +621,35 @@ public sealed record SourceRemovalNote
         return $"removed by removal flow '{RemovalFlow}' ({Entry}, run {RemovalRunId}): {why}; {what}. A row of the key newer than that moment is delivered again; 'Deliver again' on the record's page brings it back now.";
     }
 }
+
+/// <summary>Which keys a leaving in OSDU takes (<see cref="ILedgerRemovals.LeaveInOsduAsync"/>).</summary>
+public enum LeaveReach
+{
+    /// <summary>Only a key whose deletion is still pending and was refused by OSDU: the removals OSDU refused.</summary>
+    Refused,
+
+    /// <summary>The records the keys name, as an operator picked them, each with any deletion still to be done of it.</summary>
+    Records,
+}
+
+/// <summary>What leaving one key in OSDU came to.</summary>
+public enum LeaveOutcome
+{
+    /// <summary>Left in OSDU: the record retired in the ledger and the deletion waiting on its key done.</summary>
+    Left,
+
+    /// <summary>The record is marked removed already: there was nothing for the leaving to do.</summary>
+    AlreadyRemoved,
+
+    /// <summary>A worker or another removal holds the record: what it comes to stands, and leaving it waits for it to end.</summary>
+    Busy,
+
+    /// <summary>The record's access is restricted: it keeps its restriction's hold until the restriction is lifted.</summary>
+    Restricted,
+
+    /// <summary>The ledger holds no record of the key.</summary>
+    NotInLedger,
+}
+
+/// <summary>What leaving one key in OSDU came to (<see cref="ILedgerRemovals.LeaveInOsduAsync"/>).</summary>
+public sealed record RecordLeave(DeliveryKey Key, LeaveOutcome Outcome);

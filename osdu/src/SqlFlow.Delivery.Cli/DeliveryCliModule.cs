@@ -172,11 +172,17 @@ public sealed class DeliveryCliModule : ICliModule
                 "                                   records kept out of every delivery; nothing is asked of OSDU. --expected",
                 "                                   is how many you mean; 'records removed --state pending' lists them, each",
                 "                                   refused one saying so (needs --db)",
+                "sqlflow records leave-in-osdu <flow.yaml> --key <delivery key>... [--purge-ledger] [--interface <name>]",
+                "                              [--partition <id>]",
+                "                                   Leave the records named in OSDU as they are, whatever OSDU holds of them:",
+                "                                   nothing is asked of OSDU, the ledger marks them removed, and a deletion",
+                "                                   waiting on one is done, so its key stays out. --purge-ledger deletes them",
+                "                                   from the ledger too, one line of each kept (needs --db)",
             ],
             DeliveryRecordVerbs.RecordsAsync)
         {
             Subcommands = ["list", "export", "show", "issues", "findings", "release", "adopt", "reverse", "reversals", "artifacts", "enrichments", "undos", "removed", "lift-removal", "leave-in-osdu"],
-            Flags = ["--contains", "--preview", "--access-restricted", "--restricted", "--incomplete", "--all"],
+            Flags = ["--contains", "--preview", "--access-restricted", "--restricted", "--incomplete", "--all", "--purge-ledger"],
             ValueOptions = ["--interface", "--partition", "--search", "--status", "--max", "--key", "--attempts", "--issue", "--finding", "--missing", "--confirm", "--run", "--submission", "--outcome", "--state", "--after", "--out", "--expected"],
         },
         new CliVerb(

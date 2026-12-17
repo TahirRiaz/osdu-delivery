@@ -1,7 +1,7 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
-  Ban, CircleAlert, Hourglass, KeyRound, Loader2, Lock, LockOpen, RotateCcw, Send, ShieldAlert, Trash2, Undo2, type LucideIcon,
+  Archive, Ban, CircleAlert, Hourglass, KeyRound, Loader2, Lock, LockOpen, RotateCcw, Send, ShieldAlert, Trash2, Undo2, type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import type { DeliveryRecord, DeliveryRecordIncomplete, DeliveryRecordLink, Deli
 import type { RemovedKey } from "../../api/removals";
 import { aclText } from "./accessRestrictionText";
 import { IssueMessage, IssueSummary } from "./IssueMessage";
-import { removalWhy } from "./removals/removalFormat";
+import { outcomeVisual, removalWhy } from "./removals/removalFormat";
 import { shortId } from "./idTail";
 import { stranded } from "./strandedRecord";
 import { hasPassed } from "./utcInstant";
@@ -66,14 +66,30 @@ function useHasPassed(instantUtc: string | null): boolean {
 
 /**
  * The ledger's deletion of the record's key, when a removal flow found its source no longer holds it
- * (osdu/docs/reference/flow/removal.md): taken out, about to be, or waiting for an operator's approval, with who found it and
- * as of when (the whole of why on hover), and the way to lift it: a record taken out is delivered again under its id.
+ * (osdu/docs/reference/flow/removal.md): taken out, left in OSDU, about to be taken out, or waiting for an operator's approval,
+ * with who found it and as of when (the whole of why on hover), and the way to lift it: a record taken out is delivered again
+ * under its id. A deletion a try left pending says what that try came to, so a removal OSDU refused, or one that keeps failing,
+ * never reads as about to happen; a refused one offers leaving the record in OSDU, which settles it.
  */
-function RemovalLine({ removedKey, onLift, lifting }: { removedKey: RemovedKey; onLift?: () => void; lifting: boolean }) {
+function RemovalLine({ removedKey, onLift, lifting, onLeave }: { removedKey: RemovedKey; onLift?: () => void; lifting: boolean; onLeave?: () => void }) {
   const who = `removal flow ${removedKey.removalFlow} (${removedKey.entry})`;
   const why = removedKey.reason === "listed" ? "its source listed the key as removed" : "its source's keys no longer held it";
   const done = removedKey.state === "removed";
   const held = removedKey.state === "awaiting-approval";
+  const left = done && removedKey.outcome === "left";
+  const pending = !done && !held;
+  const refused = pending && removedKey.outcome === "refused";
+  // A try that left the deletion pending for another reason: other records name it, another ledger holds it, a worker held it,
+  // or the call failed. The next run tries again; what it came to is said, not a promise of what the next run does.
+  const retried = pending && !refused && removedKey.outcome !== undefined && removedKey.tries > 0;
+  const leaveAction = refused && onLeave !== undefined
+    ? (
+      <Button variant="outline" size="xs" className="ml-2 align-middle" onClick={onLeave} data-testid="record-removal-leave">
+        <Archive />
+        Leave in OSDU
+      </Button>
+    )
+    : null;
   const action = onLift === undefined
     ? null
     : (
@@ -92,16 +108,29 @@ function RemovalLine({ removedKey, onLift, lifting }: { removedKey: RemovedKey; 
         {done ? "Deliver again" : "Lift removal"}
       </Button>
     );
+  const tries = `${removedKey.tries} ${removedKey.tries === 1 ? "try" : "tries"}`;
   return (
-    <Line key="removal" tone={done ? "muted" : "warning"} icon={done ? Trash2 : held ? ShieldAlert : Hourglass} testId="record-removal">
+    <Line
+      key="removal"
+      tone={done ? "muted" : "warning"}
+      icon={left ? Archive : done ? Trash2 : held ? ShieldAlert : refused ? Lock : Hourglass}
+      testId="record-removal"
+    >
       <span>
-        {done
-          ? <>{`Removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{". A row of the key newer than that is delivered again."}</>
-          : held
-            ? <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{", with more keys than its guard allows, so nothing is done until an operator approves them on its Removals tab."}</>
-            : <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{". Its next run takes the record out of OSDU; no row of the key older than that is delivered."}</>}
+        {left
+          ? <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{". Left in OSDU as it is, with nothing asked of OSDU: the key is kept out, and a row of it newer than that is delivered again."}</>
+          : done
+            ? <>{`Removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{". A row of the key newer than that is delivered again."}</>
+            : held
+              ? <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{", with more keys than its guard allows, so nothing is done until an operator approves them on its Removals tab."}</>
+              : refused
+                ? <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{`. OSDU refused its removal (${tries}): the flow's credentials are no owner of the record, so it stays in OSDU and every run of the removal asks again. Leave it in OSDU to settle it here.`}</>
+                : retried
+                  ? <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{`. Not taken out yet: ${outcomeVisual(removedKey.outcome!).label.toLowerCase()} after ${tries}${removedKey.detail === undefined ? "" : ` (${removedKey.detail})`}. The removal's next run tries again.`}</>
+                  : <>{`Found removed by ${who}: ${why} `}<RelativeTime value={removedKey.removedUtc} />{". Its next run takes the record out of OSDU; no row of the key older than that is delivered."}</>}
       </span>
       <ExplainMark title="Why removed" text={removalWhy(removedKey)} testId="record-removal-why" />
+      {leaveAction}
       {action}
     </Line>
   );
@@ -292,7 +321,7 @@ function Waiters({ record, waiters }: { record: DeliveryRecord; waiters: Deliver
  * say everything there is.
  */
 export function RecordSituation({
-  record, waitsOn, waitedOnBy, removedKey, onLift, lifting = false, restriction, onLiftRestriction, restrictedUntilComplete, missingHref,
+  record, waitsOn, waitedOnBy, removedKey, onLift, lifting = false, onLeaveInOsdu, restriction, onLiftRestriction, restrictedUntilComplete, missingHref,
 }: {
   record: DeliveryRecord;
   waitsOn: DeliveryRecordLink | null | undefined;
@@ -303,6 +332,8 @@ export function RecordSituation({
   /** Lifts that deletion; absent where the reader cannot. */
   onLift?: () => void;
   lifting?: boolean;
+  /** Opens leaving the record in OSDU, which a deletion OSDU refused offers; absent where the reader cannot. */
+  onLeaveInOsdu?: () => void;
   /** The access restriction the record carries, while its access in OSDU is restricted. */
   restriction?: DeliveryRecordRestriction | null;
   /** Opens the lift of that restriction; absent where the reader cannot. */
@@ -324,7 +355,7 @@ export function RecordSituation({
     lines.push(<IncompleteLine key="incomplete" incomplete={restrictedUntilComplete} missingHref={missingHref} />);
   }
   if (removedKey !== undefined) {
-    lines.push(<RemovalLine key="removal" removedKey={removedKey} onLift={onLift} lifting={lifting} />);
+    lines.push(<RemovalLine key="removal" removedKey={removedKey} onLift={onLift} lifting={lifting} onLeave={onLeaveInOsdu} />);
   }
 
   // A held or failed record says it is blocked in the line that says why it is held, so one state takes one line.

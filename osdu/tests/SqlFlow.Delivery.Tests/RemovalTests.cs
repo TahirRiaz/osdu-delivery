@@ -1089,6 +1089,46 @@ public class RemovalRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_the_ledger_and_leaving_every_record_in_OSDU_asks_nothing_of_OSDU_even_of_a_record_it_will_not_remove()
+    {
+        var (runtime, protocol, ledger) = await DeliveredEstateAsync();
+        using (runtime)
+        {
+            // A record OSDU will not remove keeps the ledger whole however often its deletion is asked with the removal.
+            var keys = await ledger.ListKeysAsync(runtime.Flow.Id, new RecordQuery(), 100);
+            protocol.Refuse.Add((await ledger.GetRecordAsync(runtime.Flow.Id, keys[2]))!.TargetId!);
+            runtime.Actor = "gui:tahir";
+            var partition = (await ledger.GetLedgerAsync(runtime.Flow.Id))!.Partition!;
+            _clock.Advance(TimeSpan.FromMinutes(10));
+            await Assert.ThrowsAsync<DeliveryException>(() => runtime.DeleteLedgerAsync(partition));
+            protocol.Deletes.Clear();
+
+            // The partition is still typed back.
+            var wrong = await Assert.ThrowsAsync<DeliveryException>(() => runtime.DeleteLedgerAsync("elsewhere", leaveInOsdu: true));
+            Assert.Contains("so nothing was removed or deleted", wrong.Message, StringComparison.Ordinal);
+            Assert.Equal(5, (await ledger.ListKeysAsync(runtime.Flow.Id, new RecordQuery(), 100)).Count);
+
+            var summary = await runtime.DeleteLedgerAsync(partition, leaveInOsdu: true);
+
+            // Nothing is asked of OSDU, where every record stays as it was, and the ledger goes whole, no line asking for its row.
+            Assert.True(summary.LeftInOsdu);
+            Assert.Empty(protocol.Deletes);
+            Assert.Equal(5, summary.Deleted.Records);
+            Assert.Empty(await ledger.ListKeysAsync(runtime.Flow.Id, new RecordQuery(), 100));
+            foreach (var key in keys)
+            {
+                Assert.Null((await ledger.FindPurgedAsync(runtime.Flow.Id, key))!.PlanRequestedUtc);
+            }
+
+            var activity = Assert.Single(
+                await ledger.ListActivitiesAsync(new ActivityQuery { FlowId = runtime.Flow.Id, Kind = DeliveryOperations.DeleteLedger }), a => a.Outcome == "completed");
+            Assert.Equal("gui:tahir", activity.Actor);
+            Assert.Contains("nothing asked of OSDU, where every record of the ledger stays as it was", activity.Summary!, StringComparison.Ordinal);
+            Assert.Contains("\"leaveInOsdu\":true", activity.ParametersJson!, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task Deleting_the_ledger_removes_its_pages_at_once_and_deletes_the_ledger_once_every_page_is_done()
     {
         var (runtime, protocol, ledger) = await DeliveredEstateAsync(recordsAtOnce: 5);

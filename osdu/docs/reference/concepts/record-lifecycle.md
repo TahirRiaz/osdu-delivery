@@ -238,6 +238,7 @@ OSDU answered and the correlation id every request carried ([The delivery ledger
 | `source-missing` | A sync found the row gone from the ingestion table, or outside the record's scope (worker `sync`). |
 | `delete`, `purge-history` | A removal at the `record` or `everything` scope, or at the `history` scope. |
 | `source-removed` | A removal flow took the record out of OSDU (`deleted`) or settled it in the ledger (`skipped`), because its source no longer holds the key; its result names the removal flow, the removal run, why and as of when, and the file and row that said so ([Removal flow](../flow/removal.md#taking-out-what-the-source-removed)). |
+| `leave-in-osdu` | An operator left the record in OSDU as it is and the ledger marked it removed, nothing asked of OSDU (outcome `skipped`); its result names who left it and why, and the removal flow's deletion it settled, if one waited on its key ([Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu)). |
 | `restore-previous` | An operator stepped the record back to the version before the latest. |
 | `restrict`, `lift-restriction` | An operator restricted the record's access in OSDU, or lifted its restriction ([Restricting access](access-restriction.md)). |
 | `reassign-id` | An operator gave the record a new OSDU id because OSDU lost the one it claimed; its result names both (outcome `skipped`). |
