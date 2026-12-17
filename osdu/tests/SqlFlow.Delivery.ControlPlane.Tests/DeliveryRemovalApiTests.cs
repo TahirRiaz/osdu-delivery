@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -210,6 +211,147 @@ public sealed class DeliveryRemovalApiTests
     }
 
     [Fact]
+    public void The_interface_a_removal_names_is_found_by_the_rule_its_run_resolves_it_by()
+    {
+        var now = DateTime.UtcNow;
+        var repoId = Guid.NewGuid();
+        DeliveryInterface Named(string name) => Interface(repoId, "wells", name, 0, Guid.NewGuid(), now);
+        var single = Named(string.Empty);
+        var smda = Named("smda");
+        var other = Named("other");
+
+        // No name: the flow's only interface, named or not; none when it has several, or none at all.
+        Assert.Same(single, DeliveryRemovalEndpoints.InterfaceOf([single], null));
+        Assert.Same(smda, DeliveryRemovalEndpoints.InterfaceOf([smda], null));
+        Assert.Same(smda, DeliveryRemovalEndpoints.InterfaceOf([smda], "  "));
+        Assert.Null(DeliveryRemovalEndpoints.InterfaceOf([smda, other], null));
+        Assert.Null(DeliveryRemovalEndpoints.InterfaceOf([], null));
+
+        // A name: that interface, ignoring case and surrounding space, and nothing else.
+        Assert.Same(other, DeliveryRemovalEndpoints.InterfaceOf([smda, other], " OTHER "));
+        Assert.Null(DeliveryRemovalEndpoints.InterfaceOf([smda], "nope"));
+    }
+
+    [Fact]
+    public async Task A_removal_naming_no_interface_reaches_the_only_interface_its_delivery_flow_names_as_its_run_does()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var deliveryName = "api-named-delivery-" + suffix;
+        var removalName = "api-named-" + suffix;
+        var repoId = FlowIdentity.FromName("repo/cp-named-" + suffix);
+        var deliveryPipeline = CatalogIdentity.Pipeline(repoId, deliveryName);
+        var removalPipeline = CatalogIdentity.Pipeline(repoId, removalName);
+        var now = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        var removalYaml = $$"""
+            flowType: removal
+            name: {{removalName}}
+            partitions: [{{Partition}}]
+            removals:
+              - name: wellbores
+                flow: {{deliveryName}}
+            """;
+
+        // The delivery flow declares one interface, by name, as a flow that moved its records to one interface does.
+        var deliveryYaml = $$"""
+            flowType: delivery
+            name: {{deliveryName}}
+            source:
+              connection: ${env:OSDU_DATA_DB}
+              work: ../.work/removals
+            target:
+              endpoint: ${env:OSDU_URL}
+              headers: { data-partition-id: {{Partition}} }
+            interfaces:
+              smda:
+                record: { object: OsduData.arc.Wellbore, key: [facility_name] }
+                mapping: Wellbore@1.0.0
+            """;
+
+        await SeedCatalogAsync(cs, repoId, deliveryPipeline, deliveryName, removalPipeline, removalName, removalYaml, now, deliveryYaml);
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        var flowId = Guid.Empty;
+        try
+        {
+            await using var factory = Factory(cs);
+            using var client = factory.CreateClient();
+            var reader = await TokenAsync(client, ["read"]);
+            var operate = await TokenAsync(client, ["operate"]);
+
+            // The control plane describes the interface once it starts; its ledger is the one the removal's run wrote to, and
+            // its guard held 3 keys there.
+            var described = await DescribedAsync(cs, repoId, deliveryName);
+            Assert.Equal("smda", described.Interface);
+            flowId = described.LedgerFlowId;
+            await ledger.RegisterAsync(flowId, Partition, described.LedgerName);
+            await using (var osdu = SampleEstate.Context(cs))
+            {
+                var partitionId = await osdu.DeliveryLedgers.Where(l => l.FlowId == flowId).Select(l => l.PartitionId).SingleAsync();
+                for (var i = 0; i < 3; i++)
+                {
+                    var key = DeliveryKey.Derive("removal-api-tests", [$"named-{suffix}-{i}"]);
+                    osdu.DeliveryRemovedKeys.Add(new DeliveryRemovedKey
+                    {
+                        PartitionId = partitionId, FlowId = flowId, DeliveryKey = key.Value, SourceKeyJson = "[\"" + key.Value.ToString("N") + "\"]",
+                        Reason = SourceRemovals.Marked, RemovedUtc = now.AddHours(-1), State = SourceRemovals.AwaitingApproval,
+                        RemovalFlow = removalName, Entry = "wellbores", DetectedRunId = 1, CreatedUtc = now.AddMinutes(-9), UpdatedUtc = now.AddMinutes(-9),
+                    });
+                }
+
+                await osdu.SaveChangesAsync();
+            }
+
+            // The removal's page counts what its run held in that interface's ledger, and its approval of them is queued.
+            var flow = await JsonAsync(client, reader, HttpMethod.Get, $"/api/v1/delivery/removals/flows/{removalPipeline:D}?partition={Partition}");
+            var removal = Assert.Single(flow.GetProperty("removals").EnumerateArray().ToList());
+            Assert.Equal((flowId, 3L), (removal.GetProperty("ledgerFlowId").GetGuid(), removal.GetProperty("awaitingApproval").GetInt64()));
+            await JsonAsync(client, operate, HttpMethod.Post, $"/api/v1/delivery/removals/flows/{removalPipeline:D}/approve",
+                """{"entry":"wellbores","expected":3,"confirm":"dev"}""", HttpStatusCode.Accepted);
+        }
+        finally
+        {
+            if (flowId != Guid.Empty)
+            {
+                await CleanAsync(cs, repoId, flowId);
+            }
+            else
+            {
+                await CleanAsync(cs, repoId, Guid.NewGuid());
+            }
+        }
+    }
+
+    /// <summary>The read model's active row of a delivery flow, once the control plane described it after starting (30 seconds at most).</summary>
+    private static async Task<DeliveryInterface> DescribedAsync(string cs, Guid repoId, string deliveryName)
+    {
+        for (var attempt = 0; attempt < 120; attempt++)
+        {
+            await using var osdu = SampleEstate.Context(cs);
+            if (await osdu.DeliveryInterfaces.AsNoTracking().SingleOrDefaultAsync(i => i.RepoId == repoId && i.FlowName == deliveryName && i.Active) is { } row)
+            {
+                return row;
+            }
+
+            await Task.Delay(250);
+        }
+
+        Assert.Fail($"The control plane did not describe delivery flow '{deliveryName}' within 30 seconds of starting.");
+        throw new UnreachableException();
+    }
+
+    /// <summary>A read model row of an interface of a delivery flow, active, delivering by storage to the partition its header names.</summary>
+    private static DeliveryInterface Interface(Guid repoId, string deliveryName, string name, int ordinal, Guid ledgerFlowId, DateTime now) => new()
+    {
+        Id = Guid.NewGuid(), RepoId = repoId, FlowName = deliveryName, Interface = name, Partition = string.Empty, TargetPartition = Partition,
+        Ordinal = ordinal, LedgerFlowId = ledgerFlowId, LedgerName = deliveryName + "/" + name, Route = "storage", MappingReference = "Wellbore@1.0.0",
+        Kind = "osdu:wks:master-data--Wellbore:1.3.0", RecordObject = "OsduData.arc.Wellbore", RelativePath = "flows/" + deliveryName + ".yaml",
+        Active = true, FirstSeenUtc = now, LastSeenUtc = now,
+    };
+
+    [Fact]
     public async Task Removals_osdu_refused_are_counted_on_the_flow_and_left_in_osdu_only_as_a_person_decides()
     {
         var cs = OsduTestServer.Require();
@@ -315,9 +457,10 @@ public sealed class DeliveryRemovalApiTests
     }
 
     private static async Task SeedCatalogAsync(
-        string cs, Guid repoId, Guid deliveryPipeline, string deliveryName, Guid removalPipeline, string removalName, string removalYaml, DateTime now)
+        string cs, Guid repoId, Guid deliveryPipeline, string deliveryName, Guid removalPipeline, string removalName, string removalYaml, DateTime now,
+        string? declared = null)
     {
-        var deliveryYaml = $$"""
+        var deliveryYaml = declared ?? $$"""
             flowType: delivery
             name: {{deliveryName}}
             source:

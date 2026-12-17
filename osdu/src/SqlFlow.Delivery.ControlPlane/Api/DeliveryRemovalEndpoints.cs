@@ -434,7 +434,10 @@ public static class DeliveryRemovalEndpoints
 
     /// <summary>
     /// The delivery flow a removal names in the removal flow's repository, and the ledger its interface keeps in the partition, as
-    /// the catalog's read model describes them; nulls while the catalog knows neither.
+    /// the catalog's read model describes them; nulls while the catalog knows neither. The interface is the one the removal names,
+    /// or, when it names none, the flow's only one, whatever it is called: the rule the removal's own run resolves its delivery
+    /// flow by (<see cref="SourceDefinition.Interface"/>), so what a page counts and an approval lets through is the ledger the run
+    /// wrote to. A flow of several interfaces answers to no name, and has no ledger here.
     /// </summary>
     internal static async Task<(Guid? PipelineId, Guid? LedgerFlowId)> LedgerOfAsync(
         CatalogDbContext db, OsduDbContext osdu, Guid repoId, RemovalEntry entry, string partition, CancellationToken ct)
@@ -443,7 +446,6 @@ public static class DeliveryRemovalEndpoints
             .Where(p => p.RepoId == repoId && p.Name == entry.Flow && p.Kind == FlowDefinition.FlowTypeName)
             .Select(p => (Guid?)p.Id)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        var wanted = entry.Interface ?? string.Empty;
         var interfaces = await DeliveryInterfaceCatalog.OfFlowAsync(osdu, repoId, entry.Flow, partition, ct).ConfigureAwait(false);
         if (interfaces.Count == 0)
         {
@@ -451,8 +453,24 @@ public static class DeliveryRemovalEndpoints
             interfaces = await DeliveryInterfaceCatalog.OfFlowAsync(osdu, repoId, entry.Flow, null, ct).ConfigureAwait(false);
         }
 
-        var match = interfaces.FirstOrDefault(i => string.Equals(i.Interface, wanted, StringComparison.OrdinalIgnoreCase));
-        return (pipelineId, match?.LedgerFlowId);
+        return (pipelineId, InterfaceOf(interfaces, entry.Interface)?.LedgerFlowId);
+    }
+
+    /// <summary>
+    /// The active interface <paramref name="named"/> names among a delivery flow's (compared ignoring case), or with no name the
+    /// flow's only one, named or not, as <see cref="SourceDefinition.Interface"/> picks it; null when there is no such interface,
+    /// or no name and several.
+    /// </summary>
+    public static DeliveryInterface? InterfaceOf(IReadOnlyList<DeliveryInterface> interfaces, string? named)
+    {
+        ArgumentNullException.ThrowIfNull(interfaces);
+        if (string.IsNullOrWhiteSpace(named))
+        {
+            return interfaces.Count == 1 ? interfaces[0] : null;
+        }
+
+        var wanted = named.Trim();
+        return interfaces.FirstOrDefault(i => string.Equals(i.Interface, wanted, StringComparison.OrdinalIgnoreCase));
     }
 
     private static DeliveryRemovalEntryDto Entry(

@@ -160,7 +160,7 @@ Each removal:
 | Key | Required | What it is |
 | --- | --- | --- |
 | `flow` | yes | The delivery flow whose records it takes out, by name ([The delivery flow](#the-delivery-flow)). |
-| `interface` | no | The interface of that flow, for a source with interfaces. |
+| `interface` | no | The interface of that flow, for a source with interfaces. Left out, the flow's only interface, named or not; a source of several needs it. The removal's page, its approval and an approval of a key match find the same ledger its runs write to. |
 | `name` | no | The removal's name, at most 300 characters: what its runs, approvals and deletions are kept under. Left out, the flow's name, with `/<interface>` for an interface. |
 | `values` | no | The delivery flow's parameter values the comparison is scoped by, each a literal or a `{name}` token, or a sequence of them for a parameter its scope reads several values of (`logSource: [COMPOSITE, WIRELINE]`). They bind its `source.record.scope`, so only the records planned under them, and the record table's rows in that scope, are compared; a scoped flow needs a value for every parameter its scope binds. |
 | `keepReferenced` | no | `true` (the default): a record other records in OSDU still name stays there until they are gone. `false` takes it out whatever names it. |
