@@ -4497,6 +4497,9 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<long>("Referenced")
                         .HasColumnType("bigint");
 
+                    b.Property<long>("Refused")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("Removed")
                         .HasColumnType("bigint");
 

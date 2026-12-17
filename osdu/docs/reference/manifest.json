@@ -7910,6 +7910,50 @@
       ]
     },
     {
+      "id": "delivery-flow-removal-refused",
+      "corpus": "reference",
+      "path": "flow/removal-refused.md",
+      "title": "When OSDU refuses a removal: records the flow's credentials do not own, and leaving them in OSDU",
+      "type": "flow-reference",
+      "summary": "A removal OSDU refuses with 403 (the flow's credentials are no owner of the record) stays refused, counted and retried; Leave in OSDU settles it in the ledge...",
+      "keywords": [
+        "refused",
+        "refused by OSDU",
+        "403",
+        "no owner",
+        "acl.owners",
+        "not authorized to perform delete",
+        "leave in OSDU",
+        "leave-in-osdu",
+        "left",
+        "removal rights",
+        "subset of a dataset",
+        "records owned by others",
+        "held records after a removal"
+      ],
+      "yamlPath": "removals (flowType: removal)",
+      "related": [
+        "delivery-flow-removal",
+        "delivery-flow-removal-guard",
+        "delivery-flow-removal-marks",
+        "delivery-cli-records",
+        "delivery-table-removed-key",
+        "delivery-table-removal-run",
+        "delivery-guide-rows-deleted-in-the-source",
+        "delivery-concept-gui",
+        "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/OsduRecordProtocol.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/FlowRuntime.SourceRemoval.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SourceRemovals.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Interventions.cs",
+        "osdu/src/SqlFlow.Delivery.Cli/DeliveryRemovalVerbs.cs",
+        "osdu/gui/src/features/delivery/LeaveInOsdu.tsx"
+      ]
+    },
+    {
       "id": "delivery-flow-repository",
       "corpus": "reference",
       "path": "flow/repository.md",
@@ -14163,6 +14207,7 @@
         "Approve removals"
       ],
       "related": [
+        "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person",
         "delivery-wiki-0066-a-withheld-key-match-is-said-where-its-marks-are-read",
         "delivery-wiki-0022-removal-flows",
         "delivery-wiki-0043-removal-marks-the-ingestion-table"
@@ -14180,6 +14225,33 @@
         "osdu/gui/src/features/delivery/FlowCard.tsx",
         "osdu/gui/src/features/delivery/DeliveryFlowPanel.tsx",
         "osdu/gui/src/features/delivery/RemovalApprove.tsx"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person",
+      "corpus": "wiki",
+      "path": "decisions/0068-a-removal-osdu-refuses-is-left-in-osdu-by-a-person.md",
+      "title": "Decision 0068: a removal OSDU refuses stays refused, and a person leaves it in OSDU",
+      "type": "decision",
+      "summary": "Why a removal OSDU refuses with 403 is its own outcome, retried every run, and leaving it in OSDU a person's decision beside Release blocked.",
+      "keywords": [
+        "refused",
+        "leave in OSDU",
+        "403",
+        "acl.owners",
+        "removal rights",
+        "subset of a dataset"
+      ],
+      "related": [
+        "delivery-wiki-0067-one-approval-lets-a-large-removal-through",
+        "delivery-wiki-0022-removal-flows"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/OsduRecordProtocol.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/FlowRuntime.SourceRemoval.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/OsduLedger.Removal.cs",
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryEndpoints.Interventions.cs",
+        "osdu/gui/src/features/delivery/LeaveInOsdu.tsx"
       ]
     },
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SqlFlow.Delivery.Data;
 using SqlFlow.Delivery.Identity;
@@ -241,6 +242,7 @@ public sealed partial class OsduLedger
                     .SetProperty(r => r.Shared, r => r.Shared + tally.Shared)
                     .SetProperty(r => r.Busy, r => r.Busy + tally.Busy)
                     .SetProperty(r => r.Failed, r => r.Failed + tally.Failed)
+                    .SetProperty(r => r.Refused, r => r.Refused + tally.Refused)
                     .SetProperty(r => r.CameBack, r => r.CameBack + tally.CameBack)
                     .SetProperty(r => r.Lifted, r => r.Lifted + tally.Lifted)
                     .SetProperty(r => r.Marked, r => r.Marked + tally.Marked)
@@ -324,6 +326,10 @@ public sealed partial class OsduLedger
             db => db.DeliveryRemovedKeys.AsNoTracking().LongCountAsync(k =>
                 k.PartitionId == partition && k.FlowId == ledgerFlowId && k.State == SourceRemovals.AwaitingApproval, ct),
             ct).ConfigureAwait(false);
+        var refused = await ReadAsync(
+            db => db.DeliveryRemovedKeys.AsNoTracking().LongCountAsync(k =>
+                k.PartitionId == partition && k.FlowId == ledgerFlowId && k.State == SourceRemovals.Pending && k.Outcome == SourceRemovals.Refused, ct),
+            ct).ConfigureAwait(false);
         var runs = await ListRemovalRunsOfLedgerAsync(ledgerFlowId, AttentionRunsRead, ct).ConfigureAwait(false);
 
         // The runs come newest first, so the first of each removal is its latest, which says where that removal stands now: an
@@ -334,7 +340,118 @@ public sealed partial class OsduLedger
             Awaiting = awaiting,
             Held = awaiting > 0 ? latest.FirstOrDefault(r => r.Tally.AwaitingApproval > 0) : null,
             Withheld = latest.FirstOrDefault(r => r.KeyMatch is not null),
+            Refused = refused,
         };
+    }
+
+    public async Task<IReadOnlyList<RemovedKeyState>> RefusedRemovalsAsync(Guid ledgerFlowId, DeliveryKey? after, int max, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(max, 1);
+        if (await PartitionOfAsync(ledgerFlowId, ct).ConfigureAwait(false) is not { } partition)
+        {
+            return [];
+        }
+
+        return await ReadAsync(async db =>
+        {
+            var query = db.DeliveryRemovedKeys.AsNoTracking().Where(k =>
+                k.PartitionId == partition && k.FlowId == ledgerFlowId && k.State == SourceRemovals.Pending && k.Outcome == SourceRemovals.Refused);
+            if (after is { } from)
+            {
+                query = query.Where(k => k.DeliveryKey.CompareTo(from.Value) > 0);
+            }
+
+            var rows = await query.OrderBy(k => k.DeliveryKey).Take(max).ToListAsync(ct).ConfigureAwait(false);
+            return (IReadOnlyList<RemovedKeyState>)rows.Select(r => RemovedKey(r, null)).ToList();
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<DeliveryKey>> LeaveRefusedRemovalsAsync(
+        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actor);
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        var partition = await WritePartitionAsync(flowId, ct).ConfigureAwait(false);
+        var left = new List<DeliveryKey>(keys.Count);
+        foreach (var chunk in keys.Select(k => k.Value).Distinct().Chunk(ChunkSize))
+        {
+            await using var db = Open();
+            var ids = chunk.ToList();
+
+            // Only a deletion still pending and refused is left: one a removal took out since, or an operator lifted, stands as it is.
+            var deletions = await db.DeliveryRemovedKeys
+                .Where(k => k.PartitionId == partition && k.FlowId == flowId && ids.Contains(k.DeliveryKey)
+                    && k.State == SourceRemovals.Pending && k.Outcome == SourceRemovals.Refused)
+                .ToListAsync(ct).ConfigureAwait(false);
+            if (deletions.Count == 0)
+            {
+                continue;
+            }
+
+            var found = deletions.Select(d => d.DeliveryKey).ToList();
+            var records = await db.DeliveryRecords
+                .Where(r => r.PartitionId == partition && r.FlowId == flowId && found.Contains(r.DeliveryKey))
+                .ToDictionaryAsync(r => r.DeliveryKey, ct).ConfigureAwait(false);
+            foreach (var deletion in deletions)
+            {
+                records.TryGetValue(deletion.DeliveryKey, out var record);
+                if (record?.LeaseOwner is not null && !string.Equals(record.LeaseOwner, holder, StringComparison.Ordinal))
+                {
+                    // A worker is sending it, or a removal holds it: what it comes to stands, and leaving it waits for that.
+                    continue;
+                }
+
+                var why = string.Create(CultureInfo.InvariantCulture,
+                    $"left in OSDU by {actor} at {nowUtc:yyyy-MM-ddTHH:mm:ssZ}: OSDU refused the flow's credentials its removal, as no owner of the record, so it stays in OSDU for its owners; nothing was asked of OSDU. It is kept out, so no run delivers it; 'Deliver again' on the record's page brings it back.");
+                if (record is not null)
+                {
+                    var note = new SourceRemovalNote
+                    {
+                        RemovalFlow = deletion.RemovalFlow,
+                        Entry = deletion.Entry,
+                        RemovalRunId = deletion.DetectedRunId,
+                        RunId = deletion.RunId,
+                        Reason = deletion.Reason,
+                        RemovedUtc = DateTime.SpecifyKind(deletion.RemovedUtc, DateTimeKind.Utc),
+                        FileName = deletion.FileName,
+                        RowNumber = deletion.RowNumber,
+                        ActivityId = activityId,
+                    };
+
+                    // The attempt reads the record as it stood, before retiring it clears what the ledger knew of it in OSDU.
+                    db.DeliveryAttempts.Add(SourceRemovalAttempt(record, actor, AttemptOutcome.Skipped, note, why, correlationId: null, nowUtc));
+                    if (!string.Equals(record.Status, StatusText.Of(RecordStatus.Deleted), StringComparison.Ordinal))
+                    {
+                        Retire(record, why, nowUtc, deliverAgain: false);
+                    }
+                    else
+                    {
+                        record.UpdatedUtc = nowUtc;
+                    }
+
+                    if (activityId is { } activity)
+                    {
+                        db.DeliveryActivityRecords.Add(new DeliveryActivityRecord { PartitionId = partition, FlowId = flowId, DeliveryKey = record.DeliveryKey, ActivityId = activity });
+                    }
+                }
+
+                deletion.State = SourceRemovals.Done;
+                deletion.Outcome = SourceRemovals.Left;
+                deletion.Detail = why;
+                deletion.DoneUtc = nowUtc;
+                deletion.UpdatedUtc = nowUtc;
+                left.Add(new DeliveryKey(deletion.DeliveryKey));
+            }
+
+            await db.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
+
+        return left;
     }
 
     public async Task<IReadOnlyList<RemovedKeyState>> ListRemovedKeysAsync(
@@ -651,6 +768,7 @@ public sealed partial class OsduLedger
             Shared = row.Shared,
             Busy = row.Busy,
             Failed = row.Failed,
+            Refused = row.Refused,
             CameBack = row.CameBack,
             Lifted = row.Lifted,
             Marked = row.Marked,

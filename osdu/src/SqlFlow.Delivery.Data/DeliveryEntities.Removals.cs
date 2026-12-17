@@ -196,6 +196,9 @@ public sealed class DeliveryRemovalRun
 
     public long Failed { get; set; }
 
+    /// <summary>Keys whose removal OSDU refused the flow's credentials, as no owner of the record: left in OSDU, tried again next run.</summary>
+    public long Refused { get; set; }
+
     /// <summary>Keys whose row arrived after the moment of their removal: the key came back, and nothing was taken out.</summary>
     public long CameBack { get; set; }
 
@@ -301,7 +304,10 @@ public sealed class DeliveryRemovedKey
     /// <summary>awaiting-approval (the guard held it), pending (to be taken out) or removed (taken out, settled or kept out).</summary>
     public string State { get; set; } = string.Empty;
 
-    /// <summary>What the last try came to: removed, already-gone, settled, kept-out, referenced, shared, busy or failed; null before the first.</summary>
+    /// <summary>
+    /// What the last try came to: removed, already-gone, settled, kept-out, referenced, shared, refused, busy or failed; or left, when an
+    /// operator left in OSDU a removal OSDU refused. Null before the first.
+    /// </summary>
     public string? Outcome { get; set; }
 
     /// <summary>Why it came to that outcome: the records still naming it, what OSDU answered, redacted.</summary>

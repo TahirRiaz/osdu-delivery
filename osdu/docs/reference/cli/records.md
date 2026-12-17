@@ -99,6 +99,7 @@ sqlflow records enrichments <flow.yaml> --key <delivery key | source key>
 sqlflow records undos     <flow.yaml> [--max <n>]
 sqlflow records removed   <flow.yaml> [--state <state>] [--after <delivery key>] [--max <n>]
 sqlflow records lift-removal <flow.yaml> --key <delivery key>...
+sqlflow records leave-in-osdu <flow.yaml> --expected <n>
 
 every form: [--interface <name>] [--partition <id>] [--db <conn-ref>] [--json] [-v|--verbose]
 ```
@@ -107,7 +108,7 @@ every form: [--interface <name>] [--partition <id>] [--db <conn-ref>] [--json] [
 
 | Argument or option | Description |
 | --- | --- |
-| subcommand | `list`, `export`, `show`, `issues`, `findings`, `release`, `adopt`, `reverse`, `reversals`, `artifacts`, `enrichments`, `undos`, `removed` or `lift-removal`. Anything else prints `ERROR  say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed or lift-removal.` and the usage, exit 1. |
+| subcommand | `list`, `export`, `show`, `issues`, `findings`, `release`, `adopt`, `reverse`, `reversals`, `artifacts`, `enrichments`, `undos`, `removed`, `lift-removal` or `leave-in-osdu`. Anything else prints `ERROR  say what to do with the records: list, export, show, issues, findings, release, adopt, reverse, reversals, artifacts, enrichments, undos, removed, lift-removal or leave-in-osdu.` and the usage, exit 1. |
 | `<flow.yaml>` | The delivery flow whose ledger is read. Without it: `ERROR  name the flow document whose records these are.` |
 | `--interface <name>` | The interface whose ledger is read. A source with several interfaces has to name one: `Flow '<name>' delivers <n> interfaces (<names>); name the one this operation is for.` |
 | `--partition <id>` | The partition whose ledger is read, for a flow that works in partitions (each partition keeps a ledger of its own). A partition named here is read as it is, even one taken out of the registry, since its records stay readable. Without it, the partition a run would take. |
@@ -519,6 +520,21 @@ welldb-wellbore-03-delivery: lifted the removal of 1 record(s); the flow's next 
 
 A key the ledger holds no deletion of is named and passed over, and the command exits 1. `--json`: `flow`, `flowId`,
 `lifted` and `notRemoved`, the delivery keys of each, and `marksKept` when the rows keep their mark.
+
+## records leave-in-osdu
+
+Leaves in OSDU, as `cli:<user>@<machine>`, the removals OSDU refused the flow's credentials, as no owner of the records
+([when OSDU refuses a removal](../flow/removal-refused.md)): each deletion is done in the ledger and its record kept out of
+every delivery; nothing is asked of OSDU, where the records stay for their owners. `--expected` is how many the person means
+(`records removed --state pending` lists them, each refused one saying so); another count leaves nothing and fails, saying
+how many the ledger holds. Every record left is named under one `leave-in-osdu` activity.
+
+```text
+welldb-wellbore-03-delivery: left 248 record(s) in OSDU whose removal OSDU refused; their deletions are done in the ledger and no run delivers them. Nothing was asked of OSDU.
+```
+
+A record a worker or a removal holds is passed over (`  N passed over, since a worker or a removal held them: leave them again
+once it ends.`). `--json`: `flow`, `flowId`, `left` (the delivery keys) and `passed`.
 
 ## Examples
 

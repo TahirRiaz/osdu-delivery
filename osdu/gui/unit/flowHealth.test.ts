@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalsToApprove, removalVerdict, ringArcs, statusShares, type FlowCounts,
+  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalsRefused, removalsToApprove, removalVerdict, ringArcs, statusShares, type FlowCounts,
 } from "../src/features/delivery/flowHealth.ts";
 
 const NONE: FlowCounts = {
@@ -164,6 +164,38 @@ describe("removalVerdict", () => {
     assert.equal(flowVerdict(counts({ total: 800, failed: 1, removals: { awaiting: 5 } })).kind, "failed");
     assert.equal(flowVerdict(counts({ total: 800, held: 1, removals: { awaiting: 5 } })).kind, "held");
     assert.equal(flowVerdict(counts({ total: 800, delivered: 700, drifted: 2, removals: { awaiting: 5 } })).kind, "removals");
+  });
+});
+
+describe("removals OSDU refused", () => {
+  const WITHHELD = { flow: "welllog-02-ing", runId: "r1", withheld: 248, rows: 277, reason: "threshold" };
+
+  it("says how many OSDU refused, why, and that the flow's Delivery tab leaves them in OSDU", () => {
+    const verdict = removalVerdict({ awaiting: 0, refused: 248 })!;
+    assert.equal(verdict.kind, "removals");
+    assert.equal(verdict.tone, "warning");
+    assert.equal(verdict.headline, "248 removals OSDU refused");
+    assert.match(verdict.explanation, /no owner of them \(acl\.owners\), so they stay in OSDU and every removal run tries again/);
+    assert.match(verdict.explanation, /Leave in OSDU on the flow's Delivery tab marks them removed in this ledger/);
+    assert.deepEqual(verdict.target, { tab: "delivery" });
+    assert.equal(removalVerdict({ awaiting: 0, refused: 1 })!.headline, "1 removal OSDU refused");
+  });
+
+  it("says what waits for an approval first, the refusals being a figure and an action of their own", () => {
+    assert.equal(removalVerdict({ awaiting: 0, keyMatch: WITHHELD, refused: 5 })!.headline, "248 rows left the source, held for approval");
+    assert.equal(removalVerdict({ awaiting: 3, held: { flow: "f", entry: "e" }, refused: 5 })!.headline, "3 removals held for approval");
+  });
+
+  it("counts none when OSDU refused none, or from a control plane that predates it", () => {
+    assert.equal(removalsRefused(null), 0);
+    assert.equal(removalsRefused({ awaiting: 4 }), 0);
+    assert.equal(removalsRefused({ awaiting: 0, refused: -1 }), 0);
+    assert.equal(removalsRefused({ awaiting: 0, refused: 7 }), 7);
+    assert.equal(removalVerdict({ awaiting: 0, refused: 0 }), null);
+  });
+
+  it("is not counted among the removals an approval lets through", () => {
+    assert.equal(removalsToApprove({ awaiting: 0, refused: 9 }), 0);
   });
 });
 

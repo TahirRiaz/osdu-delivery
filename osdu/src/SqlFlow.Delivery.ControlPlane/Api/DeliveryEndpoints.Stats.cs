@@ -42,10 +42,11 @@ public sealed record DeliveryFlowStatsDto(
 /// What a delivery flow's removals wait on a person for (osdu/docs/reference/flow/removal-guard.md), which its card shows beside
 /// its held records: <c>Awaiting</c>, the removed keys a removal's guard holds for an approval, and <c>Held</c>, the removal that
 /// holds them; <c>KeyMatch</c>, the note of a key match that withheld the marks a removal reads (its run is the one to approve),
-/// and <c>KeyMatchRemoval</c>, the removal that read it.
+/// and <c>KeyMatchRemoval</c>, the removal that read it; <c>Refused</c>, the deletions whose removal OSDU refused the flow's
+/// credentials, as no owner of the record, which stay in OSDU until the credentials own them or an operator leaves them there.
 /// </summary>
 public sealed record DeliveryRemovalAttentionDto(
-    long Awaiting, DeliveryRemovalHolderDto? Held, DeliveryRemovalKeyMatchDto? KeyMatch, DeliveryRemovalHolderDto? KeyMatchRemoval);
+    long Awaiting, DeliveryRemovalHolderDto? Held, DeliveryRemovalKeyMatchDto? KeyMatch, DeliveryRemovalHolderDto? KeyMatchRemoval, long Refused = 0);
 
 /// <summary>One removal of a removal flow in a partition: the flow's pipeline and name, the removal, the partition, and how many
 /// deletions its latest run left waiting for approval.</summary>
@@ -458,7 +459,8 @@ public static partial class DeliveryEndpoints
 
     /// <summary>
     /// What the removals of one ledger, or of several added up, wait on a person for: the deletions a guard holds, with the latest
-    /// removal run holding some, and the newest note of a withheld key match a removal read; null when nothing waits.
+    /// removal run holding some, the newest note of a withheld key match a removal read, and the deletions OSDU refused; null when
+    /// nothing waits.
     /// </summary>
     private static DeliveryRemovalAttentionDto? RemovalsDto(CatalogPipeline pipeline, IReadOnlyList<RemovalAttention> attention)
     {
@@ -474,7 +476,8 @@ public static partial class DeliveryEndpoints
             asking.Sum(a => a.Awaiting),
             held is null ? null : Holder(pipeline, held),
             withheld is null ? null : DeliveryRemovalEndpoints.ToDto(withheld).KeyMatch,
-            withheld is null ? null : Holder(pipeline, withheld));
+            withheld is null ? null : Holder(pipeline, withheld),
+            asking.Sum(a => a.Refused));
     }
 
     private static DeliveryRemovalHolderDto Holder(CatalogPipeline pipeline, RemovalRunState run)

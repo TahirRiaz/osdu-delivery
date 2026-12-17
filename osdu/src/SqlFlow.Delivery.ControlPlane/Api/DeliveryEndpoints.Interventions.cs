@@ -41,6 +41,18 @@ public sealed record DeliveryLiftRequest(IReadOnlyList<Guid>? Keys, bool Run = f
 public sealed record DeliveryLiftResult(int Lifted, Guid? RunId = null, string? MarksKept = null);
 
 /// <summary>
+/// A leaving in OSDU of a ledger's removals OSDU refused the flow's credentials: <c>Expected</c> is how many the person was shown,
+/// and nothing is left when the ledger holds another count.
+/// </summary>
+public sealed record DeliveryLeaveRequest(long? Expected);
+
+/// <summary>
+/// What a leaving in OSDU came to: <c>Left</c>, the deletions done in the ledger, their records kept out and left in OSDU;
+/// <c>Passed</c>, those passed over since a worker or a removal held their record, which leaving again takes.
+/// </summary>
+public sealed record DeliveryLeaveResult(int Left, int Passed);
+
+/// <summary>
 /// A release of one record. <c>Run</c> also queues a deliver run scoped to it, read under the parameter values it was last
 /// planned with, so the record is tried again at once: how an operator checks, on one record, that an issue's cause is
 /// fixed before releasing every record the issue keeps blocked.
@@ -755,6 +767,39 @@ public static partial class DeliveryEndpoints
     }
 
     /// <summary>
+    /// Leaves in OSDU, as the caller decided, the removals of a flow's ledger that OSDU refused the flow's credentials, as no owner
+    /// of the record (osdu/docs/reference/flow/removal-refused.md): their deletions are done in the ledger and
+    /// their records kept out of every delivery, and nothing is asked of OSDU. Refused with 400 without the count the person was
+    /// shown, and with 409 when the ledger holds another count.
+    /// </summary>
+    private static async Task<Results<Ok<DeliveryLeaveResult>, ProblemHttpResult>> LeaveRefusedRemovalsAsync(
+        Guid pipelineId, DeliveryLeaveRequest? request, [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db,
+        DeliveryDocumentLoader documents, IPartitionRegistry partitions, EngineContext engine, DeliveryConfigStore config, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (request?.Expected is not > 0)
+        {
+            return Invalid("expected: give how many removals OSDU refused you were shown; nothing is left in OSDU without it.");
+        }
+
+        var (flow, problem) = await ResolveAsync(db, documents, partitions, pipelineId, interfaceName, partition, ct).ConfigureAwait(false);
+        if (flow is null)
+        {
+            return problem!;
+        }
+
+        using var runtime = await InterventionAsync(engine, config, flow, user, ct).ConfigureAwait(false);
+        try
+        {
+            var leave = await runtime.LeaveRefusedRemovalsAsync(request.Expected.Value, ct).ConfigureAwait(false);
+            return TypedResults.Ok(new DeliveryLeaveResult(leave.Left.Count, leave.Passed));
+        }
+        catch (InterventionRefusedException refused)
+        {
+            return Refused(refused);
+        }
+    }
+
+    /// <summary>
     /// Asks, as the caller, one record held because OSDU already holds a record at the id its key makes to adopt that record
     /// (osdu/docs/reference/concepts/record-lifecycle.md, Adopting a record OSDU already holds): the flow's next deliver run
     /// takes it over at the version OSDU holds then. With <c>run</c>, a deliver run scoped to the record is queued, which does
@@ -877,6 +922,7 @@ public static partial class DeliveryEndpoints
             InterventionRefusal.ConfirmationDiffers => TypedResults.Problem(
                 detail: refused.Message, statusCode: StatusCodes.Status400BadRequest, title: "Confirmation does not match"),
             InterventionRefusal.MovedOn => TypedResults.Problem(detail: refused.Message, statusCode: StatusCodes.Status409Conflict, title: "Not asked"),
+            InterventionRefusal.CountChanged => TypedResults.Problem(detail: refused.Message, statusCode: StatusCodes.Status409Conflict, title: "Count changed"),
             _ => TypedResults.Problem(detail: refused.Message, statusCode: StatusCodes.Status409Conflict, title: "Nothing to adopt"),
         };
     }

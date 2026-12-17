@@ -68,11 +68,24 @@ public static class SourceRemovals
     /// <summary>OSDU refused or failed the removal; the detail says what it answered. The next run tries again.</summary>
     public const string Failed = "failed";
 
+    /// <summary>
+    /// Left in OSDU: OSDU refused the flow's credentials the removal of the record (403), since they are no owner of it (its
+    /// <c>acl.owners</c>). The next run tries again, as once the credentials own it the removal takes it out; until then an
+    /// operator may leave it in OSDU (<see cref="Left"/>).
+    /// </summary>
+    public const string Refused = "refused";
+
+    /// <summary>
+    /// Left in OSDU by an operator, after OSDU refused its removal (<see cref="Refused"/>): marked removed in the ledger and kept
+    /// out, so no run delivers it, and nothing asked of OSDU, where it stays for its owners.
+    /// </summary>
+    public const string Left = "left";
+
     /// <summary>Every outcome a try comes to, in the order a page lists them.</summary>
-    public static IReadOnlyList<string> Outcomes { get; } = [Removed, AlreadyGone, Settled, KeptOut, Referenced, Shared, Busy, Failed];
+    public static IReadOnlyList<string> Outcomes { get; } = [Removed, AlreadyGone, Settled, KeptOut, Left, Referenced, Shared, Refused, Busy, Failed];
 
     /// <summary>The outcomes that finish a removed key: it is <see cref="Done"/>, and never asked of OSDU again.</summary>
-    public static IReadOnlyList<string> Finishing { get; } = [Removed, AlreadyGone, Settled, KeptOut];
+    public static IReadOnlyList<string> Finishing { get; } = [Removed, AlreadyGone, Settled, KeptOut, Left];
 
     /// <summary>The run is under way.</summary>
     public const string Running = "running";
@@ -91,6 +104,12 @@ public static class SourceRemovals
 
     /// <summary>The activity an operator's lift of a removed key is recorded under: the record is delivered again.</summary>
     public const string LiftActivityKind = "lift-removal";
+
+    /// <summary>
+    /// The activity an operator's leaving in OSDU of the removals OSDU refused is recorded under: their deletions are done in the
+    /// ledger, and nothing is asked of OSDU.
+    /// </summary>
+    public const string LeaveActivityKind = "leave-in-osdu";
 
     /// <summary>
     /// How far before the moment a source's read began a row may have changed and still be taken for a row the source no longer
@@ -157,7 +176,10 @@ public sealed record RemovalRunStart
     public SqlFlow.Core.Ingestion.MatchKeyNote? KeyMatch { get; init; }
 }
 
-/// <summary>What a ledger's removals wait on a person for: deletions a guard holds, and marks a key match withheld.</summary>
+/// <summary>
+/// What a ledger's removals wait on a person for: deletions a guard holds, marks a key match withheld, and deletions OSDU refused
+/// the flow's credentials, which an operator may leave in OSDU.
+/// </summary>
 public sealed record RemovalAttention
 {
     /// <summary>Nothing waits on anyone.</summary>
@@ -176,8 +198,15 @@ public sealed record RemovalAttention
     /// </summary>
     public RemovalRunState? Withheld { get; init; }
 
+    /// <summary>
+    /// The ledger's pending deletions whose last try OSDU refused the flow's credentials, as no owner of the record
+    /// (<see cref="SourceRemovals.Refused"/>): they stay in OSDU, and every run tries them again, until the credentials own them
+    /// or an operator leaves them in OSDU.
+    /// </summary>
+    public long Refused { get; init; }
+
     /// <summary>True when something waits on a person.</summary>
-    public bool Asks => Awaiting > 0 || Withheld is not null;
+    public bool Asks => Awaiting > 0 || Withheld is not null || Refused > 0;
 }
 
 /// <summary>A removal run as the ledger keeps it (<c>osdu.RemovalRun</c>).</summary>
@@ -263,6 +292,9 @@ public sealed record RemovalTally
 
     public long Failed { get; init; }
 
+    /// <summary>Keys whose removal OSDU refused the flow's credentials, as no owner of the record (<see cref="SourceRemovals.Refused"/>).</summary>
+    public long Refused { get; init; }
+
     public long CameBack { get; init; }
 
     public long Lifted { get; init; }
@@ -295,6 +327,7 @@ public sealed record RemovalTally
             Shared = Shared + other.Shared,
             Busy = Busy + other.Busy,
             Failed = Failed + other.Failed,
+            Refused = Refused + other.Refused,
             CameBack = CameBack + other.CameBack,
             Lifted = Lifted + other.Lifted,
             Marked = Marked + other.Marked,
@@ -306,7 +339,7 @@ public sealed record RemovalTally
     public static RemovalTally Of(IEnumerable<string> outcomes)
     {
         ArgumentNullException.ThrowIfNull(outcomes);
-        long removed = 0, gone = 0, settled = 0, keptOut = 0, referenced = 0, shared = 0, busy = 0, failed = 0;
+        long removed = 0, gone = 0, settled = 0, keptOut = 0, referenced = 0, shared = 0, busy = 0, failed = 0, refused = 0;
         foreach (var outcome in outcomes)
         {
             switch (outcome)
@@ -319,12 +352,16 @@ public sealed record RemovalTally
                 case SourceRemovals.Shared: shared++; break;
                 case SourceRemovals.Busy: busy++; break;
                 case SourceRemovals.Failed: failed++; break;
+                case SourceRemovals.Refused: refused++; break;
+                default:
+                    throw new ArgumentException($"'{outcome}' is not an outcome a removal run's try comes to.", nameof(outcomes));
             }
         }
 
         return new RemovalTally
         {
             Removed = removed, AlreadyGone = gone, Settled = settled, KeptOut = keptOut, Referenced = referenced, Shared = shared, Busy = busy, Failed = failed,
+            Refused = refused,
         };
     }
 }

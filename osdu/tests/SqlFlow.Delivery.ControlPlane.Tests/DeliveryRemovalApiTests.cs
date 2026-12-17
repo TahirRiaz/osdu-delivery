@@ -209,6 +209,111 @@ public sealed class DeliveryRemovalApiTests
         }
     }
 
+    [Fact]
+    public async Task Removals_osdu_refused_are_counted_on_the_flow_and_left_in_osdu_only_as_a_person_decides()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var deliveryName = "api-refused-delivery-" + suffix;
+        var removalName = "api-refused-" + suffix;
+        var repoId = FlowIdentity.FromName("repo/cp-refused-" + suffix);
+        var deliveryPipeline = CatalogIdentity.Pipeline(repoId, deliveryName);
+        var removalPipeline = CatalogIdentity.Pipeline(repoId, removalName);
+        var flowId = FlowId.Of(deliveryName);
+        var now = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        var removalYaml = $$"""
+            flowType: removal
+            name: {{removalName}}
+            partitions: [{{Partition}}]
+            removals:
+              - name: wellbores
+                flow: {{deliveryName}}
+                keys: { type: csv, location: ../keys/wellbores }
+            """;
+
+        await SeedCatalogAsync(cs, repoId, deliveryPipeline, deliveryName, removalPipeline, removalName, removalYaml, now);
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        try
+        {
+            await ledger.RegisterAsync(flowId, Partition, deliveryName);
+            await SeedInterfaceAsync(cs, repoId, deliveryName, flowId, now);
+
+            // Two removals OSDU refused the flow's credentials, as a removal run leaves them: one of a delivered record, one of a
+            // key only the record table held; and one pending for another reason, which leaving does not touch.
+            var owned = await DeliveredAsync(cs, ledger, flowId, $"WB-{suffix}-owned");
+            var tableOnly = DeliveryKey.Derive("removal-api-tests", [$"table-only-{suffix}"]);
+            var busy = DeliveryKey.Derive("removal-api-tests", [$"busy-{suffix}"]);
+            await using (var osdu = SampleEstate.Context(cs))
+            {
+                var partitionId = await osdu.DeliveryLedgers.Where(l => l.FlowId == flowId).Select(l => l.PartitionId).SingleAsync();
+                foreach (var (key, outcome) in new[] { (owned, SourceRemovals.Refused), (tableOnly, SourceRemovals.Refused), (busy, SourceRemovals.Busy) })
+                {
+                    osdu.DeliveryRemovedKeys.Add(new DeliveryRemovedKey
+                    {
+                        PartitionId = partitionId, FlowId = flowId, DeliveryKey = key.Value, SourceKeyJson = "[\"" + key.Value.ToString("N") + "\"]",
+                        Reason = SourceRemovals.Absent, RemovedUtc = now.AddHours(-1), State = SourceRemovals.Pending, Outcome = outcome,
+                        Detail = "OSDU refused to remove it (403): the flow's credentials are no owner of the record", Tries = 1,
+                        RemovalFlow = removalName, Entry = "wellbores", DetectedRunId = 1, CreatedUtc = now.AddMinutes(-9), UpdatedUtc = now.AddMinutes(-8),
+                    });
+                }
+
+                await osdu.SaveChangesAsync();
+            }
+
+            await using var factory = Factory(cs);
+            using var client = factory.CreateClient();
+            var operate = await TokenAsync(client, ["read", "operate"]);
+
+            // The flow's counts say how many OSDU refused, as the card and the Delivery tab show them.
+            // The flow names its partition in its headers, so its routes take none.
+            var stats = await JsonAsync(client, operate, HttpMethod.Get, $"/api/v1/delivery/flows/{deliveryPipeline:D}/stats");
+            Assert.Equal(2L, stats.GetProperty("removals").GetProperty("refused").GetInt64());
+
+            // Nothing is left without the count shown, for another count, or for an AI client.
+            var leave = $"/api/v1/delivery/flows/{deliveryPipeline:D}/leave-in-osdu";
+            await RefusedAsync(client, operate, leave, "{}", HttpStatusCode.BadRequest, "give how many removals OSDU refused you were shown");
+            await RefusedAsync(client, operate, leave, """{"expected":3}""", HttpStatusCode.Conflict, "holds 2 removal(s) OSDU refused, and 3 were to be left in OSDU");
+            using (var request = new HttpRequestMessage(HttpMethod.Post, new Uri(leave, UriKind.Relative)))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", operate);
+                request.Headers.Add(AssistantScope.HeaderName, AssistantScope.McpValue);
+                request.Content = new StringContent("""{"expected":2}""", Encoding.UTF8, "application/json");
+                using var refusedToAi = await client.SendAsync(request);
+                Assert.Equal(HttpStatusCode.Forbidden, refusedToAi.StatusCode);
+            }
+
+            Assert.Equal(SourceRemovals.Refused, (await ledger.GetRemovedKeyAsync(flowId, owned))!.Outcome);
+
+            // A person's leaving of the count shown: both are done in the ledger, the record retired and kept out, under their name.
+            var left = await JsonAsync(client, operate, HttpMethod.Post, leave, """{"expected":2}""");
+            Assert.Equal((2, 0), (left.GetProperty("left").GetInt32(), left.GetProperty("passed").GetInt32()));
+            foreach (var key in new[] { owned, tableOnly })
+            {
+                var deletion = (await ledger.GetRemovedKeyAsync(flowId, key))!;
+                Assert.Equal((SourceRemovals.Done, SourceRemovals.Left), (deletion.State, deletion.Outcome));
+                Assert.Contains("left in OSDU by user:", deletion.Detail, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(RecordStatus.Deleted, (await ledger.GetRecordAsync(flowId, owned))!.Status);
+            Assert.Equal((SourceRemovals.Pending, SourceRemovals.Busy), ((await ledger.GetRemovedKeyAsync(flowId, busy))!.State, (await ledger.GetRemovedKeyAsync(flowId, busy))!.Outcome));
+            // The audit trail keeps both: the leaving refused for another count, and the one that left them, under the person's name.
+            var activities = await ledger.ListActivitiesAsync(new ActivityQuery { FlowId = flowId, Kind = SourceRemovals.LeaveActivityKind, Max = 10 });
+            Assert.Equal(2, activities.Count);
+            Assert.All(activities, a => Assert.StartsWith("user:", a.Actor, StringComparison.Ordinal));
+            Assert.Contains(activities, a => a.Summary is { } said && said.StartsWith("left 2 record(s) in OSDU", StringComparison.Ordinal));
+            Assert.Contains(activities, a => a.Summary is { } said && said.Contains("and 3 were to be left in OSDU. Nothing was left", StringComparison.Ordinal));
+            var after = await JsonAsync(client, operate, HttpMethod.Get, $"/api/v1/delivery/flows/{deliveryPipeline:D}/stats");
+            Assert.True(after.GetProperty("removals").ValueKind == JsonValueKind.Null || after.GetProperty("removals").GetProperty("refused").GetInt64() == 0, after.ToString());
+        }
+        finally
+        {
+            await CleanAsync(cs, repoId, flowId);
+        }
+    }
+
     private static async Task SeedCatalogAsync(
         string cs, Guid repoId, Guid deliveryPipeline, string deliveryName, Guid removalPipeline, string removalName, string removalYaml, DateTime now)
     {

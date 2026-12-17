@@ -55,7 +55,7 @@ operator lifts it
 | `FileName` | `nvarchar(800)` | yes | The file (or table) of the row that listed the key as removed, or the record table that marks it. |
 | `RowNumber` | `bigint` | yes | That row's number in its file, or its position in the table's read. |
 | `State` | `nvarchar(24)` | no | `awaiting-approval` (the guard held it), `pending` (to be taken out) or `removed` (taken out, settled or kept out). |
-| `Outcome` | `nvarchar(24)` | yes | What the last try came to: `removed`, `already-gone`, `settled` or `kept-out`, which finish it, or `referenced`, `shared`, `busy` or `failed`, which leave it pending; null before the first try. |
+| `Outcome` | `nvarchar(24)` | yes | What the last try came to: `removed`, `already-gone`, `settled` or `kept-out`, which finish it, or `referenced`, `shared`, `refused` (OSDU refused the flow's credentials, as no owner of the record), `busy` or `failed`, which leave it pending; `left` when a person left a refused one in OSDU ([when OSDU refuses a removal](../flow/removal-refused.md)), which finishes it; null before the first try. |
 | `Detail` | `nvarchar(1000)` | yes | Why it came to that outcome, redacted: the records still naming it, what OSDU answered. |
 | `Tries` | `int` | no | How many times a removal run tried to take it out. |
 | `RemovalFlow` | `nvarchar(200)` | no | The removal flow that found it, by name. |

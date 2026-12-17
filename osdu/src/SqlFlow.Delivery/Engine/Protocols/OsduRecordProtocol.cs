@@ -1039,7 +1039,9 @@ internal static class RecordWriter
     /// promise: <c>POST /records/{id}:delete</c> stops the record resolving and OSDU can revert it;
     /// <c>DELETE /records/{id}/versions</c> destroys every earlier version and leaves the latest live;
     /// <c>DELETE /records/{id}</c> destroys the record and all of its versions. All three answer 204, and a record
-    /// that is already gone (404) is reported as such rather than as a failure.
+    /// that is already gone (404) is reported as such rather than as a failure. A 403 is the record's refusal: the flow's
+    /// credentials are no owner of it (osdu/specs/core/INTEGRATION.md, D1), which the failure names
+    /// (<see cref="OsduStatusException.RefusedRecordId"/>), so a removal can tell it from a failure of the caller's.
     /// </summary>
     public static async Task<DeleteOutcome> DeleteAsync(OsduHttpClient client, RemovalPaths paths, string targetId, RemovalScope scope, CancellationToken ct)
     {
@@ -1047,7 +1049,22 @@ internal static class RecordWriter
         ArgumentException.ThrowIfNullOrWhiteSpace(targetId);
         var url = client.Url(paths.For(scope), targetId);
         var method = scope == RemovalScope.Record ? HttpMethod.Post : HttpMethod.Delete;
-        var result = await client.SendJsonAsync(method, url, null, new HashSet<int> { 404 }, ct, idempotent: true).ConfigureAwait(false);
+        HttpFetchResult result;
+        try
+        {
+            result = await client.SendJsonAsync(method, url, null, new HashSet<int> { 404 }, ct, idempotent: true).ConfigureAwait(false);
+        }
+        catch (OsduStatusException ex) when (ex.StatusCode == 403)
+        {
+            throw new OsduStatusException(
+                403,
+                $"OSDU refused to remove {targetId} (403): the flow's credentials are no owner of the record (its acl.owners), so it is still in OSDU",
+                ex)
+            {
+                RefusedRecordId = targetId,
+            };
+        }
+
         if ((int)result.Status == 404)
         {
             return new DeleteOutcome(false, true, "record not found in OSDU");

@@ -24,6 +24,11 @@ export interface DeliveryRemovalAttention {
   held?: DeliveryRemovalHolder | null;
   keyMatch?: RemovalKeyMatch | null;
   keyMatchRemoval?: DeliveryRemovalHolder | null;
+  /**
+   * The deletions whose removal OSDU refused the flow's credentials, as no owner of the record: they stay in OSDU, tried again by
+   * every run, until the credentials own them or an operator leaves them in OSDU. Absent when none, or from an older control plane.
+   */
+  refused?: number;
 }
 
 /** A delivery flow's record counts by state, drift, throughput, and its last submission. */

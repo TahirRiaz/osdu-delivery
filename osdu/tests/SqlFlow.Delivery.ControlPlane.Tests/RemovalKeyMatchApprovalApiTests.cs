@@ -133,6 +133,102 @@ public sealed class RemovalKeyMatchApprovalApiTests
         }
     }
 
+    [Fact]
+    public async Task Rows_the_key_match_already_marked_are_let_through_by_the_removal_alone_until_it_reads_them()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var ingName = "kmm-ing-" + suffix;
+        var deliveryName = "kmm-delivery-" + suffix;
+        var removalName = "kmm-removal-" + suffix;
+        var repoId = FlowIdentity.FromName("repo/cp-kmm-" + suffix);
+        var flowId = FlowId.Of(deliveryName);
+        var withheldRun = Guid.CreateVersion7();
+        var markingRun = Guid.CreateVersion7();
+        var now = new DateTime(DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+
+        await SeedCatalogAsync(cs, repoId, suffix, ingName, deliveryName, removalName, "kmm-keyed-" + suffix, "kmm-other-" + suffix, withheldRun, now);
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        try
+        {
+            await ledger.RegisterAsync(flowId, Partition, deliveryName);
+            await SeedInterfaceAsync(cs, repoId, deliveryName, flowId, now);
+
+            // The removal read the note of the key match that held the rows; then a run of the flow given its own bound marked them.
+            var note = new MatchKeyNote
+            {
+                Flow = ingName, RunId = withheldRun, AtUtc = now.AddMinutes(-20), Action = "tag", Reason = MatchKeyWithheldReasons.Threshold,
+                CandidateRows = 21, TotalRows = 24, ThresholdPercent = 20,
+            };
+            var read = await ledger.StartRemovalRunAsync(flowId, new RemovalRunStart
+            {
+                FlowName = removalName, Entry = "wellbores", DeliveryFlow = deliveryName, Operation = DeliveryOperations.Remove,
+                Actor = "schedule:welldb-removal", StartedUtc = now.AddMinutes(-10), GuardPercent = 20, KeyMatch = note,
+            });
+            await ledger.CompleteRemovalRunAsync(flowId, read, SourceRemovals.Completed, null, null, now.AddMinutes(-9));
+            await using (var db = CatalogDatabase.Create(cs))
+            {
+                db.Runs.Add(new CatalogRun
+                {
+                    RunId = markingRun, PipelineId = CatalogIdentity.Pipeline(repoId, ingName), RepoId = repoId, FlowName = ingName, FlowKind = "ing",
+                    Status = RunStatuses.Succeeded, Success = true, StartUtc = now.AddMinutes(-5), EndUtc = now.AddMinutes(-4), WrittenUtc = now.AddMinutes(-4),
+                    MatchKeysThresholdPercent = 100, MatchKeysThresholdRows = 21,
+                    MatchKeysJson = """
+                        {"action":"tag","thresholdPercent":100,"flowThresholdPercent":20,"thresholdFromRun":true,"thresholdRows":21,"sourceKeys":3,
+                         "totalRows":24,"candidateRows":21,"affectedRows":21,"resurrectedRows":0}
+                        """,
+                });
+                await db.SaveChangesAsync();
+            }
+
+            await using var factory = Factory(cs);
+            using var client = factory.CreateClient();
+            var operate = await TokenAsync(client, ["read", "operate"]);
+
+            // The card still names the run that held the rows; the approval stands on the one that marked them, and lets them through
+            // the removal alone, which has not read them since.
+            var plan = await JsonAsync(client, operate, HttpMethod.Get, $"/api/v1/runs/{withheldRun:D}/key-match-approval");
+            Assert.True(plan.GetProperty("approvable").GetBoolean(), plan.ToString());
+            Assert.True(plan.GetProperty("marked").GetBoolean());
+            Assert.Equal((markingRun, 21L), (plan.GetProperty("laterRunId").GetGuid(), plan.GetProperty("rows").GetInt64()));
+            var follower = Assert.Single(plan.GetProperty("followers").EnumerateArray().ToList());
+            Assert.Equal((removalName, 21L), (follower.GetProperty("flowName").GetString(), follower.GetProperty("bound").GetInt64()));
+            Assert.Contains("Takes the records of the 21 row(s) the key match marked out of OSDU", follower.GetProperty("does").GetString(), StringComparison.Ordinal);
+
+            var accepted = await JsonAsync(client, operate, HttpMethod.Post, $"/api/v1/runs/{withheldRun:D}/key-match-approval",
+                JsonSerializer.Serialize(new { expected = 21, followers = new Dictionary<string, long> { [removalName] = 21 }, confirm = Partition }), HttpStatusCode.Accepted);
+            var groupId = accepted.GetProperty("groupId").GetGuid();
+            await using (var db = CatalogDatabase.Create(cs))
+            {
+                var member = await db.Runs.AsNoTracking().SingleAsync(r => r.GroupId == groupId);
+                Assert.Equal((removalName, 0, DeliveryOperations.Remove), (member.FlowName, member.GroupWave, member.Operation));
+                Assert.Equal((100, 21L), (DeliveryRunPayload.Parse(member.Payload).GuardPercent, DeliveryRunPayload.Parse(member.Payload).GuardRecords));
+
+                // The queued removal ran; what is left of the plan is what follows from it, not from the marks.
+                await db.Runs.Where(r => r.GroupId == groupId).ExecuteDeleteAsync();
+                await db.RunGroups.Where(g => g.GroupId == groupId).ExecuteDeleteAsync();
+            }
+
+            // Once a remove run of the removal has compared since the rows were marked, nothing of them is left to follow with.
+            var compared = await ledger.StartRemovalRunAsync(flowId, new RemovalRunStart
+            {
+                FlowName = removalName, Entry = "wellbores", DeliveryFlow = deliveryName, Operation = DeliveryOperations.Remove,
+                Actor = "approval", StartedUtc = now.AddMinutes(-2), GuardPercent = 100,
+            });
+            await ledger.CompleteRemovalRunAsync(flowId, compared, SourceRemovals.Completed, null, null, now.AddMinutes(-1));
+            var done = await JsonAsync(client, operate, HttpMethod.Get, $"/api/v1/runs/{withheldRun:D}/key-match-approval");
+            Assert.False(done.GetProperty("approvable").GetBoolean());
+            Assert.Contains("ran the key match and marked 21 row(s), so nothing waits for an approval", done.GetProperty("refusal").GetString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await CleanAsync(cs, repoId, flowId);
+        }
+    }
+
     private static async Task SeedCatalogAsync(
         string cs, Guid repoId, string suffix, string ingName, string deliveryName, string removalName, string keyedName, string otherName, Guid withheldRun, DateTime now)
     {

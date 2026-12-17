@@ -19,16 +19,19 @@ export const REMOVED_KEY_STATES: readonly RemovedKeyState[] = ["pending", "await
 export type RemovalReason = "absent" | "listed";
 
 /**
- * What the last try to take a deletion out came to. The first four finish it (its state is then `removed`); the others leave
- * it pending for the next run.
+ * What the last try to take a deletion out came to. The first five finish it (its state is then `removed`); the others leave
+ * it pending for the next run. `left` is an operator's: a removal OSDU refused, left in OSDU.
  */
-export type RemovalOutcome = "removed" | "already-gone" | "settled" | "kept-out" | "referenced" | "shared" | "busy" | "failed";
+export type RemovalOutcome =
+  | "removed" | "already-gone" | "settled" | "kept-out" | "left" | "referenced" | "shared" | "refused" | "busy" | "failed";
 
 /** Every outcome, in the order a page lists them. */
-export const REMOVAL_OUTCOMES: readonly RemovalOutcome[] = ["removed", "already-gone", "settled", "kept-out", "referenced", "shared", "busy", "failed"];
+export const REMOVAL_OUTCOMES: readonly RemovalOutcome[] = [
+  "removed", "already-gone", "settled", "kept-out", "left", "referenced", "shared", "refused", "busy", "failed",
+];
 
 /** The outcomes that finish a deletion. */
-export const FINISHING_OUTCOMES: readonly RemovalOutcome[] = ["removed", "already-gone", "settled", "kept-out"];
+export const FINISHING_OUTCOMES: readonly RemovalOutcome[] = ["removed", "already-gone", "settled", "kept-out", "left"];
 
 /** How a removal run ended: still running, completed, its guard held what it found for approval, or it stopped on an error. */
 export type RemovalRunStatus = "running" | "completed" | "guarded" | "failed";
@@ -51,6 +54,8 @@ export interface RemovalTally {
   shared: number;
   busy: number;
   failed: number;
+  /** Keys whose removal OSDU refused the flow's credentials, as no owner of the record; absent from a control plane that predates it. */
+  refused?: number;
   cameBack: number;
   lifted: number;
   /** Rows of the delivery flow's record table the run marked deleted, as its deletions say. */
@@ -252,6 +257,12 @@ export interface RemovalLiftResult {
 /** The most records one lift names. */
 export const MAX_LIFT = 1000;
 
+/** What leaving in OSDU the removals OSDU refused came to: those left, and those passed over since a worker or a removal held them. */
+export interface RemovalLeaveResult {
+  left: number;
+  passed: number;
+}
+
 /**
  * A deletion as a record's detail carries it, whose empty fields arrive as null rather than left out: the same deletion with
  * them left out, so a page reads it as it reads every other answer here.
@@ -288,6 +299,12 @@ export const removalApi = {
   /** Lifts the removals of the records named, as the caller; `run` also queues a deliver run that delivers them again at once. */
   lift: (pipelineId: string, keys: string[], scope?: DeliveryFlowScope, run = false) =>
     post<RemovalLiftResult>(flowPath(pipelineId, "/lift-removal", scope), { keys, run }),
+  /**
+   * Leaves in OSDU, as the caller, the removals of a flow's ledger OSDU refused the flow's credentials: their deletions are done in
+   * the ledger and their records kept out, nothing asked of OSDU. `expected` is how many the person was shown; another count is a 409.
+   */
+  leaveInOsdu: (pipelineId: string, expected: number, scope?: DeliveryFlowScope) =>
+    post<RemovalLeaveResult>(flowPath(pipelineId, "/leave-in-osdu", scope), { expected }),
   /** Lifts the removal of one record, as the caller; `run` also queues a deliver run scoped to it. */
   liftRecord: (flowId: string, deliveryKey: string, run = false) =>
     post<RemovalLiftResult>(`/api/v1/delivery/records/${encodeURIComponent(flowId)}/${encodeURIComponent(deliveryKey)}/lift-removal`, { run }),

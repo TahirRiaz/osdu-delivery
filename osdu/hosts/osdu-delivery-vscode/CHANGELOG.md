@@ -13,6 +13,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   button. The removal's page and the ingestion run's page offer the same **Approve**. Its dialog says what runs (the ingestion flow again for exactly the rows
   shown, then the removal) before anything is queued
   ([approving the rows a key match held](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-marks.md#approving-the-rows-a-key-match-held)).
+- **Removals OSDU refused are left in OSDU with one button.** Records whose removal OSDU refuses the flow's credentials
+  (they own no such record) are counted on the card and the Delivery tab; **Leave in OSDU (N)**, beside
+  **Release blocked**, settles them in the ledger without asking anything of OSDU, so they stop coming back as held
+  ([when OSDU refuses a removal](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/removal-refused.md)).
 - **An ingestion flow's run dialog bounds the rows its key match marks** under Run settings, **Key match, rows at most**,
   and the command line takes `--match-keys-threshold-rows`
   ([the key match's threshold](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).

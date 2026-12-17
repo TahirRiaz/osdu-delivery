@@ -70,7 +70,8 @@ run decides again`), and the keys it staged are deleted.
 | `Referenced` | `bigint` | no | Records left in OSDU because other records still name them. |
 | `Shared` | `bigint` | no | Records left in OSDU because another ledger of the partition holds the same id live. |
 | `Busy` | `bigint` | no | Records a worker or another removal held, taken by the next run. |
-| `Failed` | `bigint` | no | Records OSDU refused or failed to remove, or whose reference check or undo could not be done; the next run tries again. |
+| `Failed` | `bigint` | no | Records OSDU failed to remove, or whose reference check or undo could not be done; the next run tries again. |
+| `Refused` | `bigint` | no | Records OSDU refused the flow's credentials the removal of (403), as no owner of the record: left in OSDU, tried again by the next run, until a person leaves them there ([when OSDU refuses a removal](../flow/removal-refused.md)). 0 for runs before migration `RemovalRunRefused`, which counted them among `Failed`. |
 | `CameBack` | `bigint` | no | Keys whose row arrived after the moment of their removal: the key came back, and nothing was found removed of it. |
 | `Lifted` | `bigint` | no | Deletions lifted: the source holds the key again, its row was loaded again or unmarked, or the record was delivered again since. |
 | `Marked` | `bigint` | no | Rows of the delivery flow's record table the run marked deleted, as its deletions say ([the ingestion table's marks](../flow/removal-marks.md)). |

@@ -62,7 +62,7 @@ public sealed record RemovalEntryOutcome
         var found = string.Create(CultureInfo.InvariantCulture,
             $"{Entry} ({DeliveryFlow}): {t.SourceKeys} source key(s), {t.ListedKeys} listed removed, {t.Compared} compared, {t.Detected} found removed");
         var done = string.Create(CultureInfo.InvariantCulture,
-            $"{t.Removed} removed from OSDU, {t.Settled} settled, {t.KeptOut} kept out, {t.AlreadyGone} already gone, {t.Referenced + t.Shared + t.Busy + t.Failed} left for the next run, {t.Lifted} lifted, {t.CameBack} came back");
+            $"{t.Removed} removed from OSDU, {t.Settled} settled, {t.KeptOut} kept out, {t.AlreadyGone} already gone, {t.Referenced + t.Shared + t.Busy + t.Failed + t.Refused} left for the next run ({t.Refused} refused by OSDU), {t.Lifted} lifted, {t.CameBack} came back");
         var withheld = KeyMatch is { } note ? "; " + WithheldMarks.Sentence(note) : string.Empty;
         return Status switch
         {

@@ -216,9 +216,14 @@ the same dialog, which says what the key match held and why, then what approving
 Type the partition to confirm, and both run as one group, the removal only once the ingestion run has succeeded; the run it
 starts opens. Nothing beyond what was shown is let through: the removal holds anything it finds over its guard for
 approval again. The count approved is always that of the ingestion flow's latest key match: opened from an
-earlier run (a note a removal read before the flow ran again), the dialog shows the later run's count and says so. Approving
-is refused while either flow is queued or running, when that latest key match acted, and to an AI client; a key match that
-read no key at all cannot be approved
+earlier run (a note a removal read before the flow ran again), the dialog shows the later run's count and says so.
+
+When that latest key match already marked the rows (a run given its own bound, say) and a removal of the marks alone has not
+read them since (no remove run of it compared after the marks were written), approving runs that removal alone, with a guard
+of exactly the rows marked plus the keys it already holds: the dialog says the key match marked them and lists one step. Once
+a remove run has compared since, what it held for its own guard is approved on its own ([the guard](removal-guard.md)), and the
+key match is done with. Approving is refused while either flow is queued or running, when the latest key match acted and
+nothing that follows waits on it, and to an AI client; a key match that read no key at all cannot be approved
 ([approving what it held](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md#approving-what-it-held)). When a
 removal flow that reads the marks removes in several partitions, the approval is refused and says so, naming it: give the
 ingestion flow's run its own threshold (Run settings), then approve the removal's keys on its page, partition by partition.
@@ -228,4 +233,5 @@ The card and the tabs read this from the flow's counts (`GET /api/v1/delivery/fl
 `removals`: `awaiting`, the deletions a guard holds for approval, and `held`, the removal holding them (`pipelineId`,
 `flow`, `entry`, `partition`, `awaiting`); `keyMatch`, the note of a key match that withheld the marks a removal reads,
 whose `runId` is the run to approve (`POST /api/v1/runs/{runId}/key-match-approval`), and `keyMatchRemoval`, the removal
-that read it. It is absent when nothing waits.
+that read it; `refused`, the deletions OSDU refused the flow's credentials, as no owner of the records
+([when OSDU refuses a removal](removal-refused.md)). It is absent when nothing waits.

@@ -15,6 +15,8 @@ export interface RemovalAsk {
   /** The removal whose latest run holds keys for an approval, which an Approve of those keys alone opens. */
   held?: { flow: string; entry: string } | null;
   keyMatch?: { flow: string; runId: string; withheld: number; rows: number; reason: string } | null;
+  /** The deletions whose removal OSDU refused the flow's credentials, as no owner of the record; absent when none. */
+  refused?: number;
 }
 
 /** A flow's counts, as the stats endpoint answers them (DeliveryFlowStats). */
@@ -193,7 +195,29 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
     };
   }
 
+  const refused = removalsRefused(removals);
+  if (refused > 0) {
+    const one = refused === 1;
+    return {
+      kind: "removals",
+      tone: "warning",
+      headline: `${refused.toLocaleString()} removal${one ? "" : "s"} OSDU refused`,
+      explanation: `OSDU refused the flow's credentials the removal of ${refused.toLocaleString()} record${one ? "" : "s"} the source no longer holds (403): they are no owner of ${one ? "it" : "them"} (acl.owners), so ${one ? "it stays" : "they stay"} in OSDU and every removal run tries again. If ${one ? "its" : "their"} owners keep ${one ? "it" : "them"}, Leave in OSDU on the flow's Delivery tab marks ${one ? "it" : "them"} removed in this ledger and keeps ${one ? "it" : "them"} out of every delivery, asking nothing of OSDU; otherwise make the flow's credentials an owner, and the next removal takes ${one ? "it" : "them"} out.`,
+      moving: false,
+      rank: 1,
+      target: { tab: "delivery" },
+    };
+  }
+
   return null;
+}
+
+/**
+ * How many of a flow's deletions OSDU refused the flow's credentials, as no owner of the record: what Leave in OSDU, beside
+ * Release blocked on its Delivery tab, leaves there. None when nothing was refused, or from a control plane that predates it.
+ */
+export function removalsRefused(removals: RemovalAsk | null | undefined): number {
+  return Math.max(0, removals?.refused ?? 0);
 }
 
 /**
