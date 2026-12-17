@@ -650,6 +650,65 @@ public sealed class SourceRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_the_ledger_leaving_every_record_in_osdu_asks_nothing_of_osdu_in_any_interface_and_checks_nothing_of_it_first()
+    {
+        var source = Load(SourceYaml(welllogsAfter: false));
+        var engine = Engine(await EstateAsync());
+        Assert.True((await RunAsync(engine, source)).Success);
+        var ledger = engine.Ledger!;
+        var welllogs = FlowId.Of("wells/welllogs");
+        var partition = (await ledger.GetLedgerAsync(welllogs))!.Partition!;
+        _clock.Advance(TimeSpan.FromMinutes(10));
+
+        // The flow's credentials own none of the well logs, so removing them first stops their interface and keeps the ledger.
+        foreach (var key in await ledger.ListKeysAsync(welllogs, new RecordQuery(), 100))
+        {
+            _protocols["welllogs"].NotOwned.Add((await ledger.GetRecordAsync(welllogs, key))!.TargetId!);
+        }
+
+        var refused = await RunAsync(engine, source, DeliveryOperations.DeleteLedger, new DeliveryRunPayload { Confirm = partition });
+        Assert.False(refused.Success);
+        Assert.Contains("could not be removed from OSDU", refused.Error, StringComparison.Ordinal);
+        Assert.Equal(5, (await ledger.StatsAsync(welllogs, _clock.GetUtcNow().UtcDateTime)).Total);
+        _protocols["welllogs"].Deletes.Clear();
+
+        // Leaving every record in OSDU asks nothing of it: no interface removes a record, and neither a service that is down
+        // nor a mapping that is gone stops the run, since its preflight checks the ledger alone.
+        _protocols["wellbores"].Reachable = false;
+        _protocols["welllogs"].Reachable = false;
+        var leaving = Load(SourceYaml(welllogsAfter: false, welllogMapping: "WellLog@9.9.9"));
+        var result = await RunAsync(engine, leaving, DeliveryOperations.DeleteLedger, new DeliveryRunPayload { Confirm = partition, LeaveInOsdu = true });
+
+        Assert.True(result.Success, result.Error);
+        var outcome = Outcome(result);
+        Assert.True(outcome.LeftInOsdu);
+        Assert.Equal((0, 7, 7), (outcome.Removed, outcome.Deleted, outcome.RowsLoaded));
+        Assert.All(outcome.Interfaces, i => Assert.True(Assert.IsType<DeleteLedgerOutcome>(i.Result).LeftInOsdu, i.Interface));
+        Assert.StartsWith(
+            "delete-ledger of 'wells': 2 of 2 interface(s) completed (nothing asked of OSDU, 7 record(s) deleted from the ledger)",
+            outcome.Describe(),
+            StringComparison.Ordinal);
+        Assert.Empty(_protocols["welllogs"].Deletes);
+        Assert.Empty(_protocols["wellbores"].Deletes);
+        foreach (var name in new[] { "wells/wellbores", "wells/welllogs" })
+        {
+            Assert.Equal(0, (await ledger.StatsAsync(FlowId.Of(name), _clock.GetUtcNow().UtcDateTime)).Total);
+            var activity = Assert.Single(
+                await ledger.ListActivitiesAsync(new ActivityQuery { FlowId = FlowId.Of(name), Kind = DeliveryOperations.DeleteLedger }),
+                a => a.Outcome == "completed");
+            Assert.Contains("\"leaveInOsdu\":true", activity.ParametersJson!, StringComparison.Ordinal);
+        }
+
+        // The next run reads every row and writes each under the same OSDU id.
+        _protocols["wellbores"].Reachable = true;
+        _protocols["welllogs"].Reachable = true;
+        source = Load(SourceYaml(welllogsAfter: false));
+        var again = await RunAsync(engine, source);
+        Assert.True(again.Success, again.Error);
+        Assert.Equal(7, Outcome(again).Delivered);
+    }
+
+    [Fact]
     public async Task A_remove_run_takes_the_records_it_names_out_of_osdu_in_its_interface_and_out_of_the_ledger_when_asked()
     {
         var source = Load(SourceYaml());

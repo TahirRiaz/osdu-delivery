@@ -113,6 +113,12 @@ public sealed record SourceRunOutcome(string Operation, string Source, IReadOnly
     public long Removed => Sum(r => r is DeleteLedgerOutcome d ? d.Removed : 0);
 
     /// <summary>
+    /// The run deleted the ledger leaving every record in OSDU as it was (osdu/docs/reference/concepts/removal-and-reversal.md,
+    /// Deleting the ledger and leaving OSDU as it is): nothing was asked of OSDU in any interface.
+    /// </summary>
+    public bool LeftInOsdu { get; init; }
+
+    /// <summary>
     /// What was undone of unfinished deliveries across the interfaces
     /// (osdu/docs/reference/concepts/removal-and-reversal.md, Unfinished deliveries and their undo): an undo run's
     /// whole work, the sweep a deliver or drain ended with, or what a run deleting the ledger undid before it removed
@@ -149,7 +155,9 @@ public sealed record SourceRunOutcome(string Operation, string Source, IReadOnly
     {
         var deleting = Operation == DeliveryOperations.DeleteLedger;
         var counts = deleting
-            ? string.Create(CultureInfo.InvariantCulture, $"{Removed} record(s) removed from OSDU, {Deleted} deleted from the ledger")
+            ? LeftInOsdu
+                ? string.Create(CultureInfo.InvariantCulture, $"nothing asked of OSDU, {Deleted} record(s) deleted from the ledger")
+                : string.Create(CultureInfo.InvariantCulture, $"{Removed} record(s) removed from OSDU, {Deleted} deleted from the ledger")
             : Operation == DeliveryOperations.Undo
                 ? Undone.Describe()
                 : string.Create(CultureInfo.InvariantCulture, $"{Delivered} record(s) delivered, {Held} held, {Failed} failed, {Waiting} waiting");
@@ -304,7 +312,10 @@ public sealed class SourceRuntime
                     }).ConfigureAwait(false);
             }
 
-            var outcome = new SourceRunOutcome(operation, _source.Name, selected.Select(f => outcomes[f.Interface ?? string.Empty]).ToList());
+            var outcome = new SourceRunOutcome(operation, _source.Name, selected.Select(f => outcomes[f.Interface ?? string.Empty]).ToList())
+            {
+                LeftInOsdu = DeliveryExecutor.LedgerOnly(operation, payload),
+            };
             _log.LogInformation("{Summary}", outcome.Describe());
             return outcome.Succeeded ? outcome : throw new SourceRunIncompleteException(outcome);
         }
@@ -322,7 +333,9 @@ public sealed class SourceRuntime
     /// otherwise fail an interface halfway (osdu/docs/reference/flow/interfaces.md, When an interface stops): the
     /// ledger, each mapping, template and cache, each route against the kind its mapping renders and against the part the
     /// payload's <c>redeliver</c> sends again, the order the interfaces run in, each record table's shape, each route's
-    /// service and the credentials, and each mapping's legal tags. Every finding is reported at once.
+    /// service and the credentials, and each mapping's legal tags. Every finding is reported at once. A run that asks nothing
+    /// of OSDU (<see cref="DeliveryExecutor.LedgerOnly"/>) checks the ledger alone, and its interfaces run in the order
+    /// <c>after:</c> declares.
     /// </summary>
     private async Task<(Dictionary<string, FlowRuntime> Runtimes, InterfaceOrderPlan Order)> PreflightAsync(
         IReadOnlyList<FlowDefinition> selected, string operation, DeliveryRunPayload payload, CancellationToken ct)
@@ -330,6 +343,7 @@ public sealed class SourceRuntime
         var findings = new List<string>();
         var runtimes = new Dictionary<string, FlowRuntime>(StringComparer.OrdinalIgnoreCase);
         var readsSource = DeliveryExecutor.ReadsSource(operation);
+        var ledgerOnly = DeliveryExecutor.LedgerOnly(operation, payload);
         InterfaceOrderPlan order;
         try
         {
@@ -349,6 +363,11 @@ public sealed class SourceRuntime
                     runtime.ActivityLog = ActivityLog;
                     runtime.SourceDocument = _source;
                     runtimes[name] = runtime;
+                    if (ledgerOnly)
+                    {
+                        continue;
+                    }
+
                     await runtime.CheckRouteAsync(readsSource ? runtime.Mapping.Mapping.Kind : runtime.Mappings.Load(flow.Render.Mapping).Kind, ct).ConfigureAwait(false);
                     if (payload.Redeliver is not null)
                     {
@@ -363,7 +382,9 @@ public sealed class SourceRuntime
                 }
             }
 
-            order = await OrderAsync(selected, runtimes, findings, ct).ConfigureAwait(false);
+            order = ledgerOnly
+                ? InterfaceOrder.Plan(selected.Select(f => f.Interface ?? string.Empty).ToList(), InterfaceOrder.Declared(_source), [])
+                : await OrderAsync(selected, runtimes, findings, ct).ConfigureAwait(false);
             foreach (var (name, runtime) in runtimes)
             {
                 if (readsSource)
@@ -372,7 +393,7 @@ public sealed class SourceRuntime
                 }
             }
 
-            if (DeliveryExecutor.ReachesTarget(operation))
+            if (DeliveryExecutor.ReachesTarget(operation, payload))
             {
                 await CheckTargetsAsync(runtimes, findings, ct).ConfigureAwait(false);
             }
@@ -529,18 +550,10 @@ public sealed class SourceRuntime
         log.LogInformation("Interface started: {Operation} by the {Route} route ({Reason}).", operation, route, flow.RouteReason);
         await EmitAsync(flow, "interface.started", $"{operation} by the {route} route").ConfigureAwait(false);
 
-        // What the run asked of the source applies to the interface as a run of it alone takes it: bringing its delivered
-        // records up to date or sending them again, and a verify's read of their content, each in the interface's own ledger.
-        var own = new DeliveryRunPayload
-        {
-            Force = payload.Force,
-            MaxRecords = payload.MaxRecords,
-            Rerender = payload.Rerender,
-            Redeliver = payload.Redeliver,
-            Content = payload.Content,
-            Interface = flow.Interface,
-            Confirm = payload.Confirm,
-        };
+        // What the run asked of the source applies to the interface as a run of it alone takes it, in the interface's own
+        // ledger: bringing its delivered records up to date or sending them again, a verify's read of their content, and the
+        // partition a run deleting the ledger confirms with whether it leaves every record in OSDU.
+        var own = payload.ForInterface(flow.Interface);
         try
         {
             var result = await DeliveryExecutor.GuardedAsync(

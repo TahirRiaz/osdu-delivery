@@ -507,6 +507,14 @@ public sealed record DeliveryRunPayload
     public static DeliveryRunPayload None { get; } = new();
 
     /// <summary>
+    /// What a run of a whole source asks of one interface it runs (osdu/docs/reference/flow/interfaces.md, Running part of a
+    /// source): everything the run asked, as a run of that interface alone takes it, naming the interface and selecting
+    /// none. Every property passes on, so one added later reaches each interface without being named here; what only a run
+    /// of one interface may carry (records, slices, a submission, a removal or a reversal) was refused before it got here.
+    /// </summary>
+    public DeliveryRunPayload ForInterface(string? name) => this with { Interface = name, Interfaces = [] };
+
+    /// <summary>
     /// Look at every record past the whole-run gates: tier 0 and an already completed submission. It sends nothing that
     /// has not changed, since each record's own hashes still decide; <see cref="Redeliver"/> sends records again.
     /// </summary>

@@ -427,7 +427,10 @@ and releases are on [record lifecycle](../concepts/record-lifecycle.md).
 A run of the source first checks every interface it selected, before anything is planned or sent: the ledger, each
 mapping with its template and cache, each route against the kind its mapping renders and against the part a payload's
 `redeliver` sends again, the order, each record table's shape, and, for the operations that use them, each route's service
-and credentials and each mapping's legal tags. Every finding is reported at once and nothing runs:
+and credentials and each mapping's legal tags. A run deleting the ledger that leaves every record in OSDU (`leaveInOsdu`)
+asks nothing of OSDU, so it checks the ledger alone and runs the interfaces in the order `after:` declares: a mapping that
+is gone, or a service that refuses the flow's credentials, does not stop it. Every finding is reported at once and nothing
+runs:
 
 ```text
 The preflight of 'welldb-03-delivery' found 2 problem(s), so nothing was planned or sent: interface 'wellbores': ... | interface 'welllogs': ...
@@ -465,8 +468,10 @@ sqlflow run flows/welldb-03-delivery.yaml --set partition=dev --payload '{"inter
 
 What a run asks of the source, each interface it runs does in its own ledger, as a run of that interface alone would:
 `force`, `maxRecords`, bringing its delivered records up to date (`rerender`), sending them again (`redeliver`, a part
-every route the run takes sends; the preflight refuses one that some route does not) and a verify's read of their content
-(`content`) ([redelivering records](../concepts/removal-and-reversal.md#redelivering-records)).
+every route the run takes sends; the preflight refuses one that some route does not), a verify's read of their content
+(`content`) ([redelivering records](../concepts/removal-and-reversal.md#redelivering-records)), and, for a run deleting
+the ledger, the partition it confirms (`confirm`) and whether it leaves every record in OSDU (`leaveInOsdu`). Whatever
+else the payload names passes on to each interface as well; only `interface` and `interfaces` are the source run's own.
 
 ```bash
 sqlflow run flows/welldb-03-delivery.yaml --set partition=dev --payload '{"rerender":true}'

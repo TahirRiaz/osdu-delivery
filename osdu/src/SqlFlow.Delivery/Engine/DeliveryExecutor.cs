@@ -184,9 +184,19 @@ public sealed class DeliveryExecutor : IFlowDocumentExecutor
     internal static bool ReadsSource(string operation)
         => KindRunInputs.ReadingOperations.Contains(operation, StringComparer.Ordinal);
 
-    /// <summary>True for the operations that reach the flow's OSDU target, whose service and credentials a preflight checks.</summary>
-    internal static bool ReachesTarget(string operation)
-        => operation is not (DeliveryOperations.Plan or DeliveryOperations.Sync);
+    /// <summary>
+    /// True for a run that works in the ledger alone and asks nothing of OSDU: one deleting the ledger that leaves every
+    /// record in OSDU as it is (osdu/docs/reference/concepts/removal-and-reversal.md, Deleting the ledger and leaving OSDU
+    /// as it is). A source's preflight checks its ledger and nothing of the mappings, the routes or the target, so a mapping
+    /// that is gone, or a service that refuses the flow's credentials, does not stop it, as it does not stop a run of one
+    /// interface.
+    /// </summary>
+    internal static bool LedgerOnly(string operation, DeliveryRunPayload payload)
+        => operation == DeliveryOperations.DeleteLedger && payload.LeaveInOsdu;
+
+    /// <summary>True for the runs that reach the flow's OSDU target, whose service and credentials a preflight checks.</summary>
+    internal static bool ReachesTarget(string operation, DeliveryRunPayload payload)
+        => operation is not (DeliveryOperations.Plan or DeliveryOperations.Sync) && !LedgerOnly(operation, payload);
 
     /// <summary>True for the operations that deliver records, which a failure guard watches.</summary>
     internal static bool Delivers(string operation)

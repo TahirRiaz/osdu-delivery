@@ -314,6 +314,14 @@ public sealed class RunPayloadPerKindTests
         leaving.Validate(DeliveryOperations.DeleteLedger);
         Assert.Equal(("dev", true), (leaving.Confirm, leaving.LeaveInOsdu));
         Assert.Equal("""{"confirm":"dev","leaveInOsdu":true}""", leaving.ToJson());
+
+        // A run of a whole source asks each interface it runs all of it, as a run of that interface alone takes it.
+        var source = DeliveryRunPayload.Parse("""{"interfaces":["wellbores","welllogs"],"confirm":"dev","leaveInOsdu":true}""");
+        source.Validate(DeliveryOperations.DeleteLedger);
+        var own = source.ForInterface("welllogs");
+        own.Validate(DeliveryOperations.DeleteLedger);
+        Assert.Equal(("welllogs", "dev", true), (own.Interface, own.Confirm, own.LeaveInOsdu));
+        Assert.Empty(own.Interfaces);
         Assert.Contains(
             "payload scope must be one of record, previous, history, everything, restrict or unrestrict",
             Assert.Throws<SqlFlowException>(() => DeliveryRunPayload.Parse("""{"scope":"purge"}""")).Message,
@@ -492,6 +500,26 @@ public sealed class RunPayloadPerKindTests
         Assert.False(configured.IsEmpty);
         Assert.True(DeliveryRunPayload.Parse("""{"force":false,"slices":[]}""").IsEmpty);
         Assert.True(DeliveryRunPayload.None.IsEmpty);
+    }
+
+    [Fact]
+    public void A_run_of_a_whole_source_asks_each_interface_everything_it_asked_naming_the_interface_and_selecting_none()
+    {
+        foreach (var (property, json) in Payloads)
+        {
+            var own = DeliveryRunPayload.Parse(json).ForInterface("logs");
+            Assert.Equal("logs", own.Interface);
+            Assert.Empty(own.Interfaces);
+            if (property is DeliveryRunPayload.InterfaceProperty or DeliveryRunPayload.InterfacesProperty)
+            {
+                Assert.Equal([DeliveryRunPayload.InterfaceProperty], own.Named());
+                continue;
+            }
+
+            // What the run asked passes on whole, so a property added later reaches every interface without being named.
+            Assert.Equal(new[] { property, DeliveryRunPayload.InterfaceProperty }.Order(StringComparer.Ordinal), own.Named().Order(StringComparer.Ordinal));
+            Assert.Contains(json[1..^1], own.ToJson(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]
