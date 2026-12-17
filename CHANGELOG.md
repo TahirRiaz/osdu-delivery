@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every run; **Leave in OSDU (N)** beside **Release blocked** (or `POST /api/v1/delivery/flows/{pipelineId}/leave-in-osdu`,
   `sqlflow records leave-in-osdu`) marks them done in the ledger and keeps the records out of every delivery, asking nothing
   of OSDU ([when OSDU refuses a removal](osdu/docs/reference/flow/removal-refused.md)).
+- **Any record can be left in OSDU, and a ledger deleted without touching OSDU.** **Remove** offers **Leave in OSDU** for
+  any records (it was **Leave as it is**, for records removed already): nothing is asked of OSDU, the ledger marks them
+  removed, a removal waiting on them is done, and no run sends them again unless their row changes; with **Delete from the
+  ledger** they are forgotten too, never asking for their row again. A record whose removal OSDU refused offers it on its
+  page, and the page says what a removal's last try came to. **Delete ledger** offers **Leave every record in OSDU**
+  (`leaveInOsdu`). This ends the loop of a record OSDU refuses the flow, held, released and refused again
+  (`POST /api/v1/delivery/flows/{pipelineId}/records/leave-in-osdu`, `sqlflow records leave-in-osdu --key`;
+  [leaving any record in OSDU](osdu/docs/reference/flow/removal-refused.md#leaving-any-record-in-osdu)).
 - **A delivery flow's card and tabs say what its removals wait on.** Rows a key match held and keys a removal's guard
   held lead the card's verdict (or sit under failed and held records) and lead to the flow, whose Delivery tab counts them
   beside its held records and whose Deletions tab says them first; a removal run that found nothing because the key match
