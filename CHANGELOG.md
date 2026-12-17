@@ -1056,6 +1056,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A value several records rightly share points to another field.** The hold for one field's value that several records
   answer to says, as a line of several already did, to compare another field that tells them apart, as well as to make
   the value exact ([how a value is matched](osdu/docs/reference/flow/mapping-lookups.md#how-a-value-is-matched)).
+- **Copy in a trace takes only the problem lines while only they are shown.** With a trace panel showing its warnings
+  and errors alone, **Copy trace** is **Copy problems** and puts those lines on the clipboard, each with its time, level,
+  step and message and its SQL and error under it, in the layout of a run's whole trace text; **Download** still saves
+  the whole trace. A repository sync's or a discovery's trace now copies and downloads in that same layout, with the date
+  and level its lines lacked ([a run an action starts](osdu/docs/reference/concepts/gui.md#a-run-an-action-starts)).
 - **A key match weighs its threshold against the rows it could still mark.** The share is of the target's rows within its
   filter, and when it marks, those not marked yet, so rows marked long ago no longer dilute it: after a large removal, a
   broken read of what is left is held instead of marking everything. A table with many marks withholds sooner than before

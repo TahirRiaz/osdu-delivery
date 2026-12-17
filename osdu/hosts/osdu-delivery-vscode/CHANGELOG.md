@@ -67,6 +67,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   and the command line takes `--match-keys-threshold-rows`
   ([the key match's threshold](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).
 
+### A run you start
+
+- **Copy takes only the problem lines while only they are shown.** With a trace showing its warnings and errors alone,
+  **Copy trace** is **Copy problems** and copies just those lines, each with its time, level, step, message, SQL and
+  error; **Download** still saves the whole trace
+  ([a run an action starts](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/gui.md#a-run-an-action-starts)).
+
 ## [1.0.13]
 
 ### Access and safety

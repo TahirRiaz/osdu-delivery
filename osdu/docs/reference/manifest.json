@@ -2836,7 +2836,9 @@
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/RecordSearchContributor.cs",
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/RunSearchContributor.cs",
         "sqlflow/src/SqlFlow.ControlPlane/Hosting/ControlPlaneHost.cs",
-        "sqlflow/gui/src/auth/AuthContext.tsx"
+        "sqlflow/gui/src/auth/AuthContext.tsx",
+        "sqlflow/gui/src/components/TraceLog.tsx",
+        "sqlflow/gui/src/lib/traceText.ts"
       ]
     },
     {
