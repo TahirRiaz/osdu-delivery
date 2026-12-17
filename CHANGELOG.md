@@ -1654,6 +1654,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A removal that names no interface finds the ledger of its delivery flow's only interface.** For a delivery flow that
+  declares one interface by name, the removal's page counted nothing, its approval was refused or said nothing waited,
+  and an approval of a key match did not run it, though its runs wrote to that interface's ledger; the page, the
+  approvals and the runs now find the same ledger ([removal flows](osdu/docs/reference/flow/removal.md)).
 - **`./dev.sh` on a Mac installs the .NET SDK the repository builds with.** It offered Homebrew's `dotnet-sdk` cask,
   which now installs .NET 11, which `global.json` refuses; it offers `dotnet-sdk@10`, as the setup's advice does
   ([run it locally](osdu/docs/reference/guides/run-locally.md#what-you-need)).
