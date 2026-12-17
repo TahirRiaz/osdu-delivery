@@ -108,7 +108,7 @@ public sealed partial class FlowRuntime
         // deliveries left something the undo could not take back stays, so nothing in OSDU loses the record that names it.
         var purgeable = settled.Where(k => !unsettled.Contains(k)).ToList();
         var gone = purgeLedger && purgeable.Count > 0
-            ? (await ledger.PurgeRecordsAsync(Flow.Id, purgeable, Actor, activity, _context.Time.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false)).ToHashSet()
+            ? (await ledger.PurgeRecordsAsync(Flow.Id, purgeable, Actor, activity, _context.Time.GetUtcNow().UtcDateTime, ct: ct).ConfigureAwait(false)).ToHashSet()
             : [];
         foreach (var outcome in outcomes)
         {

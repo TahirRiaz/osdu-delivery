@@ -38,7 +38,8 @@ public interface ILedgerRemovals
     /// search entries and its row are deleted. The activities that name it stay, as the audit trail does. The line asks for
     /// the record's row to be read again, by the key tuple it keeps, so the flow's next run delivers it as a record the
     /// ledger never held (<see cref="ILedgerRecords.ListPlanRequestedAsync"/>); a record a reversal keeps out (blocked) and one with no key
-    /// tuple ask for nothing, and an earlier line of the same record gives its request up. Nothing else of the ledger moves:
+    /// tuple ask for nothing, a record an operator left in OSDU asks for nothing either (OSDU still holds it, and sending it again
+    /// is what leaving it gave up), and an earlier line of the same record gives its request up. Nothing else of the ledger moves:
     /// its watermarks stay. Returns the records it deleted.
     /// </summary>
     Task<IReadOnlyList<DeliveryKey>> PurgeRecordsAsync(
@@ -134,16 +135,20 @@ public interface ILedgerRemovals
     Task<IReadOnlyList<RemovedKeyState>> RefusedRemovalsAsync(Guid ledgerFlowId, DeliveryKey? after, int max, CancellationToken ct = default);
 
     /// <summary>
-    /// Leaves in OSDU, as <paramref name="actor"/> decided, the deletions of <paramref name="keys"/> OSDU refused the flow's
-    /// credentials (osdu/docs/reference/flow/removal-refused.md): each is done (outcome
-    /// <see cref="SourceRemovals.Left"/>, saying who left it and why) and its record retired in the ledger, kept out so no run
-    /// delivers it, with an attempt in its history; nothing is asked of OSDU, where the record stays for its owners, and the
-    /// records that name it are left as they are. A key whose deletion is no longer pending and refused (taken out since, or
-    /// lifted) is not touched, nor one whose record anything but <paramref name="holder"/> holds. Every record left is named under
-    /// <paramref name="activityId"/>. Returns the keys left.
+    /// Leaves records in OSDU as they are, as <paramref name="actor"/> decided (osdu/docs/reference/flow/removal-refused.md):
+    /// nothing is asked of OSDU, each record is retired in the ledger (marked removed, its queued work dropped) with an attempt in
+    /// its history (phase <see cref="AttemptPhases.LeaveInOsdu"/>, outcome skipped) saying who left it and why, and the deletion
+    /// waiting on its key is done (outcome <see cref="SourceRemovals.Left"/>), so its key stays out of every delivery; the
+    /// records that name it are left as they are. <paramref name="reach"/> says which keys it takes: with
+    /// <see cref="LeaveReach.Refused"/>, only a key whose deletion is still pending and refused (one a removal took out since, or
+    /// an operator lifted, is not touched, and is not answered for), its deletion done even when the ledger no longer holds its
+    /// record; with <see cref="LeaveReach.Records"/>, the records the keys name, each with any deletion still to be done of it,
+    /// pending or awaiting approval. A record a lease other than <paramref name="holder"/>'s holds, or whose access is restricted,
+    /// is passed over, as is, of the records named, one already marked removed or not in the ledger. Every record left is named
+    /// under <paramref name="activityId"/>. Returns what it came to for each key it answers for.
     /// </summary>
-    Task<IReadOnlyList<DeliveryKey>> LeaveRefusedRemovalsAsync(
-        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default);
+    Task<IReadOnlyList<RecordLeave>> LeaveInOsduAsync(
+        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, LeaveReach reach, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default);
 
     /// <summary>
     /// Records what tries to take out deletions came to: a finishing outcome (<see cref="SourceRemovals.Finishing"/>) makes the

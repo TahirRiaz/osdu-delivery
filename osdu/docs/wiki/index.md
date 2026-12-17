@@ -323,6 +323,9 @@ other packages adopt the same contract.
   why a 403 to the removal of one record is an outcome of its own, retried every run, why leaving such records in OSDU is a
   person's decision beside Release blocked rather than a run's, and why marks already written are approved through the
   removal alone. Builds on 0067.
+- [0069: any record, and a whole ledger, can be left in OSDU, and nothing then sends it again](decisions/0069-any-record-can-be-left-in-osdu.md):
+  why Remove offers Leave in OSDU for any record on the one ledger path the refused removals take, why a record left there
+  never asks for its row again and is not blocked, and why Delete ledger can leave OSDU as it is. Builds on 0068.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

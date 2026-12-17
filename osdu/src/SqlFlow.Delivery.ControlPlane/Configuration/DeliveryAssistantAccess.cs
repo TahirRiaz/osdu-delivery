@@ -125,7 +125,8 @@ public static class DeliveryAssistantAccess
     /// The delivery endpoints that start an operation destroying or reversing what earlier runs wrote, whatever their request
     /// says: removing records from OSDU (one, a selection, an inventory's finding, what a removal flow's guard held), taking a
     /// run or submission back, bringing removed records back, deleting a ledger or what a missing document left, purging
-    /// records from a ledger, leaving in OSDU the removals OSDU refused (which gives up taking them out), pruning a cache's
+    /// records from a ledger, leaving records in OSDU (the removals OSDU refused, or any an operator picks, which gives up taking
+    /// them out and marks them removed in the ledger), pruning a cache's
     /// history, and removing a dimension with what was kept of it. SQLFlow refuses an
     /// AI client on each (<see cref="DestructiveOperations"/>): an MCP server's call, the person's own assistant's included,
     /// and an assistant run. A person makes each in the GUI or with the <c>sqlflow</c> CLI. No delivery tool calls one,
@@ -140,8 +141,8 @@ public static class DeliveryAssistantAccess
         "ReverseDeliveryRun", "DeleteDeliveryLedger", "DeleteDeliveryOrphanedLedgers",
         // An inventory's removal and restore, and the approval that lets a removal flow's held removals through.
         "RemoveDeliveryInventoryRecords", "RestoreDeliveryInventoryRecords", "ApproveDeliveryRemovals",
-        // Removals OSDU refused, given up and left in OSDU for their owners.
-        "LeaveDeliveryFlowRefusedRemovals",
+        // Removals OSDU refused, given up and left in OSDU for their owners, and any records left there as they are.
+        "LeaveDeliveryFlowRefusedRemovals", "LeaveDeliveryRecordsInOsdu",
         // A cache's history and a dimension's table, which the runs that refreshed and built them wrote.
         "PruneDeliveryCacheHistory", "RemoveDeliveryDimension",
     };

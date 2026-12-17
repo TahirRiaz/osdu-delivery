@@ -1068,6 +1068,12 @@ public sealed class AtomicDeliveryTests : IDisposable
             var session = Assert.Single(await ledger.OpenArtifactsAsync(runtime.Flow.Id, [key]));
             Assert.Equal((ArtifactRoles.Session, ArtifactStatus.Failed), (session.Role, session.Status));
 
+            // Leaving every record in OSDU asks nothing of it, so nothing would undo the session: the ledger, which names it, stays.
+            var leaving = await Assert.ThrowsAsync<DeliveryException>(() => runtime.DeleteLedgerAsync(partition, leaveInOsdu: true));
+            Assert.Contains("1 item(s) the unfinished deliveries of", leaving.Message, StringComparison.Ordinal);
+            Assert.Contains("are still to be undone, so nothing was deleted", leaving.Message, StringComparison.Ordinal);
+            Assert.NotNull(await ledger.GetRecordAsync(runtime.Flow.Id, key));
+
             // Once the session can be abandoned, deleting the ledger goes through.
             route.UndoWith = null;
             _clock.Advance(TimeSpan.FromHours(1));

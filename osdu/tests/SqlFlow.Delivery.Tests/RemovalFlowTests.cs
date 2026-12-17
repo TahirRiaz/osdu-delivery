@@ -766,7 +766,8 @@ public sealed class RemovalFlowTests : IDisposable
         var record = await RecordAsync(0);
         Assert.Equal((RecordStatus.Deleted, TargetOf(refused)), (record.Status, record.TargetId));
         var attempt = (await _ledger.ListAttemptsAsync(LedgerId, Key(0), 10))[0];
-        Assert.Equal((AttemptOutcome.Skipped, AttemptPhases.SourceRemoved), (attempt.Outcome, attempt.Phase));
+        Assert.Equal((AttemptOutcome.Skipped, AttemptPhases.LeaveInOsdu), (attempt.Outcome, attempt.Phase));
+        Assert.NotNull(attempt.SourceDeletedUtc);
         Assert.Equal(0L, (await _ledger.RemovalAttentionAsync(LedgerId)).Refused);
 
         // Nothing is left to leave, and the next run asks OSDU nothing of it.
@@ -777,6 +778,70 @@ public sealed class RemovalFlowTests : IDisposable
 
         // Deliver again brings it back, as for any removal.
         Assert.Equal([Key(0)], (await _delivery.LiftRemovalsAsync([Key(0)])).Lifted.ToList());
+    }
+
+    [Fact]
+    public async Task Leaving_picked_records_in_osdu_asks_nothing_of_osdu_settles_what_waits_on_them_and_no_run_sends_them_again()
+    {
+        await DeliverEverythingAsync();
+        var refused = await RecordAsync(0);
+        KeysFile("current", Enumerable.Range(1, Logs.Count - 1));
+        _protocol.NotOwned.Add(TargetOf(refused));
+        Assert.Equal(1L, Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals).Tally.Refused);
+
+        // A record whose removal OSDU refused, one no removal found that a release asked to be planned again, one another
+        // removal holds, and a key the ledger holds no record of.
+        Assert.Equal(1, await _ledger.ForceRedeliverAsync(LedgerId, [Key(1)], RedeliverScope.All, Now));
+        Assert.NotNull((await RecordAsync(1)).PlanRequestedUtc);
+        var hold = await _ledger.HoldForRemovalAsync(LedgerId, [Key(2)], "another-removal", TimeSpan.FromMinutes(5), Now);
+        Assert.Equal([Key(2)], hold.Held.ToList());
+        var stranger = new DeliveryKey(Guid.CreateVersion7());
+        var asked = _protocol.Deletes.Count;
+        _delivery.Actor = "gui:tahir";
+        var left = await _delivery.LeaveInOsduAsync([Key(0), Key(1), Key(2), stranger], purgeLedger: false);
+
+        Assert.Equal((4, 2, 0, 1, 0, 1, 0), (left.Selected, left.Left, left.AlreadyRemoved, left.Busy, left.Restricted, left.NotInLedger, left.Purged));
+        Assert.Equal(asked, _protocol.Deletes.Count);
+        var deletion = Assert.Single(await DeletionsAsync());
+        Assert.Equal((SourceRemovals.Done, SourceRemovals.Left), (deletion.State, deletion.Outcome));
+        Assert.StartsWith(SourceRemovals.LeftNote + "gui:tahir", deletion.Detail, StringComparison.Ordinal);
+        Assert.Contains("OSDU refused the flow's credentials its removal", deletion.Detail, StringComparison.Ordinal);
+        Assert.Equal(0L, (await _ledger.RemovalAttentionAsync(LedgerId)).Refused);
+        foreach (var index in new[] { 0, 1 })
+        {
+            var record = await RecordAsync(index);
+            Assert.Equal((RecordStatus.Deleted, false, (DateTime?)null), (record.Status, record.Blocked, record.PlanRequestedUtc));
+            Assert.StartsWith(SourceRemovals.LeftNote, record.LastError, StringComparison.Ordinal);
+            var attempt = (await _ledger.ListAttemptsAsync(LedgerId, Key(index), 10))[0];
+            Assert.Equal((AttemptOutcome.Skipped, AttemptPhases.LeaveInOsdu, index == 0), (attempt.Outcome, attempt.Phase, attempt.SourceDeletedUtc is not null));
+        }
+
+        Assert.Equal(RecordStatus.Delivered, (await RecordAsync(2)).Status);
+        var activity = Assert.Single(await _ledger.ListActivitiesAsync(new ActivityQuery { FlowId = LedgerId, Kind = SourceRemovals.LeaveActivityKind }));
+        Assert.Equal(("completed", "gui:tahir"), (activity.Outcome, activity.Actor));
+        Assert.Contains("left 2 of 4 record(s) in OSDU", activity.Summary!, StringComparison.Ordinal);
+
+        // Neither the removal nor the delivery flow sends anything of them again, though the release asked for one of them.
+        var next = Assert.Single((await RemoveAsync(Removal(Csv("keys", "current")))).Removals);
+        Assert.Equal((0L, 0L), (next.Tally.Detected, next.Tally.Refused));
+        await DeliverAsync();
+        Assert.Empty(_protocol.Deliveries);
+        Assert.Equal(asked, _protocol.Deletes.Count);
+
+        // Left again, nothing more is done. Deleting them from the ledger asks no row to be read again, whichever way it is asked,
+        // so no run sends them to OSDU again, where they are still.
+        await _ledger.CloseLeaseAsync(hold.Token!, new LeaseClosing { End = LeaseEnd.Done }, Now);
+        var again = await _delivery.LeaveInOsduAsync([Key(0)], purgeLedger: true);
+        Assert.Equal((0, 1, 1), (again.Left, again.AlreadyRemoved, again.Purged));
+        Assert.Single(await _ledger.PurgeRecordsAsync(LedgerId, [Key(1)], "gui:tahir", null, Now));
+        foreach (var index in new[] { 0, 1 })
+        {
+            Assert.Null(await _ledger.GetRecordAsync(LedgerId, Key(index)));
+            Assert.Null((await _ledger.FindPurgedAsync(LedgerId, Key(index)))!.PlanRequestedUtc);
+        }
+
+        await DeliverAsync();
+        Assert.Empty(_protocol.Deliveries);
     }
 
     [Fact]

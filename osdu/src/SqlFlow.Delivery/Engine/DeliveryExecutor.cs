@@ -479,7 +479,7 @@ public sealed class DeliveryExecutor : IFlowDocumentExecutor
 
             case DeliveryOperations.DeleteLedger:
                 var confirm = payload.Confirm ?? throw new DeliveryException("A run deleting the ledger names the partition it acts in (payload confirm), and this one names none.");
-                var cleared = await runtime.DeleteLedgerAsync(confirm, ct).ConfigureAwait(false);
+                var cleared = await runtime.DeleteLedgerAsync(confirm, payload.LeaveInOsdu, ct).ConfigureAwait(false);
                 LogOutcome(log, $"delete ledger: {cleared.Describe()}");
                 return DeleteLedgerOutcome.From(operation, cleared);
 
@@ -1222,6 +1222,12 @@ public sealed record DeleteLedgerOutcome(
     /// </summary>
     public UndoSummary Undone { get; init; } = UndoSummary.Empty;
 
+    /// <summary>
+    /// The ledger was deleted with every record left in OSDU as it was (osdu/docs/reference/concepts/removal-and-reversal.md,
+    /// Deleting the ledger and leaving OSDU as it is): nothing was asked of OSDU.
+    /// </summary>
+    public bool LeftInOsdu { get; init; }
+
     public static DeleteLedgerOutcome From(string operation, LedgerDeleteSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
@@ -1231,13 +1237,18 @@ public sealed record DeleteLedgerOutcome(
             deleted.Records, deleted.Submissions, deleted.WorkBatches, deleted.Watermarks, deleted.Reversals)
         {
             Undone = summary.Undone,
+            LeftInOsdu = summary.LeftInOsdu,
         };
     }
 
-    /// <summary>One line: what went from OSDU and from the ledger.</summary>
-    public string Describe() => string.Create(
-        CultureInfo.InvariantCulture,
-        $"{Removed} removed from OSDU (reversible), {AlreadyGone} already gone, {AlreadyRemoved} removed before, {NeverInOsdu} never in OSDU; {Records} record(s), {Submissions} submission(s) and {Watermarks} watermark(s) deleted from the ledger");
+    /// <summary>One line: what went from OSDU, or that every record was left there, and what went from the ledger.</summary>
+    public string Describe() => LeftInOsdu
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"nothing asked of OSDU, where every record stays as it was; {Records} record(s), {Submissions} submission(s) and {Watermarks} watermark(s) deleted from the ledger")
+        : string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Removed} removed from OSDU (reversible), {AlreadyGone} already gone, {AlreadyRemoved} removed before, {NeverInOsdu} never in OSDU; {Records} record(s), {Submissions} submission(s) and {Watermarks} watermark(s) deleted from the ledger");
 }
 
 /// <summary>

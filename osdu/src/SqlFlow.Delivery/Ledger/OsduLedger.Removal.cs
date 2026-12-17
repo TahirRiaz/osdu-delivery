@@ -366,8 +366,8 @@ public sealed partial class OsduLedger
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<DeliveryKey>> LeaveRefusedRemovalsAsync(
-        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default)
+    public async Task<IReadOnlyList<RecordLeave>> LeaveInOsduAsync(
+        Guid flowId, IReadOnlyCollection<DeliveryKey> keys, LeaveReach reach, string actor, string? holder, long? activityId, DateTime nowUtc, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentException.ThrowIfNullOrWhiteSpace(actor);
@@ -377,57 +377,57 @@ public sealed partial class OsduLedger
         }
 
         var partition = await WritePartitionAsync(flowId, ct).ConfigureAwait(false);
-        var left = new List<DeliveryKey>(keys.Count);
+        var refusedOnly = reach == LeaveReach.Refused;
+        var deleted = StatusText.Of(RecordStatus.Deleted);
+        var results = new List<RecordLeave>(keys.Count);
         foreach (var chunk in keys.Select(k => k.Value).Distinct().Chunk(ChunkSize))
         {
             await using var db = Open();
             var ids = chunk.ToList();
 
-            // Only a deletion still pending and refused is left: one a removal took out since, or an operator lifted, stands as it is.
-            var deletions = await db.DeliveryRemovedKeys
+            // The deletions waiting on the keys. Of the removals OSDU refused, only one still pending and refused is left: one a
+            // removal took out since, or an operator lifted, stands as it is. Of the records an operator picked, any deletion still
+            // to be done is done with its record, whether it waits for the next run or for an approval: the operator decided it.
+            var waiting = await db.DeliveryRemovedKeys
                 .Where(k => k.PartitionId == partition && k.FlowId == flowId && ids.Contains(k.DeliveryKey)
-                    && k.State == SourceRemovals.Pending && k.Outcome == SourceRemovals.Refused)
-                .ToListAsync(ct).ConfigureAwait(false);
-            if (deletions.Count == 0)
+                    && (refusedOnly
+                        ? k.State == SourceRemovals.Pending && k.Outcome == SourceRemovals.Refused
+                        : k.State == SourceRemovals.Pending || k.State == SourceRemovals.AwaitingApproval))
+                .ToDictionaryAsync(k => k.DeliveryKey, ct).ConfigureAwait(false);
+            var named = refusedOnly ? waiting.Keys.ToList() : ids;
+            if (named.Count == 0)
             {
                 continue;
             }
 
-            var found = deletions.Select(d => d.DeliveryKey).ToList();
             var records = await db.DeliveryRecords
-                .Where(r => r.PartitionId == partition && r.FlowId == flowId && found.Contains(r.DeliveryKey))
+                .Where(r => r.PartitionId == partition && r.FlowId == flowId && named.Contains(r.DeliveryKey))
                 .ToDictionaryAsync(r => r.DeliveryKey, ct).ConfigureAwait(false);
-            foreach (var deletion in deletions)
+            foreach (var key in named)
             {
-                records.TryGetValue(deletion.DeliveryKey, out var record);
-                if (record?.LeaseOwner is not null && !string.Equals(record.LeaseOwner, holder, StringComparison.Ordinal))
+                records.TryGetValue(key, out var record);
+                waiting.TryGetValue(key, out var deletion);
+                var outcome = LeaveOutcomeOf(record, refusedOnly, holder, deleted);
+                if (outcome != LeaveOutcome.Left)
                 {
-                    // A worker is sending it, or a removal holds it: what it comes to stands, and leaving it waits for that.
+                    results.Add(new RecordLeave(new DeliveryKey(key), outcome));
                     continue;
                 }
 
-                var why = string.Create(CultureInfo.InvariantCulture,
-                    $"left in OSDU by {actor} at {nowUtc:yyyy-MM-ddTHH:mm:ssZ}: OSDU refused the flow's credentials its removal, as no owner of the record, so it stays in OSDU for its owners; nothing was asked of OSDU. It is kept out, so no run delivers it; 'Deliver again' on the record's page brings it back.");
+                var why = LeftWhy(actor, nowUtc, deletion);
                 if (record is not null)
                 {
-                    var note = new SourceRemovalNote
-                    {
-                        RemovalFlow = deletion.RemovalFlow,
-                        Entry = deletion.Entry,
-                        RemovalRunId = deletion.DetectedRunId,
-                        RunId = deletion.RunId,
-                        Reason = deletion.Reason,
-                        RemovedUtc = DateTime.SpecifyKind(deletion.RemovedUtc, DateTimeKind.Utc),
-                        FileName = deletion.FileName,
-                        RowNumber = deletion.RowNumber,
-                        ActivityId = activityId,
-                    };
-
                     // The attempt reads the record as it stood, before retiring it clears what the ledger knew of it in OSDU.
-                    db.DeliveryAttempts.Add(SourceRemovalAttempt(record, actor, AttemptOutcome.Skipped, note, why, correlationId: null, nowUtc));
-                    if (!string.Equals(record.Status, StatusText.Of(RecordStatus.Deleted), StringComparison.Ordinal))
+                    db.DeliveryAttempts.Add(deletion is null
+                        ? LeaveAttempt(record, actor, why, nowUtc)
+                        : SourceRemovalAttempt(record, actor, AttemptOutcome.Skipped, NoteOf(deletion, activityId), why, correlationId: null, nowUtc, AttemptPhases.LeaveInOsdu));
+                    if (!string.Equals(record.Status, deleted, StringComparison.Ordinal))
                     {
+                        // Left means no run sends it again by itself: a request to plan it again (a release, a sync, a set-aside
+                        // document) or to adopt the record OSDU holds at its id is given up with it.
                         Retire(record, why, nowUtc, deliverAgain: false);
+                        record.PlanRequestedUtc = null;
+                        record.AdoptRequestedUtc = null;
                     }
                     else
                     {
@@ -440,19 +440,95 @@ public sealed partial class OsduLedger
                     }
                 }
 
-                deletion.State = SourceRemovals.Done;
-                deletion.Outcome = SourceRemovals.Left;
-                deletion.Detail = why;
-                deletion.DoneUtc = nowUtc;
-                deletion.UpdatedUtc = nowUtc;
-                left.Add(new DeliveryKey(deletion.DeliveryKey));
+                if (deletion is not null)
+                {
+                    deletion.State = SourceRemovals.Done;
+                    deletion.Outcome = SourceRemovals.Left;
+                    deletion.Detail = why;
+                    deletion.DoneUtc = nowUtc;
+                    deletion.UpdatedUtc = nowUtc;
+                }
+
+                results.Add(new RecordLeave(new DeliveryKey(key), LeaveOutcome.Left));
             }
 
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        return left;
+        return results;
     }
+
+    /// <summary>
+    /// Whether a leaving in OSDU takes a record, or why not: one the ledger does not hold is taken only for the deletion of a
+    /// removal OSDU refused (the deletion alone is done); one a worker or another removal holds waits for it to end, so what it
+    /// comes to stands; one whose access is restricted keeps its restriction's hold on it until the restriction is lifted; and of
+    /// the records an operator picked, one already marked removed has nothing left for the leaving to do.
+    /// </summary>
+    private static LeaveOutcome LeaveOutcomeOf(DeliveryRecord? record, bool refusedOnly, string? holder, string deleted)
+    {
+        if (record is null)
+        {
+            return refusedOnly ? LeaveOutcome.Left : LeaveOutcome.NotInLedger;
+        }
+
+        if (record.LeaseOwner is not null && !string.Equals(record.LeaseOwner, holder, StringComparison.Ordinal))
+        {
+            return LeaveOutcome.Busy;
+        }
+
+        if (record.RestrictionId is not null)
+        {
+            return LeaveOutcome.Restricted;
+        }
+
+        return !refusedOnly && string.Equals(record.Status, deleted, StringComparison.Ordinal) ? LeaveOutcome.AlreadyRemoved : LeaveOutcome.Left;
+    }
+
+    /// <summary>Why a record was left in OSDU, as its attempt, its last word and its deletion say it.</summary>
+    private static string LeftWhy(string actor, DateTime nowUtc, DeliveryRemovedKey? deletion)
+    {
+        var who = string.Create(CultureInfo.InvariantCulture, $"{SourceRemovals.LeftNote}{actor} at {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
+        if (deletion is null)
+        {
+            return who + ", who chose to keep the record there as it is: nothing was asked of OSDU, and the ledger marks it removed. "
+                + "A change to its row in the source delivers it again, and so does Redeliver on the record's page.";
+        }
+
+        var because = string.Equals(deletion.Outcome, SourceRemovals.Refused, StringComparison.Ordinal)
+            ? ": OSDU refused the flow's credentials its removal, as no owner of the record, so it stays in OSDU for its owners; nothing was asked of OSDU."
+            : ", who chose to keep the record there as it is although its source no longer holds the key: nothing was asked of OSDU.";
+        return who + because + " It is kept out, so no run delivers it; 'Deliver again' on the record's page brings it back.";
+    }
+
+    /// <summary>The removal note of a deletion, as the attempt of a record left in OSDU names it.</summary>
+    private static SourceRemovalNote NoteOf(DeliveryRemovedKey deletion, long? activityId) => new()
+    {
+        RemovalFlow = deletion.RemovalFlow,
+        Entry = deletion.Entry,
+        RemovalRunId = deletion.DetectedRunId,
+        RunId = deletion.RunId,
+        Reason = deletion.Reason,
+        RemovedUtc = DateTime.SpecifyKind(deletion.RemovedUtc, DateTimeKind.Utc),
+        FileName = deletion.FileName,
+        RowNumber = deletion.RowNumber,
+        ActivityId = activityId,
+    };
+
+    /// <summary>The attempt of a record an operator left in OSDU that no deletion waited on: skipped, naming what OSDU holds of it.</summary>
+    private static DeliveryAttempt LeaveAttempt(DeliveryRecord entity, string actor, string why, DateTime nowUtc) => new()
+    {
+        PartitionId = entity.PartitionId,
+        FlowId = entity.FlowId,
+        DeliveryKey = entity.DeliveryKey,
+        SubmissionId = entity.LastSubmissionId,
+        Worker = actor,
+        StartedUtc = nowUtc,
+        CompletedUtc = nowUtc,
+        Outcome = StatusText.Of(AttemptOutcome.Skipped),
+        Phase = AttemptPhases.LeaveInOsdu,
+        TargetVersion = entity.TargetVersion,
+        ResultJson = AttemptResult.Removal(null, entity.TargetStateJson, why),
+    };
 
     public async Task<IReadOnlyList<RemovedKeyState>> ListRemovedKeysAsync(
         Guid ledgerFlowId, string? state, long? detectedRunId, DeliveryKey? after, int max, CancellationToken ct = default)
@@ -713,9 +789,14 @@ public sealed partial class OsduLedger
         return passed;
     }
 
-    /// <summary>The attempt a removal flow writes on a record it took out (outcome deleted) or settled (outcome skipped).</summary>
+    /// <summary>
+    /// The attempt a removal flow writes on a record it took out (outcome deleted) or settled (outcome skipped), phase
+    /// <see cref="AttemptPhases.SourceRemoved"/>; or, phase <see cref="AttemptPhases.LeaveInOsdu"/>, the attempt of a record an
+    /// operator left in OSDU while a deletion waited on its key.
+    /// </summary>
     private static DeliveryAttempt SourceRemovalAttempt(
-        DeliveryRecord entity, string worker, AttemptOutcome outcome, SourceRemovalNote source, string note, string? correlationId, DateTime nowUtc)
+        DeliveryRecord entity, string worker, AttemptOutcome outcome, SourceRemovalNote source, string note, string? correlationId, DateTime nowUtc,
+        string phase = AttemptPhases.SourceRemoved)
         => new()
         {
             PartitionId = entity.PartitionId,
@@ -727,7 +808,7 @@ public sealed partial class OsduLedger
             StartedUtc = nowUtc,
             CompletedUtc = nowUtc,
             Outcome = StatusText.Of(outcome),
-            Phase = AttemptPhases.SourceRemoved,
+            Phase = phase,
             TargetVersion = entity.TargetVersion,
             ResultJson = AttemptResult.SourceRemoval(correlationId, entity.TargetStateJson, note, source),
             SourceFileName = source.FileName,

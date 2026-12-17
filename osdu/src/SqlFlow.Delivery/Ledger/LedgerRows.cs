@@ -176,6 +176,13 @@ public static class AttemptPhases
     /// run, why the source no longer holds the key and the file and row that said so.
     /// </summary>
     public const string SourceRemoved = "source-removed";
+
+    /// <summary>
+    /// An operator left the record in OSDU as it is and marked it removed in the ledger (osdu/docs/reference/flow/
+    /// removal-refused.md): a skipped attempt, since nothing is asked of OSDU. The result says who left it and why, and when a
+    /// removal flow's deletion waited on its key, the removal flow, the run and the file and row that said so.
+    /// </summary>
+    public const string LeaveInOsdu = "leave-in-osdu";
 }
 
 /// <summary>
@@ -971,6 +978,13 @@ public sealed record RecordQuery
     /// separates the records a removal will really take from the ones it will find were never there.
     /// </summary>
     public bool? EverDelivered { get; init; }
+
+    /// <summary>
+    /// Filters on whether the record is one an operator left in OSDU: marked removed while OSDU still holds it, as its last word
+    /// says (<see cref="SourceRemovals.LeftNote"/>), rather than taken out. What tells a removal dialog which records OSDU no
+    /// longer holds.
+    /// </summary>
+    public bool? LeftInOsdu { get; init; }
 
     public int Max { get; init; } = 100;
 

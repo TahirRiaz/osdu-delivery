@@ -60,7 +60,7 @@ import type {
 } from "./delivery/records";
 import type {
   DeliveryLedgerDeleteAccepted, DeliveryLedgerDeleteRequest, DeliveryLedgerPurgeRequest, DeliveryLedgerPurgeResult,
-  DeliveryRemovalAccepted, DeliveryRemovalPreview, DeliveryRemovalRequest, DeliveryTarget,
+  DeliveryRecordsLeaveRequest, DeliveryRecordsLeaveResult, DeliveryRemovalAccepted, DeliveryRemovalPreview, DeliveryRemovalRequest, DeliveryTarget,
 } from "./delivery/removal";
 import type {
   DeliveryReversal, DeliveryReversalAccepted, DeliveryReversalDetail, DeliveryReversalItemPage, DeliveryReversalPreview,
@@ -604,6 +604,12 @@ export const deliveryApi = {
   /** Deletes the selected records already removed from OSDU from the ledger, here and now; OSDU is asked nothing. */
   purgeRecords: (pipelineId: string, request: DeliveryLedgerPurgeRequest, scope?: DeliveryFlowScope) =>
     post<DeliveryLedgerPurgeResult>(flowPath(pipelineId, "/records/purge", scope), request),
+  /**
+   * Leaves the selected records in OSDU as they are, here and now: OSDU is asked nothing, the ledger marks them removed and
+   * settles any deletion waiting on them, and with `purgeLedger` deletes them from the ledger too.
+   */
+  leaveRecordsInOsdu: (pipelineId: string, request: DeliveryRecordsLeaveRequest, scope?: DeliveryFlowScope) =>
+    post<DeliveryRecordsLeaveResult>(flowPath(pipelineId, "/records/leave-in-osdu", scope), request),
   /** What reversing a run or a submission would reach, deciding a sample of its records as the run would; nothing is written. */
   previewReversal: (pipelineId: string, request: DeliveryReversalRequest, scope?: DeliveryFlowScope) =>
     post<DeliveryReversalPreview>(flowPath(pipelineId, "/reverse/preview", scope), request),

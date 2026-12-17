@@ -70,8 +70,10 @@ export interface DeliveryRemovalPreview {
   neverDelivered: number;
   capped: boolean;
   target: DeliveryTarget;
-  /** Of the selection, the records removed from OSDU already: those deleting from the ledger alone reaches. */
+  /** Of the selection, the records removed from OSDU already: with `left`, those deleting from the ledger alone reaches. */
   removed: number;
+  /** Of the selection, the records the ledger marks removed that an operator left in OSDU, which OSDU still holds. */
+  left?: number;
   /** Of the selection, the records whose access is restricted: those a lift reaches. Absent from an older control plane. */
   restricted?: number;
 }
@@ -97,12 +99,39 @@ export interface DeliveryLedgerPurgeResult {
 }
 
 /**
+ * Records to leave in OSDU as they are (osdu/docs/reference/flow/removal-refused.md, Leaving any record in OSDU): named by
+ * `keys`, or by `filter` with the `expected` count the operator was shown. With `purgeLedger` they are deleted from the ledger
+ * too once it marks them removed.
+ */
+export interface DeliveryRecordsLeaveRequest {
+  keys?: string[];
+  filter?: DeliveryRecordFilter;
+  expected?: number;
+  purgeLedger?: boolean;
+}
+
+/**
+ * What leaving records in OSDU did: records asked about, left, marked removed already, passed over (held by a worker or a
+ * removal, restricted, or not in the ledger), and deleted from the ledger, with the line the activity carries.
+ */
+export interface DeliveryRecordsLeaveResult {
+  selected: number;
+  left: number;
+  alreadyRemoved: number;
+  passed: number;
+  purged: number;
+  summary: string;
+}
+
+/**
  * Deleting a flow's whole ledger, every interface's: `confirm` names the partition the ledger is kept in, as the operator
- * typed it; nothing is queued unless it is that partition.
+ * typed it; nothing is queued unless it is that partition. With `leaveInOsdu`, nothing is asked of OSDU, where every record
+ * stays as it is; without it, every record is removed from OSDU first.
  */
 export interface DeliveryLedgerDeleteRequest {
   confirm: string;
   pool?: string | null;
+  leaveInOsdu?: boolean;
 }
 
 export interface DeliveryLedgerDeleteAccepted {
@@ -110,6 +139,8 @@ export interface DeliveryLedgerDeleteAccepted {
   status: RunStatus;
   partition: string;
   interfaces: string[];
+  /** The run leaves every record in OSDU as it is; absent or false when it removes them first. */
+  leaveInOsdu?: boolean;
 }
 
 /**

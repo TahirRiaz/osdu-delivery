@@ -187,6 +187,7 @@ public static partial class DeliveryEndpoints
         delivery.MapPost("/records/{flowId:guid}/{key:guid}/lift-removal", LiftRemovalAsync).WithName("LiftDeliveryRecordRemoval");
         delivery.MapPost("/flows/{pipelineId:guid}/lift-removal", LiftFlowRemovalsAsync).WithName("LiftDeliveryFlowRemovals");
         delivery.MapPost("/flows/{pipelineId:guid}/leave-in-osdu", LeaveRefusedRemovalsAsync).WithName("LeaveDeliveryFlowRefusedRemovals");
+        delivery.MapPost("/flows/{pipelineId:guid}/records/leave-in-osdu", LeaveRecordsInOsduAsync).WithName("LeaveDeliveryRecordsInOsdu");
 
         // Purging a partition cache's history: its preview, and the purge itself, an admin's.
         DeliveryCachePruneEndpoints.MapWrites(delivery);

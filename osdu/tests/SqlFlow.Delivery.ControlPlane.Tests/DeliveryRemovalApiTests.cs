@@ -449,6 +449,44 @@ public sealed class DeliveryRemovalApiTests
             Assert.Contains(activities, a => a.Summary is { } said && said.Contains("and 3 were to be left in OSDU. Nothing was left", StringComparison.Ordinal));
             var after = await JsonAsync(client, operate, HttpMethod.Get, $"/api/v1/delivery/flows/{deliveryPipeline:D}/stats");
             Assert.True(after.GetProperty("removals").ValueKind == JsonValueKind.Null || after.GetProperty("removals").GetProperty("refused").GetInt64() == 0, after.ToString());
+
+            // Any record can be left in OSDU as it is, the Remove dialog's choice: named by keys or a filter, never by none, and
+            // never by an AI client. Deleting them from the ledger too asks no row to be read again, so no run sends them back.
+            var kept = await DeliveredAsync(cs, ledger, flowId, $"WB-{suffix}-kept");
+
+            // The removal dialog's preview tells a record left in OSDU, which OSDU still holds, from one taken out of it.
+            var preview = $"/api/v1/delivery/flows/{deliveryPipeline:D}/records/remove/preview";
+            var byKeys = await JsonAsync(client, operate, HttpMethod.Post, preview, $$"""{"scope":"record","keys":["{{owned.Value:D}}","{{kept.Value:D}}"]}""");
+            Assert.Equal((2, 0, 1), (byKeys.GetProperty("records").GetInt32(), byKeys.GetProperty("removed").GetInt32(), byKeys.GetProperty("left").GetInt32()));
+            var byFilter = await JsonAsync(client, operate, HttpMethod.Post, preview, """{"scope":"record","filter":{"status":"deleted"}}""");
+            Assert.Equal((1, 0, 1), (byFilter.GetProperty("records").GetInt32(), byFilter.GetProperty("removed").GetInt32(), byFilter.GetProperty("left").GetInt32()));
+
+            var records = $"/api/v1/delivery/flows/{deliveryPipeline:D}/records/leave-in-osdu";
+            await RefusedAsync(client, operate, records, "{}", HttpStatusCode.BadRequest, "Leaving records in OSDU names no records. Name them by keys or by a filter.");
+            using (var request = new HttpRequestMessage(HttpMethod.Post, new Uri(records, UriKind.Relative)))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", operate);
+                request.Headers.Add(AssistantScope.HeaderName, AssistantScope.McpValue);
+                request.Content = new StringContent($$"""{"keys":["{{kept.Value:D}}"]}""", Encoding.UTF8, "application/json");
+                using var refusedToAi = await client.SendAsync(request);
+                Assert.Equal(HttpStatusCode.Forbidden, refusedToAi.StatusCode);
+            }
+
+            Assert.Equal(RecordStatus.Delivered, (await ledger.GetRecordAsync(flowId, kept))!.Status);
+            var gone = await JsonAsync(client, operate, HttpMethod.Post, records, $$"""{"keys":["{{kept.Value:D}}","{{owned.Value:D}}"],"purgeLedger":true}""");
+            Assert.Equal(
+                (2, 1, 1, 0, 2),
+                (gone.GetProperty("selected").GetInt32(), gone.GetProperty("left").GetInt32(), gone.GetProperty("alreadyRemoved").GetInt32(),
+                    gone.GetProperty("passed").GetInt32(), gone.GetProperty("purged").GetInt32()));
+            foreach (var key in new[] { kept, owned })
+            {
+                Assert.Null(await ledger.GetRecordAsync(flowId, key));
+                Assert.Null((await ledger.FindPurgedAsync(flowId, key))!.PlanRequestedUtc);
+            }
+
+            Assert.Contains(
+                await ledger.ListActivitiesAsync(new ActivityQuery { FlowId = flowId, Kind = SourceRemovals.LeaveActivityKind, Max = 10 }),
+                a => a.Summary is { } said && said.StartsWith("left 1 of 2 record(s) in OSDU", StringComparison.Ordinal) && said.Contains("2 deleted from the ledger", StringComparison.Ordinal));
         }
         finally
         {

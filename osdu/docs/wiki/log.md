@@ -952,3 +952,15 @@ and `delivery-flow-removal`, `delivery-flow-removal-marks`, `delivery-cli-record
 `delivery-concept-api-flow-kinds`, `delivery-concept-gui`, `delivery-concept-gui-ledger`, `delivery-concept-ledger`,
 `delivery-table-activity`, `delivery-table-removal-run`, `delivery-table-removed-key` and
 `delivery-guide-rows-deleted-in-the-source`.
+
+## [2026-12-17] ingest | Any record, and a whole ledger, can be left in OSDU, decision 0069
+
+Source: the operator's account that a record whose removal was approved stayed, that its page still said its next run took
+it out, that the record-level Remove had no choice that asked nothing of OSDU, and that a record added by mistake which the
+estate has no rights to update or remove goes round for ever unless the ledger can forget it without touching OSDU; and
+that deleting a ledger should be able to leave OSDU as it is.
+
+Added decision 0069; updated decision 0068's page `delivery-flow-removal-refused`, and `delivery-concept-removal-and-reversal`,
+`delivery-concept-record-lifecycle`, `delivery-concept-gui-ledger`, `delivery-concept-api`, `delivery-concept-api-flow-kinds`,
+`delivery-concept-ledger`, `delivery-cli-records`, `delivery-cli-run`, `delivery-flow-delivery`, `delivery-table-activity` and
+`delivery-guide-rows-deleted-in-the-source`.

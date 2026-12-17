@@ -40,6 +40,7 @@ public sealed class RunPayloadPerKindTests
         [DeliveryRunPayload.ScopeProperty] = """{"scope":"record"}""",
         [DeliveryRunPayload.FilterProperty] = """{"filter":{"status":"failed"}}""",
         [DeliveryRunPayload.PurgeLedgerProperty] = """{"purgeLedger":true}""",
+        [DeliveryRunPayload.LeaveInOsduProperty] = """{"leaveInOsdu":true}""",
         [DeliveryRunPayload.TestsProperty] = """{"tests":["wellbores"]}""",
         [DeliveryRunPayload.TagsProperty] = """{"tags":["smoke"]}""",
         [DeliveryRunPayload.DimensionsProperty] = """{"dimensions":["Field"]}""",
@@ -61,7 +62,7 @@ public sealed class RunPayloadPerKindTests
             DeliveryRunPayload.ForceProperty, DeliveryRunPayload.SubmissionIdProperty, DeliveryRunPayload.RunIdProperty, DeliveryRunPayload.RecordKeysProperty,
             DeliveryRunPayload.MaxRecordsProperty, DeliveryRunPayload.RedeliverProperty, DeliveryRunPayload.RerenderProperty, DeliveryRunPayload.SlicesProperty, DeliveryRunPayload.RateShareProperty,
             DeliveryRunPayload.InterfaceProperty, DeliveryRunPayload.InterfacesProperty, DeliveryRunPayload.ConfirmProperty,
-            DeliveryRunPayload.ScopeProperty, DeliveryRunPayload.FilterProperty, DeliveryRunPayload.PurgeLedgerProperty,
+            DeliveryRunPayload.ScopeProperty, DeliveryRunPayload.FilterProperty, DeliveryRunPayload.PurgeLedgerProperty, DeliveryRunPayload.LeaveInOsduProperty,
         ],
         [RetrievalDefinition.FlowTypeName] = [DeliveryRunPayload.ForceProperty],
         [CacheDefinition.FlowTypeName] = [],
@@ -170,7 +171,7 @@ public sealed class RunPayloadPerKindTests
             Assert.Throws<SqlFlowException>(() => new DownloadFlowKind(Loader).ValidateParameters(
                 new RunParameters { Operation = DeliveryOperations.Plan, Payload = Payloads[DeliveryRunPayload.ForceProperty] })).Message);
         Assert.Equal(
-            "payload entries does not apply to a delivery flow: only a removal flow's runs select removals; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter and purgeLedger.",
+            "payload entries does not apply to a delivery flow: only a removal flow's runs select removals; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter, purgeLedger and leaveInOsdu.",
             Refusal(new DeliveryFlowKind(Loader), Payloads[DeliveryRunPayload.EntriesProperty]));
     }
 
@@ -183,6 +184,7 @@ public sealed class RunPayloadPerKindTests
         new DeliveryFlowKind(Loader).ValidateParameters(With(null, "\"force\":true,\"interfaces\":[\"logs\"]"));
         new DeliveryFlowKind(Loader).ValidateParameters(With(DeliveryOperations.Reverse, "\"runId\":\"0d1e6f3c-9a4b-4c1e-8e7a-2b3c4d5e6f71\",\"interface\":\"logs\""));
         new DeliveryFlowKind(Loader).ValidateParameters(With(DeliveryOperations.DeleteLedger, "\"confirm\":\"dev\""));
+        new DeliveryFlowKind(Loader).ValidateParameters(With(DeliveryOperations.DeleteLedger, "\"confirm\":\"dev\",\"leaveInOsdu\":true"));
         new DeliveryFlowKind(Loader).ValidateParameters(With(
             DeliveryOperations.Remove, "\"interface\":\"logs\",\"recordKeys\":[\"0d1e6f3c-9a4b-4c1e-8e7a-2b3c4d5e6f72\"],\"scope\":\"record\",\"purgeLedger\":true"));
         new DeliveryFlowKind(Loader).ValidateParameters(With(DeliveryOperations.Remove, "\"filter\":{\"status\":\"failed\"},\"scope\":\"everything\""));
@@ -302,6 +304,16 @@ public sealed class RunPayloadPerKindTests
             "payload purgeLedger does not apply to the delete-ledger operation",
             Refusal("""{"confirm":"dev","purgeLedger":true}""", DeliveryOperations.DeleteLedger),
             StringComparison.Ordinal);
+
+        // Leaving every record in OSDU is the run deleting the ledger's alone, and travels with its confirmation.
+        Assert.StartsWith(
+            "payload leaveInOsdu does not apply to the remove operation: only a run deleting the ledger leaves every record in OSDU",
+            Refusal("{" + Key + ",\"scope\":\"record\",\"leaveInOsdu\":true}", DeliveryOperations.Remove),
+            StringComparison.Ordinal);
+        var leaving = DeliveryRunPayload.Parse("""{"confirm":"dev","leaveInOsdu":true}""");
+        leaving.Validate(DeliveryOperations.DeleteLedger);
+        Assert.Equal(("dev", true), (leaving.Confirm, leaving.LeaveInOsdu));
+        Assert.Equal("""{"confirm":"dev","leaveInOsdu":true}""", leaving.ToJson());
         Assert.Contains(
             "payload scope must be one of record, previous, history, everything, restrict or unrestrict",
             Assert.Throws<SqlFlowException>(() => DeliveryRunPayload.Parse("""{"scope":"purge"}""")).Message,
@@ -458,7 +470,7 @@ public sealed class RunPayloadPerKindTests
         Assert.StartsWith("payload guardRecords is true;", Refusal("""{"guardRecords":true}"""), StringComparison.Ordinal);
 
         Assert.Equal(
-            "payload guardPercent does not apply to a delivery flow: only a removal flow's runs give themselves a guard of their own; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter and purgeLedger.",
+            "payload guardPercent does not apply to a delivery flow: only a removal flow's runs give themselves a guard of their own; a delivery flow's payload names only force, submissionId, runId, recordKeys, maxRecords, redeliver, rerender, content, slices, rateShare, interface, interfaces, confirm, scope, restriction, filter, purgeLedger and leaveInOsdu.",
             Assert.Throws<SqlFlowException>(() => new DeliveryFlowKind(Loader).ValidateParameters(new RunParameters { Payload = """{"guardPercent":50}""" })).Message);
     }
 

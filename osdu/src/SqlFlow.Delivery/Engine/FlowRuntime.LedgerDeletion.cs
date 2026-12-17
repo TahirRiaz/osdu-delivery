@@ -33,7 +33,7 @@ public sealed partial class FlowRuntime
                 LedgerPurgeSummary summary;
                 if (keys is not null)
                 {
-                    var purged = await ledger.PurgeRecordsAsync(Flow.Id, keys.Distinct().ToList(), Actor, activity, now, ct).ConfigureAwait(false);
+                    var purged = await ledger.PurgeRecordsAsync(Flow.Id, keys.Distinct().ToList(), Actor, activity, now, ct: ct).ConfigureAwait(false);
                     summary = new LedgerPurgeSummary(keys.Distinct().Count(), purged.Count);
                 }
                 else
@@ -53,7 +53,7 @@ public sealed partial class FlowRuntime
                             break;
                         }
 
-                        var purged = await ledger.PurgeRecordsAsync(Flow.Id, page, Actor, activity, now, ct).ConfigureAwait(false);
+                        var purged = await ledger.PurgeRecordsAsync(Flow.Id, page, Actor, activity, now, ct: ct).ConfigureAwait(false);
                         seen.UnionWith(page);
                         total += purged.Count;
                         if (purged.Count == 0 || page.Count < RemovalLimits.MaxSelection)
@@ -83,17 +83,22 @@ public sealed partial class FlowRuntime
     /// name them afterwards. A removal OSDU refused, or an undo it could not take, leaves the ledger as it was, with
     /// the records it did remove marked removed, and fails naming them: OSDU never holds a record or an id the ledger
     /// forgot. A route with no reversible removal is refused outright.
+    /// With <paramref name="leaveInOsdu"/>, as an operator decided, nothing is asked of OSDU, where every record stays as it is
+    /// (osdu/docs/reference/concepts/removal-and-reversal.md, Deleting the ledger and leaving OSDU as it is): the same checks
+    /// come first, then the ledger is deleted whole, unless something unfinished deliveries left in OSDU is still to be undone,
+    /// since the ledger is the one place that names it. The next run reads every row and writes each under the same OSDU id.
     /// </summary>
-    public Task<LedgerDeleteSummary> DeleteLedgerAsync(string confirm, CancellationToken ct = default)
+    public Task<LedgerDeleteSummary> DeleteLedgerAsync(string confirm, bool leaveInOsdu = false, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(confirm);
-        if (Flow.Target.Protocol is DeliveryProtocol.Dspdm or DeliveryProtocol.Etp)
+        if (!leaveInOsdu && Flow.Target.Protocol is DeliveryProtocol.Dspdm or DeliveryProtocol.Etp)
         {
             throw new DeliveryException(
-                $"'{Flow.Label}' is delivered by the {DeliveryProtocols.Name(Flow.Target.Protocol)} route, which keeps nothing it deletes, so its records have no reversible removal; deleting the ledger removes every record from OSDU reversibly first, and is refused here.");
+                $"'{Flow.Label}' is delivered by the {DeliveryProtocols.Name(Flow.Target.Protocol)} route, which keeps nothing it deletes, so its records have no reversible removal; deleting the ledger removes every record from OSDU reversibly first, and is refused here. Deleting it and leaving every record in OSDU asks nothing of OSDU.");
         }
 
-        return TrackAsync(DeliveryOperations.DeleteLedger, new { confirm }, null, async activity =>
+        object parameters = leaveInOsdu ? new { confirm, leaveInOsdu } : new { confirm };
+        return TrackAsync(DeliveryOperations.DeleteLedger, parameters, null, async activity =>
         {
             var ledger = RequireLedger();
             var partition = _ledgerPartition ?? throw new InvalidOperationException("The ledger is registered before an intervention's action runs, which names its partition.");
@@ -118,6 +123,11 @@ public sealed partial class FlowRuntime
                 throw new DeliveryException(string.Create(
                     CultureInfo.InvariantCulture,
                     $"A worker holds a lease on records of '{Flow.Label}' until {leased:u}, so nothing was removed or deleted: work is in flight on this ledger. Delete it once that work has ended."));
+            }
+
+            if (leaveInOsdu)
+            {
+                return await ForgetLedgerAsync(ledger, partition, activity, ct).ConfigureAwait(false);
             }
 
             var protocol = await ProtocolAsync(ct).ConfigureAwait(false);
@@ -191,6 +201,27 @@ public sealed partial class FlowRuntime
             };
             return (summary, summary.Describe(), (Guid?)null, false);
         }, ct);
+    }
+
+    /// <summary>
+    /// Deletes the ledger leaving every record in OSDU as it is, the checks <see cref="DeleteLedgerAsync"/> makes first done: nothing
+    /// is asked of OSDU, so what unfinished deliveries left there that an undo has still to take back keeps the ledger, the one
+    /// place that names it; otherwise the ledger is deleted whole, as after a removal of every record. The cache types the pipeline
+    /// puts its records into keep them, since OSDU still holds them.
+    /// </summary>
+    private async Task<(LedgerDeleteSummary Result, string Summary, Guid? SubmissionId, bool Idle)> ForgetLedgerAsync(ILedger ledger, string partition, long? activity, CancellationToken ct)
+    {
+        var open = await ledger.ArtifactCountsAsync(Flow.Id, ct).ConfigureAwait(false);
+        if (open.ToUndo > 0)
+        {
+            throw new DeliveryException(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{open.ToUndo} item(s) the unfinished deliveries of '{Flow.Label}' left in OSDU are still to be undone, so nothing was deleted: the ledger is the one place that names them, and leaving every record in OSDU asks nothing of OSDU. The flow's undo takes them back (sqlflow run <flow.yaml> --operation undo); delete the ledger once it has, or remove its records from OSDU as it is deleted."));
+        }
+
+        var deleted = await ledger.DeleteLedgerAsync(Flow.Id, Actor, activity, _context.Time.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
+        var summary = new LedgerDeleteSummary(partition, 0, 0, 0, 0, deleted) { LeftInOsdu = true };
+        return (summary, summary.Describe(), null, false);
     }
 
     /// <summary>What the removal opening <see cref="DeleteLedgerAsync"/> did, counted as it walks the ledger, and its first refusals.</summary>

@@ -199,7 +199,7 @@ One `osdu.Activity` row per run and per operator intervention, never deleted:
   dimension view no flow declares any more), `inventory-remove`, `inventory-restore` (gone ids an inventory brought
   back in OSDU), `inventory-repair`, `reassign-id`, `source-remove` (a removal flow taking out what the source no longer holds, in the
   delivery flow's ledger), `lift-removal` (an operator delivering such records again), `leave-in-osdu` (an operator leaving in
-  OSDU the removals OSDU refused, [when OSDU refuses a removal](../flow/removal-refused.md)) and `ledger-move` (a ledger moved
+  OSDU the removals OSDU refused, or records they picked, [when OSDU refuses a removal](../flow/removal-refused.md)) and `ledger-move` (a ledger moved
   to another flow's identity: by the repository sync for a renamed flow, as `service:repository-sync`, or by a person
   taking over an orphaned ledger) and `delete-orphaned-ledger` (a person deleting an orphaned ledger no flow is to take
   over, [Renaming a pipeline](renaming-a-pipeline.md#deleting-what-a-missing-document-left-behind)).

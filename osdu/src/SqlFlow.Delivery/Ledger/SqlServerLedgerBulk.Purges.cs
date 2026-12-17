@@ -27,7 +27,9 @@ internal static partial class SqlServerLedgerBulk
     // The line keeps the record's key tuple and asks for its row to be read again: the flow's next run reads it by key, as it
     // reads every record asked to be planned again, and delivers it as a record the ledger never held. A record a reversal
     // took out stays out (it is blocked, and its line asks for nothing), a record with no key tuple cannot be read by key,
-    // and deleting the whole ledger asks for nothing, since its next run reads every row. A record deleted again takes the
+    // a record an operator left in OSDU asks for nothing, since OSDU still holds it and sending it again is what leaving it
+    // gave up (its last word says it was left, SourceRemovals.LeftNote, whichever deletion takes it: the one leaving asks
+    // for, or a later one), and deleting the whole ledger asks for nothing, since its next run reads every row. A record deleted again takes the
     // request over from its earlier line, so a run reads its row once. Deleting a record says nothing about the ledger's
     // watermarks.
     private const string PurgeSql = $$"""
@@ -58,7 +60,8 @@ internal static partial class SqlServerLedgerBulk
             (SELECT COUNT(*) FROM [osdu].[Attempt] AS a
              WHERE a.[PartitionId] = @partitionId AND a.[FlowId] = @flowId AND a.[DeliveryKey] = r.[DeliveryKey]),
             @activityId, @actor, @now,
-            CASE WHEN @everyState = 0 AND r.[Blocked] = 0 AND r.[SourceKeyJson] IS NOT NULL THEN @now END
+            CASE WHEN @everyState = 0 AND r.[Blocked] = 0 AND r.[SourceKeyJson] IS NOT NULL
+                AND (r.[Status] <> N'deleted' OR r.[LastError] IS NULL OR r.[LastError] NOT LIKE N'{{SourceRemovals.LeftNote}}%') THEN @now END
         FROM @purged AS p
         INNER JOIN [osdu].[Record] AS r
             ON r.[PartitionId] = @partitionId AND r.[FlowId] = @flowId AND r.[DeliveryKey] = p.[DeliveryKey];

@@ -125,7 +125,8 @@ is the one the query names, else the workbench's (`X-Osdu-Partition`).
 
 The deletions of a record are also on its detail (`GET /records/{flowId}/{key}`, `removedKey`), and delivering records
 again is an intervention (`POST /flows/{pipelineId}/lift-removal`, [Interventions](#interventions)), as is leaving in OSDU
-the removals OSDU refused (`POST /flows/{pipelineId}/leave-in-osdu`, [when OSDU refuses a removal](../flow/removal-refused.md)).
+the removals OSDU refused (`POST /flows/{pipelineId}/leave-in-osdu`, [when OSDU refuses a removal](../flow/removal-refused.md))
+or any records (`POST /flows/{pipelineId}/records/leave-in-osdu`, [Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu)).
 
 ## Downloads
 

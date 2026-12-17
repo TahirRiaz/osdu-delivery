@@ -378,6 +378,9 @@ public sealed record DeliveryRunPayload
     /// <summary>Whether a delivery flow's remove run also deletes from the ledger each record OSDU answered for.</summary>
     public const string PurgeLedgerProperty = "purgeLedger";
 
+    /// <summary>Whether a delivery flow's run deleting the ledger leaves every record in OSDU as it is, asking nothing of OSDU.</summary>
+    public const string LeaveInOsduProperty = "leaveInOsdu";
+
     /// <summary>The tests of an assertion flow a run runs, by name.</summary>
     public const string TestsProperty = "tests";
 
@@ -446,7 +449,7 @@ public sealed record DeliveryRunPayload
 
     private static readonly string[] Properties =
         [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, ContentProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ReferencesProperty,
-            PartitionReferencesProperty, ConfirmProperty, ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty, TestsProperty, TagsProperty, DimensionsProperty, InventoriesProperty, RemovalProperty,
+            PartitionReferencesProperty, ConfirmProperty, ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty, LeaveInOsduProperty, TestsProperty, TagsProperty, DimensionsProperty, InventoriesProperty, RemovalProperty,
             RestoreProperty, SelectionProperty, DuplicateCheckProperty, TypesProperty, EntriesProperty, ApproveProperty, GuardPercentProperty, GuardRecordsProperty,
             DownloadsProperty];
 
@@ -473,6 +476,7 @@ public sealed record DeliveryRunPayload
         [RestrictionProperty] = "only a delivery flow's remove run restricts its records' access under a registered restriction",
         [FilterProperty] = "only a delivery flow's remove run names the listing it empties",
         [PurgeLedgerProperty] = "only a delivery flow's remove run deletes what it removes from the ledger",
+        [LeaveInOsduProperty] = "only a delivery flow's run deleting the ledger leaves every record in OSDU",
         [TestsProperty] = "only an assertion flow's runs select tests",
         [TagsProperty] = "only an assertion flow's runs select tests by tag",
         [DimensionsProperty] = "only a dimension flow's runs select dimensions",
@@ -492,7 +496,7 @@ public sealed record DeliveryRunPayload
     /// <summary>The properties a delivery flow's runs take, besides the central configuration; which operation takes which is <see cref="Validate"/>'s.</summary>
     private static readonly string[] DeliveryProperties =
         [ForceProperty, SubmissionIdProperty, RunIdProperty, RecordKeysProperty, MaxRecordsProperty, RedeliverProperty, RerenderProperty, ContentProperty, SlicesProperty, RateShareProperty, InterfaceProperty, InterfacesProperty, ConfirmProperty,
-            ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty];
+            ScopeProperty, RestrictionProperty, FilterProperty, PurgeLedgerProperty, LeaveInOsduProperty];
 
     private static readonly string[] RemovalProperties = ["finding", "scope", "expected", "ids", "selection"];
 
@@ -607,6 +611,13 @@ public sealed record DeliveryRunPayload
     /// ledger each record OSDU answered for, keeping one line of it. Only a remove run asks it.
     /// </summary>
     public bool PurgeLedger { get; init; }
+
+    /// <summary>
+    /// Whether a run deleting the ledger leaves every record in OSDU as it is, asking nothing of OSDU, rather than removing each
+    /// from OSDU first (osdu/docs/reference/concepts/removal-and-reversal.md, Deleting the ledger and leaving OSDU as it is). Only
+    /// that run asks it.
+    /// </summary>
+    public bool LeaveInOsdu { get; init; }
 
     /// <summary>
     /// The central configuration the control plane supplied with this run: the values a flow's ${env:NAME} references
@@ -745,6 +756,7 @@ public sealed record DeliveryRunPayload
         Add(Restriction is not null, RestrictionProperty);
         Add(Filter is not null, FilterProperty);
         Add(PurgeLedger, PurgeLedgerProperty);
+        Add(LeaveInOsdu, LeaveInOsduProperty);
         Add(Tests.Count > 0, TestsProperty);
         Add(Tags.Count > 0, TagsProperty);
         Add(Dimensions.Count > 0, DimensionsProperty);
@@ -882,6 +894,7 @@ public sealed record DeliveryRunPayload
             Restriction = root[RestrictionProperty] is null ? null : RestrictionName(root[RestrictionProperty]),
             Filter = root[FilterProperty] is null ? null : ListingFilter(root[FilterProperty]),
             PurgeLedger = Boolean(root, PurgeLedgerProperty),
+            LeaveInOsdu = Boolean(root, LeaveInOsduProperty),
             References = ReferenceMap(root[ReferencesProperty], ReferencesProperty),
             PartitionReferences = PartitionReferenceMap(root[PartitionReferencesProperty]),
             Tests = Selection(root[TestsProperty], TestsProperty, "test names"),
@@ -948,6 +961,11 @@ public sealed record DeliveryRunPayload
         if (Confirm is not null && operation != DeliveryOperations.DeleteLedger)
         {
             throw new SqlFlowException($"payload {ConfirmProperty} does not apply to the {operation} operation: only a run deleting the ledger names the partition it acts in.");
+        }
+
+        if (operation != DeliveryOperations.DeleteLedger)
+        {
+            Refuse(LeaveInOsdu, LeaveInOsduProperty, operation, "only a run deleting the ledger leaves every record in OSDU");
         }
 
         if (operation != DeliveryOperations.Remove)
@@ -1270,6 +1288,11 @@ public sealed record DeliveryRunPayload
         if (PurgeLedger)
         {
             root[PurgeLedgerProperty] = true;
+        }
+
+        if (LeaveInOsdu)
+        {
+            root[LeaveInOsduProperty] = true;
         }
 
         if (References.Count > 0)

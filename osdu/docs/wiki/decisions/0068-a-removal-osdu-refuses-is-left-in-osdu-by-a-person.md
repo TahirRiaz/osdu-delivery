@@ -25,6 +25,7 @@ referenceRefs:
 related:
   - delivery-wiki-0067-one-approval-lets-a-large-removal-through
   - delivery-wiki-0022-removal-flows
+  - delivery-wiki-0069-any-record-can-be-left-in-osdu
 ---
 
 # Decision 0068: a removal OSDU refuses stays refused, and a person leaves it in OSDU

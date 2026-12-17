@@ -61,6 +61,11 @@ const REQUESTS: Partial<Record<string, { one: string; many: (count: number) => s
     many: (count) => `Lifting the removal of ${count} records asked, this one among them`,
     button: "Deliver again",
   },
+  "leave-in-osdu": {
+    one: "Leaving this record in OSDU asked",
+    many: (count) => `Leaving ${count} records in OSDU asked, this one among them`,
+    button: "Remove",
+  },
 };
 
 function activityDetail(activity: DeliveryActivity): ReactNode {

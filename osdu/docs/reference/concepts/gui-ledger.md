@@ -291,14 +291,16 @@ reversal's card shows its state, its records by outcome and its runs.
 
 - **Remove** (the removal dialog): names the target first (flow, endpoint, route, data partition), then **In OSDU**, one
   choice of **Remove the record** (reversible: it stops resolving, every version kept), **Restore the previous version**,
-  **Purge earlier versions**, **Purge everything**, or **Leave as it is** (for records already removed), each with the
-  call it makes and whether it can be undone; then **In the ledger**, **Delete from the ledger**, offered with a choice
-  that leaves the records out of OSDU. A permanent choice, or deleting from the ledger, asks for the data partition to be
-  typed back. Confirmed, it queues a `remove` run of the flow, listed under **Runs** with the flow's other runs: **Open
-  run** on the notice opens it, and the flow's views read again within seconds of it ending. See
-  [removal and reversal](removal-and-reversal.md).
-- **Delete ledger** (a flow's Delivery tab): removes every record of every interface from OSDU, reversibly, then deletes
-  the ledgers whole; the next run reads every row and delivers each as a new record. The partition is typed back first.
+  **Purge earlier versions**, **Purge everything**, or **Leave in OSDU** (nothing asked of OSDU; the ledger marks the
+  records removed, for records OSDU refuses the flow, [Leaving any record in OSDU](../flow/removal-refused.md#leaving-any-record-in-osdu)),
+  each with the call it makes and whether it can be undone; then **In the ledger**, **Delete from the ledger**, offered
+  with a choice after which the ledger marks the records removed. A permanent choice, or deleting from the ledger, asks
+  for the data partition to be typed back. Confirmed, a removal queues a `remove` run of the flow, listed under **Runs**
+  with the flow's other runs: **Open run** on the notice opens it, and the flow's views read again within seconds of it
+  ending; leaving in OSDU is done at once. See [removal and reversal](removal-and-reversal.md).
+- **Delete ledger** (a flow's Delivery tab): removes every record of every interface from OSDU, reversibly, or with
+  **Leave every record in OSDU** asks nothing of OSDU, then deletes the ledgers whole; the next run reads every row and
+  writes each under the same OSDU id. The partition is typed back first.
 - **Redeliver**: **Bring up to date** renders the records again and sends only what renders differently, showing first
   what that would send; **Send again** sends them whatever their hashes say, **Everything** or one part (the record,
   files, bulk data, the workflow run, or every part of the payload). With **Queue a deliver run now** ticked, a run takes

@@ -56,11 +56,12 @@ public sealed record DeliveryRemovalAccepted(Guid RunId, string Status, string S
 
 /// <summary>
 /// What a removal would act on, for the confirmation the operator sees before asking for it. <c>Removed</c> counts the
-/// records of the selection the ledger marks removed from OSDU already: those deleting from the ledger alone reaches.
+/// records of the selection the ledger marks removed from OSDU already, and <c>Left</c> those it marks removed that an operator
+/// left in OSDU, which OSDU still holds: together, those deleting from the ledger alone reaches.
 /// <c>Restricted</c> counts those whose access is restricted: those a lift reaches, and a restriction passes over.
 /// </summary>
 public sealed record DeliveryRemovalPreview(
-    string Scope, int Records, int InOsdu, int NeverDelivered, bool Capped, DeliveryTargetDto Target, int Removed = 0, int Restricted = 0);
+    string Scope, int Records, int InOsdu, int NeverDelivered, bool Capped, DeliveryTargetDto Target, int Removed = 0, int Restricted = 0, int Left = 0);
 
 /// <summary>
 /// Removing a flow's records from OSDU (osdu/docs/reference/concepts/removal-and-reversal.md), or restricting their
@@ -211,6 +212,7 @@ public static partial class DeliveryEndpoints
         int records;
         int neverDelivered;
         int removed;
+        int left;
         int restricted;
         bool capped;
         if (request.Keys is { Count: > 0 })
@@ -218,7 +220,8 @@ public static partial class DeliveryEndpoints
             var found = await ledger.GetRecordsAsync(flow.FlowId, request.Keys.Select(k => new DeliveryKey(k)), ct).ConfigureAwait(false);
             records = request.Keys.Count;
             neverDelivered = records - found.Values.Count(r => r.LastDeliveredUtc is not null);
-            removed = found.Values.Count(r => r.Status == RecordStatus.Deleted);
+            left = found.Values.Count(r => r.Status == RecordStatus.Deleted && r.LastError?.StartsWith(SourceRemovals.LeftNote, StringComparison.Ordinal) == true);
+            removed = found.Values.Count(r => r.Status == RecordStatus.Deleted) - left;
             restricted = found.Values.Count(r => r.Restricted);
             capped = records > RemovalLimits.MaxSelection;
         }
@@ -246,9 +249,14 @@ public static partial class DeliveryEndpoints
                 records = Math.Min(counted.Count, RemovalLimits.MaxSelection);
                 neverDelivered = Math.Min(never.Count, records);
 
-                // A listing of another state holds no removed record; any other is counted for its removed ones.
-                removed = query.Status is null or RecordStatus.Deleted
-                    ? Math.Min((await ledger.CountAsync(flow.FlowId, query with { Status = RecordStatus.Deleted }, RemovalLimits.MaxSelection + 1, ct).ConfigureAwait(false)).Count, records)
+                // A listing of another state holds no removed record; any other is counted for its removed ones, those taken out of
+                // OSDU apart from those left there.
+                var marked = query.Status is null or RecordStatus.Deleted;
+                removed = marked
+                    ? Math.Min((await ledger.CountAsync(flow.FlowId, query with { Status = RecordStatus.Deleted, LeftInOsdu = false }, RemovalLimits.MaxSelection + 1, ct).ConfigureAwait(false)).Count, records)
+                    : 0;
+                left = marked
+                    ? Math.Min((await ledger.CountAsync(flow.FlowId, query with { Status = RecordStatus.Deleted, LeftInOsdu = true }, RemovalLimits.MaxSelection + 1, ct).ConfigureAwait(false)).Count, records)
                     : 0;
                 restricted = Math.Min((await ledger.CountAsync(flow.FlowId, query with { Restricted = true }, RemovalLimits.MaxSelection + 1, ct).ConfigureAwait(false)).Count, records);
             }
@@ -259,7 +267,7 @@ public static partial class DeliveryEndpoints
         }
 
         return TypedResults.Ok(new DeliveryRemovalPreview(
-            RemovalScopes.Wire(scope), records, Math.Max(0, records - neverDelivered), neverDelivered, capped, await ToTargetDtoAsync(osdu, flow, ct).ConfigureAwait(false), removed, restricted));
+            RemovalScopes.Wire(scope), records, Math.Max(0, records - neverDelivered), neverDelivered, capped, await ToTargetDtoAsync(osdu, flow, ct).ConfigureAwait(false), removed, restricted, left));
     }
 
     private static ProblemHttpResult BadScope(string? scope)

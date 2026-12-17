@@ -337,10 +337,20 @@ public sealed record LedgerDeleteSummary(string Partition, int Removed, int Alre
     /// <summary>What the pipeline's after step did with the records taken out (osdu/docs/reference/flow/delivery.md, cache); null when it names none.</summary>
     public Snapshots.CacheStepOutcome? CacheAfter { get; init; }
 
+    /// <summary>
+    /// The ledger was deleted with every record left in OSDU as it was, as an operator decided: nothing was asked of OSDU, so
+    /// nothing was removed, gone or undone.
+    /// </summary>
+    public bool LeftInOsdu { get; init; }
+
     /// <summary>The one line the activity trail and the run log carry.</summary>
-    public string Describe() => string.Create(
-        CultureInfo.InvariantCulture,
-        $"in partition '{Partition}': {Removed} record(s) removed from OSDU (reversible), {AlreadyGone} already gone, {AlreadyRemoved} removed before, {NeverInOsdu} never in OSDU{(Undone.Idle ? string.Empty : $"; {Undone.Describe()}")}; {Deleted.Describe()}");
+    public string Describe() => LeftInOsdu
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"in partition '{Partition}': nothing asked of OSDU, where every record of the ledger stays as it was; {Deleted.Describe()}. The next run reads every row and writes each under the same OSDU id")
+        : string.Create(
+            CultureInfo.InvariantCulture,
+            $"in partition '{Partition}': {Removed} record(s) removed from OSDU (reversible), {AlreadyGone} already gone, {AlreadyRemoved} removed before, {NeverInOsdu} never in OSDU{(Undone.Idle ? string.Empty : $"; {Undone.Describe()}")}; {Deleted.Describe()}");
 }
 
 /// <summary>What a removal did to one record: enough to answer "what happened to this one" without a second query.</summary>

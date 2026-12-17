@@ -39,8 +39,61 @@ public sealed record RemovalLift(IReadOnlySet<DeliveryKey> Lifted, string? Marks
 
 /// <summary>What an operator's leaving in OSDU of the removals OSDU refused came to.</summary>
 /// <param name="Left">The keys whose deletion is done in the ledger: their records are kept out of every delivery and stay in OSDU.</param>
-/// <param name="Passed">How many were passed over, since a worker or a removal held their record; leaving them again takes them.</param>
+/// <param name="Passed">
+/// How many were passed over, since a worker or a removal held their record or its access is restricted; leaving them again
+/// takes them once that ends.
+/// </param>
 public sealed record RemovalLeave(IReadOnlyList<DeliveryKey> Left, int Passed);
+
+/// <summary>
+/// What an operator's leaving in OSDU of the records they picked came to (osdu/docs/reference/flow/removal-refused.md, Leaving
+/// any record in OSDU): how many were named, left, already marked removed, passed over and why, and, when deleting them from the
+/// ledger was asked too, how many went.
+/// </summary>
+public sealed record RecordsLeaveSummary(int Selected, int Left, int AlreadyRemoved, int Busy, int Restricted, int NotInLedger, bool PurgeAsked, int Purged)
+{
+    /// <summary>The summary of what leaving <paramref name="selected"/> records came to, from what the ledger answered for each.</summary>
+    public static RecordsLeaveSummary Of(int selected, IReadOnlyCollection<RecordLeave> results, bool purgeAsked, int purged)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+        int Count(LeaveOutcome outcome) => results.Count(r => r.Outcome == outcome);
+        return new RecordsLeaveSummary(
+            selected, Count(LeaveOutcome.Left), Count(LeaveOutcome.AlreadyRemoved), Count(LeaveOutcome.Busy), Count(LeaveOutcome.Restricted),
+            Count(LeaveOutcome.NotInLedger), purgeAsked, purged);
+    }
+
+    /// <summary>The records left in OSDU or already marked removed that the ledger kept although deleting them was asked.</summary>
+    public int Kept => PurgeAsked ? Math.Max(0, Left + AlreadyRemoved - Purged) : 0;
+
+    /// <summary>The one line the activity trail, the API's answer and the command line carry.</summary>
+    public string Describe()
+    {
+        var parts = new List<string>
+        {
+            string.Create(CultureInfo.InvariantCulture, $"left {Left} of {Selected} record(s) in OSDU: nothing was asked of OSDU, and the ledger marks them removed"),
+        };
+
+        void Add(int count, string what)
+        {
+            if (count > 0)
+            {
+                parts.Add(string.Create(CultureInfo.InvariantCulture, $"{count} {what}"));
+            }
+        }
+
+        Add(AlreadyRemoved, "marked removed already");
+        Add(Busy, "passed over, since a worker or a removal held them: leave them again once it ends");
+        Add(Restricted, "passed over, since their access is restricted: lift the restriction first");
+        Add(NotInLedger, "not in the ledger");
+        if (PurgeAsked)
+        {
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{Purged} deleted from the ledger, one line of each kept"));
+            Add(Kept, "kept in the ledger, since work started on them or something an unfinished delivery left is not undone yet");
+        }
+
+        return string.Join("; ", parts);
+    }
+}
 
 /// <summary>What taking out the pending deletions of one delivery flow's ledger came to.</summary>
 public sealed record SourceRemovalSummary
@@ -198,9 +251,9 @@ public sealed partial class FlowRuntime
             var left = new List<DeliveryKey>(refused.Count);
             foreach (var chunk in refused.Chunk(LeavePage))
             {
-                var done = await UnderRemovalHoldAsync(ledger, chunk, holder => ledger.LeaveRefusedRemovalsAsync(
-                    Flow.Id, chunk, Actor, holder, activity, _context.Time.GetUtcNow().UtcDateTime, ct), ct).ConfigureAwait(false);
-                left.AddRange(done);
+                var done = await UnderRemovalHoldAsync(ledger, chunk, holder => ledger.LeaveInOsduAsync(
+                    Flow.Id, chunk, LeaveReach.Refused, Actor, holder, activity, _context.Time.GetUtcNow().UtcDateTime, ct), ct).ConfigureAwait(false);
+                left.AddRange(done.Where(d => d.Outcome == LeaveOutcome.Left).Select(d => d.Key));
             }
 
             if (left.Count > 0)
@@ -211,8 +264,65 @@ public sealed partial class FlowRuntime
             var passed = refused.Count - left.Count;
             var summary = string.Create(CultureInfo.InvariantCulture,
                 $"left {left.Count} record(s) in OSDU whose removal OSDU refused: done in the ledger and kept out, nothing asked of OSDU")
-                + (passed > 0 ? string.Create(CultureInfo.InvariantCulture, $"; {passed} passed over, since a worker or a removal held them: leave them again once it ends") : string.Empty);
+                + (passed > 0 ? string.Create(CultureInfo.InvariantCulture, $"; {passed} passed over, since a worker or a removal held them or their access is restricted: leave them again once that ends") : string.Empty);
             return (new RemovalLeave(left, passed), summary, (Guid?)null, left.Count == 0);
+        }, ct);
+    }
+
+    /// <summary>
+    /// Leaves in OSDU, as an operator decided, the records <paramref name="keys"/> names, whatever OSDU holds of them
+    /// (osdu/docs/reference/flow/removal-refused.md, Leaving any record in OSDU): nothing is asked of OSDU, where each record stays
+    /// as it is; the ledger marks each removed, drops its queued work and writes an attempt saying who left it, and a deletion a
+    /// removal flow found for its key, waiting for its run or for an approval, is done (outcome <see cref="SourceRemovals.Left"/>),
+    /// so the key stays out of every delivery. A record no deletion waited on follows its source again: a change to its row
+    /// delivers it again. The records are held as a removal holds them, so no worker sending one is raced: such a record is passed
+    /// over, as is one whose access is restricted, one marked removed already and one the ledger does not hold, each counted.
+    /// With <paramref name="purgeLedger"/>, every record of them the ledger marks removed then goes from the ledger, one line of each
+    /// kept, as deleting removed records from the ledger takes them. Recorded as one <c>leave-in-osdu</c> activity naming every
+    /// record left.
+    /// </summary>
+    /// <exception cref="DeliveryException">No key, or more than one removal takes, is named.</exception>
+    public Task<RecordsLeaveSummary> LeaveInOsduAsync(IReadOnlyList<DeliveryKey> keys, bool purgeLedger, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        var named = keys.Distinct().ToList();
+        if (named.Count is 0 or > RemovalLimits.MaxSelection)
+        {
+            throw new DeliveryException(string.Create(CultureInfo.InvariantCulture,
+                $"Leaving records in OSDU names from 1 to {RemovalLimits.MaxSelection} records; {named.Count} were named."));
+        }
+
+        var parameters = new { count = named.Count, purgeLedger, keys = named.Count <= 20 ? named.Select(k => k.ToString()).ToList() : null };
+        return TrackAsync(SourceRemovals.LeaveActivityKind, parameters, named.Count == 1 ? named[0] : null, async (long? activity) =>
+        {
+            var ledger = RequireLedger();
+            await ledger.RecoverExpiredLeasesAsync(Flow.Id, _context.Time.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
+            var results = new List<RecordLeave>(named.Count);
+            foreach (var chunk in named.Chunk(LeavePage))
+            {
+                results.AddRange(await UnderRemovalHoldAsync(ledger, chunk, holder => ledger.LeaveInOsduAsync(
+                    Flow.Id, chunk, LeaveReach.Records, Actor, holder, activity, _context.Time.GetUtcNow().UtcDateTime, ct), ct).ConfigureAwait(false));
+            }
+
+            var left = results.Where(r => r.Outcome == LeaveOutcome.Left).Select(r => r.Key).ToList();
+            if (left.Count > 0)
+            {
+                await EmitAsync("record.removal-left", [.. left], $"left in OSDU by {Actor}: nothing was asked of OSDU, where they stay as they are, and the ledger marks them removed", ct).ConfigureAwait(false);
+            }
+
+            // Once the removal's hold is let go, since a held record is never deleted from the ledger: what the ledger marks removed
+            // now goes, one line of each kept. A record left in OSDU asks for nothing on its line, since sending it again is what
+            // leaving it gave up; one removed from OSDU before asks for its row, as deleting it from the ledger always did. OSDU
+            // still holds what was left, so the cache types the pipeline puts its records into keep it.
+            var purged = 0;
+            var purgeable = results.Where(r => r.Outcome is LeaveOutcome.Left or LeaveOutcome.AlreadyRemoved).Select(r => r.Key).ToList();
+            if (purgeLedger && purgeable.Count > 0)
+            {
+                purged = (await ledger.PurgeRecordsAsync(Flow.Id, purgeable, Actor, activity, _context.Time.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false)).Count;
+            }
+
+            var summary = RecordsLeaveSummary.Of(named.Count, results, purgeLedger, purged);
+            return (summary, summary.Describe(), (Guid?)null, left.Count == 0 && purged == 0);
         }, ct);
     }
 
