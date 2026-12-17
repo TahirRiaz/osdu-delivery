@@ -891,8 +891,12 @@ public class DeliverRunScopeTests
             "a sync reads the rows of the ledger's records",
             Assert.Throws<SqlFlowException>(() => new DeliveryRunPayload { SubmissionId = Guid.NewGuid() }.Validate(DeliveryOperations.Sync)).Message,
             StringComparison.Ordinal);
-        Assert.False(DeliveryExecutor.ReachesTarget(DeliveryOperations.Sync));
-        Assert.True(DeliveryExecutor.ReachesTarget(DeliveryOperations.Verify));
+        Assert.False(DeliveryExecutor.ReachesTarget(DeliveryOperations.Sync, DeliveryRunPayload.None));
+        Assert.True(DeliveryExecutor.ReachesTarget(DeliveryOperations.Verify, DeliveryRunPayload.None));
+
+        // A run deleting the ledger reaches the target to remove each record, unless it leaves every record in OSDU.
+        Assert.True(DeliveryExecutor.ReachesTarget(DeliveryOperations.DeleteLedger, new DeliveryRunPayload { Confirm = "dev" }));
+        Assert.False(DeliveryExecutor.ReachesTarget(DeliveryOperations.DeleteLedger, new DeliveryRunPayload { Confirm = "dev", LeaveInOsdu = true }));
     }
 }
 

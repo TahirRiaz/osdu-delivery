@@ -305,7 +305,9 @@ request and in the run's payload). It makes the same checks first: the partition
 restricted, and no lease. It still refuses while something unfinished deliveries left in OSDU is to be undone
 (`<n> item(s) the unfinished deliveries of '<flow>' left in OSDU are still to be undone, so nothing was deleted: ...`), since
 the ledger is the one place that names it; the undo takes it back, then the ledger goes. The route does not matter, since
-nothing is removed.
+nothing is removed. A flow with interfaces leaves every record of each interface in OSDU and deletes each interface's
+ledger; its preflight checks the ledger alone, so a mapping that is gone or a service that refuses the flow's credentials
+does not stop it ([When an interface stops](../flow/interfaces.md#when-an-interface-stops)).
 
 The next run reads every row and writes each under the same OSDU id: where the mapping makes the id from the key and OSDU
 still holds a record there, the record is held until someone adopts it
