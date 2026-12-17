@@ -14,8 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run's page, says what it runs and then runs the ingestion flow again letting through
   exactly the rows shown, followed by each removal that reads those rows' marks, with the keys it already held, as one run
   group under your name (`GET` and `POST /api/v1/runs/{runId}/key-match-approval`). If the source lost more in between,
-  nothing more is let through and you are asked again
+  nothing more is let through and you are asked again; rows a run already marked are let through the removal alone
   ([approving the rows a key match held](osdu/docs/reference/flow/removal-marks.md#approving-the-rows-a-key-match-held)).
+- **Removals OSDU refuses are counted, and a person can leave them in OSDU.** When OSDU refuses the flow's credentials the
+  removal of a record they do not own (403), the deletion is `refused`, counted on the run and the flow, and tried again
+  every run; **Leave in OSDU (N)** beside **Release blocked** (or `POST /api/v1/delivery/flows/{pipelineId}/leave-in-osdu`,
+  `sqlflow records leave-in-osdu`) marks them done in the ledger and keeps the records out of every delivery, asking nothing
+  of OSDU ([when OSDU refuses a removal](osdu/docs/reference/flow/removal-refused.md)).
 - **A delivery flow's card and tabs say what its removals wait on.** Rows a key match held and keys a removal's guard
   held lead the card's verdict (or sit under failed and held records) and lead to the flow, whose Delivery tab counts them
   beside its held records and whose Deletions tab says them first; a removal run that found nothing because the key match
