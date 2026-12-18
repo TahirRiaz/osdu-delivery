@@ -13,6 +13,7 @@ keywords:
   - searches
   - "$ignoreSeparators"
   - "$caseSensitive"
+  - "$redirect"
   - reference data lookup
   - find record by code
   - wellbore id by name
@@ -29,6 +30,7 @@ related:
   - delivery-flow-mapping-lookups-composite
   - delivery-flow-mapping-lookups-find-all
   - delivery-flow-mapping-lookups-case
+  - delivery-flow-mapping-lookups-redirect
   - delivery-wiki-pattern-catalog
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/MappingMapper.cs
@@ -75,6 +77,7 @@ render pins; how types get there is the [cache flow](cache.md)'s and the
 | --- | --- | --- |
 | The id, or a field, of the one record a code or name stands for | `$cache: <Type>.id` or `<Type>.<field>` with `$findBy` | The partition's cache |
 | The one record several values stand for together (a well and a mnemonic) | `$findBy: <field> = <column> and <field> = <column>` | The partition's cache ([a line of several comparisons](mapping-lookups-composite.md)) |
+| The record a found record names to be used in its place | `$redirect: <field> = <field>` beside `$findBy` | The partition's cache ([redirecting a record](mapping-lookups-redirect.md)) |
 | Several values of one record (its id and the groups of its field) | a `lookups:` entry, read with `$lookup: <name>.<field>` | The partition's cache, once per row |
 | One value from every row that matches, as a list (access groups) | `$cache: <Type>.<field>` with `$findAll` | The partition's cache |
 | The id of a business record too large a set to cache (wellbores) | a `searches:` entry, read with `$search: <name>` and `$findBy` | The OSDU search service, during the run |
@@ -110,7 +113,8 @@ Each line is `<field> = <operand>`:
 - `<field>` is a field of the cached record, named as the cache keeps it: the captured path without its `data.` root
   (`Code` for `data.Code`), or the `as` name the cache flow gave it. The `data.` prefix is accepted too. A path inside a
   field cached whole (`NameAliases.AliasName`) works, and a field holding a set matches on any one of its values, so a
-  wellbore with three aliases is found by each of them. A lookup table is matched on its key column by name, or any
+  wellbore with three aliases is found by each of them. Fields of one repeated array compared on one line are met in one
+  item of it ([fields of one repeated array](mapping-lookups-composite.md#fields-of-one-repeated-array)). A lookup table is matched on its key column by name, or any
   other column it keeps.
 - `<operand>` is a column, named as `$from` names it (a bare name reads the row the node is in, `$dataset.<column>` the
   dataset's own row from inside a `$forEach`), or a quoted text (`'KellyBushing'`), which reads the mapping's
@@ -147,7 +151,10 @@ records apart (`GR` and `gr`): a value no record holds as written finds none
 
 A value several records answer to, at whichever step, holds the record **whatever `$required` says**, naming the
 candidates: `'<value>' matches 2 UnitOfMeasure records by Code once case is ignored (...) in <version>; make the incoming
-value exact with a replace modifier`. A later line that finds exactly one record still wins over an earlier ambiguous one.
+value exact with a replace modifier, or compare another field that tells them apart`. Where the value is exact and the
+records rightly share it (an alias two curve types hold in different alias sets), the field that tells them apart is the
+way out, on a line of several comparisons. A later line that finds exactly one record still wins over an earlier
+ambiguous one.
 
 ### Special values
 
@@ -243,6 +250,7 @@ record:
 | `lookups.<name>` | The name nodes read the lookup by: letters, digits, underscores and hyphens. |
 | `$cache` | The cached type the record is found in, by name alone (`Wellbore`); the field is chosen where the lookup is read. |
 | `$findBy` | Required. How the row finds its record, as on a `$cache` node. The columns read the dataset's own row, wherever the lookup is read. |
+| `$redirect` | The record to use in place of the one found, which it names in fields of its own ([redirecting a record](mapping-lookups-redirect.md)). Every node reading the lookup reads the record redirected to. |
 | `$modifiers` | Changes to the incoming value each line compares. `id` and `ref` are refused: the record's id is read with `$lookup: <name>.id`. |
 | `$ignoreSeparators` | The separator fold, as on a `$cache` node. |
 | `$caseSensitive` | `true` matches each value as written alone, as on a `$cache` node ([case-sensitive lookups](mapping-lookups-case.md)). |
@@ -250,7 +258,7 @@ record:
 
 `$lookup: <name>.<field>` reads a field of the found record, or its `id` in the reference form, anywhere in the tree,
 inside a `$forEach` item included. It takes only `$when`, `$required`, `$assert` and `$description` beside it; how the record is
-found is the lookup's to say, so `$findBy`, `$findAll`, `$modifiers`, `$ignoreSeparators` and `$caseSensitive` on the node are refused
+found is the lookup's to say, so `$findBy`, `$findAll`, `$redirect`, `$modifiers`, `$ignoreSeparators` and `$caseSensitive` on the node are refused
 (`... a $lookup node reads the record its lookup finds; write $findBy on the lookup under lookups.`). A `$lookup` node
 renders exactly as the `$cache` node it stands for, with the same holds and dependencies. Every lookup must be read by a
 node (`lookups.<name> is read by no node; ...`), and `$required` on the lookup itself is refused, since it decides for

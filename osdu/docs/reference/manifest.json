@@ -7081,6 +7081,7 @@
         "searches",
         "$ignoreSeparators",
         "$caseSensitive",
+        "$redirect",
         "reference data lookup",
         "find record by code",
         "wellbore id by name",
@@ -7098,6 +7099,7 @@
         "delivery-flow-mapping-lookups-composite",
         "delivery-flow-mapping-lookups-find-all",
         "delivery-flow-mapping-lookups-case",
+        "delivery-flow-mapping-lookups-redirect",
         "delivery-wiki-pattern-catalog"
       ],
       "sourceRefs": [
@@ -7185,7 +7187,11 @@
         "identity key",
         "lookup table key",
         "composite key",
-        "findBy several fields"
+        "findBy several fields",
+        "repeated array",
+        "same item of an array",
+        "NameAlias AliasName AliasNameType",
+        "alias name type"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$findBy, lookups.<name>.$findBy",
       "related": [
@@ -7206,6 +7212,7 @@
         "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceSnapshot.cs",
         "osdu/src/SqlFlow.Delivery/Snapshots/CacheUsage.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/ILedgerCacheSets.cs",
         "osdu/src/SqlFlow.Delivery/Validation/Preflight.cs",
         "osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.cs",
         "osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.Lookups.cs"
@@ -7253,6 +7260,50 @@
         "osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.Lookups.cs",
         "osdu/tests/SqlFlow.Delivery.Tests/AccessListTests.cs",
         "osdu/tests/SqlFlow.Delivery.Tests/FindAllContainsTests.cs"
+      ]
+    },
+    {
+      "id": "delivery-flow-mapping-lookups-redirect",
+      "corpus": "reference",
+      "path": "flow/mapping-lookups-redirect.md",
+      "title": "Redirecting a record ($redirect): using the record a found record names in its place",
+      "type": "flow-reference",
+      "summary": "$redirect replaces a record a lookup finds by the one it names in fields of its own, by one field or the several its key is made of.",
+      "keywords": [
+        "$redirect",
+        "redirect",
+        "lookup redirect",
+        "entry redirection",
+        "replaced by",
+        "superseded record",
+        "deprecated reference data",
+        "use another record instead",
+        "nameRedirect typeRedirect",
+        "RedirectTo"
+      ],
+      "yamlPath": "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect",
+      "related": [
+        "delivery-flow-mapping-lookups",
+        "delivery-flow-mapping-lookups-composite",
+        "delivery-flow-mapping-lookups-case",
+        "delivery-flow-cache",
+        "delivery-guide-lookup-table-cache",
+        "delivery-concept-partition-cache",
+        "delivery-concept-change-detection",
+        "delivery-concept-preflight",
+        "delivery-table-cache-set-value"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
+        "osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.FindAll.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceSnapshot.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
+        "osdu/src/SqlFlow.Delivery/Validation/Preflight.cs",
+        "osdu/src/SqlFlow.Delivery/SearchTerms/SearchTermCompiler.cs",
+        "osdu/src/SqlFlow.Delivery/Documents/MappingOutline.cs",
+        "osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.FromDefinition.cs"
       ]
     },
     {

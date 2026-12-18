@@ -177,6 +177,54 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
     }
 
     /// <summary>
+    /// The usage a findBy line records for values the record it found holds together, in one item of a value it caches whole
+    /// (<c>NameAlias.AliasName = 'GR' and NameAlias.AliasNameType = 'LFP'</c>, osdu/docs/reference/flow/mapping-lookups-composite.md):
+    /// a <paramref name="kind"/> usage (<see cref="CacheUsageKind.Match"/>, or <see cref="CacheUsageKind.ExactMatch"/> for a node
+    /// that keeps case) of the record, whose path is the fields joined by <see cref="CompositeFieldSeparator"/> and whose value
+    /// is the values as a JSON array. A later version is asked whether the record still holds them together
+    /// (<see cref="ReferenceType.HoldsTogether"/>), so one that keeps every value apart from the others stops it being the
+    /// record the line finds, as one dropping a value does. Null when the path or the values would not fit the ledger's
+    /// columns whole: the caller then notes each value on its own, which a version dropping one still reaches.
+    /// </summary>
+    public static CacheUsage? Together(string typeName, string itemId, IReadOnlyList<(string Field, string Value)> comparisons, CacheUsageKind kind)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        ArgumentNullException.ThrowIfNull(comparisons);
+        if (kind is not (CacheUsageKind.Match or CacheUsageKind.ExactMatch))
+        {
+            throw new ArgumentException("Values found together are noted as the match that found the record.", nameof(kind));
+        }
+
+        if (comparisons.Count < 2)
+        {
+            throw new ArgumentException("Values found together are at least two; one is noted as the field and value it matched.", nameof(comparisons));
+        }
+
+        var path = string.Join(CompositeFieldSeparator, comparisons.Select(c => ReferenceField.Normalize(c.Field)));
+        var value = JsonSerializer.Serialize(comparisons.Select(c => c.Value.Trim()).ToArray(), CompositeJson);
+        return path.Length > MaxPathLength || value.Length > MaxValueLength ? null : new CacheUsage(typeName, itemId, path, value, kind);
+    }
+
+    /// <summary>
+    /// What a usage of values found together (<see cref="Together"/>) compared, each field with its value, or null for a
+    /// usage of one field, or one whose parts no longer agree.
+    /// </summary>
+    public static IReadOnlyList<(string Field, string Value)>? FoundTogether(string path, string? valueText)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (!path.Contains(CompositeFieldSeparator, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var fields = path.Split(CompositeFieldSeparator);
+        return fields.All(f => !string.IsNullOrWhiteSpace(f)) && Values(valueText, fields.Length) is { } values
+            ? fields.Zip(values, (field, value) => (field, value)).ToList()
+            : null;
+    }
+
+    /// <summary>
     /// The item a composite miss is kept under: <see cref="CompositeMarker"/>, <c>~</c> when the node folded punctuation and
     /// spacing away or <c>=</c> when it kept case, and the values as <see cref="ListingKey"/> folds them, as a JSON array, so
     /// two lines looking up the same values in any case are one dependency. What a node that kept case looked up is told

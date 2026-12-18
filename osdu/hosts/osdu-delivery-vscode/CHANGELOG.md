@@ -5,6 +5,17 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [Unreleased]
 
+### Mappings
+
+- **A lookup can redirect a record.** `$redirect` beside `$findBy` on a `$cache` node or a lookup uses the record the
+  found record names in fields of its own, by one field or the several its key is made of (`name = nameRedirect and
+  type = typeRedirect`), and the language server and the docs the MCP server serves describe it
+  ([redirecting a record](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-redirect.md)).
+- **A findBy line meets fields of one repeated array in one item.** `NameAlias.AliasName = ... and
+  NameAlias.AliasNameType = ...` finds the record holding both in one alias, never one in one alias and the other in
+  another, with `data.NameAlias` cached whole; the preflight refuses the line against a cache that keeps the two apart
+  ([fields of one repeated array](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-composite.md#fields-of-one-repeated-array)).
+
 ### A flow's pages
 
 - **A large removal is approved like held records.** A delivery flow's card on the Delivery page says when rows left

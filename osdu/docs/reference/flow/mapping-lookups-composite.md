@@ -12,6 +12,10 @@ keywords:
   - lookup table key
   - composite key
   - "findBy several fields"
+  - repeated array
+  - same item of an array
+  - NameAlias AliasName AliasNameType
+  - alias name type
 yamlPath: "(documentType: mapping) record.<property>.$findBy, lookups.<name>.$findBy"
 related:
   - delivery-flow-mapping-lookups
@@ -30,6 +34,7 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery/Snapshots/ReferenceSnapshot.cs
   - osdu/src/SqlFlow.Delivery/Snapshots/CacheUsage.cs
   - osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs
+  - osdu/src/SqlFlow.Delivery/Ledger/ILedgerCacheSets.cs
   - osdu/src/SqlFlow.Delivery/Validation/Preflight.cs
   - osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.cs
   - osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.Lookups.cs
@@ -89,28 +94,79 @@ One record at the first step that finds any wins. Several hold the record whatev
 exact with a replace modifier, or compare another field that tells them apart`. A record holding only some of the values
 is not found, however many hold each one.
 
-A field holding a set meets its comparison by any one of its values. A comparison of `id` compares the record id and the
-code it ends with, and a value naming a record (`dev:master-data--Well:1:`) is compared as the id it names.
+A field holding a set meets its comparison by any one of its values, except that fields inside one repeated array are met
+in one item of it ([below](#fields-of-one-repeated-array)). A comparison of `id` compares the record id and the code it
+ends with, and a value naming a record (`dev:master-data--Well:1:`) is compared as the id it names.
 
 When no line finds a record, the reason names every value of every line tried: `no CurveMap matches well 'Z-9' and
 mnemonic 'NPHI' or mnemonic 'NPHI' in <version>`.
+
+## Fields of one repeated array
+
+Fields whose paths lead into one repeated array of the cached record are met **in one item** of it. An OSDU curve type
+lists its aliases in `data.NameAlias`, an array of `{ AliasName, AliasNameType }`, and an alias name is unique only within
+its alias name type:
+
+```yaml
+LogCurveTypeID:
+  $cache: LogCurveType.id
+  $findBy:
+    - NameAlias.AliasName = curve_id and NameAlias.AliasNameType = $dataset.alias_name_type
+    - NameAlias.AliasName = curve_id
+  $required: false
+```
+
+Reads as: the curve type that has the alias `curve_id` in the alias set the dataset names. A curve type holding `GR` in
+one alias and the asked alias set in another does not meet the line; only an alias holding both does. The same holds at
+every step (exactly, ignoring case, ignoring separators) and inside arrays within arrays: paths share the items of every
+array on their common path. Fields of different arrays (`NameAlias.AliasName` and `Families.Name`), and a field beside the
+array (`Code`), are each met by any one of their values, as before.
+
+The cache keeps the pairing only where it keeps the array whole. A cache flow capturing the two paths as fields of their
+own keeps two loose sets, every alias's name in one and every alias's type in the other, and which name went with which
+type is gone:
+
+| The cache flow's `fields` | A line comparing the two |
+| --- | --- |
+| `data.NameAlias` | Met in one alias. |
+| `data.NameAlias`, `data.NameAlias.AliasName`, `data.NameAlias.AliasNameType` | Met in one alias: the whole array is read. |
+| `data.NameAlias.AliasName`, `data.NameAlias.AliasNameType` | Refused once a record holds more than one value at either, since no version kept so can pair them. |
+
+The refusal is the preflight's error and, for a render that meets it anyway, a hold whatever `$required` says:
+`NameAlias.AliasName and NameAlias.AliasNameType are paths into NameAlias, which <version> keeps as separate fields, and
+LogCurveType '<id>' holds 3 values at NameAlias.AliasName, so which of them one NameAlias item holds together is lost;
+capture data.NameAlias whole in the cache flow that fills LogCurveType, and a line comparing them is met in one item of
+it`. A cache version captured before the change still loads; the line is refused against it until a refresh of the
+changed cache flow writes a version holding the array whole. A path kept under an `as` name of its own is a field of its
+own, and no longer a path into the array.
+
+Records rendered before lines were met in one item recorded each value on its own, and those still hold, so a refresh does
+not tag a record a line found across items. A `plan` run with `rerender` on the delivery flow renders its records under
+today's rules and says which would change, and a `deliver` run with `rerender` sends only those
+([a delivery flow's payload](../cli/run.md#a-delivery-flows-payload)).
 
 ## How it stays fast
 
 Each combination of fields a line compares is indexed in memory the first time a render asks for it, as a single field
 is, so finding a record is one probe however common each value is alone. The index belongs to the cache version a run
 loads and is built again from the next version. Nothing of it is stored, so a combination no mapping compares any more is
-never indexed. A combination one record holds more than 64 sets of values under (sets at several fields multiply: ten
-aliases beside ten names are a hundred) is not indexed, and is matched by reading the records the rarest of its values
-names instead, with the same result.
+never indexed. A combination one record holds more than 64 sets of values under (sets at fields read apart multiply: ten
+aliases beside ten names are a hundred, where fields of one repeated array give one set per item, so eleven aliases over
+six alias sets are eleven) is not indexed, and is matched by reading the records the rarest of its values names instead,
+with the same result.
 
 ## What a cache change does to it
 
 - **Found**: the record the line found is recorded by each of its values, so a later version in which the record no
-  longer holds one of them tags the records built from it `unmatched`.
+  longer holds one of them tags the records built from it `unmatched`. Values it held in one item of a repeated array are
+  recorded together, as one dependency whose path is the fields joined by `and` and whose value is the values as a JSON
+  list, so a version in which it still holds each of them but no longer in one item tags them too:
+  `LogCurveType '<id>' no longer holds NameAlias.AliasName = 'GR' and NameAlias.AliasNameType = '<set>' together, in one
+  item, which delivered records found it by`.
 - **Not found**: the values no record met together are recorded together, of a lookup table as of a type of OSDU records
   ([`osdu.CacheSetValue`](../tables/cache-set-value.md)). A later version holding a record that meets them all tags the
-  records built without one `listed`, and a record sharing only some of the values reaches none of them. The Cache page
+  records built without one `listed`, and a record sharing only some of the values, or holding them in different items of
+  one array, reaches none of them. The Cache page
   lists them among what records were built without, as `well = Z-9 and mnemonic = NPHI`.
 - Values too long to be kept whole as one ledger key (512 characters, written as a JSON list) are not recorded, as a key
   longer than any a table can hold is not.
@@ -118,7 +174,8 @@ names instead, with the same result.
 ## What is checked
 
 The [preflight](../concepts/preflight.md) refuses a node when the cache version holds every field of none of its lines,
-and warns of each field it does not hold, naming the line that therefore finds no record. A
+and warns of each field it does not hold, naming the line that therefore finds no record. It refuses a line comparing
+fields of one repeated array that the version keeps as separate fields ([above](#fields-of-one-repeated-array)). A
 [search term](../concepts/search-terms.md) does not follow a column a line compares together with others, since one of
 its values does not name a record.
 

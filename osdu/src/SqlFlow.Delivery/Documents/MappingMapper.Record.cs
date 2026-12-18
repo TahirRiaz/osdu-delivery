@@ -48,6 +48,12 @@ internal static partial class MappingMapper
     internal const string RequiredKey = "$required";
     internal const string IgnoreSeparatorsKey = "$ignoreSeparators";
     internal const string CaseSensitiveKey = "$caseSensitive";
+
+    /// <summary>
+    /// <c>$redirect</c> (osdu/docs/reference/flow/mapping-lookups-redirect.md): lines that replace the record a cache node or a
+    /// lookup found by another record of the type, which the found record names in fields of its own.
+    /// </summary>
+    internal const string RedirectKey = "$redirect";
     internal const string DescriptionKey = "$description";
     internal const string CoalesceKey = "$coalesce";
     internal const string UnverifiedKey = "$unverified";
@@ -79,7 +85,7 @@ internal static partial class MappingMapper
     internal static readonly IReadOnlyList<string> SourceKeys = [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey];
 
     /// <summary>The settings a value node takes beside the key it reads its value with.</summary>
-    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
+    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, RedirectKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The settings a <c>$lookup</c> node takes beside it: the lookup says how its record is found.</summary>
     internal static readonly IReadOnlyList<string> LookupSettings = [WhenKey, RequiredKey, RestrictWhenMissingKey, AssertKey, DescriptionKey];
@@ -88,7 +94,7 @@ internal static partial class MappingMapper
     internal static readonly IReadOnlyList<string> LinkSettings = [WhenKey, DescriptionKey];
 
     /// <summary>The keys a lookup of the <c>lookups</c> block is written with.</summary>
-    internal static readonly IReadOnlyList<string> LookupKeys = [CacheKey, FindByKey, ModifiersKey, IgnoreSeparatorsKey, CaseSensitiveKey, DescriptionKey];
+    internal static readonly IReadOnlyList<string> LookupKeys = [CacheKey, FindByKey, RedirectKey, ModifiersKey, IgnoreSeparatorsKey, CaseSensitiveKey, DescriptionKey];
 
     /// <summary>The settings a <c>$coalesce</c> node takes beside its alternatives: those that decide for all of them.</summary>
     internal static readonly IReadOnlyList<string> CoalesceSettings = [WhenKey, RequiredKey, RestrictWhenMissingKey, AssertKey, DescriptionKey];
@@ -98,7 +104,7 @@ internal static partial class MappingMapper
 
     /// <summary>Every word of the mapping language a key of the record tree can be.</summary>
     internal static readonly IReadOnlyList<string> NodeKeys =
-        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
+        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, RedirectKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The value keys, as a message lists them.</summary>
     private static string SourceList => string.Join(", ", SourceKeys.Take(SourceKeys.Count - 1)) + " or " + SourceKeys[^1];
@@ -218,6 +224,7 @@ internal static partial class MappingMapper
                 Name = name,
                 CacheType = type,
                 FindBy = findBy,
+                Redirect = RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), at),
                 Modifiers = modifiers,
                 IgnoreSeparators = ignoreSeparators,
                 CaseSensitive = CaseSensitive(map, ignoreSeparators, at),
@@ -606,10 +613,10 @@ internal static partial class MappingMapper
                     $"{at}: {AssertKey} judges the value a record is given, and a literal {ValueKey} gives every record the same one; remove {AssertKey}, or read the value from the row with {FromKey} or {ExprKey}.");
             }
 
-            if (new[] { FindByKey, FindAllKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey }.Any(key => Has(map, key)))
+            if (new[] { FindByKey, FindAllKey, RedirectKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey }.Any(key => Has(map, key)))
             {
                 throw new FlowValidationException(
-                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey}, {CaseSensitiveKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
+                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {RedirectKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey}, {CaseSensitiveKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
             }
 
             var literal = StaticValue(Get(map, ValueKey), at)
@@ -668,6 +675,13 @@ internal static partial class MappingMapper
         {
             throw new FlowValidationException(
                 $"{at}: {CaseSensitiveKey} says how a value finds its record, case included, so it applies to a {CacheKey} or a {SearchKey} node that finds one with {FindByKey}; this node reads {read}.");
+        }
+
+        if (Has(map, RedirectKey) && (read.Kind != MappingSourceKind.Cache || Has(map, FindAllKey)))
+        {
+            throw new FlowValidationException(read.Kind == MappingSourceKind.Cache
+                ? $"{at}: {RedirectKey} replaces the one record {FindByKey} finds by another, and {FindAllKey} reads every matching row; find the one record with {FindByKey}, or remove {RedirectKey}."
+                : $"{at}: {RedirectKey} replaces the record a {CacheKey} node finds by another of its type, so it applies to a {CacheKey} node with {FindByKey}; this node reads {read}.");
         }
 
         FindAllQuery? findAll = null;
@@ -789,6 +803,7 @@ internal static partial class MappingMapper
             Source = read,
             FindBy = findBy,
             FindAll = findAll,
+            Redirect = read.Kind == MappingSourceKind.Cache ? RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), at) : [],
             Modifiers = modifiers,
             AppliesWhen = condition,
             Required = required.Required,
@@ -884,7 +899,7 @@ internal static partial class MappingMapper
         var at = $"{source}: {location}";
         foreach (var key in map.Keys.Select(KeyText).Where(key => key != LookupKey && !LookupSettings.Contains(key)))
         {
-            throw new FlowValidationException(key is FindByKey or FindAllKey or ModifiersKey or IgnoreSeparatorsKey or CaseSensitiveKey
+            throw new FlowValidationException(key is FindByKey or FindAllKey or RedirectKey or ModifiersKey or IgnoreSeparatorsKey or CaseSensitiveKey
                 ? $"{at}: {key} says how a record is found, and a {LookupKey} node reads the record its lookup finds; write {key} on the lookup under lookups."
                 : $"{at}: a {LookupKey} node takes {SettingList(LookupSettings)} beside it, not '{key}'.");
         }
@@ -899,6 +914,7 @@ internal static partial class MappingMapper
             Target = target,
             Source = new MappingSource { Kind = MappingSourceKind.Cache, CacheType = lookup.CacheType, CacheField = path, Lookup = lookup.Name },
             FindBy = lookup.FindBy,
+            Redirect = lookup.Redirect,
             Modifiers = lookup.Modifiers,
             IgnoreSeparators = lookup.IgnoreSeparators,
             CaseSensitive = lookup.CaseSensitive,
@@ -1408,6 +1424,73 @@ internal static partial class MappingMapper
             }
 
             result.Add(comparisons[0] with { And = comparisons.Skip(1).ToList() });
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// A cache node's or a lookup's <c>$redirect</c>: one line or a list, each <c>&lt;field&gt; = &lt;field&gt;</c>, or several
+    /// joined by <c>and</c>, comparing a field of the record to use (on the left, as a findBy line names it) with a field of
+    /// the record found (on the right), whose value names it. A quoted text or a column has no place on the right: what a
+    /// record is replaced by is the record's own to say. None when the node writes no <c>$redirect</c>.
+    /// </summary>
+    private static List<RedirectBy> RedirectLines(object? value, bool written, string at)
+    {
+        const string Example = "id = RedirectTo";
+        List<string> lines = value switch
+        {
+            null when !written => [],
+            string one => [one],
+            IEnumerable<object> many when many.Any() => many.Select(line => line as string
+                ?? throw new FlowValidationException($"{at}: each {RedirectKey} line is text, such as {Example}.")).ToList(),
+            _ => throw new FlowValidationException($"{at}: {RedirectKey} is one line or a list of lines, such as {RedirectKey}: {Example}, each naming the record to use by a field the found record holds."),
+        };
+
+        var result = new List<RedirectBy>(lines.Count);
+        foreach (var line in lines)
+        {
+            var parts = AndParts(line);
+            if (parts.Any(part => part.Length == 0) || DanglingAndPattern().IsMatch(line.Trim()))
+            {
+                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' has nothing on one side of an and; each side compares one field, such as {Example} and NameAlias.AliasNameType = RedirectSet.");
+            }
+
+            var comparisons = new List<RedirectComparison>(parts.Count);
+            foreach (var part in parts)
+            {
+                var match = FindByPattern().Match(part);
+                if (!match.Success)
+                {
+                    throw new FlowValidationException($"{at}: {RedirectKey} '{part}' must read <field of the record to use> = <field of the record found>, such as {Example}.");
+                }
+
+                var field = match.Groups["field"].Value;
+                var from = match.Groups["operand"].Value.Trim();
+                foreach (var (name, side) in new[] { (field, "the record to use"), (from, "the record found") })
+                {
+                    if (Quoted(name) is not null)
+                    {
+                        throw new FlowValidationException(
+                            $"{at}: {RedirectKey} '{part}' compares with a fixed text; a record is redirected by what it holds itself, so both sides name fields of the cached type, such as {Example}.");
+                    }
+
+                    if (name.StartsWith(Marker, StringComparison.Ordinal) || name.Split('.').Any(p => p.Length == 0 || !FieldPattern().IsMatch(p) || p.Contains('$', StringComparison.Ordinal)))
+                    {
+                        throw new FlowValidationException(
+                            $"{at}: {RedirectKey} '{part}' names '{name}' as a field of {side}; both sides name fields of the cached type as the cache keeps them, such as {Example}, since a record is redirected by what it holds itself, never by the row.");
+                    }
+                }
+
+                comparisons.Add(new RedirectComparison(field, from));
+            }
+
+            if (comparisons.GroupBy(c => ReferenceField.Normalize(c.Field), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            {
+                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' compares {twice.Key} twice; a line compares each field once.");
+            }
+
+            result.Add(new RedirectBy(comparisons));
         }
 
         return result;

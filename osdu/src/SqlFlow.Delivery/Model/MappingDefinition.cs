@@ -604,6 +604,28 @@ public sealed record FindBy(string Type, string Field, DatasetColumn? Column, st
 }
 
 /// <summary>
+/// One line of a cache node's or a lookup's <c>$redirect</c> (osdu/docs/reference/flow/mapping-lookups-redirect.md): the
+/// record the node's findBy lines found is replaced by the record of the same type whose fields hold what the found record
+/// holds at its own, one field (<c>id = RedirectTo</c>) or several joined by <c>and</c>
+/// (<c>NameAlias.AliasName = RedirectAlias and NameAlias.AliasNameType = RedirectAliasSet</c>), compared as a findBy line
+/// compares them. A line applies to a record holding a value at every one of its own fields; the lines are tried in order,
+/// and a record none applies to is the one the node reads.
+/// </summary>
+/// <param name="Comparisons">Each field of the record to use, with the field of the found record whose value it must hold, in the order written.</param>
+public sealed record RedirectBy(IReadOnlyList<RedirectComparison> Comparisons)
+{
+    public override string ToString() => string.Join(" and ", Comparisons);
+}
+
+/// <summary>One comparison of a <see cref="RedirectBy"/> line: a field of the record to use, and the field of the found record whose value it must hold.</summary>
+/// <param name="Field">The field of the record redirected to, as a findBy line names it.</param>
+/// <param name="From">The field of the record found whose value names it.</param>
+public sealed record RedirectComparison(string Field, string From)
+{
+    public override string ToString() => $"{Field} = {From}";
+}
+
+/// <summary>
 /// A record a mapping finds once for a row and reads wherever the record needs it (<c>lookups.&lt;name&gt;</c>): a cached
 /// type, and the findBy lines, tried in order, that find the row's record in it. Every node reading the lookup reads the
 /// record those lines find, so an id the record writes and a value derived from that record never come from two
@@ -625,6 +647,9 @@ public sealed record MappingLookup
 
     /// <summary>The modifiers applied to the dataset value each line compares.</summary>
     public IReadOnlyList<Modifier> Modifiers { get; init; } = [];
+
+    /// <summary>The <c>$redirect</c> lines that replace the record the lines found by another of the type; none redirects nothing.</summary>
+    public IReadOnlyList<RedirectBy> Redirect { get; init; } = [];
 
     /// <summary>A last matching attempt with punctuation and spacing folded away, for names.</summary>
     public bool IgnoreSeparators { get; init; }
@@ -867,6 +892,13 @@ public sealed partial record MappingEntry
     /// field it reads from each as a list. Null for any other node.
     /// </summary>
     public FindAllQuery? FindAll { get; init; }
+
+    /// <summary>
+    /// For a cache node found by <c>$findBy</c>, or one reading a lookup: the <c>$redirect</c> lines that replace the record
+    /// found by another of the type, which the node then reads (<see cref="RedirectBy"/>). Empty for a node that redirects
+    /// nothing, which every other node is.
+    /// </summary>
+    public IReadOnlyList<RedirectBy> Redirect { get; init; } = [];
 
     public IReadOnlyList<Modifier> Modifiers { get; init; } = [];
 

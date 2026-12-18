@@ -65,19 +65,21 @@ internal static partial class EntryValues
             tried.Add(values);
             if (values.Count > 1)
             {
+                // Fields whose paths share a leading path the cache keeps apart cannot be met in one item of it by any record:
+                // a record holding one value in one item and the other in another would be found. The record is held, whatever
+                // the required flag says, until the cache keeps the shared value whole.
+                if (type.Unpaired(values.Select(v => v.Find.Field).ToList()) is { } apart)
+                {
+                    holds.Add($"{path}: {apart.Reason(typeName, version)}");
+                    return Located.Nothing;
+                }
+
                 var met = type.Find(values.Select(v => (v.Find.Field, v.Value)).ToList(), entry.IgnoreSeparators, entry.CaseSensitive);
                 if (met.Item is { } row)
                 {
                     NoteEarlierLines();
-
-                    // The record is found by every value together, so each is what it still has to hold: a later version in
-                    // which it no longer holds any one of them stops it being the record the line finds.
-                    foreach (var (find, value) in values)
-                    {
-                        usages.Add(new CacheUsage(typeName, row.Id, ReferenceField.Normalize(find.Field), value, MatchKind(entry)));
-                    }
-
-                    return new Located(row, null);
+                    NoteFound(entry, type, row, FieldsAndValues(values), usages);
+                    return Redirected(entry, type, row, version, holds, usages);
                 }
 
                 if (met.IsCaseAmbiguous)
@@ -98,7 +100,7 @@ internal static partial class EntryValues
                 if (RecordIds(oneValue).Select(type.ById).FirstOrDefault(found => found is not null) is { } byId)
                 {
                     usages.Add(new CacheUsage(typeName, byId.Id, "id", oneValue, CacheUsageKind.Match));
-                    return new Located(byId, null);
+                    return Redirected(entry, type, byId, version, holds, usages);
                 }
 
                 if (source.ReadsRecordId)
@@ -132,7 +134,7 @@ internal static partial class EntryValues
             {
                 NoteEarlierLines();
                 usages.Add(new CacheUsage(typeName, hit.Id, ReferenceField.Normalize(one.Field), oneValue, MatchKind(entry)));
-                return new Located(hit, null);
+                return Redirected(entry, type, hit, version, holds, usages);
             }
 
             if (found.IsCaseAmbiguous)
@@ -149,7 +151,7 @@ internal static partial class EntryValues
             var candidates = string.Join(", ", choice.Found.CaseVariants.Select(c => c.Id));
             var count = choice.Found.CaseVariants.Count;
             var several = choice.Line.Count == 1
-                ? $"{path}: '{choice.Line[0].Value}' matches {count} {typeName} records by {ReferenceField.Normalize(choice.Line[0].Find.Field)} {choice.Found.Loosening} ({candidates}) in {version}; make the incoming value exact with a replace modifier"
+                ? $"{path}: '{choice.Line[0].Value}' matches {count} {typeName} records by {ReferenceField.Normalize(choice.Line[0].Find.Field)} {choice.Found.Loosening} ({candidates}) in {version}; make the incoming value exact with a replace modifier, or compare another field that tells them apart"
                 : $"{path}: {Compared(choice.Line)} match {count} {typeName} records {choice.Found.Loosening} ({candidates}) in {version}; make the incoming values exact with a replace modifier, or compare another field that tells them apart";
             searched.Miss(new RenderMiss
             {
@@ -219,10 +221,7 @@ internal static partial class EntryValues
             {
                 foreach (var candidate in found.CaseVariants)
                 {
-                    foreach (var (find, value) in line)
-                    {
-                        usages.Add(new CacheUsage(typeName, candidate.Id, ReferenceField.Normalize(find.Field), value, MatchKind(entry)));
-                    }
+                    NoteFound(entry, type, candidate, FieldsAndValues(line), usages);
                 }
             }
 
@@ -267,6 +266,160 @@ internal static partial class EntryValues
     }
 
     /// <summary>
+    /// Notes the values a findBy line found <paramref name="row"/> by, each being what the record still has to hold: a later
+    /// version in which it no longer holds one of them stops it being the record the line finds. Values the record holds
+    /// together, in one item of a value it caches whole (<see cref="ReferenceType.HeldTogether"/>), are noted together
+    /// (<see cref="CacheUsage.Together"/>), so a
+    /// version that keeps each of them but no longer in one item reaches the record too; every other value is noted on its own.
+    /// </summary>
+    private static void NoteFound(MappingEntry entry, ReferenceType type, ReferenceItem row, IReadOnlyList<(string Field, string Value)> values, List<CacheUsage> usages)
+    {
+        var alone = Enumerable.Range(0, values.Count).ToHashSet();
+        if (values.Count > 1)
+        {
+            foreach (var group in type.HeldTogether(row, values.Select(v => v.Field).ToList()))
+            {
+                if (CacheUsage.Together(type.Name, row.Id, group.Select(i => values[i]).ToList(), MatchKind(entry)) is { } together)
+                {
+                    usages.Add(together);
+                    alone.ExceptWith(group);
+                }
+            }
+        }
+
+        foreach (var i in alone.Order())
+        {
+            usages.Add(new CacheUsage(type.Name, row.Id, ReferenceField.Normalize(values[i].Field), values[i].Value, MatchKind(entry)));
+        }
+    }
+
+    /// <summary>The fields a findBy line compared, each with the value it compared.</summary>
+    private static List<(string Field, string Value)> FieldsAndValues(IReadOnlyList<(FindBy Find, string Value)> values)
+        => values.Select(v => (v.Find.Field, v.Value)).ToList();
+
+    /// <summary>
+    /// The record a node reads once its <c>$redirect</c> lines have had their say (osdu/docs/reference/flow/mapping-lookups-redirect.md):
+    /// <paramref name="found"/>, unless a line applies to it, when the record of the type holding what the found record holds
+    /// at the line's own fields replaces it, and so on from that record, so a record redirected to one redirected again
+    /// leads to the last. A line applies to a record holding a value at every field of its own it reads; the lines are tried
+    /// in order, and the first that applies decides.
+    /// </summary>
+    /// <remarks>
+    /// Every field a line read of a record is recorded among the render's cache usages, what it held or that it held nothing,
+    /// and so is the record each step found, as a findBy line records the record it finds. So a later version that adds a
+    /// redirect to the record found, changes or removes one, or moves the record redirected to, tags exactly the records built
+    /// from it. The record is held, whatever the node's required flag says, when the record named is not in the version, when
+    /// several answer to it, when a record holds several values at a field a line reads, and when the redirects lead in a
+    /// circle: each would deliver a record the business said not to use, or one nobody chose.
+    /// </remarks>
+    internal static Located Redirected(MappingEntry entry, ReferenceType type, ReferenceItem found, string version, List<string> holds, List<CacheUsage> usages)
+    {
+        if (entry.Redirect.Count == 0)
+        {
+            return new Located(found, null);
+        }
+
+        var path = entry.Target.Text;
+        var visited = new List<ReferenceItem> { found };
+        var current = found;
+        while (true)
+        {
+            RedirectBy? applies = null;
+            var asked = new List<(string Field, string Value)>();
+            foreach (var line in entry.Redirect)
+            {
+                asked.Clear();
+                foreach (var comparison in line.Comparisons)
+                {
+                    var from = ReferenceField.Normalize(comparison.From);
+                    if (type.Value(current, comparison.From) is not { Terms.Count: > 0 } held)
+                    {
+                        // Read as a value that held nothing, so a version giving the record a redirect here reaches the record.
+                        usages.Add(new CacheUsage(type.Name, current.Id, from, string.Empty, CacheUsageKind.Value));
+                        break;
+                    }
+
+                    usages.Add(new CacheUsage(type.Name, current.Id, from, held.Text, CacheUsageKind.Value));
+                    if (held.Terms.Count > 1)
+                    {
+                        holds.Add(
+                            $"{path}: {type.Name} '{current.Id}' holds {held.Terms.Count} values at '{comparison.From}' in {version} ({Clip(held.Text)}), and $redirect '{line}' names one record by it; the record redirected from names one");
+                        return Located.Nothing;
+                    }
+
+                    asked.Add((comparison.Field, held.Terms[0]));
+                }
+
+                if (asked.Count == line.Comparisons.Count)
+                {
+                    applies = line;
+                    break;
+                }
+            }
+
+            if (applies is null)
+            {
+                return new Located(current, null);
+            }
+
+            var to = string.Join(" and ", asked.Select(a => $"{ReferenceField.Normalize(a.Field)} '{a.Value}'"));
+            if (asked.Count > 1 && type.Unpaired(asked.Select(a => a.Field).ToList()) is { } apart)
+            {
+                holds.Add($"{path}: {type.Name} '{current.Id}' redirects by '{applies}': {apart.Reason(type.Name, version)}");
+                return Located.Nothing;
+            }
+
+            ReferenceItem? next;
+            if (asked.Count == 1 && !type.IsLookup && OsduId().IsMatch(asked[0].Value))
+            {
+                // A value that already is an OSDU id names its record by that id, as it does on a findBy line.
+                next = RecordIds(asked[0].Value).Select(type.ById).FirstOrDefault(item => item is not null);
+                if (next is null)
+                {
+                    usages.Add(new CacheUsage(type.Name, RecordIds(asked[0].Value).First(), "id", asked[0].Value, CacheUsageKind.Missing));
+                }
+                else
+                {
+                    usages.Add(new CacheUsage(type.Name, next.Id, "id", asked[0].Value, CacheUsageKind.Match));
+                }
+            }
+            else
+            {
+                var met = type.Find(asked, entry.IgnoreSeparators, entry.CaseSensitive);
+                if (met.IsCaseAmbiguous)
+                {
+                    holds.Add(
+                        $"{path}: {type.Name} '{current.Id}' redirects by '{applies}' to {to}, which matches {met.CaseVariants.Count} {type.Name} records {met.Loosening} ({string.Join(", ", met.CaseVariants.Select(c => c.Id))}) in {version}; the record redirected from names one");
+                    return Located.Nothing;
+                }
+
+                next = met.Item;
+                if (next is not null)
+                {
+                    NoteFound(entry, type, next, asked, usages);
+                }
+            }
+
+            if (next is null)
+            {
+                holds.Add(
+                    $"{path}: {type.Name} '{current.Id}' redirects by '{applies}' to {to}, and {version} holds no such {type.Name} record, so the record to use instead cannot be read");
+                return Located.Nothing;
+            }
+
+            if (visited.Any(item => string.Equals(item.Id, next.Id, StringComparison.Ordinal)))
+            {
+                holds.Add(
+                    $"{path}: the {type.Name} redirects in {version} lead in a circle ({string.Join(" to ", visited.Append(next).Select(item => $"'{item.Id}'"))}), so no record of them is the one to use; one of them names no other");
+                return Located.Nothing;
+            }
+
+            visited.Add(next);
+            current = next;
+        }
+    }
+
+    /// <summary>
     /// How a record a node's findBy line found is noted: as the value it was matched against, or, for a node that keeps case
     /// (<c>$caseSensitive: true</c>), as the value it was matched against as written, which a later version changing its
     /// case alone no longer answers.
@@ -285,7 +438,7 @@ internal static partial class EntryValues
     /// What a cache node's lines found: the record they name, or an id the node writes without a record the cache holds,
     /// or neither.
     /// </summary>
-    private readonly record struct Located(ReferenceItem? Item, object? Written)
+    internal readonly record struct Located(ReferenceItem? Item, object? Written)
     {
         public static Located Nothing => default;
     }

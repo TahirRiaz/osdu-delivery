@@ -726,6 +726,7 @@ public static partial class Preflight
         else
         {
             CheckFindFields(name, entry.FindBy, cached, references, issues);
+            CheckRedirect(entry, cached, references, issues, name);
         }
 
         if (source.ReadsRecordId && cached.IsLookup)
@@ -793,6 +794,76 @@ public static partial class Preflight
                     ? $"{name} finds {cached.Name} by {FieldsOf(line)}, and cache version '{references.Version}' does not cache '{field}', so that line finds no record. Cached: {cachedFields}."
                     : $"{name} finds {cached.Name} by '{field}', which cache version '{references.Version}' does not cache. Cached: {cachedFields}."));
             }
+
+            // Fields of one repeated array kept apart are met in no one item of it, so the line could find a record holding
+            // its values in different items; a render holds every record that reaches it.
+            if (line.IsComposite && cached.Unpaired(line.Comparisons.Select(c => c.Field).ToList()) is { } apart)
+            {
+                issues.Add(ValidationIssue.Error($"{name} finds {cached.Name} by {FieldsOf(line)}: {apart.Reason(cached.Name, $"cache version '{references.Version}'")}."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// 7e. A node's <c>$redirect</c> (osdu/docs/reference/flow/mapping-lookups-redirect.md): each line names the record to use by
+    /// fields the cache holds, and the version is read for the redirects a render would follow. A field of the record to use
+    /// the type does not cache is refused, since the line could never find one. A field of the record found that no record
+    /// holds is a warning, since the line then redirects nothing and its name may be mistyped. And every record whose
+    /// redirects lead nowhere a render could use (to a record the version does not hold, to several, from several values, or
+    /// in a circle) is counted in a warning naming the first, since a row finding it holds its record.
+    /// </summary>
+    private static void CheckRedirect(MappingEntry entry, ReferenceType cached, ReferenceSnapshot references, List<ValidationIssue> issues, string name)
+    {
+        if (entry.Redirect.Count == 0)
+        {
+            return;
+        }
+
+        var cachedFields = string.Join(", ", cached.FieldNames.Prepend("id"));
+        var version = $"cache version '{references.Version}'";
+        var usable = true;
+        foreach (var line in entry.Redirect)
+        {
+            foreach (var comparison in line.Comparisons)
+            {
+                if (!cached.HasField(comparison.Field) && !cached.MeansRecordId(comparison.Field))
+                {
+                    usable = false;
+                    issues.Add(ValidationIssue.Error(
+                        $"{name} redirects by '{line}' to the {cached.Name} record whose {comparison.Field} holds what the record found holds at {comparison.From}, and {version} does not cache '{comparison.Field}', so no record could be redirected to. Cached: {cachedFields}."));
+                }
+
+                if (!cached.MeansRecordId(comparison.From) && cached.Items.All(item => cached.HoldsNothing(item, comparison.From)))
+                {
+                    issues.Add(ValidationIssue.Warning(
+                        $"{name} redirects by '{line}', and no {cached.Name} record of {version} holds '{comparison.From}', so the line redirects no record; capture data.{ReferenceField.Normalize(comparison.From)} in the cache flow that fills {cached.Name}, or check the name. Cached: {cachedFields}."));
+                }
+            }
+        }
+
+        if (!usable)
+        {
+            return;
+        }
+
+        var label = $"{version} of {cached.Name}";
+        string? first = null;
+        var broken = 0;
+        foreach (var item in cached.Items)
+        {
+            var holds = new List<string>();
+            _ = EntryValues.Redirected(entry, cached, item, version, holds, []);
+            if (holds.Count > 0)
+            {
+                broken++;
+                first ??= holds[0].StartsWith(entry.Target.Text + ": ", StringComparison.Ordinal) ? holds[0][(entry.Target.Text.Length + 2)..] : holds[0];
+            }
+        }
+
+        if (broken > 0)
+        {
+            issues.Add(ValidationIssue.Warning(
+                $"{name}: {broken} {cached.Name} record(s) of {label} redirect to no record a render can use, and a row finding one is held; the first: {first}."));
         }
     }
 

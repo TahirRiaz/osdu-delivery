@@ -247,7 +247,10 @@ public static class SearchTermCompiler
             case MappingSourceKind.Cache:
                 foreach (var (read, lines) in LinesByColumn(node))
                 {
-                    var (find, problem) = CacheFind(source, lines, cacheTypes);
+                    // A record the value finds may name another to use in its place, which the value does not name.
+                    var (find, problem) = node.Redirect.Count > 0
+                        ? (null, $"its {source.CacheType} record may be replaced by another its $redirect names, which the value does not stand for")
+                        : CacheFind(source, lines, cacheTypes);
                     yield return (read, Route(SearchRouteKind.Lookup, problem ?? StepsProblem(node, read)) with { Find = find });
                 }
 
