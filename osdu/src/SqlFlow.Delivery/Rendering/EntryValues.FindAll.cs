@@ -203,6 +203,7 @@ internal static partial class EntryValues
             Target = entry.Target,
             Source = new MappingSource { Kind = MappingSourceKind.Cache, CacheType = lookup.CacheType, CacheField = operand.LookupPath, Lookup = lookup.Name },
             FindBy = lookup.FindBy,
+            Redirect = lookup.Redirect,
             Modifiers = lookup.Modifiers,
             IgnoreSeparators = lookup.IgnoreSeparators,
             CaseSensitive = lookup.CaseSensitive,

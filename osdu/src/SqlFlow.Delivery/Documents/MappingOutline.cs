@@ -924,6 +924,16 @@ public sealed record MappingOutline(
                     : node.RequiredWhen is null ? ", and so does finding none"
                     : $"; finding none holds the record{requiredWhere}{elsewhere}";
                 what = $"{order}{where} A value matches as written{loose}. Several matching records hold the record{none}.";
+                if (node.Redirect.Count > 0)
+                {
+                    foreach (var comparison in node.Redirect.SelectMany(line => line.Comparisons))
+                    {
+                        draft.Field(comparison.Field).Match = true;
+                        draft.Field(comparison.From).Reads++;
+                    }
+
+                    what += $" A record found that names another to use in its place ({string.Join("; else ", node.Redirect)}) is replaced by it, and so on from that one; one it names that the cache does not hold holds the record.";
+                }
             }
 
             draft.Field(source.CacheField!).Reads++;

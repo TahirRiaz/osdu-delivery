@@ -106,6 +106,8 @@ public sealed record UpdateTag
     public string Describe() => Change switch
     {
         "removed" => $"{TypeName} '{ItemId}' is no longer in the cache (it held {Path} = '{OldValue}')",
+        "unmatched" when Snapshots.CacheUsage.CompositeText(Path, OldValue) is { } together
+            => $"{TypeName} '{ItemId}' no longer holds {together} together, in one item, which delivered records found it by",
         "unmatched" => $"{TypeName} '{ItemId}' no longer matches by {Path} = '{OldValue}'",
         "found" => $"{TypeName} now holds '{ItemId}', which delivered records reference as an unverified id",
         "listed" when Snapshots.CacheUsage.CompositeText(Path, OldValue) is { } together
@@ -126,6 +128,8 @@ public sealed record UpdateTag
     public string DescribeWithoutValues() => Change switch
     {
         "removed" => $"{TypeName} '{ItemId}' is no longer in the cache (it held a value at {Path})",
+        "unmatched" when Path.Contains(Snapshots.CacheUsage.CompositeFieldSeparator, StringComparison.Ordinal)
+            => $"{TypeName} '{ItemId}' no longer holds the values of {Path} together, in one item",
         "unmatched" => $"{TypeName} '{ItemId}' no longer matches by {Path}",
         "found" => Describe(),
         "listed" => $"{TypeName} now lists '{ItemId}' by {Path}, which delivered records found no row for",

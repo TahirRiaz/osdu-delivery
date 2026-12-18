@@ -274,7 +274,9 @@ which to use; [mapping lookups](mapping-lookups.md) has the full rules.
 matches exactly first, then ignoring case when one record answers. `$ignoreSeparators: true` adds a last try with
 punctuation and spacing folded away, so `wb_1-1 a` finds `WB 1/1-A`; `$caseSensitive: true` keeps the exact comparison
 alone, for keys that differ only by case ([case-sensitive lookups](mapping-lookups-case.md)). Several records answering
-holds the record, whatever `$required` says.
+holds the record, whatever `$required` says. A line of several comparisons meets fields inside one repeated array in one
+item of it ([a line of several comparisons](mapping-lookups-composite.md#fields-of-one-repeated-array)), and `$redirect`
+replaces a record found by the one it names in its place ([redirecting a record](mapping-lookups-redirect.md)).
 
 ## Value nodes
 
@@ -298,7 +300,7 @@ it. [Mapping values](mapping-values.md) has the full rules.
 | `$link` | The ids of the records an [enrichment](enrich-records.md) adds. | The file |
 
 Beside the node go its settings: `$modifiers`, `$when`, `$required`, `$restrictWhenMissing`, `$description`, `$assert`, and on a lookup `$findBy`,
-`$findAll`, `$ignoreSeparators` and `$caseSensitive`; `$unverified` goes on a node that builds an id. An array takes `$where`.
+`$findAll`, `$redirect`, `$ignoreSeparators` and `$caseSensitive`; `$unverified` goes on a node that builds an id. An array takes `$where`.
 
 ## Automatic type conversion
 

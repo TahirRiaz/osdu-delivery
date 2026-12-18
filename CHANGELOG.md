@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A record a lookup finds can name another to use in its place.** `$redirect` on a `$cache` node or a lookup reads
+  the record to use from fields of the record found, which its cache flow captures (a lookup table's columns, or an OSDU
+  record's extension properties), by one field (`Code = RedirectTo`) or by the several its key is made of
+  (`name = nameRedirect and type = typeRedirect`). A record redirected again is followed to the last; one that names a
+  record the cache does not hold, several, or a circle holds the record. Every step is recorded, so a cache refresh that
+  adds, changes or removes a redirect tags the records built from it
+  ([redirecting a record](osdu/docs/reference/flow/mapping-lookups-redirect.md)).
 - **One approval lets a large removal of source rows through.** When a source loses many rows at once on purpose, the
   ingestion flow's key match holds them and so does a removal's guard; **Approve removals (N)** on the delivery flow's
   Delivery tab (beside **Release blocked**) or its Deletions tab, or **Approve** on the removal's page or the ingestion
@@ -1001,6 +1008,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A findBy line meets fields of one repeated array in one item of it.** `NameAlias.AliasName = curve_id and
+  NameAlias.AliasNameType = $dataset.alias_name_type` finds only the record holding both in one alias; a record holding
+  the name in one alias and the alias set in another no longer meets it, and a record whose aliases multiply past 64 name
+  and set combinations is indexed again. The pairing needs the array cached whole (`data.NameAlias`): a line comparing
+  two paths into one array that the cache keeps as fields of their own is refused by the preflight and holds its records
+  until a refresh of the changed cache flow. Records rendered before this change through a match across items are not
+  tagged by a refresh, since what they recorded still holds: a `plan` run with `rerender` lists those that now render
+  differently, and a `deliver` run with `rerender` sends only them. A record that keeps both values but no longer in one
+  item is a change that tags the records found by it
+  ([fields of one repeated array](osdu/docs/reference/flow/mapping-lookups-composite.md#fields-of-one-repeated-array)).
+- **A value several records rightly share points to another field.** The hold for one field's value that several records
+  answer to says, as a line of several already did, to compare another field that tells them apart, as well as to make
+  the value exact ([how a value is matched](osdu/docs/reference/flow/mapping-lookups.md#how-a-value-is-matched)).
 - **A key match weighs its threshold against the rows it could still mark.** The share is of the target's rows within its
   filter, and when it marks, those not marked yet, so rows marked long ago no longer dilute it: after a large removal, a
   broken read of what is left is held instead of marking everything. A table with many marks withholds sooner than before

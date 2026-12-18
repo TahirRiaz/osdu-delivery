@@ -33,6 +33,13 @@ public static partial class MappingBuilder
                 $"Mapping {mapping.Reference} declares enrichments (enrich:), which the mapping builder does not lay out, so a draft saved from it would drop them; edit the mapping's file.");
         }
 
+        // A redirect is written in the mapping's file, by hand or by an assistant; the builder has no place for one.
+        if (mapping.Lookups.Values.Any(l => l.Redirect.Count > 0) || mapping.Entries.SelectMany(e => e.ValueNodes).Any(n => n.Redirect.Count > 0))
+        {
+            throw new FlowValidationException(
+                $"Mapping {mapping.Reference} redirects records it finds in the cache ({MappingMapper.RedirectKey}), which the mapping builder does not lay out, so a draft saved from it would drop them; edit the mapping's file.");
+        }
+
         return new MappingDraft
         {
             Name = mapping.Name,

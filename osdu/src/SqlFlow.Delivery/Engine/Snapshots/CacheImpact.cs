@@ -333,6 +333,13 @@ public sealed class CacheImpactAnalyzer
             return null;
         }
 
+        if (use.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch && CacheUsage.FoundTogether(use.Path, use.ValueText) is { } together)
+        {
+            // Values a line found the record holding together, in one item of a value it caches whole: the match holds as
+            // long as it still holds them so, and stops once it holds them apart, whatever it still holds of each.
+            return current.HoldsTogether(item, together, use.Kind == CacheUsageKind.ExactMatch) ? null : ("unmatched", null, use.ItemId);
+        }
+
         var value = current.Value(item, use.Path);
         if (value is null)
         {
@@ -414,6 +421,12 @@ public sealed class CacheImpactAnalyzer
 
             case CacheUsageKind.Unverified or CacheUsageKind.Missing:
                 return new Answer(items.ContainsKey(use.ItemId), null, null);
+
+            case CacheUsageKind.Match or CacheUsageKind.ExactMatch when CacheUsage.FoundTogether(use.Path, use.ValueText) is { } together:
+                // Values found together: whether the record is there, and whether it still holds them together.
+                return items.TryGetValue(use.ItemId, out var met)
+                    ? new Answer(true, met.Id, type.HoldsTogether(met, together, use.Kind == CacheUsageKind.ExactMatch) ? "together" : null)
+                    : default;
 
             default:
                 return items.TryGetValue(use.ItemId, out var item) ? new Answer(true, item.Id, type.Value(item, use.Path)?.Text) : default;

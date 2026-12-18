@@ -196,6 +196,10 @@ public sealed class ReferenceType
     // The combinations of fields findBy lines compare together, each indexed on first use as a single field is, by the
     // fields' names joined by a line break, which no field name holds.
     private readonly ConcurrentDictionary<string, CompositeIndex> _composites = new(StringComparer.OrdinalIgnoreCase);
+
+    // The combinations of fields whose paths share a leading path that the cache keeps apart (Unpaired), worked out on first
+    // use by the composites' key; null for one it keeps together.
+    private readonly ConcurrentDictionary<string, UnpairedFields?> _unpaired = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, bool> _recordIdPaths = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<string>? _fieldNames;
     private Dictionary<string, ReferenceItem>? _byId;
@@ -366,12 +370,21 @@ public sealed class ReferenceType
     /// tier, as for a single field.
     /// </para>
     /// <para>
+    /// Fields whose paths lead into one value the type caches whole (<c>NameAlias.AliasName</c> and
+    /// <c>NameAlias.AliasNameType</c>, with <c>NameAlias</c> cached) are met in one item of every array on the way: the
+    /// record holding <c>GR</c> under one alias and the asked alias name type under another does not meet them. Fields read
+    /// from different cached values keep their own sets, each met by any one of its values. Fields the cache keeps apart
+    /// although their paths share a leading path (<see cref="Unpaired"/>) can be paired by no version, which a caller asks
+    /// before it relies on the answer.
+    /// </para>
+    /// <para>
     /// Each combination of fields a line compares is indexed the first time a line asks for it, as a single field is: every
     /// item under the values it holds at those fields together, so a lookup is one probe however common each value is alone.
     /// The index lives with this version of the type, for the combinations mappings compare, and is built again from the
     /// next version a render loads; nothing of it is stored. A combination an item holds more than
-    /// <see cref="MaxCombinationsPerItem"/> sets of values under (sets at several fields multiply) is not indexed, and is
-    /// matched by reading the items the rarest of its values names instead, which finds the same items.
+    /// <see cref="MaxCombinationsPerItem"/> sets of values under (sets at fields read apart multiply, an item of an array
+    /// gives one) is not indexed, and is matched by reading the items the rarest of its values names instead, which finds
+    /// the same items.
     /// </para>
     /// </summary>
     public ReferenceMatch Find(IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators = false, bool caseSensitive = false)
@@ -424,10 +437,21 @@ public sealed class ReferenceType
     }
 
     /// <summary>
+    /// Whether the combination of <paramref name="fields"/> is indexed, rather than matched by reading candidates because an
+    /// item holds more than <see cref="MaxCombinationsPerItem"/> sets of values under it; the index is built by this ask as
+    /// a findBy line's first lookup builds it.
+    /// </summary>
+    internal bool Indexes(IReadOnlyList<string> fields)
+    {
+        var normalized = fields.Select(ReferenceField.Normalize).ToArray();
+        return _composites.GetOrAdd(string.Join('\n', normalized), _ => BuildComposite(normalized)).IsIndexed;
+    }
+
+    /// <summary>
     /// The most sets of values one item may hold under a combination of fields for the combination to be indexed. A field
-    /// holding a set gives one per value, and sets at several fields multiply (ten aliases beside ten names are a hundred),
-    /// so a combination some item holds more of is matched by <see cref="Holding"/> instead of growing the index without
-    /// bound.
+    /// holding a set gives one per value, and sets at fields read apart multiply (ten aliases beside ten names are a
+    /// hundred), where fields read in one item of an array give one set per item; a combination some item holds more of is
+    /// matched by <see cref="Holding"/> instead of growing the index without bound.
     /// </summary>
     public const int MaxCombinationsPerItem = 64;
 
@@ -472,46 +496,447 @@ public sealed class ReferenceType
     /// <summary>
     /// Every set of values <paramref name="item"/> holds at <paramref name="fields"/> together, one value per field, in the
     /// order of the fields: none when it holds nothing at one of them, and null when it holds more than
-    /// <see cref="MaxCombinationsPerItem"/>. With <paramref name="fold"/> each value is folded as
-    /// <see cref="ReferenceKeyFold.Separators"/> folds it, and one that folds to nothing is left out, as the single-field
-    /// index leaves it out.
+    /// <see cref="MaxCombinationsPerItem"/>. Fields read from one cached value (<see cref="Groups"/>) give the values one
+    /// item of every array on the way holds together; fields read apart multiply. With <paramref name="fold"/> each value is
+    /// folded as <see cref="ReferenceKeyFold.Separators"/> folds it, and a set holding one that folds to nothing is left
+    /// out, as the single-field index leaves the value out.
     /// </summary>
     private List<string[]>? Combinations(ReferenceItem item, string[] fields, bool fold)
     {
         var sets = new List<string[]> { new string[fields.Length] };
-        for (var i = 0; i < fields.Length; i++)
+        foreach (var group in Groups(item, fields))
         {
-            var terms = (TermsOf(item, fields[i]) ?? [])
-                .Select(term => fold ? ReferenceKeyFold.Separators(term) : term)
-                .Where(term => term.Length > 0)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-            if (terms.Count == 0)
-            {
-                return [];
-            }
-
-            if ((long)sets.Count * terms.Count > MaxCombinationsPerItem)
+            if (Held(item, fields, group, fold) is not { } held)
             {
                 return null;
             }
 
-            var grown = new List<string[]>(sets.Count * terms.Count);
-            foreach (var set in sets)
+            if (held.Count == 0)
             {
-                foreach (var term in terms)
-                {
-                    var next = (string[])set.Clone();
-                    next[i] = term;
-                    grown.Add(next);
-                }
+                return [];
             }
 
-            sets = grown;
+            if (Cross(sets, held) is not { } crossed)
+            {
+                return null;
+            }
+
+            sets = crossed;
         }
 
         return sets;
     }
+
+    /// <summary>
+    /// The distinct sets of values <paramref name="item"/> holds at one group's fields, each a set as wide as
+    /// <paramref name="fields"/> with only the group's places filled: a field read on its own gives one per value, fields read
+    /// from one cached value one per set an item of it holds together (<see cref="Together"/>). Folded as
+    /// <see cref="Combinations"/> folds them; null when there are more than <see cref="MaxCombinationsPerItem"/>.
+    /// </summary>
+    private List<string[]>? Held(ReferenceItem item, string[] fields, FieldGroup group, bool fold)
+    {
+        IEnumerable<string[]> found;
+        if (group.Value is null)
+        {
+            var index = group.Members[0].Index;
+            found = (TermsOf(item, fields[index]) ?? []).Select(term =>
+            {
+                var part = new string[fields.Length];
+                part[index] = term;
+                return part;
+            });
+        }
+        else if (Together(group.Value.Node, group.Members, 0, fields.Length) is { } together)
+        {
+            found = together;
+        }
+        else
+        {
+            return null;
+        }
+
+        var seen = new HashSet<string[]>(TermsComparer.Ordinal);
+        var held = new List<string[]>();
+        foreach (var part in found)
+        {
+            if (fold && !FoldInPlace(part, group))
+            {
+                continue;
+            }
+
+            if (seen.Add(part))
+            {
+                held.Add(part);
+                if (held.Count > MaxCombinationsPerItem)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return held;
+    }
+
+    /// <summary>Folds the group's places of <paramref name="part"/> as the separator tier compares them; false when one folds to nothing.</summary>
+    private static bool FoldInPlace(string[] part, FieldGroup group)
+    {
+        foreach (var member in group.Members)
+        {
+            part[member.Index] = ReferenceKeyFold.Separators(part[member.Index]);
+            if (part[member.Index].Length == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Every set of <paramref name="sets"/> filled in with every set of <paramref name="parts"/>, whose places are other
+    /// fields': the sets two groups of fields hold, multiplied. Null when there would be more than
+    /// <see cref="MaxCombinationsPerItem"/>.
+    /// </summary>
+    private static List<string[]>? Cross(List<string[]> sets, IReadOnlyList<string[]> parts)
+    {
+        if ((long)sets.Count * parts.Count > MaxCombinationsPerItem)
+        {
+            return null;
+        }
+
+        var crossed = new List<string[]>(sets.Count * parts.Count);
+        foreach (var set in sets)
+        {
+            foreach (var part in parts)
+            {
+                var next = (string[])set.Clone();
+                for (var i = 0; i < part.Length; i++)
+                {
+                    if (part[i] is { } value)
+                    {
+                        next[i] = value;
+                    }
+                }
+
+                crossed.Add(next);
+            }
+        }
+
+        return crossed;
+    }
+
+    /// <summary>
+    /// Every distinct set of values <paramref name="members"/> hold together in <paramref name="node"/>, each read at its path
+    /// inside it from step <paramref name="depth"/> on, in sets as wide as <paramref name="width"/> with only the members'
+    /// places filled. Each item of an array on the way gives the sets it holds, so values two items hold apart are never
+    /// one set; members whose paths part below an object each read it on their own. A path is read as
+    /// <see cref="JsonPathReader"/> reads it, a property by its name as written. Null when there are more than
+    /// <see cref="MaxCombinationsPerItem"/>.
+    /// </summary>
+    private static List<string[]>? Together(JsonNode? node, IReadOnlyList<FieldMember> members, int depth, int width)
+    {
+        if (node is null)
+        {
+            return [];
+        }
+
+        if (node is JsonArray array)
+        {
+            var seen = new HashSet<string[]>(TermsComparer.Ordinal);
+            var union = new List<string[]>();
+            foreach (var element in array)
+            {
+                if (Together(element, members, depth, width) is not { } sets)
+                {
+                    return null;
+                }
+
+                foreach (var set in sets)
+                {
+                    if (seen.Add(set))
+                    {
+                        union.Add(set);
+                        if (union.Count > MaxCombinationsPerItem)
+                        {
+                            return null;
+                        }
+                    }
+                }
+            }
+
+            return union;
+        }
+
+        var result = new List<string[]> { new string[width] };
+        var deeper = new List<FieldMember>();
+        foreach (var member in members)
+        {
+            if (member.Inside.Length > depth)
+            {
+                deeper.Add(member);
+                continue;
+            }
+
+            var parts = ReferenceValue.TermsOf(node).Select(term =>
+            {
+                var part = new string[width];
+                part[member.Index] = term;
+                return part;
+            }).ToList();
+            if (Cross(result, parts) is not { } crossed)
+            {
+                return null;
+            }
+
+            result = crossed;
+            if (result.Count == 0)
+            {
+                return result;
+            }
+        }
+
+        if (deeper.Count == 0)
+        {
+            return result;
+        }
+
+        if (node is not JsonObject holder)
+        {
+            return [];
+        }
+
+        foreach (var step in deeper.GroupBy(member => member.Inside[depth], StringComparer.Ordinal))
+        {
+            if (Together(holder[step.Key], step.ToList(), depth + 1, width) is not { } inner || Cross(result, inner) is not { } crossed)
+            {
+                return null;
+            }
+
+            result = crossed;
+            if (result.Count == 0)
+            {
+                return result;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="node"/> holds every member's value together, each at its path inside it from step
+    /// <paramref name="depth"/> on, compared as <paramref name="tier"/> compares: in one item of every array on the way, as
+    /// <see cref="Together"/> gives the sets, without listing them.
+    /// </summary>
+    private static bool Exists(JsonNode? node, IReadOnlyList<(FieldMember Member, string Value)> members, int depth, ReferenceMatchKind tier)
+    {
+        if (node is null)
+        {
+            return false;
+        }
+
+        if (node is JsonArray array)
+        {
+            return array.Any(element => Exists(element, members, depth, tier));
+        }
+
+        var deeper = new List<(FieldMember Member, string Value)>();
+        foreach (var (member, value) in members)
+        {
+            if (member.Inside.Length > depth)
+            {
+                deeper.Add((member, value));
+            }
+            else if (!ReferenceValue.TermsOf(node).Any(term => Same(term, value, tier)))
+            {
+                return false;
+            }
+        }
+
+        if (deeper.Count == 0)
+        {
+            return true;
+        }
+
+        return node is JsonObject holder
+            && deeper.GroupBy(m => m.Member.Inside[depth], StringComparer.Ordinal).All(step => Exists(holder[step.Key], step.ToList(), depth + 1, tier));
+    }
+
+    /// <summary>
+    /// How one item holds a combination's fields: in groups, each the fields whose paths lead into one value the item caches
+    /// (<see cref="FieldGroup.Value"/>), read in one item of every array on the way, or a field read on its own (no value,
+    /// one member): the record id, a path naming an index or a wildcard, a path into a value no other field of the
+    /// combination reads, and a path the item captures nothing at.
+    /// </summary>
+    private List<FieldGroup> Groups(ReferenceItem item, IReadOnlyList<string> fields)
+    {
+        var groups = new List<FieldGroup>();
+        var anchored = new Dictionary<string, FieldGroup>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < fields.Count; i++)
+        {
+            if (MeansRecordId(fields[i]) || Anchor(item, fields[i]) is not { } anchor)
+            {
+                groups.Add(new FieldGroup(null, [new FieldMember(i, [])]));
+                continue;
+            }
+
+            if (anchored.TryGetValue(anchor.Field, out var shared))
+            {
+                shared.Members.Add(new FieldMember(i, anchor.Inside));
+                continue;
+            }
+
+            var group = new FieldGroup(anchor.Value, [new FieldMember(i, anchor.Inside)]);
+            anchored[anchor.Field] = group;
+            groups.Add(group);
+        }
+
+        // A value only one field reads is read as a single field is, by the path the item holds it at.
+        return groups.Select(group => group.Members.Count == 1 ? group with { Value = null } : group).ToList();
+    }
+
+    /// <summary>
+    /// The captured value a path is read from when it is compared together with others: the shortest captured field the path
+    /// starts with, or is, and the steps inside it, so paths into one value captured whole (<c>NameAlias</c>, for
+    /// <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameType</c>) share it. Null for a path the item captures nothing
+    /// on, and for one naming an index, a wildcard or a quoted name, which is read on its own.
+    /// </summary>
+    private static (string Field, ReferenceValue Value, string[] Inside)? Anchor(ReferenceItem item, string path)
+    {
+        if (Steps(path) is not { } steps)
+        {
+            return null;
+        }
+
+        for (var take = 1; take <= steps.Length; take++)
+        {
+            var name = string.Join('.', steps[..take]);
+            if (item.Fields.TryGetValue(name, out var value))
+            {
+                return (name, value, steps[take..]);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The dotted steps of a field's path as a findBy line names it (without <c>data.</c>), or null for a path that names more than properties.</summary>
+    private static string[]? Steps(string path)
+    {
+        var normalized = ReferenceField.Normalize(path);
+        return normalized.IndexOfAny(['[', ']', '*', '\'', '"', '$']) >= 0 ? null : normalized.Split('.', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// <summary>
+    /// The groups of a combination's fields <paramref name="item"/> holds together, by the fields' places: the fields whose
+    /// paths lead into one value it caches whole, which a findBy line meets in one item of every array on the way. None for
+    /// a combination whose fields the item reads each on its own.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<int>> HeldTogether(ReferenceItem item, IReadOnlyList<string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(fields);
+        return Groups(item, fields.Select(ReferenceField.Normalize).ToList())
+            .Where(group => group.Value is not null)
+            .Select(group => (IReadOnlyList<int>)group.Members.Select(member => member.Index).ToList())
+            .ToList();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> meets every comparison together, ignoring case or, with
+    /// <paramref name="caseSensitive"/>, as written: each field holding its value, and fields whose paths lead into one value
+    /// it caches whole holding theirs in one item of every array on the way. What a later version is asked of the record a
+    /// findBy line found by values it held together (osdu/docs/reference/flow/mapping-lookups-composite.md, What a cache
+    /// change does to it).
+    /// </summary>
+    public bool HoldsTogether(ReferenceItem item, IReadOnlyList<(string Field, string Value)> comparisons, bool caseSensitive = false)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(comparisons);
+        return comparisons.Count > 0 && comparisons.All(c => !string.IsNullOrWhiteSpace(c.Value))
+            && Meets(item, comparisons.Select(c => (ReferenceField.Normalize(c.Field), c.Value.Trim())).ToList(), caseSensitive ? ReferenceMatchKind.Exact : ReferenceMatchKind.IgnoringCase);
+    }
+
+    /// <summary>
+    /// Two fields of a combination whose paths share a leading path, which the cache keeps as separate fields where a record
+    /// holds several values at one of them: which values one item of the shared value holds together was lost when they were
+    /// captured, so no line can meet them in one item (<see cref="UnpairedFields"/>). Null when the cache keeps every such
+    /// pair in one value, or no record holds more than one value at either. Worked out once per combination, for this
+    /// version of the type.
+    /// </summary>
+    public UnpairedFields? Unpaired(IReadOnlyList<string> fields)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        var normalized = fields.Select(ReferenceField.Normalize).ToArray();
+        return _unpaired.GetOrAdd(string.Join('\n', normalized), _ => FindUnpaired(normalized));
+    }
+
+    private UnpairedFields? FindUnpaired(string[] fields)
+    {
+        var pairs = new List<(int First, int Second, string Shared)>();
+        for (var i = 0; i < fields.Length; i++)
+        {
+            for (var j = i + 1; j < fields.Length; j++)
+            {
+                if (!MeansRecordId(fields[i]) && !MeansRecordId(fields[j]) && SharedPath(fields[i], fields[j]) is { } shared)
+                {
+                    pairs.Add((i, j, shared));
+                }
+            }
+        }
+
+        if (pairs.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var item in _items)
+        {
+            foreach (var (first, second, shared) in pairs)
+            {
+                if (Anchor(item, fields[first]) is not { } one || Anchor(item, fields[second]) is not { } other
+                    || string.Equals(one.Field, other.Field, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var firstCount = Value(item, fields[first])?.Count ?? 0;
+                var secondCount = Value(item, fields[second])?.Count ?? 0;
+                if (firstCount > 1 || secondCount > 1)
+                {
+                    var (field, count) = firstCount >= secondCount ? (fields[first], firstCount) : (fields[second], secondCount);
+                    return new UnpairedFields(fields[first], fields[second], shared, item.Id, field, count);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The leading path two fields' paths share (<c>NameAlias</c> of <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameType</c>), or null when they share none.</summary>
+    private static string? SharedPath(string first, string second)
+    {
+        if (Steps(first) is not { } one || Steps(second) is not { } other)
+        {
+            return null;
+        }
+
+        var shared = 0;
+        while (shared < one.Length && shared < other.Length && string.Equals(one[shared], other[shared], StringComparison.OrdinalIgnoreCase))
+        {
+            shared++;
+        }
+
+        return shared == 0 ? null : string.Join('.', one[..shared]);
+    }
+
+    /// <summary>
+    /// Fields of a combination one item holds together (<see cref="Groups"/>): the value they lead into and each field's
+    /// place in the combination with its steps inside the value, or, with no value, one field read on its own.
+    /// </summary>
+    private sealed record FieldGroup(ReferenceValue? Value, List<FieldMember> Members);
+
+    /// <summary>One field of a <see cref="FieldGroup"/>: its place in the combination and the steps of its path inside the group's value.</summary>
+    private readonly record struct FieldMember(int Index, string[] Inside);
 
     /// <summary>
     /// The terms <paramref name="item"/> holds under <paramref name="field"/>, as the field's index is built from them
@@ -522,65 +947,76 @@ public sealed class ReferenceType
 
     /// <summary>
     /// The items, in snapshot order, that meet every comparison at <paramref name="tier"/>, for a combination too wide to
-    /// index: the comparison whose value the fewest items hold names the candidates, and each is kept when it holds every
-    /// other comparison's value too, compared as that tier compares.
+    /// index: the comparison whose value the fewest items hold names the candidates, and each is kept when it meets every
+    /// comparison together (<see cref="Meets"/>), compared as that tier compares.
     /// </summary>
     private List<ReferenceItem> Holding(List<(string Field, string Value)> asked, ReferenceMatchKind tier)
     {
-        var candidates = new IReadOnlyList<ReferenceItem>[asked.Count];
-        var fewest = 0;
-        for (var i = 0; i < asked.Count; i++)
+        IReadOnlyList<ReferenceItem>? fewest = null;
+        foreach (var (field, value) in asked)
         {
-            candidates[i] = Index(asked[i].Field).Holders(asked[i].Value, tier);
-            if (candidates[i].Count == 0)
+            var candidates = Index(field).Holders(value, tier);
+            if (candidates.Count == 0)
             {
                 return [];
             }
 
-            if (candidates[i].Count < candidates[fewest].Count)
+            if (fewest is null || candidates.Count < fewest.Count)
             {
-                fewest = i;
+                fewest = candidates;
             }
         }
 
-        var held = new List<ReferenceItem>();
-        foreach (var item in candidates[fewest])
+        return fewest is null ? [] : fewest.Where(item => Meets(item, asked, tier)).ToList();
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> meets every comparison of <paramref name="asked"/> (fields as the cache keeps them)
+    /// together as <paramref name="tier"/> compares: a field read on its own holding its value (<see cref="Holds"/>), and
+    /// fields read from one cached value holding theirs in one item of every array on the way (<see cref="Exists"/>).
+    /// </summary>
+    private bool Meets(ReferenceItem item, IReadOnlyList<(string Field, string Value)> asked, ReferenceMatchKind tier)
+    {
+        foreach (var group in Groups(item, asked.Select(a => a.Field).ToList()))
         {
-            var meetsAll = true;
-            for (var i = 0; i < asked.Count && meetsAll; i++)
+            if (group.Value is null)
             {
-                meetsAll = i == fewest || Holds(item, asked[i].Field, asked[i].Value, tier);
+                var (field, value) = asked[group.Members[0].Index];
+                if (!Holds(item, field, value, tier))
+                {
+                    return false;
+                }
             }
-
-            if (meetsAll)
+            else if (!Exists(group.Value.Node, group.Members.Select(member => (member, asked[member.Index].Value)).ToList(), 0, tier))
             {
-                held.Add(item);
+                return false;
             }
         }
 
-        return held;
+        return true;
     }
 
     /// <summary>
     /// Whether <paramref name="item"/> holds <paramref name="value"/> under <paramref name="field"/> as <paramref name="tier"/>
-    /// compares: the terms the field's index is built from (<see cref="Terms"/>), compared ordinally, without case, or folded
-    /// as <see cref="ReferenceKeyFold.Separators"/> folds them, exactly as the index itself finds them.
+    /// compares: the terms the field's index is built from (<see cref="Terms"/>), compared as <see cref="Same"/> compares
+    /// them, exactly as the index itself finds them.
     /// </summary>
     private bool Holds(ReferenceItem item, string field, string value, ReferenceMatchKind tier)
-    {
-        if (TermsOf(item, field) is not { } terms)
-        {
-            return false;
-        }
+        => TermsOf(item, field) is { } terms && terms.Any(term => Same(term, value, tier));
 
+    /// <summary>
+    /// Whether a term a record holds answers to a value as <paramref name="tier"/> compares: ordinally, without case, or
+    /// folded as <see cref="ReferenceKeyFold.Separators"/> folds both, a value folding to nothing answering to none.
+    /// </summary>
+    private static bool Same(string term, string value, ReferenceMatchKind tier)
+    {
         if (tier == ReferenceMatchKind.IgnoringSeparators)
         {
             var key = ReferenceKeyFold.Separators(value);
-            return key.Length > 0 && terms.Any(term => string.Equals(ReferenceKeyFold.Separators(term), key, StringComparison.Ordinal));
+            return key.Length > 0 && string.Equals(ReferenceKeyFold.Separators(term), key, StringComparison.Ordinal);
         }
 
-        var comparison = tier == ReferenceMatchKind.Exact ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        return terms.Any(term => string.Equals(term, value, comparison));
+        return string.Equals(term, value, tier == ReferenceMatchKind.Exact ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>True when two or more items hold exactly the same value under this field, so matching on it is order-dependent.</summary>
@@ -1244,6 +1680,30 @@ public readonly record struct ReferenceMatch(
 }
 
 /// <summary>
+/// Two fields a findBy line compares together whose paths share a leading path (<see cref="Shared"/>), which a cache version
+/// keeps as separate fields where a record holds several values at one of them (<see cref="ItemId"/> holds
+/// <see cref="Count"/> at <see cref="Field"/>): which values one item of the shared value held together was lost when they
+/// were captured, so a line comparing them could find a record holding them in different items
+/// (osdu/docs/reference/flow/mapping-lookups-composite.md, Fields of one repeated array).
+/// </summary>
+/// <param name="First">The first of the two fields, as the cache keeps it.</param>
+/// <param name="Second">The second.</param>
+/// <param name="Shared">The leading path both lead through, without <c>data.</c>.</param>
+/// <param name="ItemId">A record holding several values at one of them.</param>
+/// <param name="Field">The field it holds them at.</param>
+/// <param name="Count">How many it holds there.</param>
+public sealed record UnpairedFields(string First, string Second, string Shared, string ItemId, string Field, int Count)
+{
+    /// <summary>
+    /// Why a line comparing the two finds nothing it can trust in <paramref name="version"/> of <paramref name="typeName"/>,
+    /// and what makes it find one: the shared value captured whole.
+    /// </summary>
+    public string Reason(string typeName, string version)
+        => $"{First} and {Second} are paths into {Shared}, which {version} keeps as separate fields, and {typeName} '{ItemId}' holds {Count} values at {Field}, "
+            + $"so which of them one {Shared} item holds together is lost; capture data.{Shared} whole in the cache flow that fills {typeName}, and a line comparing them is met in one item of it";
+}
+
+/// <summary>
 /// One reference item: the OSDU record id (without version) and the captured fields a mapping may match on or read
 /// values from. A field holds whatever OSDU returned at its path: a scalar, a set of values, or a nested object.
 /// </summary>
@@ -1391,6 +1851,17 @@ public sealed class ReferenceValue
             _terms = terms;
             return terms;
         }
+    }
+
+    /// <summary>
+    /// The terms a node holds, as <see cref="Terms"/> gives them for a value captured from it: every scalar, flattened out of
+    /// arrays and objects, trimmed, without blanks or duplicates. The node is read, never kept or changed.
+    /// </summary>
+    internal static IReadOnlyList<string> TermsOf(JsonNode? node)
+    {
+        var terms = new List<string>();
+        Flatten(node, terms, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        return terms;
     }
 
     /// <summary>The value at a path inside this one, or null when it holds nothing there.</summary>
