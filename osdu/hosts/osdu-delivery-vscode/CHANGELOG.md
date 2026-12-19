@@ -5,6 +5,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [Unreleased]
 
+### Cache flows
+
+- **A table type takes attributes read from the partition's cache.** `attributes: { LogCurveTypeID: { cache:
+  LogCurveType.id, findBy: Code = key } }` on a table type gives each row values of the record its columns name; the
+  language server knows `cache` and `findBy` under a table's attributes, and the docs the MCP server serves describe them
+  ([table attributes](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/cache-table-attributes.md)).
+
 ### Mappings
 
 - **A lookup can redirect a record.** `$redirect` beside `$findBy` on a `$cache` node or a lookup uses the record the
@@ -16,7 +23,7 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   another, with `data.NameAlias` cached whole; the preflight refuses the line against a cache that keeps the two apart
   ([fields of one repeated array](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-composite.md#fields-of-one-repeated-array)).
 - **A field holding OSDU references is met by their code.** A findBy comparison on `NameAlias.AliasNameTypeID` finds the
-  alias whose reference ends in `Composite_STAT_COMP_Interpreted`, encoded or decoded, as a line on `id` does, and the
+  alias whose reference ends in `Composite_Interpreted`, encoded or decoded, as a line on `id` does, and the
   preflight refuses a line on `NameAlias.AliasNameType`, naming the property the records hold; the docs the MCP server
   serves describe both
   ([a field holding OSDU references](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups.md#special-values)).

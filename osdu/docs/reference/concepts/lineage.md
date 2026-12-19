@@ -234,7 +234,8 @@ Reads and writes of OSDU types, cache types and dimensions order flows exactly a
   delivery flows writing the entity types
   its records refer to, however its mapping writes the reference ([the OSDU order](osdu-order.md)).
 - A cache flow runs after the `ing` flows loading its table types, after the delivery flows writing the kinds it
-  captures, and after the dimension flows building its dimension types.
+  captures, after the dimension flows building its dimension types, and after the cache flows filling a type its table
+  types' [attributes](../flow/cache-table-attributes.md) read.
 - A flow reading a cache type a pipeline's cache steps name runs after that pipeline as well as after the cache flow
   capturing it, and a pipeline whose before step searches a kind runs after the flows delivering it
   ([Pipelines bring the cache up to date](partition-cache.md#pipelines-bring-the-cache-up-to-date)).

@@ -8,10 +8,11 @@ namespace SqlFlow.Delivery.Documents;
 /// <summary>
 /// What a cache flow contributes to SQLFlow's lineage (osdu/docs/reference/concepts/lineage.md, What each kind reads and
 /// writes): it reads each declared OSDU type's kind (wildcards allowed) on its platform and partition, each dictionary
-/// type's file in the repository, and each dimension type's dimension in its partition, and writes each declared type into
-/// its partition's cache. A delivery flow reading a cache type is so ordered after the cache flow writing it, a cache flow
-/// reading a kind a delivery flow writes after that delivery flow, and one holding a dimension after the dimension flow
-/// building it.
+/// type's file in the repository, each dimension type's dimension in its partition, and each type of its partition's cache a
+/// table's attributes read that another flow writes, and writes each declared type into its partition's cache. A delivery flow
+/// reading a cache type is so ordered after the cache flow writing it, a cache flow reading a kind a delivery flow writes after
+/// that delivery flow, one holding a dimension after the dimension flow building it, and one whose table reads another flow's
+/// type after that flow.
 /// </summary>
 public static class CacheLineage
 {
@@ -125,6 +126,19 @@ public static class CacheLineage
                 if (OsduLineage.CacheType(LineageRelation.Writes, partition, type.Name, who, warnings) is { } write)
                 {
                     datasets.Add(write);
+                }
+            }
+
+            // A table's attributes read other types of the same cache, so the flow is ordered after the flows writing them. A
+            // type the flow declares itself is read from its own capture, before its tables, and is no edge.
+            foreach (var read in flow.Types.Where(t => t.Origin == CacheOrigin.Table)
+                .SelectMany(t => t.Fields.Where(f => f.IsTableAttribute).Select(f => f.TableAttribute!.Type))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(name => !flow.Types.Any(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase))))
+            {
+                if (OsduLineage.CacheType(LineageRelation.Reads, partition, read, who, warnings) is { } node && !datasets.Contains(node))
+                {
+                    datasets.Add(node);
                 }
             }
         }

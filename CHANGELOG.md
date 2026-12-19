@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A table type's rows can carry values of the OSDU records they name.** `attributes` on a table type
+  (`LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }`) gives each row, as it is captured, the id and any field
+  of the record of another type of the partition's cache its own columns find, so a table that names curve types by their
+  codes, one row per alias, gives a mapping the curve type's id in the partition, and a `$redirect` on its alias columns
+  is followed to the row whose values are written. A version that moves that type reads the table again at once, whichever
+  refresh or pipeline step wrote it, and the preflight warns of a row naming the record to redirect to by some of a line's
+  fields only ([table attributes](osdu/docs/reference/flow/cache-table-attributes.md),
+  [one row per alias, with redirects](osdu/docs/reference/flow/mapping-lookups-redirect.md#example-one-row-per-alias-with-redirects)).
 - **A record a lookup finds can name another to use in its place.** `$redirect` on a `$cache` node or a lookup reads
   the record to use from fields of the record found, which its cache flow captures (a lookup table's columns, or an OSDU
   record's extension properties), by one field (`Code = RedirectTo`) or by the several its key is made of

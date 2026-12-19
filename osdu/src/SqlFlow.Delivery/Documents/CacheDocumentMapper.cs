@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using SqlFlow.Core;
 using SqlFlow.Delivery.Engine.Search;
 using SqlFlow.Delivery.Model;
@@ -8,7 +9,7 @@ using SqlFlow.Delivery.Source;
 namespace SqlFlow.Delivery.Documents;
 
 /// <summary>Maps a parsed cache document onto <see cref="CacheDefinition"/> and validates what YAML cannot.</summary>
-internal static class CacheMapper
+internal static partial class CacheMapper
 {
     public static CacheDefinition Map(CacheYaml y, string source)
     {
@@ -156,12 +157,17 @@ internal static class CacheMapper
                         $"{source}: {where} holds {lookup}, which takes no 'fetchRecords': it reads each record a search finds whole from OSDU's storage service, and only a type searched on OSDU, by its kind, has such records. Remove it.");
                 }
 
-                foreach (var (setting, value) in new (string, object?)[] { ("attributes", type.Attributes), ("lookupKinds", type.LookupKinds) })
+                // A table's rows are given values of the records their columns name in the partition's cache (attributes of
+                // their own form); a dictionary's and a dimension's rows are what their document or build says, and none
+                // reads through an OSDU reference.
+                var table = !string.IsNullOrWhiteSpace(type.Table);
+                foreach (var (setting, value) in new (string, object?)[] { ("attributes", table ? null : type.Attributes), ("lookupKinds", type.LookupKinds) })
                 {
                     if (value is not null)
                     {
-                        throw new FlowValidationException(
-                            $"{source}: {where} holds {lookup}, which takes no '{setting}': attributes are read from OSDU records and through the records they reference, and only a type searched on OSDU, by its kind, has such records. Remove it.");
+                        throw new FlowValidationException(table
+                            ? $"{source}: {where} holds {lookup}, which takes no '{setting}': it names the kind an OSDU type's attribute looks records up in, and a table's attributes read records of the partition's cache, by the type each names. Remove it."
+                            : $"{source}: {where} holds {lookup}, which takes no '{setting}': attributes are read from OSDU records and through the records they reference, or by a table's rows from the partition's cache, and its rows are neither. Remove it.");
                     }
                 }
             }
@@ -496,6 +502,10 @@ internal static class CacheMapper
             : type.Key!;
         FlowMapper.CheckColumn(key, $"{where}.key", source);
         var name = string.IsNullOrWhiteSpace(type.Name) ? SourceObjectName.Parse(table).Name : type.Name!.Trim();
+
+        // A type of attributes alone keeps no column beside its key, which its attributes may find their records by.
+        var attributes = MapTableAttributes(type.Attributes, $"{where}.attributes", source);
+        var columns = type.Fields is null && attributes.Count > 0 ? [] : MapColumns(type.Fields, $"{where}.fields", table, source);
         return new ReferenceTypeSpec
         {
             Name = name,
@@ -503,9 +513,124 @@ internal static class CacheMapper
             Origin = CacheOrigin.Table,
             Table = table,
             Key = key,
-            Fields = MapColumns(type.Fields, $"{where}.fields", table, source),
+            Fields = [.. columns, .. attributes],
             OnChange = FlowMapper.ParseEnum(type.OnChange, defaultMode, $"{where}.onChange", source),
         };
+    }
+
+    /// <summary>
+    /// A table type's attributes (osdu/docs/reference/flow/cache-table-attributes.md), each under its name: <c>{ cache:
+    /// &lt;Type&gt;.&lt;field&gt;, findBy: &lt;lines&gt; }</c>, the field of the record of another type of the partition's
+    /// cache that the row's own values find, written as a mapping's cache node is. A findBy line compares a field of that type
+    /// with the row's key or a column the type keeps, several joined by <c>and</c>; a list is tried in order. None when the
+    /// type names no attributes.
+    /// </summary>
+    private static List<ReferenceFieldSpec> MapTableAttributes(Dictionary<string, object?>? declared, string where, string source)
+    {
+        const string Example = "LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }";
+        if (declared is null)
+        {
+            return [];
+        }
+
+        if (declared.Count == 0)
+        {
+            throw new FlowValidationException($"{source}: {where} names no attribute; give each its name and what it reads, such as {Example}, or remove it.");
+        }
+
+        var attributes = new List<ReferenceFieldSpec>(declared.Count);
+        foreach (var (name, value) in declared)
+        {
+            var at = $"{source}: {where}.{name}";
+            if (value is not IDictionary<object, object?> settings)
+            {
+                throw new FlowValidationException(
+                    $"{at} names the record of another cached type the row reads and how the row finds it, such as {Example}: a table's attribute reads the partition's cache, not a path of its own rows.");
+            }
+
+            string? cache = null;
+            object? findBy = null;
+            foreach (var (settingKey, setting) in settings)
+            {
+                switch (settingKey.ToString())
+                {
+                    case "cache":
+                        cache = setting as string ?? throw new FlowValidationException($"{at}.cache names the cached type and the field read of its record, such as cache: LogCurveType.id.");
+                        break;
+                    case "findBy":
+                        findBy = setting;
+                        break;
+                    default:
+                        throw new FlowValidationException($"{at} has no '{settingKey}' setting; a table's attribute takes 'cache' and 'findBy', such as {Example}.");
+                }
+            }
+
+            var parts = (cache ?? throw new FlowValidationException($"{at} needs cache, the cached type and the field read of its record, such as {Example}.")).Trim().Split('.');
+            if (parts.Length < 2 || !CacheTypeNamePattern().IsMatch(parts[0]) || parts.Skip(1).Any(p => !FieldNamePattern().IsMatch(p)))
+            {
+                throw new FlowValidationException($"{at}.cache names the cached type and the field read of its record, such as cache: LogCurveType.id; '{cache}' is not one.");
+            }
+
+            var lines = TableFindBy(findBy, $"{at}.findBy", Example);
+            attributes.Add(new ReferenceFieldSpec(name, new TableAttributeSpec(parts[0], string.Join('.', parts.Skip(1)), lines)));
+        }
+
+        return attributes;
+    }
+
+    /// <summary>
+    /// A table attribute's findBy: one line or a list, each <c>&lt;field&gt; = &lt;column&gt;</c> or several joined by
+    /// <c>and</c>, a field of the cached type on the left and a value of the row on the right. A quoted text has no place
+    /// there: every row would find the one record it names.
+    /// </summary>
+    private static List<IReadOnlyList<TableAttributeComparison>> TableFindBy(object? value, string at, string example)
+    {
+        List<string> written = value switch
+        {
+            string one => [one],
+            IEnumerable<object> many when many.Any() => many.Select(line => line as string
+                ?? throw new FlowValidationException($"{at}: each line is text, <field> = <column>, such as {example}.")).ToList(),
+            null => throw new FlowValidationException($"{at} is required: the field of the cached type the row's own value finds its record by, such as {example}."),
+            _ => throw new FlowValidationException($"{at} is one line or a list of lines, each <field> = <column>, such as {example}."),
+        };
+
+        var lines = new List<IReadOnlyList<TableAttributeComparison>>(written.Count);
+        foreach (var line in written)
+        {
+            var comparisons = new List<TableAttributeComparison>();
+            foreach (var part in MappingMapper.AndParts(line))
+            {
+                var match = TableFindByPattern().Match(part);
+                if (!match.Success)
+                {
+                    throw new FlowValidationException($"{at}: '{part}' must read <field of the cached type> = <column of the row>, such as {example}.");
+                }
+
+                var field = match.Groups["field"].Value;
+                var column = match.Groups["column"].Value.Trim();
+                if (column.StartsWith('\'') || column.StartsWith('"'))
+                {
+                    throw new FlowValidationException(
+                        $"{at}: '{part}' compares with a fixed text, which every row would find the same record by; a row finds its record by its own values, so the right side names its key or a column the type keeps.");
+                }
+
+                if (field.Split('.').Any(p => !FieldNamePattern().IsMatch(p)) || !FieldNamePattern().IsMatch(column))
+                {
+                    throw new FlowValidationException($"{at}: '{part}' must read <field of the cached type> = <column of the row>, each a name, such as {example}.");
+                }
+
+                if (comparisons.Any(c => string.Equals(ReferenceField.Normalize(c.Field), ReferenceField.Normalize(field), StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new FlowValidationException($"{at}: '{line}' compares {field} twice; a line compares each field once.");
+                }
+
+                comparisons.Add(new TableAttributeComparison(field, column));
+            }
+
+            lines.Add(comparisons);
+        }
+
+        return lines;
     }
 
     /// <summary>
@@ -640,4 +765,16 @@ internal static class CacheMapper
         var separator = entityType.LastIndexOf("--", StringComparison.Ordinal);
         return separator >= 0 ? entityType[(separator + 2)..] : entityType;
     }
+
+    /// <summary>A cached type's name, as a mapping reads it: <c>LogCurveType</c>.</summary>
+    [GeneratedRegex(@"^[A-Za-z0-9_\-]+$")]
+    private static partial Regex CacheTypeNamePattern();
+
+    /// <summary>One name of a field's path or a column: letters, digits and underscores.</summary>
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
+    private static partial Regex FieldNamePattern();
+
+    /// <summary>A table attribute's findBy comparison: <c>&lt;field&gt; = &lt;column&gt;</c>.</summary>
+    [GeneratedRegex(@"^\s*(?<field>[^=\s]+)\s*=\s*(?<column>[^=]+?)\s*$")]
+    private static partial Regex TableFindByPattern();
 }

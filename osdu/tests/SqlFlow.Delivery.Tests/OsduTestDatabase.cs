@@ -372,8 +372,16 @@ public sealed class OsduTestDatabase : IDisposable
     /// Declares what <paramref name="flowName"/> caches for <paramref name="scope"/> exactly as the repository sync leaves it:
     /// one <c>osdu.CacheDefinition</c> row per type, replacing every row the flow had. No types declares nothing for the flow.
     /// </summary>
-    public async Task DeclareCacheAsync(string scope, string flowName, params ReferenceTypeSpec[] types)
+    public Task DeclareCacheAsync(string scope, string flowName, params ReferenceTypeSpec[] types)
+        => DeclareCacheAsync(scope, flowName, "${env:INGESTION_DB}", types);
+
+    /// <summary>
+    /// Declares what <paramref name="flowName"/> caches for <paramref name="scope"/> as <see cref="DeclareCacheAsync(string, string, ReferenceTypeSpec[])"/>
+    /// does, its table types read over <paramref name="connection"/>, a connection reference such as <c>${env:NAME}</c>.
+    /// </summary>
+    public async Task DeclareCacheAsync(string scope, string flowName, string connection, params ReferenceTypeSpec[] types)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connection);
         ArgumentNullException.ThrowIfNull(types);
         await using var db = CreateDbContext();
         await db.DeliveryCacheDefinitions.Where(d => d.FlowName == flowName).ExecuteDeleteAsync();
@@ -389,7 +397,7 @@ public sealed class OsduTestDatabase : IDisposable
                 Scope = scope,
                 Origin = CacheOrigins.Text(type.Origin),
                 Endpoint = type.Origin == CacheOrigin.Osdu ? "https://osdu.example.test" : null,
-                Connection = type.Origin == CacheOrigin.Table ? "${env:INGESTION_DB}" : null,
+                Connection = type.Origin == CacheOrigin.Table ? connection : null,
                 SourceObject = type.Table,
                 KeyField = type.Key,
                 DictionaryPath = type.DictionaryPath,

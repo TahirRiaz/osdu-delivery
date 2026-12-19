@@ -259,9 +259,11 @@ another flow lets go of the records only the first one kept.
 
 1. Resolves the partition and reads every synced declaration of it; a conflict with another flow stops here.
 2. Captures each declared type from its origin: OSDU types through the search service (every path the partition keeps
-   for the type, or each record read whole from storage for a type with `fetchRecords`), table types from the ingestion
-   database, dictionaries from the repository tree, dimension types from the dimension's last build. A type that cannot
-   be read whole fails the refresh before anything is written. A run that names `types` captures those alone.
+   for the type, or each record read whole from storage for a type with `fetchRecords`), dictionaries from the repository
+   tree, dimension types from the dimension's last build, and last the table types from the ingestion database, each row
+   given its [attributes](../flow/cache-table-attributes.md) from what this capture holds, or else from the current
+   version. A type that cannot be read whole fails the refresh before anything is written. A run that names `types`
+   captures those alone.
 3. Asks OSDU's storage service about the records of each OSDU type that a delivery holds and the search did not find
    ([below](#pipelines-bring-the-cache-up-to-date)), and reads the partition's system properties, when it reached OSDU
    ([System properties](#system-properties)).
@@ -270,6 +272,10 @@ another flow lets go of the records only the first one kept.
    ([the cache merge](cache-merge.md)).
 5. Applies the partition's [retention](#retention): prunes the records of the versions it no longer keeps.
 6. Compares each type that moved with the version before, and tags the changes that delivered records were built from.
+7. Reads again, from its ingestion table, each table type of another flow whose attributes read a type that moved, its
+   rows given the values of the version just written, and merges it as that flow's own, tagging what it changes; a table
+   that changed so brings the tables reading it up to date in turn
+   ([when a record they read changes](../flow/cache-table-attributes.md#when-a-record-they-read-changes)).
 
 A run over several partitions does this for each in turn; a partition that fails leaves the others refreshed.
 
@@ -297,7 +303,8 @@ one names nothing the cache holds or a type the step cannot work on.
 through the pipeline's own connection to its partition, with every path the partition keeps for the type, and the capture
 is merged as that flow's own, exactly as a refresh of the flow narrowed to these types would merge it. A lookup table from
 an ingestion table is read over its cache flow's connection reference, as that flow reads it (at most the rows its
-`maxRows` takes), and replaces the type whole.
+`maxRows` takes), after the OSDU types the step names, so its attributes read what the step just captured, and replaces
+the type whole. Either step, like a refresh, then reads again the table types whose attributes read a type it moved.
 A dictionary or a dimension type is refused: only its cache flow reads it. A record a delivery
 holds that the search did not find stays while OSDU's storage service still holds it. A type whose every declaration
 searches with a query that takes the cache flow's parameters is refused: only that flow's run fills them. The step is the

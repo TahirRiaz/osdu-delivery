@@ -166,12 +166,6 @@ public sealed class CacheRefresher
             origins.Add(flow.Source.Endpoint!);
         }
 
-        foreach (var type in spec.Types.Where(t => t.Origin == CacheOrigin.Table))
-        {
-            captured.Add(await TableCapture.CaptureAsync(flow, type, _context.Secrets, _logger, ct).ConfigureAwait(false));
-            origins.Add($"table {type.Table}");
-        }
-
         foreach (var type in spec.Types.Where(t => t.Origin == CacheOrigin.Dictionary))
         {
             ct.ThrowIfCancellationRequested();
@@ -186,6 +180,16 @@ public sealed class CacheRefresher
         {
             captured.Add(await DimensionCapture.CaptureAsync(DimensionLedger(flow, type).Dimensions, scope, type, _logger, ct).ConfigureAwait(false));
             origins.Add(type.Describe());
+        }
+
+        // Tables last: a table's attributes read the types this capture holds as it holds them, and any other type as the
+        // partition's newest version holds it (osdu/docs/reference/flow/cache-table-attributes.md).
+        var tables = spec.Types.Where(t => t.Origin == CacheOrigin.Table).ToList();
+        var newest = await CachedTypes.VersionNeededAsync(store, scope, tables, captured, ct).ConfigureAwait(false);
+        foreach (var type in tables)
+        {
+            captured.Add(await TableCapture.CaptureAsync(flow, type, new CachedTypes([.. captured], newest, scope), _context.Secrets, _logger, ct).ConfigureAwait(false));
+            origins.Add($"table {type.Table}");
         }
 
         var write = await builder.WriteAsync(captured, new CacheCapture(runId, actor, string.Join("; ", origins)) { Gone = gone }, readings, ct).ConfigureAwait(false);
@@ -215,6 +219,15 @@ public sealed class CacheRefresher
                 type.Name, type.EntityType, CacheOrigins.Text(typeSpec.Origin), typeSpec.Describe(), typeSpec.Kind, type.Items.Count,
                 fields, ModeText(mode), impact.ChangedItems, impact.Changes, impact.AffectedRecords, CacheTypeChanges.Text(change), type.ContentHash(),
                 typeSpec.FetchRecords));
+        }
+
+        // The tables of other flows whose attributes read a type this refresh moved are read again, so their rows hold what the
+        // version written holds; the outcome stays this flow's.
+        if (write.Written)
+        {
+            await new CacheKeeper(_context, _logger)
+                .FollowAsync(scope, declaration, snapshot, CacheKeeper.Moved(write), spec.Types.Select(t => t.Name), runId, actor, $"after cache flow '{flow.Name}' refreshed", ct)
+                .ConfigureAwait(false);
         }
 
         var outcome = new CacheRefreshOutcome(

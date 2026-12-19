@@ -896,6 +896,30 @@ public static partial class Preflight
             issues.Add(ValidationIssue.Warning(
                 $"{name}: {broken} {cached.Name} record(s) of {label} redirect to no record a render can use, and a row finding one is held; the first: {first}."));
         }
+
+        // A record holding some of the fields a line reads and nothing at the rest is read as found: right for a record that
+        // names no other, and likely a gap in the data where it names one half way, since a line's fields name the record together.
+        bool Holds(ReferenceItem item, string from) => !cached.HoldsNothing(item, from);
+        var halfway = 0;
+        string? firstHalfway = null;
+        foreach (var item in cached.Items.Where(item => !entry.Redirect.Any(line => line.Comparisons.All(c => Holds(item, c.From)))))
+        {
+            if (entry.Redirect.FirstOrDefault(line => line.Comparisons.Any(c => Holds(item, c.From))) is not { } line)
+            {
+                continue;
+            }
+
+            halfway++;
+            firstHalfway ??= $"{cached.Name} '{item.Id}' holds {string.Join(" and ", line.Comparisons.Where(c => Holds(item, c.From)).Select(c => c.From))} "
+                + $"and nothing at {string.Join(" and ", line.Comparisons.Where(c => !Holds(item, c.From)).Select(c => c.From))}, so '{line}' does not apply to it";
+        }
+
+        if (halfway > 0)
+        {
+            issues.Add(ValidationIssue.Warning(
+                $"{name}: {halfway} {cached.Name} record(s) of {label} hold some of the fields a $redirect line reads and nothing at the rest, so they are read as found, not redirected; the first: {firstHalfway}. "
+                + "A line names the record to use by all of its fields together: fill the rest, or empty them all where the record names no other."));
+        }
     }
 
     /// <summary>The fields a findBy line compares, as a message names them: <c>Code</c>, or <c>Well and Mnemonic</c>.</summary>
