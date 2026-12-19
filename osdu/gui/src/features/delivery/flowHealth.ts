@@ -1,6 +1,6 @@
 // What the Delivery page says of each delivery flow (osdu/docs/reference/concepts/gui-ledger.md, Delivery): where its
 // records stand, the one thing that most needs an operator (its verdict), and where to go to act on it; the ring that draws
-// the shares; the order the cards take, the flows that need someone first; and the line of totals heading the page. The
+// the shares; the order the cards take, by name whatever their state; and the line of totals heading the page. The
 // shapes are the API's counts as far as these read them, so the unit suite can check the words without the client.
 
 /** A tone of the status palette (DESIGN.md 3.2), or the quiet text tone for what asks nothing of anyone. */
@@ -131,8 +131,6 @@ export interface Verdict {
   explanation: string;
   /** Whether the work is moving now (records being sent, a submission being planned), so its glyph turns. */
   moving: boolean;
-  /** Lower comes first: the flows that need someone lead the page. */
-  rank: number;
   /** Where acting on it starts; null when there is nothing to act on, and the card itself opens the flow. */
   target: VerdictTarget | null;
 }
@@ -164,7 +162,6 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       headline: "Source read no keys, nothing removed",
       explanation: `The key match of ${keyMatch.flow} read no key at all from its source, so it marked nothing and no record left OSDU: an empty read is more often a broken one (a wrong folder, an expired share) than a source that removed everything. Check what ${keyMatch.flow} reads, then run it again.`,
       moving: false,
-      rank: 1,
       target: { tab: "delivery" },
     };
   }
@@ -178,7 +175,6 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       headline: `${keyMatch.withheld.toLocaleString()} row${keyMatch.withheld === 1 ? "" : "s"} left the source, held for approval`,
       explanation: `The key match of ${keyMatch.flow} found ${keyMatch.withheld.toLocaleString()} of ${keyMatch.rows.toLocaleString()} rows (${share}) gone from its source and held them, since a sudden loss that large is more often a broken read than real removals: no row is marked removed, so the removal flow finds nothing to take out and their records stay in OSDU. If the source did lose them, Approve removals runs ${keyMatch.flow} again letting through exactly these rows, then the removal that takes their records out of OSDU.${alsoHeld}`,
       moving: false,
-      rank: 1,
       target: { tab: "delivery" },
     };
   }
@@ -190,7 +186,6 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       headline: `${awaiting.toLocaleString()} removal${awaiting === 1 ? "" : "s"} held for approval`,
       explanation: `A removal found ${awaiting.toLocaleString()} key${awaiting === 1 ? "" : "s"} gone from the source, more than its guard lets through without a person, since a sudden loss is more often a broken read: ${awaiting === 1 ? "its record stays" : "their records stay"} in OSDU until approved. Approve removals takes ${awaiting === 1 ? "it" : "them"} out with a soft delete OSDU can undo; the Deletions tab lists ${awaiting === 1 ? "it" : "them"} under Awaiting approval.`,
       moving: false,
-      rank: 1,
       target: { tab: "delivery" },
     };
   }
@@ -204,7 +199,6 @@ export function removalVerdict(removals: RemovalAsk | null | undefined): Verdict
       headline: `${refused.toLocaleString()} removal${one ? "" : "s"} OSDU refused`,
       explanation: `OSDU refused the flow's credentials the removal of ${refused.toLocaleString()} record${one ? "" : "s"} the source no longer holds (403): they are no owner of ${one ? "it" : "them"} (acl.owners), so ${one ? "it stays" : "they stay"} in OSDU and every removal run tries again. If ${one ? "its" : "their"} owners keep ${one ? "it" : "them"}, Leave in OSDU on the flow's Delivery tab marks ${one ? "it" : "them"} removed in this ledger and keeps ${one ? "it" : "them"} out of every delivery, asking nothing of OSDU; otherwise make the flow's credentials an owner, and the next removal takes ${one ? "it" : "them"} out.`,
       moving: false,
-      rank: 1,
       target: { tab: "delivery" },
     };
   }
@@ -256,7 +250,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       explanation: `The flow's last submission failed before its records were planned${submission.error ? `: ${submission.error}` : "."}`
         + `${submission.error && !/[.!?]$/.test(submission.error) ? "." : ""} The submission's page has its trace; the next run plans the records again.`,
       moving: false,
-      rank: 0,
       target: { submissionId: submission.submissionId },
     };
   }
@@ -269,7 +262,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline: `${counts.failed.toLocaleString()} failed${counts.held > 0 ? `, ${counts.held.toLocaleString()} held` : ""}`,
       explanation: `${records(counts.failed)} failed on every try${alsoHeld}. The flow's Issues tab groups them by why, says what to fix, and releases each issue's records to be sent again.`,
       moving: false,
-      rank: 0,
       target: { tab: "issues" },
     };
   }
@@ -294,7 +286,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline,
       explanation: `${records(counts.held)} held back until ${counts.held === 1 ? "its row changes or someone releases it" : "their rows change or someone releases them"}.${adopt}${still}${why}`,
       moving: false,
-      rank: 1,
       target: allAdoptable ? { tab: "delivery" } : { tab: "issues" },
     };
   }
@@ -311,7 +302,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline: `${counts.drifted.toLocaleString()} drifted since the last verify`,
       explanation: `The last verify found OSDU holding another version, other content, or nothing, for ${records(counts.drifted)} the ledger says ${counts.drifted === 1 ? "is" : "are"} delivered, or still holding ${counts.drifted === 1 ? "one" : "some"} the ledger removed. Redeliver, on the flow's Delivery tab, sends the ledger's version again.`,
       moving: false,
-      rank: 2,
       target: { tab: "records", drifted: true },
     };
   }
@@ -326,7 +316,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
         ? `${records(sending)} planned and not yet delivered${counts.delivering > 0 ? `, ${counts.delivering.toLocaleString()} being sent now` : ""}. The counts follow the run within seconds.`
         : `The flow's last submission is ${submission?.status ?? "received"}: its records are counted once it has planned them.`,
       moving: counts.delivering > 0 || submitting,
-      rank: 3,
       target: sending > 0 ? { tab: "records", status: "pending" } : null,
     };
   }
@@ -338,7 +327,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline: `${counts.waiting.toLocaleString()} waiting for records they refer to`,
       explanation: `${records(counts.waiting)} wait for a record ${counts.waiting === 1 ? "it refers" : "they refer"} to that has not landed. ${these(counts.waiting)} sent once it does.`,
       moving: false,
-      rank: 3,
       target: { tab: "records", status: "waiting" },
     };
   }
@@ -350,7 +338,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline: "No records yet",
       explanation: "The ledger holds no records for this flow yet: they appear once its first submission has been planned, when the flow next runs.",
       moving: false,
-      rank: 5,
       target: null,
     };
   }
@@ -362,7 +349,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
       headline: `${reverted.toLocaleString()} reverted`,
       explanation: `${records(reverted)} put back by a reversal to the version OSDU held before. ${these(reverted)} blocked until ${reverted === 1 ? "its" : "their"} source changes or someone releases ${reverted === 1 ? "it" : "them"}.`,
       moving: false,
-      rank: 4,
       target: { tab: "records", status: "reverted" },
     };
   }
@@ -374,7 +360,6 @@ export function flowVerdict(counts: FlowCounts): Verdict {
     headline: counts.delivered === 1 && counts.deleted === 0 ? "Delivered" : `All ${counts.delivered.toLocaleString()} delivered${removed}`,
     explanation: `Every record the ledger holds for this flow is delivered as its latest version${counts.deleted > 0 ? `, and ${counts.deleted.toLocaleString()} ${counts.deleted === 1 ? "was" : "were"} removed` : ""}. Nothing waits on anyone.`,
     moving: false,
-    rank: 6,
     target: null,
   };
 }
@@ -430,16 +415,30 @@ export function ringArcs(shares: readonly StatusShare[], circumference: number, 
   return arcs;
 }
 
+/** What a flow's card is placed by. */
+export interface PlacedFlow {
+  name: string;
+  /** The flow document's path in its repository: the order of two flows of one name. */
+  relativePath: string;
+  /** True for a flow that delivers only to other partitions, whose card follows those of the page's partition. */
+  elsewhere: boolean;
+}
+
+/** Names compared as a reader expects: case and accents aside, and the numbers in them by value, so flow-2 precedes flow-10. */
+const BY_NAME = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+
 /**
- * The order the cards take: the flows that need someone first (worst verdict first), then the ones still moving, then
- * the delivered, and last those that deliver only to other partitions; flows of one standing keep the order they came in.
- * A flow whose counts have not answered yet keeps its place among the rest, ranked as the quietest.
+ * The order the cards take: by name, whatever the flows' records do, so a card stays where the reader last saw it while
+ * its counts move; the flows that deliver only to other partitions follow, by name too. Two flows of one name go by their
+ * path, and two alike in both keep the order they came in. Returns the flows' indexes in that order.
  */
-export function attentionOrder(ranks: readonly (number | null)[], elsewhere: readonly boolean[]): number[] {
-  const LAST = Number.MAX_SAFE_INTEGER;
-  return ranks
-    .map((rank, index) => ({ index, rank: elsewhere[index] ? LAST : rank ?? LAST - 1 }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+export function cardOrder(flows: readonly PlacedFlow[]): number[] {
+  return flows
+    .map((flow, index) => ({ flow, index }))
+    .sort((a, b) => Number(a.flow.elsewhere) - Number(b.flow.elsewhere)
+      || BY_NAME.compare(a.flow.name, b.flow.name)
+      || BY_NAME.compare(a.flow.relativePath, b.flow.relativePath)
+      || a.index - b.index)
     .map((entry) => entry.index);
 }
 
@@ -483,6 +482,6 @@ export function overviewSubtitle(flows: number, active: string | null, totals: O
     (totals.accessRestricted ?? 0) > 0 ? `${(totals.accessRestricted ?? 0).toLocaleString()} restricted` : null,
     totals.pending > 0 ? `${totals.pending.toLocaleString()} pending` : null,
   ].filter((part): part is string => part !== null);
-  const attention = needing > 0 ? ` ${needing.toLocaleString()} flow${needing === 1 ? " needs" : "s need"} attention, listed first.` : "";
+  const attention = needing > 0 ? ` ${needing.toLocaleString()} flow${needing === 1 ? " needs" : "s need"} attention.` : "";
   return `${head}: ${delivered}${asks.length > 0 ? `; ${asks.join(", ")}` : ""}.${attention}`;
 }

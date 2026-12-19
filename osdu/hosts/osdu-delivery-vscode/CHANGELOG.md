@@ -48,6 +48,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ### A flow's pages
 
+- **The Delivery page's cards stay in the order of the flows' names.** A run, a failure or a release no longer moves a
+  card; the line under a flow's name says what it needs, and **Filter flows** with `failed` or `held` leaves the flows
+  that need someone
+  ([Delivery](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/gui-ledger.md#delivery)).
 - **A large removal is approved like held records.** A delivery flow's card on the Delivery page says when rows left
   its source and wait for an approval, or a removal's guard holds keys; the flow's Delivery tab counts them and approves
   them with **Approve removals (N)** beside **Release blocked**, and its Deletions tab says them first with the same

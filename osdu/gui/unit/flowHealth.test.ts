@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  attentionOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalsRefused, removalsToApprove, removalVerdict, ringArcs, statusShares, type FlowCounts,
+  cardOrder, deliveredPercent, flowVerdict, overviewSubtitle, percentOf, removalsRefused, removalsToApprove, removalVerdict, ringArcs, statusShares, type FlowCounts,
 } from "../src/features/delivery/flowHealth.ts";
 
 const NONE: FlowCounts = {
@@ -56,7 +56,6 @@ describe("flowVerdict", () => {
     assert.equal(verdict.kind, "failed");
     assert.equal(verdict.headline, "3 failed, 254 held");
     assert.deepEqual(verdict.target, { tab: "issues" });
-    assert.ok(verdict.rank < flowVerdict(counts({ total: 1, held: 1 })).rank);
   });
 
   it("says held records OSDU already holds are adoptable, and sends to the Delivery tab's Adopt when all are", () => {
@@ -156,11 +155,10 @@ describe("removalVerdict", () => {
     assert.deepEqual(verdict.target, { tab: "delivery" });
   });
 
-  it("leads a card whose records are otherwise delivered, ranked with held records, after failed and held ones", () => {
+  it("leads a card whose records are otherwise delivered, after failed and held ones", () => {
     const delivered = counts({ total: 800, delivered: 800, removals: { awaiting: 0, keyMatch: WITHHELD } });
     const verdict = flowVerdict(delivered);
     assert.equal(verdict.kind, "removals");
-    assert.equal(verdict.rank, flowVerdict(counts({ total: 1, held: 1 })).rank);
     assert.equal(flowVerdict(counts({ total: 800, failed: 1, removals: { awaiting: 5 } })).kind, "failed");
     assert.equal(flowVerdict(counts({ total: 800, held: 1, removals: { awaiting: 5 } })).kind, "held");
     assert.equal(flowVerdict(counts({ total: 800, delivered: 700, drifted: 2, removals: { awaiting: 5 } })).kind, "removals");
@@ -271,10 +269,26 @@ describe("ringArcs", () => {
   });
 });
 
-describe("attentionOrder", () => {
-  it("puts the worst first, keeps the order among equals, and the flows of other partitions last", () => {
-    // 0 delivered, 1 held, 2 elsewhere, 3 failed, 4 delivered, 5 not answered.
-    assert.deepEqual(attentionOrder([6, 1, null, 0, 6, null], [false, false, true, false, false, false]), [3, 1, 0, 4, 5, 2]);
+describe("cardOrder", () => {
+  const flow = (name: string, elsewhere = false, relativePath = `${name}.flow.yaml`) => ({ name, relativePath, elsewhere });
+
+  it("goes by name, case aside and the numbers in it by value, and puts the flows of other partitions last, by name too", () => {
+    const flows = [
+      flow("wellbore-delivery"),
+      flow("Zeta-delivery", true),
+      flow("well-10-delivery"),
+      flow("Alpha-delivery"),
+      flow("beta-delivery", true),
+      flow("well-2-delivery"),
+    ];
+    assert.deepEqual(cardOrder(flows).map((index) => flows[index]!.name), [
+      "Alpha-delivery", "well-2-delivery", "well-10-delivery", "wellbore-delivery", "beta-delivery", "Zeta-delivery",
+    ]);
+  });
+
+  it("orders two flows of one name by their path, and keeps the order they came in when the path is the same too", () => {
+    const flows = [flow("wells", false, "b/wells.flow.yaml"), flow("wells", false, "a/wells.flow.yaml"), flow("wells", false, "a/wells.flow.yaml")];
+    assert.deepEqual(cardOrder(flows), [1, 2, 0]);
   });
 });
 
@@ -286,7 +300,7 @@ describe("overviewSubtitle", () => {
   it("says the share delivered and only the counts that ask for someone", () => {
     assert.equal(
       overviewSubtitle(10, "dev", totals, 1),
-      `10 delivery flows in dev: 79% of ${n(12901)} records delivered; ${n(2670)} held. 1 flow needs attention, listed first.`,
+      `10 delivery flows in dev: 79% of ${n(12901)} records delivered; ${n(2670)} held. 1 flow needs attention.`,
     );
   });
 
