@@ -82,7 +82,7 @@ public static partial class EtpObjectXml
         XDocument document;
         try
         {
-            document = XDocument.Parse(Encoding.UTF8.GetString(xml.Span), LoadOptions.None);
+            document = ProtocolXml.Parse(Encoding.UTF8.GetString(xml.Span));
         }
         catch (XmlException ex)
         {
