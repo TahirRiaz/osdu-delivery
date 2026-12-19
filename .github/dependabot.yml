@@ -118,7 +118,7 @@ updates:
   # The base images the deployment's images build on, each pinned by its digest with its tag beside it
   # (osdu/deploy/docker/*.Dockerfile). Dependabot reads every file in the directory whose name holds "Dockerfile", so
   # control-plane.Dockerfile and the others are found as they are named. A digest moves within its tag (a rebuilt 10.0 or
-  # bookworm-slim), and a minor or patch tag (nginx 1.31 to 1.32, Rust 1.95 to 1.96) moves with its digest. A major
+  # trixie-slim), and a minor or patch tag (nginx 1.31 to 1.32, Rust 1.95 to 1.96) moves with its digest. A major
   # version is moved by hand, because it changes what the hosts build and run with: .NET 10.0 to 11.0 moves the projects'
   # target framework with it, and Node 22 is the version CI builds the GUI with.
   - package-ecosystem: docker
