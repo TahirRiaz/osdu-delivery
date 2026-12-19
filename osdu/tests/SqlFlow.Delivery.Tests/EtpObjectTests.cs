@@ -45,6 +45,7 @@ public class EtpObjectTests
     [Theory]
     [InlineData("not xml at all", "is not XML")]
     [InlineData("<root/>", "no usable uuid")]
+    [InlineData("<!DOCTYPE root [<!ENTITY x \"expanded\">]><root uuid=\"&x;\"/>", "DTD")]
     public void Xml_the_store_cannot_file_is_refused_with_what_to_fix(string xml, string expected)
     {
         var held = Assert.Throws<RecordHeldException>(() => Read(xml));

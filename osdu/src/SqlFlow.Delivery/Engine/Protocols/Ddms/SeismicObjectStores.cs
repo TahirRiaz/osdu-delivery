@@ -679,7 +679,7 @@ internal sealed class S3Store : SeismicObjectStore
 
         try
         {
-            return XDocument.Parse(result.BodyText).Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
+            return ProtocolXml.Parse(result.BodyText).Descendants().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
         }
         catch (System.Xml.XmlException ex)
         {
