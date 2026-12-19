@@ -107,23 +107,33 @@ function isMapping(document: vscode.TextDocument): boolean {
 export class MappingEditing implements vscode.CompletionItemProvider, vscode.HoverProvider, vscode.Disposable {
     private readonly diagnostics = vscode.languages.createDiagnosticCollection('osdu-delivery-mapping');
     private readonly subscriptions: vscode.Disposable[] = [];
-    private timer: NodeJS.Timeout | undefined;
+    /** One pending check per document: a change to another document (an output channel is one) never cancels it. */
+    private readonly timers = new Map<string, NodeJS.Timeout>();
 
     constructor(private readonly templates: WorkingCopyTemplates, private readonly documents: DocumentIndex) {
         const check = (document: vscode.TextDocument): void => {
-            clearTimeout(this.timer);
-            this.timer = setTimeout(() => void this.check(document), 300);
+            const key = document.uri.toString();
+            clearTimeout(this.timers.get(key));
+            this.timers.set(key, setTimeout(() => {
+                this.timers.delete(key);
+                void this.check(document);
+            }, 300));
         };
         this.subscriptions.push(
             vscode.workspace.onDidOpenTextDocument(check),
             vscode.workspace.onDidChangeTextDocument((event) => check(event.document)),
-            vscode.workspace.onDidCloseTextDocument((document) => this.diagnostics.delete(document.uri))
+            vscode.workspace.onDidCloseTextDocument((document) => {
+                clearTimeout(this.timers.get(document.uri.toString()));
+                this.timers.delete(document.uri.toString());
+                this.diagnostics.delete(document.uri);
+            })
         );
         vscode.workspace.textDocuments.forEach((document) => void this.check(document));
     }
 
     dispose(): void {
-        clearTimeout(this.timer);
+        this.timers.forEach((timer) => clearTimeout(timer));
+        this.timers.clear();
         this.subscriptions.forEach((subscription) => subscription.dispose());
         this.diagnostics.dispose();
     }
