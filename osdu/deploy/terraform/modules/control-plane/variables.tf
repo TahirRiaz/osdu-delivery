@@ -89,9 +89,9 @@ variable "private_networks" {
 }
 
 variable "proxy_known_networks" {
-  description = "CIDRs of the ingress hops to trust for X-Forwarded-* headers. Empty keeps proxy trust off; per-client rate limiting then keys on the ingress hop address instead of the real client."
+  description = "CIDRs of the ingress hops to trust for X-Forwarded-For and X-Forwarded-Proto. The Container Apps ingress is every request's only way in, connects from addresses the platform does not publish, and sets the rightmost X-Forwarded-For entry itself, the only one the control plane reads (ControlPlane:Proxy:ForwardLimit 1), so the default trusts it wherever it connects from, as Microsoft's guide to .NET on Container Apps does: the audit, the rate limiter and the sign-in throttle see each caller's own address. Empty turns proxy trust off, and every caller then shares the ingress's."
   type        = list(string)
-  default     = []
+  default     = ["0.0.0.0/0", "::/0"]
 }
 
 variable "azure_ad_allowed_tenant_ids" {

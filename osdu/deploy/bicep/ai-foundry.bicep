@@ -55,8 +55,8 @@ param transcriptionModelVersion string = ''
 @minValue(1)
 param transcriptionModelCapacity int = 30
 
-@description('Disable key-based auth so only Entra identities can call the endpoint.')
-param disableLocalAuth bool = false
+@description('Turn key-based auth off, so only Entra identities call the endpoint and the account has no keys to read. On by default: the control plane calls the account with its managed identity, so nothing in the estate uses a key.')
+param disableLocalAuth bool = true
 
 @description('Enabled (the default) lets the account answer on its public address; Disabled when the estate reaches it over a private endpoint alone (main.bicep\'s privateNetworking).')
 @allowed([

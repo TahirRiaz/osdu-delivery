@@ -21,6 +21,12 @@ mock_provider "azurerm" {
     }
   }
 
+  mock_resource "azurerm_cognitive_account" {
+    defaults = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.CognitiveServices/accounts/osdu-foundry-test"
+    }
+  }
+
   mock_resource "azurerm_user_assigned_identity" {
     defaults = {
       id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/osdu-delivery-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/osdu-delivery-app-id"
@@ -78,6 +84,34 @@ run "the_control_plane_without_the_assistant" {
   assert {
     condition     = one([for e in azurerm_container_app.this.template[0].container[0].env : e.value if e.name == "ControlPlane__Worker__Enabled"]) == "false"
     error_message = "The in-process worker is off when dedicated nodes take the work."
+  }
+
+  assert {
+    condition = (
+      one([for e in azurerm_container_app.this.template[0].container[0].env : e.value if e.name == "ControlPlane__Proxy__Enabled"]) == "true" &&
+      [for e in azurerm_container_app.this.template[0].container[0].env : e.value if startswith(e.name, "ControlPlane__Proxy__KnownNetworks__")] == ["0.0.0.0/0", "::/0"] &&
+      !contains([for e in azurerm_container_app.this.template[0].container[0].env : e.name], "ControlPlane__Proxy__ForwardLimit")
+    )
+    error_message = "The control plane trusts the Container Apps ingress wherever it connects from, and reads only the last X-Forwarded-For entry, the one the ingress sets."
+  }
+}
+
+run "proxy_trust_turns_off_with_no_networks" {
+  command = apply
+
+  module {
+    source = "./modules/control-plane"
+  }
+
+  variables {
+    image                                = "osdutest.azurecr.io/osdu-delivery-control-plane:abc1234"
+    bootstrap_admin_password_secret_name = "osdu-delivery-admin-password"
+    proxy_known_networks                 = []
+  }
+
+  assert {
+    condition     = length([for e in azurerm_container_app.this.template[0].container[0].env : e.name if startswith(e.name, "ControlPlane__Proxy__")]) == 0
+    error_message = "With no networks to trust, proxy trust is off rather than on and trusting nothing, which the control plane refuses at startup."
   }
 }
 
@@ -370,4 +404,30 @@ run "a_secret_named_against_the_vaults_rules_is_refused" {
   }
 
   expect_failures = [var.key_vault_secret_names]
+}
+
+# The AI Foundry account takes Entra tokens alone: the control plane calls it with its managed identity, so it has no key
+# that works, and only the identities the estate names get caller access.
+run "ai_foundry_takes_entra_tokens_alone" {
+  command = apply
+
+  module {
+    source = "./modules/ai-foundry"
+  }
+
+  variables {
+    name               = "osdu-foundry-test"
+    location           = "westeurope"
+    user_principal_ids = ["22222222-2222-2222-2222-222222222222"]
+  }
+
+  assert {
+    condition     = azurerm_cognitive_account.this.local_auth_enabled == false
+    error_message = "The account takes no keys; the estate calls it through Entra."
+  }
+
+  assert {
+    condition     = length(azurerm_role_assignment.user) == 1 && length(azurerm_role_assignment.agent) == 0
+    error_message = "Only the identities named get caller access."
+  }
 }

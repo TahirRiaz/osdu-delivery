@@ -86,8 +86,11 @@ param settings { *: string } = {}
 @description('The private ranges (CIDR, comma separated) the reads of a flow may reach, for an environment integrated into a VNet whose OSDU or ingestion database resolves to private addresses (SQLFLOW_DELIVERY_PRIVATE_NETWORKS). The same value the worker app takes. Empty reaches public addresses only; loopback, link-local and cloud metadata addresses are never reachable.')
 param privateNetworks string = ''
 
-@description('CIDRs of the ingress hops to trust for X-Forwarded-* headers. Leave empty to keep proxy trust off; per-client rate limiting then keys on the ingress hop address instead of the real client.')
-param proxyKnownNetworks string[] = []
+@description('CIDRs of the ingress hops to trust for X-Forwarded-For and X-Forwarded-Proto. The Container Apps ingress is every request\'s only way in, connects from addresses the platform does not publish, and sets the rightmost X-Forwarded-For entry itself, the only one the control plane reads (ControlPlane:Proxy:ForwardLimit 1), so the default trusts it wherever it connects from, as Microsoft\'s guide to .NET on Container Apps does: the audit, the rate limiter and the sign-in throttle see each caller\'s own address. Empty turns proxy trust off, and every caller then shares the ingress\'s.')
+param proxyKnownNetworks string[] = [
+  '0.0.0.0/0'
+  '::/0'
+]
 
 @description('Microsoft Entra tenant (directory) ids allowed to sign in to the GUI. Set together with azureAdClientId to offer "Sign in with Microsoft" on the login page; leave empty for local username/password only. Multiple tenants are supported: the app registration itself must be multi-tenant, and each additional tenant\'s admin must consent to it.')
 param azureAdAllowedTenantIds string[] = []

@@ -1268,9 +1268,9 @@ module "mcp" {
   tags                         = var.tags
 }
 
-# Optional: an AI Foundry account + project beside the estate. The app identities are granted caller access
-# (Cognitive Services User), so anything they run can call models keylessly; the control plane's identity is granted
-# the OpenAI-inference role (Responses API + audio transcription) when the chat assistant is on.
+# Optional: an AI Foundry account + project beside the estate, called through Entra alone (its keys are off). The control
+# plane's identity is granted caller access (Cognitive Services User), and the OpenAI-inference role (Responses API +
+# audio transcription) when the chat assistant is on. The worker runs no AI feature, so its identity gets neither.
 module "ai_foundry" {
   source = "./modules/ai-foundry"
   count  = local.ai_foundry_enabled ? 1 : 0
@@ -1286,7 +1286,7 @@ module "ai_foundry" {
   transcription_model_name    = var.ai_foundry_transcription_model_name
   transcription_model_version = var.ai_foundry_transcription_model_version
   public_network_access       = !local.private_on
-  user_principal_ids          = [module.control_plane.identity_principal_id, module.worker.identity_principal_id]
+  user_principal_ids          = [module.control_plane.identity_principal_id]
   agent_principal_ids         = local.chat_assistant_on ? [module.control_plane.identity_principal_id] : []
   tags                        = var.tags
 }
