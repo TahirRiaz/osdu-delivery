@@ -1705,6 +1705,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A repository whose remote is a folder that is gone fails its sync at once.** On Windows a remote naming a drive path
+  to a folder that was moved or removed was read as an ssh address with the host `C`, and the sync waited for good on an
+  `ssh` that never returned: it recorded no outcome, held up every other repository's sync on that control plane, and a
+  trigger request waiting on it said only "syncing". The sync now fails at once, saying the folder does not exist, and a
+  trigger request says where its sync is while it waits and where it stopped when it times out
+  ([managed sync](sqlflow/docs/reference/concepts/control-plane.md#managed-git-to-catalog-sync-repo-sources),
+  [how a request moves](sqlflow/docs/reference/concepts/external-triggers.md#how-a-request-moves)).
 - **A removal that names no interface finds the ledger of its delivery flow's only interface.** For a delivery flow that
   declares one interface by name, the removal's page counted nothing, its approval was refused or said nothing waited,
   and an approval of a key match did not run it, though its runs wrote to that interface's ledger; the page, the
