@@ -607,7 +607,7 @@ public sealed record FindBy(string Type, string Field, DatasetColumn? Column, st
 /// One line of a cache node's or a lookup's <c>$redirect</c> (osdu/docs/reference/flow/mapping-lookups-redirect.md): the
 /// record the node's findBy lines found is replaced by the record of the same type whose fields hold what the found record
 /// holds at its own, one field (<c>id = RedirectTo</c>) or several joined by <c>and</c>
-/// (<c>NameAlias.AliasName = RedirectAlias and NameAlias.AliasNameType = RedirectAliasSet</c>), compared as a findBy line
+/// (<c>NameAlias.AliasName = RedirectAlias and NameAlias.AliasNameTypeID = RedirectAliasSet</c>), compared as a findBy line
 /// compares them. A line applies to a record holding a value at every one of its own fields; the lines are tried in order,
 /// and a record none applies to is the one the node reads.
 /// </summary>

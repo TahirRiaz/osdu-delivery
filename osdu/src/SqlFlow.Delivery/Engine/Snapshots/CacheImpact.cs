@@ -349,9 +349,10 @@ public sealed class CacheImpactAnalyzer
         if (use.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch)
         {
             // A match still holds as long as the value the source resolved by is still one of this item's: in any case, or,
-            // for a node that keeps case, as it was written, so a version changing no more than its case stops the match.
-            var comparer = use.Kind == CacheUsageKind.ExactMatch ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-            return value.Terms.Contains(use.ValueText, comparer) ? null : ("unmatched", value.Text, use.ItemId);
+            // for a node that keeps case, as it was written, so a version changing no more than its case stops the match. A
+            // value found by the id or code of an OSDU reference the field holds is still one while the field holds a
+            // reference ending in it.
+            return current.Answers(item, use.Path, use.ValueText, use.Kind == CacheUsageKind.ExactMatch) ? null : ("unmatched", value.Text, use.ItemId);
         }
 
         return Hashing.ContentHash.Of(value.Text) == use.ValueHash || string.Equals(value.Text, use.ValueText, StringComparison.Ordinal)
@@ -473,8 +474,9 @@ public sealed class CacheImpactAnalyzer
     /// <summary>
     /// Every value the items hold under any of their fields, folded as a key is kept: what a record that found none of them
     /// by a value, or read every item keyed by one, recorded, so the sets to judge again are found by the keys alone. A value
-    /// that is an OSDU reference is also asked for without its version separator and with it, as a render looks it up. So
-    /// is each item's own id and the code it ends with, encoded and decoded, which a line on <c>id</c> finds it by.
+    /// that is an OSDU reference is also asked for without its version separator and with it, as a render looks it up, and
+    /// by the code it ends with, encoded and decoded, which a line on the field finds the item by. So is each item's own id
+    /// and its code, which a line on <c>id</c> finds it by.
     /// </summary>
     private static List<string> Keys(IEnumerable<ReferenceItem> items)
     {
@@ -493,8 +495,12 @@ public sealed class CacheImpactAnalyzer
                     keys.Add(CacheUsage.ListingKey(term));
                     if (CachedReferences.Parse(term) is { } reference)
                     {
-                        keys.Add(CacheUsage.ListingKey(reference.Id));
                         keys.Add(CacheUsage.ListingKey(reference.Id + ":"));
+                    }
+
+                    foreach (var form in ReferenceType.ReferenceTerms(term))
+                    {
+                        keys.Add(CacheUsage.ListingKey(form));
                     }
                 }
             }

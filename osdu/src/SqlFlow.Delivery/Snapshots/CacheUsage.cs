@@ -178,7 +178,7 @@ public sealed record CacheUsage(string TypeName, string ItemId, string Path, str
 
     /// <summary>
     /// The usage a findBy line records for values the record it found holds together, in one item of a value it caches whole
-    /// (<c>NameAlias.AliasName = 'GR' and NameAlias.AliasNameType = 'LFP'</c>, osdu/docs/reference/flow/mapping-lookups-composite.md):
+    /// (<c>NameAlias.AliasName = 'GR' and NameAlias.AliasNameTypeID = 'LFP_STAT_LFP_Interpreted'</c>, osdu/docs/reference/flow/mapping-lookups-composite.md):
     /// a <paramref name="kind"/> usage (<see cref="CacheUsageKind.Match"/>, or <see cref="CacheUsageKind.ExactMatch"/> for a node
     /// that keeps case) of the record, whose path is the fields joined by <see cref="CompositeFieldSeparator"/> and whose value
     /// is the values as a JSON array. A later version is asked whether the record still holds them together

@@ -15,7 +15,8 @@ namespace SqlFlow.Delivery.Tests;
 /// <c>$redirect</c>: a record a cache node or a lookup finds names, in fields of its own the cache captures (an OSDU record's
 /// extension properties, a lookup table's columns), the record to use in its place, by whatever fields tell the type's
 /// records apart: one (<c>Code = RedirectTo</c>) or several (<c>NameAlias.AliasName = RedirectAliasName and
-/// NameAlias.AliasNameType = RedirectAliasNameType</c>). The node reads the record redirected to, every step is recorded,
+/// NameAlias.AliasNameTypeID = RedirectAliasNameType</c>, the alias set's code met by the reference the alias holds). The
+/// node reads the record redirected to, every step is recorded,
 /// and a redirect that leads nowhere a render can use holds the record.
 /// </summary>
 public sealed class CacheRedirectTests
@@ -88,11 +89,11 @@ public sealed class CacheRedirectTests
     public void A_record_naming_another_by_two_fields_of_one_alias_is_replaced_by_the_record_holding_them_in_one_alias()
     {
         // Equinor-IMAGE_GR holds GR as well, in another set: the pair names Equinor-GR alone.
-        var replaced = Render(Node("NameAlias.AliasName = RedirectAliasName and NameAlias.AliasNameType = RedirectAliasNameType"), Redirecting(), "GRO");
+        var replaced = Render(Node("NameAlias.AliasName = RedirectAliasName and NameAlias.AliasNameTypeID = RedirectAliasNameType"), Redirecting(), "GRO");
 
         Assert.Empty(replaced.Holds);
         Assert.Equal("Equinor-GR", Written(replaced));
-        Assert.Contains(replaced.CacheUsages, u => (u.ItemId, u.Path, u.Value) == ("dev:reference-data--LogCurveType:Equinor-GR", "NameAlias.AliasName and NameAlias.AliasNameType", $"[\"GR\",\"{Composite}\"]"));
+        Assert.Contains(replaced.CacheUsages, u => (u.ItemId, u.Path, u.Value) == ("dev:reference-data--LogCurveType:Equinor-GR", "NameAlias.AliasName and NameAlias.AliasNameTypeID", $"[\"GR\",\"{Composite}\"]"));
 
         // The name alone names two records, so a redirect by it holds the record whatever $required says.
         var several = Render(Node("NameAlias.AliasName = RedirectAliasName"), Redirecting(), "GRO");

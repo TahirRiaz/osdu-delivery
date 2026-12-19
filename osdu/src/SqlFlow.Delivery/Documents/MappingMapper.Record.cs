@@ -1453,7 +1453,7 @@ internal static partial class MappingMapper
             var parts = AndParts(line);
             if (parts.Any(part => part.Length == 0) || DanglingAndPattern().IsMatch(line.Trim()))
             {
-                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' has nothing on one side of an and; each side compares one field, such as {Example} and NameAlias.AliasNameType = RedirectSet.");
+                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' has nothing on one side of an and; each side compares one field, such as {Example} and NameAlias.AliasNameTypeID = RedirectSet.");
             }
 
             var comparisons = new List<RedirectComparison>(parts.Count);

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using SqlFlow.Delivery.Hashing;
 using SqlFlow.Delivery.Json;
 
@@ -178,7 +179,7 @@ public sealed record SnapshotHashes(string Content, IReadOnlyDictionary<string, 
 }
 
 /// <summary>All items of one reference (or master-data) type, indexed on the fields a mapping may match by.</summary>
-public sealed class ReferenceType
+public sealed partial class ReferenceType
 {
     /// <summary>
     /// The entity type prefix of a type whose records are not OSDU records: a lookup table filled from an ingestion table or
@@ -193,9 +194,18 @@ public sealed class ReferenceType
     // keeps one; the loser is discarded, which is wasted work rather than a wrong answer.
     private readonly ConcurrentDictionary<string, FieldIndex> _indexes = new(StringComparer.OrdinalIgnoreCase);
 
+    // Per field, the ids and codes of the OSDU references it holds (ReferenceTerms), which a value no record holds as
+    // written is compared with (Find): built the first time a value misses, since most fields hold no references and a
+    // value that finds a record never asks.
+    private readonly ConcurrentDictionary<string, FieldIndex> _codeIndexes = new(StringComparer.OrdinalIgnoreCase);
+
     // The combinations of fields findBy lines compare together, each indexed on first use as a single field is, by the
     // fields' names joined by a line break, which no field name holds.
     private readonly ConcurrentDictionary<string, CompositeIndex> _composites = new(StringComparer.OrdinalIgnoreCase);
+
+    // The same combinations with every OSDU reference also held as its id and code, for a line whose values no record holds
+    // as written: built on such a line's first miss, and only for a combination one of whose fields holds references.
+    private readonly ConcurrentDictionary<string, CompositeIndex> _codeComposites = new(StringComparer.OrdinalIgnoreCase);
 
     // The combinations of fields whose paths share a leading path that the cache keeps apart (Unpaired), worked out on first
     // use by the composites' key; null for one it keeps together.
@@ -204,6 +214,7 @@ public sealed class ReferenceType
     private IReadOnlyList<string>? _fieldNames;
     private Dictionary<string, ReferenceItem>? _byId;
     private IReadOnlyList<ReferenceItem>? _ordered;
+    private Dictionary<ReferenceItem, int>? _positions;
     private string? _contentHash;
 
     /// <param name="name">The short name mappings use.</param>
@@ -282,6 +293,26 @@ public sealed class ReferenceType
     public bool HasField(string field) => Index(field).Count > 0;
 
     /// <summary>
+    /// The field the type's records hold where they hold nothing at <paramref name="field"/> and its path differs only by an
+    /// <c>ID</c> suffix on its last step: <c>NameAlias.AliasNameTypeID</c> for <c>NameAlias.AliasNameType</c>, which OSDU's
+    /// alias items do not hold, and the other way round. Null when a record holds <paramref name="field"/>, when it names the
+    /// record id, and when no record holds such a field either. For a message about a line that finds nothing by it.
+    /// </summary>
+    public string? NearField(string field)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+        if (MeansRecordId(field) || HasField(field) || Steps(field) is not { Length: > 0 } steps)
+        {
+            return null;
+        }
+
+        var last = steps[^1];
+        var near = last.Length > 2 && last.EndsWith("ID", StringComparison.OrdinalIgnoreCase) ? last[..^2] : last + "ID";
+        var path = string.Join('.', steps[..^1].Append(near));
+        return HasField(path) ? path : null;
+    }
+
+    /// <summary>
     /// The value an item holds at <paramref name="path"/>: a cached field, a path into one, or the record id. A
     /// type that caches a field of its own called <c>ID</c> (OSDU reference data does) shadows the record id under
     /// that name, so a mapping matching by <c>ID</c> gets the cached field and one matching by <c>id</c> on a type
@@ -336,12 +367,27 @@ public sealed class ReferenceType
     /// near it. It is opt-in per mapping entry, for codes and keys whose case tells records apart, and it cannot be
     /// combined with <paramref name="ignoreSeparators"/>, whose fold ignores case too.
     /// </para>
+    /// <para>
+    /// A field holding OSDU references (<c>NameAlias.AliasNameTypeID</c> holds
+    /// <c>dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted:</c>) is met by each reference's id and by the
+    /// code it ends with, encoded or decoded, as a line on <c>id</c> is met by the record id (<see cref="ReferenceTerms"/>):
+    /// <c>Cased Hole_STAT_ILT_Interpreted</c> finds the record holding that reference. Those are compared only when no
+    /// item holds the value as written at any tier the match tries, and by the same tiers, so a value that finds a record,
+    /// or several, by what the field holds finds exactly what it found before.
+    /// </para>
     /// </summary>
     public ReferenceMatch Find(string field, string value, bool ignoreSeparators = false, bool caseSensitive = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(field);
         CheckRules(ignoreSeparators, caseSensitive);
-        return value is null ? ReferenceMatch.None : Index(field).Lookup(value.Trim(), ignoreSeparators, caseSensitive);
+        if (value is null)
+        {
+            return ReferenceMatch.None;
+        }
+
+        var trimmed = value.Trim();
+        var found = Index(field).Lookup(trimmed, ignoreSeparators, caseSensitive);
+        return found.Item is not null || found.IsCaseAmbiguous ? found : CodeIndex(field).Lookup(trimmed, ignoreSeparators, caseSensitive);
     }
 
     /// <summary>
@@ -371,8 +417,8 @@ public sealed class ReferenceType
     /// </para>
     /// <para>
     /// Fields whose paths lead into one value the type caches whole (<c>NameAlias.AliasName</c> and
-    /// <c>NameAlias.AliasNameType</c>, with <c>NameAlias</c> cached) are met in one item of every array on the way: the
-    /// record holding <c>GR</c> under one alias and the asked alias name type under another does not meet them. Fields read
+    /// <c>NameAlias.AliasNameTypeID</c>, with <c>NameAlias</c> cached) are met in one item of every array on the way: the
+    /// record holding <c>GR</c> under one alias and the asked alias set under another does not meet them. Fields read
     /// from different cached values keep their own sets, each met by any one of its values. Fields the cache keeps apart
     /// although their paths share a leading path (<see cref="Unpaired"/>) can be paired by no version, which a caller asks
     /// before it relies on the answer.
@@ -385,6 +431,15 @@ public sealed class ReferenceType
     /// <see cref="MaxCombinationsPerItem"/> sets of values under (sets at fields read apart multiply, an item of an array
     /// gives one) is not indexed, and is matched by reading the items the rarest of its values names instead, which finds
     /// the same items.
+    /// </para>
+    /// <para>
+    /// A field holding OSDU references is met by each one's id and code as well (<see cref="ReferenceTerms"/>), in one item
+    /// of an array as its value is (<c>NameAlias.AliasName = 'GR' and NameAlias.AliasNameTypeID =
+    /// 'Composite_STAT_COMP_Interpreted'</c> finds the record with the alias <c>GR</c> in the alias set whose reference ends
+    /// in that code), by the same tiers, only when no item meets the comparisons by what the fields hold as written, and only
+    /// for a combination one of whose fields holds references. A line that finds a record, or several, by what the fields
+    /// hold finds exactly what it found before. The combination is indexed again for it, with the ids and codes in, the
+    /// first time a line misses.
     /// </para>
     /// </summary>
     public ReferenceMatch Find(IReadOnlyList<(string Field, string Value)> comparisons, bool ignoreSeparators = false, bool caseSensitive = false)
@@ -415,36 +470,49 @@ public sealed class ReferenceType
 
         var fields = asked.Select(a => a.Field).ToArray();
         var values = asked.Select(a => a.Value).ToArray();
-        var index = _composites.GetOrAdd(string.Join('\n', fields), _ => BuildComposite(fields));
+        var key = string.Join('\n', fields);
         ReferenceMatchKind[] tiers = caseSensitive ? [ReferenceMatchKind.Exact]
             : ignoreSeparators ? [ReferenceMatchKind.Exact, ReferenceMatchKind.IgnoringCase, ReferenceMatchKind.IgnoringSeparators]
             : [ReferenceMatchKind.Exact, ReferenceMatchKind.IgnoringCase];
-        foreach (var tier in tiers)
+        var held = Tiered(_composites.GetOrAdd(key, _ => BuildComposite(fields, byCode: false)), byCode: false);
+        if (held.Item is not null || held.IsCaseAmbiguous || !fields.Any(field => CodeIndex(field).Count > 0))
         {
-            var holders = index.IsIndexed ? index.Holders(values, tier) : Holding(asked, tier);
-            if (holders.Count == 1)
-            {
-                return ReferenceMatch.Of(holders[0], tier);
-            }
-
-            if (holders.Count > 1)
-            {
-                return new ReferenceMatch(null, holders, tier);
-            }
+            return held;
         }
 
-        return ReferenceMatch.None;
+        return Tiered(_codeComposites.GetOrAdd(key, _ => BuildComposite(fields, byCode: true)), byCode: true);
+
+        ReferenceMatch Tiered(CompositeIndex index, bool byCode)
+        {
+            foreach (var tier in tiers)
+            {
+                var holders = index.IsIndexed ? index.Holders(values, tier) : Holding(asked, tier, byCode);
+                if (holders.Count == 1)
+                {
+                    return ReferenceMatch.Of(holders[0], tier);
+                }
+
+                if (holders.Count > 1)
+                {
+                    return new ReferenceMatch(null, holders, tier);
+                }
+            }
+
+            return ReferenceMatch.None;
+        }
     }
 
     /// <summary>
     /// Whether the combination of <paramref name="fields"/> is indexed, rather than matched by reading candidates because an
     /// item holds more than <see cref="MaxCombinationsPerItem"/> sets of values under it; the index is built by this ask as
-    /// a findBy line's first lookup builds it.
+    /// a findBy line's first lookup builds it. With <paramref name="byCode"/>, the index a line whose values no item holds as
+    /// written is matched by, with every OSDU reference also held as its id and code.
     /// </summary>
-    internal bool Indexes(IReadOnlyList<string> fields)
+    internal bool Indexes(IReadOnlyList<string> fields, bool byCode = false)
     {
         var normalized = fields.Select(ReferenceField.Normalize).ToArray();
-        return _composites.GetOrAdd(string.Join('\n', normalized), _ => BuildComposite(normalized)).IsIndexed;
+        var indexes = byCode ? _codeComposites : _composites;
+        return indexes.GetOrAdd(string.Join('\n', normalized), _ => BuildComposite(normalized, byCode)).IsIndexed;
     }
 
     /// <summary>
@@ -458,15 +526,16 @@ public sealed class ReferenceType
     /// <summary>
     /// The index of one combination of fields (<see cref="CompositeIndex"/>): each item under every set of values it holds
     /// at those fields together, exactly and without case, and with punctuation and spacing folded away on first use.
-    /// <see cref="CompositeIndex.Unindexed"/> when an item holds more than <see cref="MaxCombinationsPerItem"/> sets.
+    /// <see cref="CompositeIndex.Unindexed"/> when an item holds more than <see cref="MaxCombinationsPerItem"/> sets. With
+    /// <paramref name="byCode"/> every OSDU reference the fields hold is held as its id and code too (<see cref="ReferenceTerms"/>).
     /// </summary>
-    private CompositeIndex BuildComposite(string[] fields)
+    private CompositeIndex BuildComposite(string[] fields, bool byCode)
     {
         var exact = new Dictionary<string[], object>(TermsComparer.Ordinal);
         var folded = new Dictionary<string[], object>(TermsComparer.IgnoringCase);
         foreach (var item in _items)
         {
-            if (Combinations(item, fields, fold: false) is not { } sets)
+            if (Combinations(item, fields, fold: false, byCode) is not { } sets)
             {
                 return CompositeIndex.Unindexed;
             }
@@ -483,7 +552,7 @@ public sealed class ReferenceType
             var separated = new Dictionary<string[], object>(TermsComparer.Ordinal);
             foreach (var item in _items)
             {
-                foreach (var set in Combinations(item, fields, fold: true) ?? [])
+                foreach (var set in Combinations(item, fields, fold: true, byCode) ?? [])
                 {
                     FieldIndex.Add(separated, set, item);
                 }
@@ -499,14 +568,15 @@ public sealed class ReferenceType
     /// <see cref="MaxCombinationsPerItem"/>. Fields read from one cached value (<see cref="Groups"/>) give the values one
     /// item of every array on the way holds together; fields read apart multiply. With <paramref name="fold"/> each value is
     /// folded as <see cref="ReferenceKeyFold.Separators"/> folds it, and a set holding one that folds to nothing is left
-    /// out, as the single-field index leaves the value out.
+    /// out, as the single-field index leaves the value out. With <paramref name="byCode"/> an OSDU reference is held as its
+    /// id and code as well (<see cref="ReferenceTerms"/>).
     /// </summary>
-    private List<string[]>? Combinations(ReferenceItem item, string[] fields, bool fold)
+    private List<string[]>? Combinations(ReferenceItem item, string[] fields, bool fold, bool byCode)
     {
         var sets = new List<string[]> { new string[fields.Length] };
         foreach (var group in Groups(item, fields))
         {
-            if (Held(item, fields, group, fold) is not { } held)
+            if (Held(item, fields, group, fold, byCode) is not { } held)
             {
                 return null;
             }
@@ -531,22 +601,23 @@ public sealed class ReferenceType
     /// The distinct sets of values <paramref name="item"/> holds at one group's fields, each a set as wide as
     /// <paramref name="fields"/> with only the group's places filled: a field read on its own gives one per value, fields read
     /// from one cached value one per set an item of it holds together (<see cref="Together"/>). Folded as
-    /// <see cref="Combinations"/> folds them; null when there are more than <see cref="MaxCombinationsPerItem"/>.
+    /// <see cref="Combinations"/> folds them, with OSDU references held as their ids and codes too when
+    /// <paramref name="byCode"/>; null when there are more than <see cref="MaxCombinationsPerItem"/>.
     /// </summary>
-    private List<string[]>? Held(ReferenceItem item, string[] fields, FieldGroup group, bool fold)
+    private List<string[]>? Held(ReferenceItem item, string[] fields, FieldGroup group, bool fold, bool byCode)
     {
         IEnumerable<string[]> found;
         if (group.Value is null)
         {
             var index = group.Members[0].Index;
-            found = (TermsOf(item, fields[index]) ?? []).Select(term =>
+            found = (TermsOf(item, fields[index], byCode) ?? []).Select(term =>
             {
                 var part = new string[fields.Length];
                 part[index] = term;
                 return part;
             });
         }
-        else if (Together(group.Value.Node, group.Members, 0, fields.Length) is { } together)
+        else if (Together(group.Value.Node, group.Members, 0, fields.Length, byCode) is { } together)
         {
             found = together;
         }
@@ -630,10 +701,11 @@ public sealed class ReferenceType
     /// inside it from step <paramref name="depth"/> on, in sets as wide as <paramref name="width"/> with only the members'
     /// places filled. Each item of an array on the way gives the sets it holds, so values two items hold apart are never
     /// one set; members whose paths part below an object each read it on their own. A path is read as
-    /// <see cref="JsonPathReader"/> reads it, a property by its name as written. Null when there are more than
+    /// <see cref="JsonPathReader"/> reads it, a property by its name as written, and with <paramref name="byCode"/> an OSDU
+    /// reference is held as its id and code as well (<see cref="ReferenceTerms"/>). Null when there are more than
     /// <see cref="MaxCombinationsPerItem"/>.
     /// </summary>
-    private static List<string[]>? Together(JsonNode? node, IReadOnlyList<FieldMember> members, int depth, int width)
+    private static List<string[]>? Together(JsonNode? node, IReadOnlyList<FieldMember> members, int depth, int width, bool byCode)
     {
         if (node is null)
         {
@@ -646,7 +718,7 @@ public sealed class ReferenceType
             var union = new List<string[]>();
             foreach (var element in array)
             {
-                if (Together(element, members, depth, width) is not { } sets)
+                if (Together(element, members, depth, width, byCode) is not { } sets)
                 {
                     return null;
                 }
@@ -677,7 +749,7 @@ public sealed class ReferenceType
                 continue;
             }
 
-            var parts = ReferenceValue.TermsOf(node).Select(term =>
+            var parts = Leaf(node, byCode).Select(term =>
             {
                 var part = new string[width];
                 part[member.Index] = term;
@@ -707,7 +779,7 @@ public sealed class ReferenceType
 
         foreach (var step in deeper.GroupBy(member => member.Inside[depth], StringComparer.Ordinal))
         {
-            if (Together(holder[step.Key], step.ToList(), depth + 1, width) is not { } inner || Cross(result, inner) is not { } crossed)
+            if (Together(holder[step.Key], step.ToList(), depth + 1, width, byCode) is not { } inner || Cross(result, inner) is not { } crossed)
             {
                 return null;
             }
@@ -725,9 +797,10 @@ public sealed class ReferenceType
     /// <summary>
     /// Whether <paramref name="node"/> holds every member's value together, each at its path inside it from step
     /// <paramref name="depth"/> on, compared as <paramref name="tier"/> compares: in one item of every array on the way, as
-    /// <see cref="Together"/> gives the sets, without listing them.
+    /// <see cref="Together"/> gives the sets, without listing them, an OSDU reference meeting a value by its id or code too
+    /// when <paramref name="byCode"/>.
     /// </summary>
-    private static bool Exists(JsonNode? node, IReadOnlyList<(FieldMember Member, string Value)> members, int depth, ReferenceMatchKind tier)
+    private static bool Exists(JsonNode? node, IReadOnlyList<(FieldMember Member, string Value)> members, int depth, ReferenceMatchKind tier, bool byCode)
     {
         if (node is null)
         {
@@ -736,7 +809,7 @@ public sealed class ReferenceType
 
         if (node is JsonArray array)
         {
-            return array.Any(element => Exists(element, members, depth, tier));
+            return array.Any(element => Exists(element, members, depth, tier, byCode));
         }
 
         var deeper = new List<(FieldMember Member, string Value)>();
@@ -746,7 +819,7 @@ public sealed class ReferenceType
             {
                 deeper.Add((member, value));
             }
-            else if (!ReferenceValue.TermsOf(node).Any(term => Same(term, value, tier)))
+            else if (!Leaf(node, byCode).Any(term => Same(term, value, tier)))
             {
                 return false;
             }
@@ -758,8 +831,15 @@ public sealed class ReferenceType
         }
 
         return node is JsonObject holder
-            && deeper.GroupBy(m => m.Member.Inside[depth], StringComparer.Ordinal).All(step => Exists(holder[step.Key], step.ToList(), depth + 1, tier));
+            && deeper.GroupBy(m => m.Member.Inside[depth], StringComparer.Ordinal).All(step => Exists(holder[step.Key], step.ToList(), depth + 1, tier, byCode));
     }
+
+    /// <summary>
+    /// The terms a node a member's path ends at holds (<see cref="ReferenceValue.TermsOf"/>), with every OSDU reference among
+    /// them held as its id and code as well when <paramref name="byCode"/> (<see cref="WithCodes"/>).
+    /// </summary>
+    private static IReadOnlyList<string> Leaf(JsonNode? node, bool byCode)
+        => byCode ? WithCodes(ReferenceValue.TermsOf(node)) : ReferenceValue.TermsOf(node);
 
     /// <summary>
     /// How one item holds a combination's fields: in groups, each the fields whose paths lead into one value the item caches
@@ -797,7 +877,7 @@ public sealed class ReferenceType
     /// <summary>
     /// The captured value a path is read from when it is compared together with others: the shortest captured field the path
     /// starts with, or is, and the steps inside it, so paths into one value captured whole (<c>NameAlias</c>, for
-    /// <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameType</c>) share it. Null for a path the item captures nothing
+    /// <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameTypeID</c>) share it. Null for a path the item captures nothing
     /// on, and for one naming an index, a wildcard or a quoted name, which is read on its own.
     /// </summary>
     private static (string Field, ReferenceValue Value, string[] Inside)? Anchor(ReferenceItem item, string path)
@@ -844,16 +924,31 @@ public sealed class ReferenceType
     /// <summary>
     /// Whether <paramref name="item"/> meets every comparison together, ignoring case or, with
     /// <paramref name="caseSensitive"/>, as written: each field holding its value, and fields whose paths lead into one value
-    /// it caches whole holding theirs in one item of every array on the way. What a later version is asked of the record a
-    /// findBy line found by values it held together (osdu/docs/reference/flow/mapping-lookups-composite.md, What a cache
-    /// change does to it).
+    /// it caches whole holding theirs in one item of every array on the way, an OSDU reference meeting a value by its id or
+    /// code as a findBy line meets it (<see cref="ReferenceTerms"/>). What a later version is asked of the record a findBy
+    /// line found by values it held together (osdu/docs/reference/flow/mapping-lookups-composite.md, What a cache change does
+    /// to it).
     /// </summary>
     public bool HoldsTogether(ReferenceItem item, IReadOnlyList<(string Field, string Value)> comparisons, bool caseSensitive = false)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(comparisons);
         return comparisons.Count > 0 && comparisons.All(c => !string.IsNullOrWhiteSpace(c.Value))
-            && Meets(item, comparisons.Select(c => (ReferenceField.Normalize(c.Field), c.Value.Trim())).ToList(), caseSensitive ? ReferenceMatchKind.Exact : ReferenceMatchKind.IgnoringCase);
+            && Meets(item, comparisons.Select(c => (ReferenceField.Normalize(c.Field), c.Value.Trim())).ToList(), caseSensitive ? ReferenceMatchKind.Exact : ReferenceMatchKind.IgnoringCase, byCode: true);
+    }
+
+    /// <summary>
+    /// Whether <paramref name="item"/> holds <paramref name="value"/> at <paramref name="field"/>, ignoring case or, with
+    /// <paramref name="caseSensitive"/>, as written: one of the terms the field gives, or the id or code of an OSDU reference
+    /// among them (<see cref="ReferenceTerms"/>), as a findBy line on the field meets it. What a later version is asked of the
+    /// record a line found by that value (osdu/docs/reference/flow/mapping-lookups.md, What a cache node gives).
+    /// </summary>
+    public bool Answers(ReferenceItem item, string field, string value, bool caseSensitive = false)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+        return !string.IsNullOrWhiteSpace(value)
+            && Holds(item, ReferenceField.Normalize(field), value.Trim(), caseSensitive ? ReferenceMatchKind.Exact : ReferenceMatchKind.IgnoringCase, byCode: true);
     }
 
     /// <summary>
@@ -912,7 +1007,7 @@ public sealed class ReferenceType
         return null;
     }
 
-    /// <summary>The leading path two fields' paths share (<c>NameAlias</c> of <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameType</c>), or null when they share none.</summary>
+    /// <summary>The leading path two fields' paths share (<c>NameAlias</c> of <c>NameAlias.AliasName</c> and <c>NameAlias.AliasNameTypeID</c>), or null when they share none.</summary>
     private static string? SharedPath(string first, string second)
     {
         if (Steps(first) is not { } one || Steps(second) is not { } other)
@@ -940,22 +1035,50 @@ public sealed class ReferenceType
 
     /// <summary>
     /// The terms <paramref name="item"/> holds under <paramref name="field"/>, as the field's index is built from them
-    /// (<see cref="Terms"/>): its values, or for the record id the id and its code; null when it holds nothing there.
+    /// (<see cref="Terms"/>): its values, or for the record id the id and its code, with every OSDU reference among the
+    /// values held as its id and code as well when <paramref name="byCode"/> (<see cref="WithCodes"/>); null when it holds
+    /// nothing there.
     /// </summary>
-    private IReadOnlyList<string>? TermsOf(ReferenceItem item, string field)
-        => Value(item, field) is not { } held ? null : MeansRecordId(field) ? RecordIdTerms(item.Id).ToList() : held.Terms;
+    private IReadOnlyList<string>? TermsOf(ReferenceItem item, string field, bool byCode = false)
+        => Value(item, field) is not { } held ? null
+            : MeansRecordId(field) ? RecordIdTerms(item.Id).ToList()
+            : byCode ? WithCodes(held.Terms)
+            : held.Terms;
+
+    /// <summary>
+    /// <paramref name="terms"/>, followed by the ids and codes of the OSDU references among them that are not terms already
+    /// (<see cref="ReferenceTerms"/>), each once; the list itself when it holds no reference.
+    /// </summary>
+    private static IReadOnlyList<string> WithCodes(IReadOnlyList<string> terms)
+    {
+        List<string>? all = null;
+        foreach (var term in terms)
+        {
+            foreach (var form in ReferenceTerms(term))
+            {
+                all ??= [.. terms];
+                if (!all.Contains(form, StringComparer.Ordinal))
+                {
+                    all.Add(form);
+                }
+            }
+        }
+
+        return all ?? terms;
+    }
 
     /// <summary>
     /// The items, in snapshot order, that meet every comparison at <paramref name="tier"/>, for a combination too wide to
     /// index: the comparison whose value the fewest items hold names the candidates, and each is kept when it meets every
-    /// comparison together (<see cref="Meets"/>), compared as that tier compares.
+    /// comparison together (<see cref="Meets"/>), compared as that tier compares. With <paramref name="byCode"/> an item
+    /// holding an OSDU reference whose id or code is the value is a candidate too, and meets the comparison by it.
     /// </summary>
-    private List<ReferenceItem> Holding(List<(string Field, string Value)> asked, ReferenceMatchKind tier)
+    private List<ReferenceItem> Holding(List<(string Field, string Value)> asked, ReferenceMatchKind tier, bool byCode)
     {
         IReadOnlyList<ReferenceItem>? fewest = null;
         foreach (var (field, value) in asked)
         {
-            var candidates = Index(field).Holders(value, tier);
+            var candidates = byCode ? InOrder(Index(field).Holders(value, tier), CodeIndex(field).Holders(value, tier)) : Index(field).Holders(value, tier);
             if (candidates.Count == 0)
             {
                 return [];
@@ -967,27 +1090,57 @@ public sealed class ReferenceType
             }
         }
 
-        return fewest is null ? [] : fewest.Where(item => Meets(item, asked, tier)).ToList();
+        return fewest is null ? [] : fewest.Where(item => Meets(item, asked, tier, byCode)).ToList();
+    }
+
+    /// <summary>
+    /// The distinct items of two lists, each in snapshot order, in snapshot order: one of them when the other is empty, as it
+    /// nearly always is, since a field rarely holds a value as written beside references whose code it is.
+    /// </summary>
+    private IReadOnlyList<ReferenceItem> InOrder(IReadOnlyList<ReferenceItem> first, IReadOnlyList<ReferenceItem> second)
+    {
+        if (second.Count == 0)
+        {
+            return first;
+        }
+
+        if (first.Count == 0)
+        {
+            return second;
+        }
+
+        var positions = LazyInitializer.EnsureInitialized(ref _positions, () =>
+        {
+            var at = new Dictionary<ReferenceItem, int>(_items.Count, ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < _items.Count; i++)
+            {
+                at.TryAdd(_items[i], i);
+            }
+
+            return at;
+        });
+        return first.Concat(second).Distinct(ReferenceEqualityComparer.Instance).Cast<ReferenceItem>().OrderBy(item => positions[item]).ToList();
     }
 
     /// <summary>
     /// Whether <paramref name="item"/> meets every comparison of <paramref name="asked"/> (fields as the cache keeps them)
     /// together as <paramref name="tier"/> compares: a field read on its own holding its value (<see cref="Holds"/>), and
-    /// fields read from one cached value holding theirs in one item of every array on the way (<see cref="Exists"/>).
+    /// fields read from one cached value holding theirs in one item of every array on the way (<see cref="Exists"/>), an
+    /// OSDU reference meeting a value by its id or code too when <paramref name="byCode"/>.
     /// </summary>
-    private bool Meets(ReferenceItem item, IReadOnlyList<(string Field, string Value)> asked, ReferenceMatchKind tier)
+    private bool Meets(ReferenceItem item, IReadOnlyList<(string Field, string Value)> asked, ReferenceMatchKind tier, bool byCode)
     {
         foreach (var group in Groups(item, asked.Select(a => a.Field).ToList()))
         {
             if (group.Value is null)
             {
                 var (field, value) = asked[group.Members[0].Index];
-                if (!Holds(item, field, value, tier))
+                if (!Holds(item, field, value, tier, byCode))
                 {
                     return false;
                 }
             }
-            else if (!Exists(group.Value.Node, group.Members.Select(member => (member, asked[member.Index].Value)).ToList(), 0, tier))
+            else if (!Exists(group.Value.Node, group.Members.Select(member => (member, asked[member.Index].Value)).ToList(), 0, tier, byCode))
             {
                 return false;
             }
@@ -999,10 +1152,11 @@ public sealed class ReferenceType
     /// <summary>
     /// Whether <paramref name="item"/> holds <paramref name="value"/> under <paramref name="field"/> as <paramref name="tier"/>
     /// compares: the terms the field's index is built from (<see cref="Terms"/>), compared as <see cref="Same"/> compares
-    /// them, exactly as the index itself finds them.
+    /// them, exactly as the index itself finds them, with the ids and codes of the OSDU references among them too when
+    /// <paramref name="byCode"/>.
     /// </summary>
-    private bool Holds(ReferenceItem item, string field, string value, ReferenceMatchKind tier)
-        => TermsOf(item, field) is { } terms && terms.Any(term => Same(term, value, tier));
+    private bool Holds(ReferenceItem item, string field, string value, ReferenceMatchKind tier, bool byCode)
+        => TermsOf(item, field, byCode) is { } terms && terms.Any(term => Same(term, value, tier));
 
     /// <summary>
     /// Whether a term a record holds answers to a value as <paramref name="tier"/> compares: ordinally, without case, or
@@ -1026,7 +1180,10 @@ public sealed class ReferenceType
     /// Every item whose <paramref name="field"/> holds <paramref name="value"/> (trimmed) without regard to case, in
     /// snapshot order: a field holding a set is held by an item when any one of its values is. Where <see cref="Find(string, string, bool, bool)"/>
     /// names the one record a value stands for, this reads every record keyed by it: the access groups a data office lists
-    /// for a field, however many there are. None when nothing holds the value.
+    /// for a field, however many there are. None when nothing holds the value. Unlike <see cref="Find(string, string, bool, bool)"/>
+    /// it compares what the field holds alone, never the ids and codes of the references it holds: a <c>$findAll</c> asks for
+    /// a reference with and without the separator before its version itself, and each form it asks for is recorded with the
+    /// rows it found, so a form finding the same rows by the reference's id would tell every change to them twice.
     /// </summary>
     public IReadOnlyList<ReferenceItem> FindAll(string field, string value)
     {
@@ -1057,7 +1214,51 @@ public sealed class ReferenceType
 
     private FieldIndex Index(string field) => _indexes.GetOrAdd(ReferenceField.Normalize(field), BuildIndex);
 
+    /// <summary>
+    /// The ids and codes of the OSDU references <paramref name="field"/> holds, indexed as a field's terms are, each naming the
+    /// items whose reference it is part of: empty for a field holding none, and for the record id, whose own index holds its
+    /// code already.
+    /// </summary>
+    private FieldIndex CodeIndex(string field) => _codeIndexes.GetOrAdd(ReferenceField.Normalize(field), BuildCodeIndex);
+
     private FieldIndex BuildIndex(string field)
+    {
+        var recordId = MeansRecordId(field);
+        return Indexed(Terms(field, recordId), () => SeparatorIndex(Terms(field, recordId)));
+    }
+
+    private FieldIndex BuildCodeIndex(string field) => Indexed(Codes(field), () => SeparatorIndex(Codes(field)));
+
+    /// <summary>
+    /// Every id and code of an OSDU reference the field holds that is not one of the item's terms already
+    /// (<see cref="WithCodes"/>), with the item, in snapshot order, every one of an item's before the next item's. None for
+    /// the record id.
+    /// </summary>
+    private IEnumerable<(ReferenceItem Item, string Term)> Codes(string field)
+    {
+        if (MeansRecordId(field))
+        {
+            yield break;
+        }
+
+        foreach (var item in _items)
+        {
+            if (Value(item, field) is not { } value)
+            {
+                continue;
+            }
+
+            var terms = value.Terms;
+            var all = WithCodes(terms);
+            for (var i = terms.Count; i < all.Count; i++)
+            {
+                yield return (item, all[i]);
+            }
+        }
+    }
+
+    /// <summary>The index of the terms <paramref name="terms"/> gives, each with the item holding it, in snapshot order.</summary>
+    private static FieldIndex Indexed(IEnumerable<(ReferenceItem Item, string Term)> terms, Func<Dictionary<string, object>> buildSeparatorFolded)
     {
         var exact = new Dictionary<string, ReferenceItem>(StringComparer.Ordinal);
         // Terms that more than one distinct item holds exactly, with every such item in snapshot order.
@@ -1067,8 +1268,7 @@ public sealed class ReferenceType
         // kept as itself; a list is made only for a term several items hold.
         var folded = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         var ambiguous = false;
-        var recordId = MeansRecordId(field);
-        foreach (var (item, term) in Terms(field, recordId))
+        foreach (var (item, term) in terms)
         {
             if (!exact.TryAdd(term, item) && exact[term] != item)
             {
@@ -1091,7 +1291,7 @@ public sealed class ReferenceType
             FieldIndex.Add(folded, term, item);
         }
 
-        return new FieldIndex(exact, duplicates, folded, ambiguous, () => SeparatorIndex(field, recordId));
+        return new FieldIndex(exact, duplicates, folded, ambiguous, buildSeparatorFolded);
     }
 
     /// <summary>
@@ -1118,10 +1318,10 @@ public sealed class ReferenceType
     /// The field's terms with punctuation and spacing folded away, for the last matching tier: built the first time a
     /// mapping asks for that tier, since most never do and it holds a folded key for every term of the field.
     /// </summary>
-    private Dictionary<string, object> SeparatorIndex(string field, bool recordId)
+    private static Dictionary<string, object> SeparatorIndex(IEnumerable<(ReferenceItem Item, string Term)> terms)
     {
         var separatorFolded = new Dictionary<string, object>(StringComparer.Ordinal);
-        foreach (var (item, term) in Terms(field, recordId))
+        foreach (var (item, term) in terms)
         {
             // A term that folds to nothing (punctuation only) would collect every such term under one empty key and make
             // the fold tier useless, so it contributes nothing to it.
@@ -1158,6 +1358,35 @@ public sealed class ReferenceType
             yield return decoded;
         }
     }
+
+    /// <summary>
+    /// The other terms a value that is an OSDU reference is met by, as a line on <c>id</c> meets the record id
+    /// (<see cref="RecordIdTerms"/>): the id it names, without the version or the separator before one, and the code that id
+    /// ends with, as the id writes it and decoded. <c>dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted:</c>
+    /// is met by <c>dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted</c>,
+    /// <c>Cased%20Hole_STAT_ILT_Interpreted</c> and <c>Cased Hole_STAT_ILT_Interpreted</c>. A reference is read as a
+    /// relationship is (<c>partition:group--Entity:code</c>, with or without a version after a last colon); a code holding
+    /// colons of its own gives the id alone, as a record id does. None for a value that is no reference.
+    /// </summary>
+    internal static IEnumerable<string> ReferenceTerms(string term)
+    {
+        if (ReferenceId().Match(term) is not { Success: true } reference)
+        {
+            yield break;
+        }
+
+        foreach (var form in RecordIdTerms(reference.Groups["id"].Value))
+        {
+            if (!string.Equals(form, term, StringComparison.Ordinal))
+            {
+                yield return form;
+            }
+        }
+    }
+
+    /// <summary>An OSDU reference as a relationship holds it, the id it names without a version captured as <c>id</c>.</summary>
+    [GeneratedRegex(@"^(?<id>[\w\-\.]+:[\w\-\.]+--[\w\-\.]+:[\w\-\.\%]+):?[0-9]*$")]
+    private static partial Regex ReferenceId();
 
     public JsonObject ToJson()
     {

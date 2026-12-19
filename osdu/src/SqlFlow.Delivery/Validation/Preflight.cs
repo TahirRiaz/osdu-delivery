@@ -770,7 +770,10 @@ public static partial class Preflight
     /// <summary>
     /// 7b. The fields a node's findBy lines compare: a line finds a record only when the cache holds every field it compares,
     /// so the node is refused when no line can, and each field the cache does not hold is a warning naming the line it
-    /// leaves unable to find one. A line of one field reads as it always has.
+    /// leaves unable to find one. A line of one field reads as it always has. A field no record holds where they hold one
+    /// whose name differs only by an <c>ID</c> suffix (<c>NameAlias.AliasNameType</c> beside <c>NameAlias.AliasNameTypeID</c>)
+    /// is refused, naming that field: the line names a property the records do not have, and while a later line finds a
+    /// record without it, the node quietly finds a record the line was written to tell apart.
     /// </summary>
     private static void CheckFindFields(string name, IReadOnlyList<FindBy> lines, ReferenceType cached, ReferenceSnapshot references, List<ValidationIssue> issues)
     {
@@ -779,9 +782,11 @@ public static partial class Preflight
         if (!lines.Any(line => line.Comparisons.All(c => Holds(c.Field))))
         {
             var fields = string.Join(" or ", lines.Select(FieldsOf).Distinct(StringComparer.OrdinalIgnoreCase));
+            var near = string.Concat(lines.SelectMany(line => line.Comparisons).Select(c => c.Field).Where(f => !Holds(f)).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(f => cached.NearField(f) is { } held ? $" Its records hold '{held}' where a line names '{f}', which differs from it only by an ID suffix." : string.Empty));
             issues.Add(ValidationIssue.Error(lines.Any(line => line.IsComposite)
-                ? $"{name} finds {cached.Name} by {fields}, and cache version '{references.Version}' caches every field of none of those lines. Cached: {cachedFields}."
-                : $"{name} finds {cached.Name} by {fields}, and cache version '{references.Version}' caches none of those. Cached: {cachedFields}."));
+                ? $"{name} finds {cached.Name} by {fields}, and cache version '{references.Version}' caches every field of none of those lines. Cached: {cachedFields}.{near}"
+                : $"{name} finds {cached.Name} by {fields}, and cache version '{references.Version}' caches none of those. Cached: {cachedFields}.{near}"));
             return;
         }
 
@@ -790,9 +795,7 @@ public static partial class Preflight
         {
             foreach (var field in line.Comparisons.Select(c => c.Field).Where(f => !Holds(f) && warned.Add(f)))
             {
-                issues.Add(ValidationIssue.Warning(line.IsComposite
-                    ? $"{name} finds {cached.Name} by {FieldsOf(line)}, and cache version '{references.Version}' does not cache '{field}', so that line finds no record. Cached: {cachedFields}."
-                    : $"{name} finds {cached.Name} by '{field}', which cache version '{references.Version}' does not cache. Cached: {cachedFields}."));
+                issues.Add(Unheld(name, line, field, cached, $"cache version '{references.Version}'", cachedFields));
             }
 
             // Fields of one repeated array kept apart are met in no one item of it, so the line could find a record holding
@@ -802,6 +805,34 @@ public static partial class Preflight
                 issues.Add(ValidationIssue.Error($"{name} finds {cached.Name} by {FieldsOf(line)}: {apart.Reason(cached.Name, $"cache version '{references.Version}'")}."));
             }
         }
+    }
+
+    /// <summary>
+    /// 7b. A field a findBy line compares that no record of the version holds: the line finds no record. Where the field is a
+    /// path into a value the version caches whole (<c>NameAlias.AliasNameType</c> with <c>NameAlias</c> cached), the
+    /// capture is not why, so the message says the records hold nothing there. Where they hold a field whose name differs
+    /// only by an <c>ID</c> suffix (<see cref="ReferenceType.NearField"/>), the line is refused, naming it; otherwise it is a
+    /// warning, since a later version may hold the field.
+    /// </summary>
+    private static ValidationIssue Unheld(string name, FindBy line, string field, ReferenceType cached, string version, string cachedFields)
+    {
+        var inside = ReferenceField.Prefixes(field).Select(prefix => prefix.Field).FirstOrDefault(prefix => cached.FieldNames.Contains(prefix, StringComparer.OrdinalIgnoreCase));
+        var holds = inside is null ? $"{version} does not cache '{field}'" : $"no {cached.Name} record of {version} holds '{field}' in the {inside} it caches";
+        if (cached.NearField(field) is { } near)
+        {
+            return ValidationIssue.Error(
+                $"{name} finds {cached.Name} by {(line.IsComposite ? FieldsOf(line) : $"'{field}'")}, and {holds}, so that line finds no record; its records hold '{near}', which differs from it only by an ID suffix: compare '{near}'.");
+        }
+
+        if (inside is not null)
+        {
+            return ValidationIssue.Warning(
+                $"{name} finds {cached.Name} by {(line.IsComposite ? FieldsOf(line) : $"'{field}'")}, and {holds}, so that line finds no record; check the name against the records of {cached.Name}. Cached: {cachedFields}.");
+        }
+
+        return ValidationIssue.Warning(line.IsComposite
+            ? $"{name} finds {cached.Name} by {FieldsOf(line)}, and {holds}, so that line finds no record. Cached: {cachedFields}."
+            : $"{name} finds {cached.Name} by '{field}', which {version} does not cache. Cached: {cachedFields}.");
     }
 
     /// <summary>
@@ -830,13 +861,13 @@ public static partial class Preflight
                 {
                     usable = false;
                     issues.Add(ValidationIssue.Error(
-                        $"{name} redirects by '{line}' to the {cached.Name} record whose {comparison.Field} holds what the record found holds at {comparison.From}, and {version} does not cache '{comparison.Field}', so no record could be redirected to. Cached: {cachedFields}."));
+                        $"{name} redirects by '{line}' to the {cached.Name} record whose {comparison.Field} holds what the record found holds at {comparison.From}, and {version} does not cache '{comparison.Field}', so no record could be redirected to.{NearHint(cached, comparison.Field)} Cached: {cachedFields}."));
                 }
 
                 if (!cached.MeansRecordId(comparison.From) && cached.Items.All(item => cached.HoldsNothing(item, comparison.From)))
                 {
                     issues.Add(ValidationIssue.Warning(
-                        $"{name} redirects by '{line}', and no {cached.Name} record of {version} holds '{comparison.From}', so the line redirects no record; capture data.{ReferenceField.Normalize(comparison.From)} in the cache flow that fills {cached.Name}, or check the name. Cached: {cachedFields}."));
+                        $"{name} redirects by '{line}', and no {cached.Name} record of {version} holds '{comparison.From}', so the line redirects no record; capture data.{ReferenceField.Normalize(comparison.From)} in the cache flow that fills {cached.Name}, or check the name.{NearHint(cached, comparison.From)} Cached: {cachedFields}."));
                 }
             }
         }
@@ -869,6 +900,13 @@ public static partial class Preflight
 
     /// <summary>The fields a findBy line compares, as a message names them: <c>Code</c>, or <c>Well and Mnemonic</c>.</summary>
     private static string FieldsOf(FindBy line) => string.Join(" and ", line.Comparisons.Select(c => c.Field));
+
+    /// <summary>
+    /// The field the records hold that differs from <paramref name="field"/> only by an <c>ID</c> suffix
+    /// (<see cref="ReferenceType.NearField"/>), as a sentence a message ends with; empty when there is none.
+    /// </summary>
+    private static string NearHint(ReferenceType cached, string field)
+        => cached.NearField(field) is { } near ? $" Its records hold '{near}', which differs from '{field}' only by an ID suffix." : string.Empty;
 
     /// <summary>
     /// 7d. A <c>$findAll</c>: the cache holds the field its key compares, and every row it reads is judged by fields the
