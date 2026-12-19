@@ -24,6 +24,7 @@ keywords:
   - greatest value of a wellbore's fields
 related:
   - delivery-flow-dimension
+  - delivery-flow-dimension-lookups
   - delivery-flow-dimension-views
   - delivery-concept-dimension-tables
   - delivery-guide-dimensions
@@ -141,6 +142,14 @@ contexts whose `GeoTypeID` names a record holding `Country` at `data.Code`, what
   changes.
 - Only a label's and an attribute's steps filter through a reference. A dimension's key path, a collected path and an
   element's path and fields are read in one pass over the records, with no record looked up, and refuse one.
+
+## Read out of a dataset the record holds
+
+`{ lookup: <name>, read: <path> }` reads the attribute out of a dataset the key's record holds, an array of objects under
+`data.ExtensionProperties` usually: the item a lookup under the dimension's `lookups` finds, as a mapping's findBy lines find
+a record, and the path read in it (`SourceCode: { lookup: code, read: Code }`). It takes `keep`, `many`, `decode` and
+`trim` as a value read at a path does, and keeps how the item was found beside the value
+([dimension lookups](dimension-lookups.md)).
 
 ## The kinds references are looked up in
 

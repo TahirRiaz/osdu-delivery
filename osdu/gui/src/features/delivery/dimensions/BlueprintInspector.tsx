@@ -369,6 +369,7 @@ function ColumnFacts({ column, layout, dimension, coverage, examples, onPick }: 
   return (
     <>
       <Row label="Holds">{holds(column, layout, dimension)}</Row>
+      {column.lookup && <Row label="Looked up">{column.lookup}</Row>}
       {column.from.length > 0 && (
         <Row label="Written from">
           <ul className="flex flex-col gap-0.5">

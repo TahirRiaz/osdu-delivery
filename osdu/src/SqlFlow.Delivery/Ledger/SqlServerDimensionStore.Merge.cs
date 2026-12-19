@@ -430,10 +430,10 @@ internal static partial class SqlServerDimensionStore
           AND a.[AttributeId] NOT IN (SELECT c.[AttributeId] FROM #DimCollected AS c);
         SET @attributesChanged += @@ROWCOUNT;
 
-        INSERT INTO [osdu].[DimensionAttribute] ([PartitionId], [DimensionId], [ValueId], [AttributeId], [Value], [ValueFrom], [Records])
-        SELECT @p, @d, s.[ValueId], dn.[AttributeId], j.[Value], j.[ValueFrom], NULL
+        INSERT INTO [osdu].[DimensionAttribute] ([PartitionId], [DimensionId], [ValueId], [AttributeId], [Value], [ValueFrom], [Records], [How])
+        SELECT @p, @d, s.[ValueId], dn.[AttributeId], j.[Value], j.[ValueFrom], NULL, j.[How]
         FROM #DimValue AS s
-        CROSS APPLY OPENJSON(s.[Attributes]) WITH ([Name] nvarchar(64) '$[0]', [Value] nvarchar(256) '$[1]', [ValueFrom] nvarchar(1024) '$[2]') AS j
+        CROSS APPLY OPENJSON(s.[Attributes]) WITH ([Name] nvarchar(64) '$[0]', [Value] nvarchar(256) '$[1]', [ValueFrom] nvarchar(1024) '$[2]', [How] nvarchar(1000) '$[3]') AS j
         INNER JOIN #DimName AS dn ON dn.[Name] = j.[Name] COLLATE Latin1_General_100_BIN2
         WHERE s.[AttributesChanged] = 1 AND s.[Attributes] IS NOT NULL
           AND dn.[AttributeId] NOT IN (SELECT c.[AttributeId] FROM #DimCollected AS c)
@@ -480,8 +480,11 @@ internal static partial class SqlServerDimensionStore
                 WHERE e.[PartitionId] = @p AND e.[DimensionId] = @d;
                 SET @elementsChanged = @@ROWCOUNT;
 
-                INSERT INTO [osdu].[DimensionElement] ([PartitionId], [DimensionId], [ValueId], [Seq], [AttributeId], [Value])
-                SELECT @p, @d, c.[ValueId], CONVERT(int, o.[key]) + 1, dn.[AttributeId], f.[value]
+                -- A field read out of a dataset is [value, how], its value null where its lookup found nothing.
+                INSERT INTO [osdu].[DimensionElement] ([PartitionId], [DimensionId], [ValueId], [Seq], [AttributeId], [Value], [How])
+                SELECT @p, @d, c.[ValueId], CONVERT(int, o.[key]) + 1, dn.[AttributeId],
+                       CASE WHEN f.[type] = 4 THEN JSON_VALUE(f.[value], '$[0]') ELSE f.[value] END,
+                       CASE WHEN f.[type] = 4 THEN JSON_VALUE(f.[value], '$[1]') END
                 FROM #DimElemChanged AS c
                 CROSS APPLY OPENJSON(c.[Elements]) AS o
                 OUTER APPLY OPENJSON(o.[value]) AS f

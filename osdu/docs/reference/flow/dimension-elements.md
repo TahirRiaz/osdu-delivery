@@ -11,9 +11,12 @@ keywords:
   - up
   - "nulls: keep"
   - "many: join"
+  - elements.lookups
+  - lookup a field
 yamlPath: "dimensions[].elements"
 related:
   - delivery-flow-dimension
+  - delivery-flow-dimension-lookups
   - delivery-flow-dimension-attributes
   - delivery-flow-dimension-views
   - delivery-flow-dimension-table
@@ -60,6 +63,8 @@ refused where the document is read, naming the rule, and reads that path as an a
 | `fields.<name>.many` | `first` | A path reaching several values in one element: `first`, the first that is not empty; `join`, each once, in order, joined by `; `; `all`, every one as often as it is held; or `max`, the greatest, as an attribute's `many` says. |
 | `fields.<name>.decode` | `none` | `url` decodes each value's percent-escapes before it is kept, as an attribute's `decode` says. Only with `keep: value`. |
 | `fields.<name>.trim` | `true` | `false` keeps each value as the record holds it, white space at its ends too, as an attribute's `trim` says. Only with `keep: value`. |
+| `fields.<name>.lookup`, `.read` | none | A field read out of a dataset the element's record holds: the item a lookup under `elements.lookups` finds for the element, comparing what the element holds, and the path read in it (`Family: { lookup: curveType, read: Family.Name }`), kept, chosen and decoded as a path's values are ([dimension lookups](dimension-lookups.md)). |
+| `lookups` | none | The lookups the fields read, each under a name: `in`, the dataset in the element's record; `findBy`, lines comparing an item's fields with paths of the element or, written `$record.`, of its record; `redirect`; `ignoreSeparators`; `caseSensitive` ([dimension lookups](dimension-lookups.md)). |
 | `nulls` | `skip` | What a null in the array is: `skip`, no element; `keep`, an element whose every field is null (a field read up the path still reads the object holding the array), as Spark's explode keeps one. A null a filter compares, and one on the way to the elements, is never one. |
 
 The table gains an `element` column: each key's objects numbered from 1, in the order its record holds them, so the same

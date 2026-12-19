@@ -86,6 +86,16 @@ public class CacheAttributeTests
         static string Refused(string types, string? source = null)
             => Assert.Throws<FlowValidationException>(() => source is null ? Parse(types) : Parse(types, source)).Message;
 
+        // A dimension's lookups in a dataset its record holds are its own; a cache type declares none to read.
+        Assert.Contains(
+            "types[0]: attributes.Code.lookup names 'code', and a cache type declares no lookups: its attributes are read at paths of the records it captures and of those they reference.",
+            Refused("""
+                  - kind: osdu:wks:master-data--Wellbore:1.0.0
+                    attributes:
+                      Code: { lookup: code, read: Code }
+                """),
+            StringComparison.Ordinal);
+
         Assert.Contains(
             "types[0]: attributes.Logs collects data.Name, and a cached type is keyed by each record's own id",
             Refused("""

@@ -54,6 +54,13 @@ internal sealed class FakeDimensionPlatform : HttpMessageHandler
     /// </summary>
     public bool IndexIds { get; set; }
 
+    /// <summary>
+    /// When true, the search holds what a kind's schema describes and no more, as the service's index does: a record's
+    /// <c>data.ExtensionProperties</c>, which every schema leaves open, is in no hit, and only storage's read of records by id
+    /// (POST /api/storage/v2/query/records) hands it over, with the record whole.
+    /// </summary>
+    public bool IndexLeavesOutExtensionProperties { get; set; }
+
     private Dictionary<string, (int Place, JsonObject Record)>? _byId;
 
     /// <summary>Answers a request with this status instead, when it says so.</summary>
@@ -136,6 +143,19 @@ internal sealed class FakeDimensionPlatform : HttpMessageHandler
                     : Ok(page);
             }
 
+            if (request.Method == HttpMethod.Post && path.EndsWith("/api/storage/v2/query/records", StringComparison.Ordinal))
+            {
+                // Storage reads each record whole by its id; an id it does not hold is named invalid, as the service names it.
+                var asked = (json!["records"] as JsonArray ?? []).Select(id => id!.GetValue<string>()).ToList();
+                var whole = asked.Select(id => Records.FirstOrDefault(r => r["id"]!.GetValue<string>() == id)).ToList();
+                return Ok(new JsonObject
+                {
+                    ["records"] = new JsonArray(whole.OfType<JsonObject>().Select(r => (JsonNode?)r.DeepClone()).ToArray()),
+                    ["invalidRecords"] = new JsonArray(asked.Where((_, i) => whole[i] is null).Select(id => (JsonNode?)JsonValue.Create(id)).ToArray()),
+                    ["retryRecords"] = new JsonArray(),
+                });
+            }
+
             if (request.Method == HttpMethod.Delete && path.Contains("/api/search/v2/query_with_cursor/", StringComparison.Ordinal))
             {
                 _cursors.Remove(path[(path.LastIndexOf('/') + 1)..]);
@@ -147,6 +167,17 @@ internal sealed class FakeDimensionPlatform : HttpMessageHandler
     }
 
     private static HttpResponseMessage Ok(JsonObject body) => FakeHttpHandler.Json(HttpStatusCode.OK, body.ToJsonString());
+
+    /// <summary>A hit as the index holds it: without <c>data.ExtensionProperties</c> when <see cref="IndexLeavesOutExtensionProperties"/>.</summary>
+    private JsonObject Indexed(JsonObject hit)
+    {
+        if (IndexLeavesOutExtensionProperties && hit["data"] is JsonObject data)
+        {
+            data.Remove("ExtensionProperties");
+        }
+
+        return hit;
+    }
 
     private List<JsonObject> Matching(JsonObject body)
     {
@@ -259,7 +290,7 @@ internal sealed class FakeDimensionPlatform : HttpMessageHandler
         var limit = body["limit"]?.GetValue<int>() ?? 10;
         var offset = body["offset"]?.GetValue<int>() ?? 0;
         var fields = body["returnedFields"] is JsonArray returned ? returned.Select(f => f!.GetValue<string>()).ToList() : null;
-        var hits = matched.Skip(offset).Take(limit).Select(r => (JsonNode?)(fields is null ? r.DeepClone() : Project(r, fields))).ToArray();
+        var hits = matched.Skip(offset).Take(limit).Select(r => (JsonNode?)Indexed(fields is null ? (JsonObject)r.DeepClone() : Project(r, fields))).ToArray();
         var result = new JsonObject { ["results"] = new JsonArray(hits), ["totalCount"] = matched.Count };
         if (body["aggregateBy"]?.GetValue<string>() is { } aggregateBy)
         {
@@ -325,7 +356,7 @@ internal sealed class FakeDimensionPlatform : HttpMessageHandler
         _cursors[handle] = (hits, next + page.Count);
         var result = new JsonObject
         {
-            ["results"] = new JsonArray(page.Select(r => (JsonNode?)r.DeepClone()).ToArray()),
+            ["results"] = new JsonArray(page.Select(r => (JsonNode?)Indexed((JsonObject)r.DeepClone())).ToArray()),
             ["cursor"] = page.Count == 0 ? null : handle,
         };
         if (body["cursor"] is null)

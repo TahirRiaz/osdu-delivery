@@ -5561,12 +5561,16 @@
         "DimensionAttribute",
         "DimensionRun",
         "DimensionView",
-        "dimension tables"
+        "dimension tables",
+        "lookups",
+        "fetchRecords",
+        "source.recordQueryPath"
       ],
       "yamlPath": "(root, flowType: dimension)",
       "related": [
         "delivery-flow-dimension-views",
         "delivery-flow-dimension-attributes",
+        "delivery-flow-dimension-lookups",
         "delivery-flow-dimension-elements",
         "delivery-flow-dimension-clean",
         "delivery-flow-dimension-table",
@@ -5672,6 +5676,7 @@
       ],
       "related": [
         "delivery-flow-dimension",
+        "delivery-flow-dimension-lookups",
         "delivery-flow-dimension-views",
         "delivery-concept-dimension-tables",
         "delivery-guide-dimensions"
@@ -5771,11 +5776,14 @@
         "fields",
         "up",
         "nulls: keep",
-        "many: join"
+        "many: join",
+        "elements.lookups",
+        "lookup a field"
       ],
       "yamlPath": "dimensions[].elements",
       "related": [
         "delivery-flow-dimension",
+        "delivery-flow-dimension-lookups",
         "delivery-flow-dimension-attributes",
         "delivery-flow-dimension-views",
         "delivery-flow-dimension-table"
@@ -5847,6 +5855,58 @@
         "osdu/src/SqlFlow.Delivery/Engine/Search/RecordChanges.cs",
         "osdu/src/SqlFlow.Delivery/Documents/DimensionDocumentMapper.cs",
         "osdu/src/SqlFlow.Delivery.Data/Migrations/20261010190424_DimensionIncrementalLoads.cs"
+      ]
+    },
+    {
+      "id": "delivery-flow-dimension-lookups",
+      "corpus": "reference",
+      "path": "flow/dimension-lookups.md",
+      "title": "Dimension lookups: attributes and element fields found in a dataset the record holds, and how each was found",
+      "type": "flow-reference",
+      "summary": "A dimension's lookups: an item of an array of objects the record holds, found by findBy lines, redirected, read into a column, with how it was found.",
+      "keywords": [
+        "lookups",
+        "dimension lookup",
+        "dataset in the record",
+        "data.ExtensionProperties dataset",
+        "lookup attribute",
+        "lookup field",
+        "{ lookup, read }",
+        "findBy",
+        "redirect",
+        "$record.",
+        "fetchRecords",
+        "whole records",
+        "source.recordQueryPath",
+        "how a value was found",
+        "verify a looked-up value"
+      ],
+      "yamlPath": "dimensions[].lookups, dimensions[].elements.lookups",
+      "related": [
+        "delivery-flow-dimension",
+        "delivery-flow-dimension-attributes",
+        "delivery-flow-dimension-elements",
+        "delivery-flow-dimension-table",
+        "delivery-flow-mapping-lookups",
+        "delivery-flow-mapping-lookups-composite",
+        "delivery-flow-mapping-lookups-redirect",
+        "delivery-flow-cache-records",
+        "delivery-table-dimension-attribute",
+        "delivery-table-dimension-element"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/DimensionDocumentMapper.Lookups.cs",
+        "osdu/src/SqlFlow.Delivery/Model/DimensionFlowDefinition.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Dimensions/DimensionLookups.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Dimensions/DimensionLabeler.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Dimensions/DimensionElementReader.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Dimensions/DimensionBlueprint.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceSnapshot.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceRedirects.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/DimensionStage.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.Merge.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.TableRead.cs",
+        "osdu/gui/src/features/delivery/dimensions/LookupHow.tsx"
       ]
     },
     {
@@ -10611,7 +10671,9 @@
         "osdu/src/SqlFlow.Delivery.Data/DeliveryModel.Dimensions.cs",
         "osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.DimensionValues.cs",
         "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.cs",
-        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.Merge.cs"
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.Merge.cs",
+        "osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.TableRead.cs",
+        "osdu/src/SqlFlow.Delivery.Data/Migrations/20261219020120_DimensionLookupHow.cs"
       ]
     },
     {

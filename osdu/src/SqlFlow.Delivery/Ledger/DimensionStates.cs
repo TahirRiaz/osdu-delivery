@@ -309,7 +309,14 @@ public sealed record DimensionOriginalWrite(
 /// One value of one attribute of a key: its name, the value, where it was read (the id of the record it was read from, or
 /// for a collected attribute the text the key's records hold), and for a collected attribute how many of the key's records hold it.
 /// </summary>
-public sealed record DimensionAttributeState(string Name, string Value, string? From, long? Records = null);
+public sealed record DimensionAttributeState(string Name, string Value, string? From, long? Records = null)
+{
+    /// <summary>
+    /// For an attribute read out of a dataset the key's record holds (osdu/docs/reference/flow/dimension-lookups.md), how the
+    /// item it was read from was found, or why none was; null for an attribute read at a path.
+    /// </summary>
+    public string? How { get; init; }
+}
 
 /// <summary>
 /// What a build read of one collected attribute: its name and path, how the index stores the path, and the value records
@@ -407,7 +414,18 @@ public sealed record DimensionTableQuery(
 /// <c>UpdatedDate_DW</c>; null from a table its next build has yet to give them).
 /// </summary>
 public sealed record DimensionTableRow(
-    long Id, long KeyId, string Key, string Value, IReadOnlyList<string?> Attributes, long Records, string? Filter, DateTime? InsertedUtc, DateTime? UpdatedUtc);
+    long Id, long KeyId, string Key, string Value, IReadOnlyList<string?> Attributes, long Records, string? Filter, DateTime? InsertedUtc, DateTime? UpdatedUtc)
+{
+    /// <summary>For a dimension with elements, the row's object's place among its key's, from 1; null for a key's own row.</summary>
+    public int? Element { get; init; }
+
+    /// <summary>
+    /// For each attribute column, in the order of <see cref="Attributes"/>, how a value read out of a dataset was found, or why
+    /// none was (osdu/docs/reference/flow/dimension-lookups.md); null where no column of the row looks anything up, and each
+    /// null where its column reads no lookup.
+    /// </summary>
+    public IReadOnlyList<string?>? Hows { get; init; }
+}
 
 /// <summary>
 /// A dimension's table as a reader finds it: its name in the module's schema, the names of the columns that hold its key

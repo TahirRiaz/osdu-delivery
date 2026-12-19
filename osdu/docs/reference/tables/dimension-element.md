@@ -22,6 +22,8 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery.Data/DeliveryEntities.DimensionValues.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.cs
   - osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.Merge.cs
+  - osdu/src/SqlFlow.Delivery/Ledger/SqlServerDimensionStore.TableRead.cs
+  - osdu/src/SqlFlow.Delivery.Data/Migrations/20261219020120_DimensionLookupHow.cs
 ---
 
 # osdu.DimensionElement: each field of each object of a nested array a dimension's keys hold
@@ -41,7 +43,8 @@ table, numbered in its `element` column ([The tables a dimension keeps](../conce
 | `ValueId` | `bigint` | no | The original the object belongs to ([`osdu.DimensionValue`](dimension-value.md)). |
 | `Seq` | `int` | no | The object's place among the original's, from 1. |
 | `AttributeId` | `int` | no | The field, by its number, as an attribute is named ([`osdu.DimensionAttributeName`](dimension-attribute-name.md)). |
-| `Value` | `nvarchar(4000)` | yes | Collation `Latin1_General_100_BIN2`. The value read, as the field keeps it, compared exactly, at most 4,000 characters; null for an object holding none of its fields. |
+| `Value` | `nvarchar(4000)` | yes | Collation `Latin1_General_100_BIN2`. The value read, as the field keeps it, compared exactly, at most 4,000 characters; null for an object holding none of its fields, and for a field whose lookup found no item. |
+| `How` | `nvarchar(1000)` | yes | For a field read out of a dataset the record holds ([dimension lookups](../flow/dimension-lookups.md)), how the item it was read from was found (`item 3 of data.ExtensionProperties.CurveTypes, by line 1 (AliasName 'GR' and AliasSetID 'Composite_Interpreted'), exactly`), or, with no value, why no item was; at most 1,000 characters. Null for a field read at a path of the element. |
 
 ## Keys and indexes
 
@@ -55,4 +58,4 @@ table, numbered in its `element` column ([The tables a dimension keeps](../conce
 
 - **Written** by a build, which rewrites the elements of the keys it found (`SqlServerDimensionStore.Merge.cs`).
 - **Deleted** with its key, when a build removed the key, by the next build's write (`SqlServerDimensionStore.Purge.cs`).
-- **Read** by the build that lays out the dimension's table.
+- **Read** by the build that lays out the dimension's table, and, for `How`, by the table's page, which shows it beside the value.

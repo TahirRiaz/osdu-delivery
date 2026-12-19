@@ -14,9 +14,9 @@ ValueId=#1 | Original="dev:master-data--Wellbore:A:" | MemberId=value "A-1" | Le
 ValueId=#2 | Original="dev:master-data--Wellbore:D:" | MemberId=value "D-1" | LeftOut=null | Note=null | Count=2 | Filterable=true | FirstSeenRunId=build 1 | FirstSeenUtc=2026-09-07T12:00:00.0000000 | RemovedRunId=null | RemovedUtc=null | MemberSinceRunId=build 1 | Filter="data.WellboreID.keyword:\"dev:master-data--Wellbore:D:\"" | Label="D-1" | LabelFrom="dev:master-data--Wellbore:D" | AttributesHash=3AB695F7974F7F6271F44AEE651177452F305C4581A52A235750257B7253565B | ElementsHash=null | OriginalBytes=56
 ValueId=#3 | Original="dev:master-data--Wellbore:B:" | MemberId=value "B-1" | LeftOut=null | Note=null | Count=1 | Filterable=true | FirstSeenRunId=build 1 | FirstSeenUtc=2026-09-07T12:00:00.0000000 | RemovedRunId=null | RemovedUtc=null | MemberSinceRunId=build 1 | Filter="data.WellboreID.keyword:\"dev:master-data--Wellbore:B:\"" | Label="B-1" | LabelFrom="dev:master-data--Wellbore:B" | AttributesHash=4BEBD06E5A9FC340549192881286742F70800E94BC6095112485A4BFAA622383 | ElementsHash=null | OriginalBytes=56
 ## DimensionAttribute (3)
-ValueId=key "dev:master-data--Wellbore:A:" | Value="Norway" | ValueFrom="dev:master-data--GeoPoliticalEntity:NO" | Records=null | AttributeId=attribute Country
-ValueId=key "dev:master-data--Wellbore:B:" | Value="Norway" | ValueFrom="dev:master-data--GeoPoliticalEntity:NO" | Records=null | AttributeId=attribute Country
-ValueId=key "dev:master-data--Wellbore:D:" | Value="Mexico" | ValueFrom="dev:master-data--GeoPoliticalEntity:MX" | Records=null | AttributeId=attribute Country
+ValueId=key "dev:master-data--Wellbore:A:" | Value="Norway" | ValueFrom="dev:master-data--GeoPoliticalEntity:NO" | Records=null | AttributeId=attribute Country | How=null
+ValueId=key "dev:master-data--Wellbore:B:" | Value="Norway" | ValueFrom="dev:master-data--GeoPoliticalEntity:NO" | Records=null | AttributeId=attribute Country | How=null
+ValueId=key "dev:master-data--Wellbore:D:" | Value="Mexico" | ValueFrom="dev:master-data--GeoPoliticalEntity:MX" | Records=null | AttributeId=attribute Country | How=null
 ## DimensionElement (0)
 ## DimensionCollectedText (0)
 ## DimensionKeyRecord (6)
@@ -54,11 +54,11 @@ ValueId=#1 | Original="dev:master-data--Wellbore:A:" | MemberId=value "A" | Left
 ValueId=#2 | Original="dev:master-data--Wellbore:D:" | MemberId=value "D" | LeftOut=null | Note=null | Count=2 | Filterable=true | FirstSeenRunId=build 1 | FirstSeenUtc=2026-09-07T12:00:00.0000000 | RemovedRunId=null | RemovedUtc=null | MemberSinceRunId=build 1 | Filter="data.WellboreID.keyword:\"dev:master-data--Wellbore:D:\"" | Label=null | LabelFrom=null | AttributesHash=null | ElementsHash=null | OriginalBytes=56
 ValueId=#3 | Original="dev:master-data--Wellbore:B:" | MemberId=value "B" | LeftOut=null | Note=null | Count=1 | Filterable=true | FirstSeenRunId=build 1 | FirstSeenUtc=2026-09-07T12:00:00.0000000 | RemovedRunId=null | RemovedUtc=null | MemberSinceRunId=build 1 | Filter="data.WellboreID.keyword:\"dev:master-data--Wellbore:B:\"" | Label=null | LabelFrom=null | AttributesHash=null | ElementsHash=null | OriginalBytes=56
 ## DimensionAttribute (5)
-ValueId=key "dev:master-data--Wellbore:A:" | Value="MWD" | ValueFrom="MWD" | Records=1 | AttributeId=attribute Source
-ValueId=key "dev:master-data--Wellbore:A:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source
-ValueId=key "dev:master-data--Wellbore:B:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source
-ValueId=key "dev:master-data--Wellbore:D:" | Value="MWD" | ValueFrom="MWD" | Records=1 | AttributeId=attribute Source
-ValueId=key "dev:master-data--Wellbore:D:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source
+ValueId=key "dev:master-data--Wellbore:A:" | Value="MWD" | ValueFrom="MWD" | Records=1 | AttributeId=attribute Source | How=null
+ValueId=key "dev:master-data--Wellbore:A:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source | How=null
+ValueId=key "dev:master-data--Wellbore:B:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source | How=null
+ValueId=key "dev:master-data--Wellbore:D:" | Value="MWD" | ValueFrom="MWD" | Records=1 | AttributeId=attribute Source | How=null
+ValueId=key "dev:master-data--Wellbore:D:" | Value="WL" | ValueFrom="WL" | Records=1 | AttributeId=attribute Source | How=null
 ## DimensionElement (0)
 ## DimensionCollectedText (2)
 Text="MWD" | Value="MWD" | Records=2 | AttributeId=attribute Source | TextBytes=6
@@ -99,16 +99,16 @@ ValueId=#4 | Original="dev:work-product-component--WellLog:4" | MemberId=value "
 ValueId=#5 | Original="dev:work-product-component--WellLog:5" | MemberId=value "5" | LeftOut=null | Note=null | Count=1 | Filterable=true | FirstSeenRunId=build 1 | FirstSeenUtc=2026-09-07T12:00:00.0000000 | RemovedRunId=null | RemovedUtc=null | MemberSinceRunId=build 1 | Filter="id:\"dev:work-product-component--WellLog:5\"" | Label=null | LabelFrom=null | AttributesHash=null | ElementsHash=DB3430B8607C849F55330D5D8B234A0393C80F4A28C2BD3933CC8DF748422BEF | OriginalBytes=74
 ## DimensionAttribute (0)
 ## DimensionElement (10)
-ValueId=key "dev:work-product-component--WellLog:1" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR1"
-ValueId=key "dev:work-product-component--WellLog:1" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT1"
-ValueId=key "dev:work-product-component--WellLog:2" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR2"
-ValueId=key "dev:work-product-component--WellLog:2" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT2"
-ValueId=key "dev:work-product-component--WellLog:3" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR3"
-ValueId=key "dev:work-product-component--WellLog:3" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT3"
-ValueId=key "dev:work-product-component--WellLog:4" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR4"
-ValueId=key "dev:work-product-component--WellLog:4" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT4"
-ValueId=key "dev:work-product-component--WellLog:5" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR5"
-ValueId=key "dev:work-product-component--WellLog:5" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT5"
+ValueId=key "dev:work-product-component--WellLog:1" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR1" | How=null
+ValueId=key "dev:work-product-component--WellLog:1" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT1" | How=null
+ValueId=key "dev:work-product-component--WellLog:2" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR2" | How=null
+ValueId=key "dev:work-product-component--WellLog:2" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT2" | How=null
+ValueId=key "dev:work-product-component--WellLog:3" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR3" | How=null
+ValueId=key "dev:work-product-component--WellLog:3" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT3" | How=null
+ValueId=key "dev:work-product-component--WellLog:4" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR4" | How=null
+ValueId=key "dev:work-product-component--WellLog:4" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT4" | How=null
+ValueId=key "dev:work-product-component--WellLog:5" | Seq=1 | AttributeId=attribute Mnemonic | Value="GR5" | How=null
+ValueId=key "dev:work-product-component--WellLog:5" | Seq=2 | AttributeId=attribute Mnemonic | Value="DT5" | How=null
 ## DimensionCollectedText (0)
 ## DimensionKeyRecord (0)
 ## DimensionRecord (5)

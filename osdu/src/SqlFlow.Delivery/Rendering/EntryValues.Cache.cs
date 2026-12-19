@@ -325,103 +325,47 @@ internal static partial class EntryValues
         }
 
         var path = entry.Target.Text;
-        var visited = new List<ReferenceItem> { found };
-        var current = found;
-        while (true)
-        {
-            RedirectBy? applies = null;
-            var asked = new List<(string Field, string Value)>();
-            foreach (var line in entry.Redirect)
-            {
-                asked.Clear();
-                foreach (var comparison in line.Comparisons)
-                {
-                    var from = ReferenceField.Normalize(comparison.From);
-                    if (type.Value(current, comparison.From) is not { Terms.Count: > 0 } held)
-                    {
-                        // Read as a value that held nothing, so a version giving the record a redirect here reaches the record.
-                        usages.Add(new CacheUsage(type.Name, current.Id, from, string.Empty, CacheUsageKind.Value));
-                        break;
-                    }
-
-                    usages.Add(new CacheUsage(type.Name, current.Id, from, held.Text, CacheUsageKind.Value));
-                    if (held.Terms.Count > 1)
-                    {
-                        holds.Add(
-                            $"{path}: {type.Name} '{current.Id}' holds {held.Terms.Count} values at '{comparison.From}' in {version} ({Clip(held.Text)}), and $redirect '{line}' names one record by it; the record redirected from names one");
-                        return Located.Nothing;
-                    }
-
-                    asked.Add((comparison.Field, held.Terms[0]));
-                }
-
-                if (asked.Count == line.Comparisons.Count)
-                {
-                    applies = line;
-                    break;
-                }
-            }
-
-            if (applies is null)
-            {
-                return new Located(current, null);
-            }
-
-            var to = string.Join(" and ", asked.Select(a => $"{ReferenceField.Normalize(a.Field)} '{a.Value}'"));
-            if (asked.Count > 1 && type.Unpaired(asked.Select(a => a.Field).ToList()) is { } apart)
-            {
-                holds.Add($"{path}: {type.Name} '{current.Id}' redirects by '{applies}': {apart.Reason(type.Name, version)}");
-                return Located.Nothing;
-            }
-
-            ReferenceItem? next;
-            if (asked.Count == 1 && !type.IsLookup && OsduId().IsMatch(asked[0].Value))
+        var walk = ReferenceRedirects.Follow(
+            type, found, entry.Redirect, entry.IgnoreSeparators, entry.CaseSensitive,
+            read: (record, from, held) =>
+                // A field that held nothing is noted as such, so a version giving the record a redirect there reaches it.
+                usages.Add(new CacheUsage(type.Name, record.Id, ReferenceField.Normalize(from), held?.Text ?? string.Empty, CacheUsageKind.Value)),
+            byId: type.IsLookup ? null : value =>
             {
                 // A value that already is an OSDU id names its record by that id, as it does on a findBy line.
-                next = RecordIds(asked[0].Value).Select(type.ById).FirstOrDefault(item => item is not null);
-                if (next is null)
+                if (!OsduId().IsMatch(value))
                 {
-                    usages.Add(new CacheUsage(type.Name, RecordIds(asked[0].Value).First(), "id", asked[0].Value, CacheUsageKind.Missing));
-                }
-                else
-                {
-                    usages.Add(new CacheUsage(type.Name, next.Id, "id", asked[0].Value, CacheUsageKind.Match));
-                }
-            }
-            else
-            {
-                var met = type.Find(asked, entry.IgnoreSeparators, entry.CaseSensitive);
-                if (met.IsCaseAmbiguous)
-                {
-                    holds.Add(
-                        $"{path}: {type.Name} '{current.Id}' redirects by '{applies}' to {to}, which matches {met.CaseVariants.Count} {type.Name} records {met.Loosening} ({string.Join(", ", met.CaseVariants.Select(c => c.Id))}) in {version}; the record redirected from names one");
-                    return Located.Nothing;
+                    return (false, null);
                 }
 
-                next = met.Item;
-                if (next is not null)
-                {
-                    NoteFound(entry, type, next, asked, usages);
-                }
-            }
-
-            if (next is null)
-            {
-                holds.Add(
-                    $"{path}: {type.Name} '{current.Id}' redirects by '{applies}' to {to}, and {version} holds no such {type.Name} record, so the record to use instead cannot be read");
-                return Located.Nothing;
-            }
-
-            if (visited.Any(item => string.Equals(item.Id, next.Id, StringComparison.Ordinal)))
-            {
-                holds.Add(
-                    $"{path}: the {type.Name} redirects in {version} lead in a circle ({string.Join(" to ", visited.Append(next).Select(item => $"'{item.Id}'"))}), so no record of them is the one to use; one of them names no other");
-                return Located.Nothing;
-            }
-
-            visited.Add(next);
-            current = next;
+                var named = RecordIds(value).Select(type.ById).FirstOrDefault(item => item is not null);
+                usages.Add(named is null
+                    ? new CacheUsage(type.Name, RecordIds(value).First(), "id", value, CacheUsageKind.Missing)
+                    : new CacheUsage(type.Name, named.Id, "id", value, CacheUsageKind.Match));
+                return (true, named);
+            },
+            met: (next, asked) => NoteFound(entry, type, next, asked, usages));
+        if (walk.Final is { } final)
+        {
+            return new Located(final, null);
         }
+
+        var problem = walk.Problem!;
+        var at = problem.At;
+        holds.Add(problem.Kind switch
+        {
+            RedirectProblemKind.SeveralValues =>
+                $"{path}: {type.Name} '{at.Id}' holds {problem.Held!.Terms.Count} values at '{problem.From}' in {version} ({Clip(problem.Held.Text)}), and $redirect '{problem.Line}' names one record by it; the record redirected from names one",
+            RedirectProblemKind.Unpaired =>
+                $"{path}: {type.Name} '{at.Id}' redirects by '{problem.Line}': {problem.Apart!.Reason(type.Name, version)}",
+            RedirectProblemKind.Several =>
+                $"{path}: {type.Name} '{at.Id}' redirects by '{problem.Line}' to {problem.To}, which matches {problem.Match!.Value.CaseVariants.Count} {type.Name} records {problem.Match.Value.Loosening} ({string.Join(", ", problem.Match.Value.CaseVariants.Select(c => c.Id))}) in {version}; the record redirected from names one",
+            RedirectProblemKind.None =>
+                $"{path}: {type.Name} '{at.Id}' redirects by '{problem.Line}' to {problem.To}, and {version} holds no such {type.Name} record, so the record to use instead cannot be read",
+            _ =>
+                $"{path}: the {type.Name} redirects in {version} lead in a circle ({string.Join(" to ", walk.Visited.Select(item => $"'{item.Id}'"))}), so no record of them is the one to use; one of them names no other",
+        });
+        return Located.Nothing;
     }
 
     /// <summary>

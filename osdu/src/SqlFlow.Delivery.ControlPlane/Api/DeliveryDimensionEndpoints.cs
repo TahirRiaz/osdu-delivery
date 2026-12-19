@@ -80,10 +80,14 @@ public sealed record DeliveryDimensionDto(
 /// One row of a dimension's table: the row's number (what a table of facts joins on), the key's number, the key, its
 /// value, its attributes in the order of the table's <c>Attributes</c> (null where the key has none), the records of the
 /// row, the search filter finding the key's records, and when a build first wrote the row and last changed it, in UTC (the
-/// table's <c>InsertedDate_DW</c> and <c>UpdatedDate_DW</c>; null from a table its next build has yet to give them).
+/// table's <c>InsertedDate_DW</c> and <c>UpdatedDate_DW</c>; null from a table its next build has yet to give them). For a
+/// dimension with elements, the row's object's place among its key's (<c>Element</c>, from 1). Where a column reads a lookup
+/// in a dataset the record holds (osdu/docs/reference/flow/dimension-lookups.md), <c>Hows</c> holds, in the order of the
+/// attributes, how its value was found or why none was, null for a column that looks nothing up; null for a row with none.
 /// </summary>
 public sealed record DeliveryDimensionTableRowDto(
-    long Id, long KeyId, string Key, string Value, IReadOnlyList<string?> Attributes, long Records, string? Filter, DateTime? InsertedUtc, DateTime? UpdatedUtc);
+    long Id, long KeyId, string Key, string Value, IReadOnlyList<string?> Attributes, long Records, string? Filter, DateTime? InsertedUtc, DateTime? UpdatedUtc,
+    int? Element = null, IReadOnlyList<string?>? Hows = null);
 
 /// <summary>
 /// A page of a dimension's table: the table's name, the names of the columns that hold each row's <c>Key</c> and its
@@ -108,9 +112,10 @@ public sealed record DeliveryDimensionAttributeSpecDto(
 
 /// <summary>
 /// A value of an attribute of a key: the value, where it was read (the id of the record it was read from, or the text the
-/// key's records hold for a collected attribute), and for a collected attribute how many of the key's records hold it.
+/// key's records hold for a collected attribute), for a collected attribute how many of the key's records hold it, and for
+/// an attribute read out of a dataset the key's record holds how the item it was read from was found, or why none was.
 /// </summary>
-public sealed record DeliveryDimensionAttributeDto(string Name, string Value, string? From, long? Records);
+public sealed record DeliveryDimensionAttributeDto(string Name, string Value, string? From, long? Records, string? How = null);
 
 /// <summary>A value an attribute holds among a value's keys, with how many of them hold it.</summary>
 public sealed record DeliveryDimensionValueAttributeDto(string Name, string Value, int Keys);
@@ -460,7 +465,7 @@ public static partial class DeliveryDimensionEndpoints
                 page.KeyColumn,
                 page.ValueColumn,
                 page.Attributes,
-                page.Rows.Select(r => new DeliveryDimensionTableRowDto(r.Id, r.KeyId, r.Key, r.Value, r.Attributes, r.Records, r.Filter, r.InsertedUtc, r.UpdatedUtc)).ToList(),
+                page.Rows.Select(r => new DeliveryDimensionTableRowDto(r.Id, r.KeyId, r.Key, r.Value, r.Attributes, r.Records, r.Filter, r.InsertedUtc, r.UpdatedUtc, r.Element, r.Hows)).ToList(),
                 page.More,
                 page.Total));
         }
@@ -1070,7 +1075,7 @@ public static partial class DeliveryDimensionEndpoints
 
     private static DeliveryDimensionKeyDto ToDto(DimensionValueState v) => new(
         v.ValueId, v.Original, v.Label, v.LabelFrom, v.MemberId, v.MemberValue, v.LeftOut, v.Note, v.Count, v.Filterable, v.Filter, v.FirstSeenRunId,
-        v.FirstSeenUtc, v.MemberSinceRunId, v.RemovedRunId, v.RemovedUtc, v.Attributes.Select(a => new DeliveryDimensionAttributeDto(a.Name, a.Value, a.From, a.Records)).ToList());
+        v.FirstSeenUtc, v.MemberSinceRunId, v.RemovedRunId, v.RemovedUtc, v.Attributes.Select(a => new DeliveryDimensionAttributeDto(a.Name, a.Value, a.From, a.Records, a.How)).ToList());
 
     /// <summary>
     /// The attribute matches the <c>attr</c> parameters ask for, each <c>Name:value</c> (the value everything after the first

@@ -203,6 +203,12 @@ public sealed partial class OsduSearch
     public int RequestsAtOnce { get; }
 
     /// <summary>
+    /// The storage service's read of records by id on the platform and connection this search asks (<paramref name="path"/>,
+    /// openapi storage v2, POST /query/records): what reads a record whole where the index holds only a projection of it.
+    /// </summary>
+    public StorageRecords Storage(string path) => new(_client, path);
+
+    /// <summary>
     /// Sends one request once a place is free among the <see cref="RequestsAtOnce"/> this search allows, and frees it when the
     /// answer is in; at once when it bounds none. A place is held only while a request is sent, never while a reader waits on
     /// anything else, so readers sharing the search never wait on each other's work.

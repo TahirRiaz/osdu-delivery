@@ -144,6 +144,8 @@ internal sealed class DimensionSourceYaml
 
     public string? SearchPath { get; set; }
 
+    public string? RecordQueryPath { get; set; }
+
     /// <summary>cursor (the default) or createTime: how a read of every record a search matches pages through them.</summary>
     public string? Paging { get; set; }
 
@@ -190,6 +192,10 @@ internal sealed class DimensionYaml
 
     /// <summary>The kind the records of an entity type are looked up in by labels and attributes, one per entity type.</summary>
     public List<string>? LookupKinds { get; set; }
+
+    public Dictionary<string, object?>? Lookups { get; set; }
+
+    public bool? FetchRecords { get; set; }
 }
 
 internal sealed class DimensionElementsYaml
@@ -202,6 +208,8 @@ internal sealed class DimensionElementsYaml
 
     // Each field by its column: a path inside the object, or { path, keep }; read by the mapper.
     public Dictionary<string, object?>? Fields { get; set; }
+
+    public Dictionary<string, object?>? Lookups { get; set; }
 }
 
 internal sealed class DimensionColumnsYaml

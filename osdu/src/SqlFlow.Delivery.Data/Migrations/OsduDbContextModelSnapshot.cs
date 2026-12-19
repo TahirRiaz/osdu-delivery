@@ -1356,6 +1356,10 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<int>("AttributeId")
                         .HasColumnType("int");
 
+                    b.Property<string>("How")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<long?>("Records")
                         .HasColumnType("bigint");
 
@@ -1513,6 +1517,10 @@ namespace SqlFlow.Delivery.Data.Migrations
 
                     b.Property<int>("AttributeId")
                         .HasColumnType("int");
+
+                    b.Property<string>("How")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("Seq")
                         .HasColumnType("int");

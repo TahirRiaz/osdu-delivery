@@ -153,6 +153,9 @@ public sealed class DeliveryDimensionAttributeValue
     /// <summary>The longest attribute value kept; a longer one is cut by the build, with a note.</summary>
     public const int MaxValueLength = 256;
 
+    /// <summary>The longest explanation of how a value read out of a dataset was found, or why none was, kept beside it.</summary>
+    public const int MaxHowLength = 1000;
+
     public short PartitionId { get; set; }
 
     /// <summary>The row's own number, which the table is stored in the order of.</summary>
@@ -181,6 +184,13 @@ public sealed class DeliveryDimensionAttributeValue
     /// key names, which is every record of the key's.
     /// </summary>
     public long? Records { get; set; }
+
+    /// <summary>
+    /// For an attribute read out of a dataset the key's record holds (osdu/docs/reference/flow/dimension-lookups.md), how the
+    /// item it was read from was found (<c>item 3 of data.ExtensionProperties.Codes, by line 1 (System 'SourceA'), exactly</c>),
+    /// or, beside the value a key holding none is given, why no item was. Null for an attribute read at a path.
+    /// </summary>
+    public string? How { get; set; }
 }
 
 /// <summary>
@@ -213,6 +223,12 @@ public sealed class DeliveryDimensionElement
 
     /// <summary>The value read, as the field keeps it, compared exactly; null for an object holding none of its fields.</summary>
     public string? Value { get; set; }
+
+    /// <summary>
+    /// For a field read out of a dataset the element's record holds (osdu/docs/reference/flow/dimension-lookups.md), how the
+    /// item it was read from was found, or, with no value, why no item was. Null for a field read at a path of the element.
+    /// </summary>
+    public string? How { get; set; }
 }
 
 /// <summary>

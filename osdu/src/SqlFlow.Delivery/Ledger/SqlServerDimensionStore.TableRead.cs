@@ -27,7 +27,11 @@ internal static partial class SqlServerDimensionStore
     /// and whether it holds its rows' times yet (<see cref="DimensionColumnNames.InsertedColumn"/>,
     /// <see cref="DimensionColumnNames.UpdatedColumn"/>), which the next build gives a table made before tables kept them.
     /// </summary>
-    private sealed record TableLayout(IReadOnlyList<string> Attributes, bool Stamped);
+    private sealed record TableLayout(IReadOnlyList<string> Attributes, bool Stamped)
+    {
+        /// <summary>Whether the table numbers each key's objects (<see cref="DimensionElementsSpec.Column"/>): a dimension with elements.</summary>
+        public bool Numbered { get; init; }
+    }
 
     /// <summary>
     /// The attribute columns of table <paramref name="table"/> as <see cref="TableAttributesAsync"/> finds them, and whether
@@ -76,7 +80,10 @@ internal static partial class SqlServerDimensionStore
 
         return new TableLayout(
             declared.Where(columns.Contains).ToList(),
-            columns.Contains(DimensionColumnNames.InsertedColumn) && columns.Contains(DimensionColumnNames.UpdatedColumn));
+            columns.Contains(DimensionColumnNames.InsertedColumn) && columns.Contains(DimensionColumnNames.UpdatedColumn))
+        {
+            Numbered = columns.Contains(DimensionElementsSpec.Column),
+        };
     }
 
     /// <summary>The columns of every table a page can be ordered by, beside the key's, the value's and the attributes'.</summary>
@@ -119,7 +126,8 @@ internal static partial class SqlServerDimensionStore
             ? new[] { DimensionColumnNames.InsertedColumn, DimensionColumnNames.UpdatedColumn }.Select(c => alias + Bracketed(c))
             : ["NULL", "NULL"];
         return string.Join(", ", new[] { "[id]", "[key_id]", Bracketed(table.KeyColumn), Bracketed(table.ValueColumn) }
-            .Concat(layout.Attributes.Select(Bracketed)).Concat(EndColumns).Select(c => alias + c).Concat(stamps));
+            .Concat(layout.Attributes.Select(Bracketed)).Concat(EndColumns).Select(c => alias + c).Concat(stamps)
+            .Append(layout.Numbered ? alias + Bracketed(DimensionElementsSpec.Column) : "NULL"));
     }
 
     /// <summary>What SQL Server answers a statement naming a column the table does not have.</summary>
@@ -146,7 +154,10 @@ internal static partial class SqlServerDimensionStore
 
         var records = reader.GetInt64(4 + attributes);
         var filter = reader.IsDBNull(5 + attributes) ? null : reader.GetString(5 + attributes);
-        return new DimensionTableRow(id, keyId, key, value, values, records, filter, Stamp(reader, 6 + attributes), Stamp(reader, 7 + attributes));
+        return new DimensionTableRow(id, keyId, key, value, values, records, filter, Stamp(reader, 6 + attributes), Stamp(reader, 7 + attributes))
+        {
+            Element = reader.IsDBNull(8 + attributes) ? null : reader.GetInt32(8 + attributes),
+        };
     }
 
     /// <summary>A row's time as the table holds it, in UTC; null where the table holds none yet.</summary>
@@ -310,12 +321,75 @@ internal static partial class SqlServerDimensionStore
 
             // A first page knows how many rows there are; a later one says more may follow while it comes back full.
             var more = total is { } all ? offset + rows.Count < all : rows.Count == take;
+            rows = await WithHowsAsync(catalog, partitionId, dimensionId, attributes, rows, ct).ConfigureAwait(false);
             return new DimensionTablePage(target.Shown(table), named.KeyColumn, named.ValueColumn, attributes, rows, more, total);
         }
         catch (SqlException ex) when (ex.Number == InvalidColumnName)
         {
             throw Renamed(named, target, ex);
         }
+    }
+
+    /// <summary>
+    /// The rows of a page, each with how its values read out of a dataset were found, or why none was
+    /// (osdu/docs/reference/flow/dimension-lookups.md): read from the ledger beside the values, where the build kept them, by
+    /// the rows' keys and objects, in one read whichever database holds the table. Rows whose columns look nothing up are
+    /// given back as they are.
+    /// </summary>
+    private static async Task<List<DimensionTableRow>> WithHowsAsync(
+        SqlConnection catalog, short partitionId, int dimensionId, IReadOnlyList<string> attributes, List<DimensionTableRow> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0 || attributes.Count == 0)
+        {
+            return rows;
+        }
+
+        var keys = rows.Select(r => r.KeyId).Distinct().ToList();
+        var hows = new Dictionary<(long Key, int? Element, string Name), string>();
+        await using (var read = new SqlCommand(
+            """
+            SET NOCOUNT ON;
+            DECLARE @keys TABLE ([ValueId] bigint NOT NULL PRIMARY KEY);
+            INSERT INTO @keys ([ValueId]) SELECT DISTINCT CAST(j.[value] AS bigint) FROM OPENJSON(@ids) AS j;
+            SELECT a.[ValueId], CAST(NULL AS int), n.[Name], a.[How]
+            FROM @keys AS k
+            INNER JOIN [osdu].[DimensionAttribute] AS a WITH (FORCESEEK)
+                ON a.[PartitionId] = @p AND a.[DimensionId] = @d AND a.[ValueId] = k.[ValueId]
+            INNER JOIN [osdu].[DimensionAttributeName] AS n ON n.[PartitionId] = a.[PartitionId] AND n.[AttributeId] = a.[AttributeId]
+            WHERE a.[How] IS NOT NULL
+            UNION ALL
+            SELECT e.[ValueId], e.[Seq], n.[Name], e.[How]
+            FROM @keys AS k
+            INNER JOIN [osdu].[DimensionElement] AS e WITH (FORCESEEK)
+                ON e.[PartitionId] = @p AND e.[DimensionId] = @d AND e.[ValueId] = k.[ValueId]
+            INNER JOIN [osdu].[DimensionAttributeName] AS n ON n.[PartitionId] = e.[PartitionId] AND n.[AttributeId] = e.[AttributeId]
+            WHERE e.[How] IS NOT NULL;
+            """,
+            catalog) { CommandTimeout = CommandTimeoutSeconds })
+        {
+            read.Parameters.Add(new SqlParameter("@p", SqlDbType.SmallInt) { Value = partitionId });
+            read.Parameters.Add(new SqlParameter("@d", SqlDbType.Int) { Value = dimensionId });
+            read.Parameters.Add(new SqlParameter("@ids", SqlDbType.NVarChar, -1) { Value = System.Text.Json.JsonSerializer.Serialize(keys) });
+            await using var reader = await read.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                hows[(reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt32(1), reader.GetString(2))] = reader.GetString(3);
+            }
+        }
+
+        if (hows.Count == 0)
+        {
+            return rows;
+        }
+
+        // A key's attribute explains every row of the key; an element's field only the row of its object.
+        return rows.Select(row =>
+        {
+            var explained = attributes.Select(name => hows.TryGetValue((row.KeyId, row.Element, name), out var atElement) ? atElement
+                : hows.TryGetValue((row.KeyId, null, name), out var atKey) ? atKey
+                : null).ToList();
+            return explained.Any(h => h is not null) ? row with { Hows = explained } : row;
+        }).ToList();
     }
 
     /// <summary>Every row of the table <paramref name="named"/> in partition <paramref name="partition"/>, by value then row number, one at a time.</summary>

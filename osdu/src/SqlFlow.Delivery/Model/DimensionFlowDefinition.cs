@@ -284,6 +284,7 @@ public sealed record DimensionSource
 {
     public const string DefaultQueryPath = "/api/search/v2/query";
     public const string DefaultSearchPath = "/api/search/v2/query_with_cursor";
+    public const string DefaultRecordQueryPath = "/api/storage/v2/query/records";
 
     /// <summary>
     /// The search service's own default for how many groups an aggregation returns (<c>aggregationSize</c> in
@@ -303,6 +304,12 @@ public sealed record DimensionSource
 
     /// <summary>The cursor search a scan pages through (openapi search v2, POST /query_with_cursor).</summary>
     public string SearchPath { get; init; } = DefaultSearchPath;
+
+    /// <summary>
+    /// The storage service's read of records by id (openapi storage v2, POST /query/records), which a dimension that reads its
+    /// records whole (<see cref="DimensionSpec.FetchRecords"/>) reads them through.
+    /// </summary>
+    public string RecordQueryPath { get; init; } = DefaultRecordQueryPath;
 
     /// <summary>
     /// How a read of every record a search matches pages through them (<c>source.paging</c>): through the search cursor, the
@@ -401,6 +408,20 @@ public sealed record DimensionSpec
     /// </summary>
     public IReadOnlyDictionary<string, string> LookupKinds { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The lookups the key's attributes read (osdu/docs/reference/flow/dimension-lookups.md): each finds one item of an array of
+    /// objects the record a key names holds (a dataset in its extension properties), as a mapping's findBy line finds a record,
+    /// and an attribute reads a field of the item found. Empty for a dimension that looks nothing up.
+    /// </summary>
+    public IReadOnlyList<DimensionLookupSpec> Lookups { get; init; } = [];
+
+    /// <summary>
+    /// Whether the records the dimension reads by id (the record a key names, and its elements' records) are read whole from the
+    /// storage service rather than as the search index holds them: what the index leaves out, such as
+    /// <c>data.ExtensionProperties</c>, can then be read and looked up in.
+    /// </summary>
+    public bool FetchRecords { get; init; }
+
     /// <summary>The kind the records of <paramref name="entityType"/> are looked up in: the one <see cref="LookupKinds"/> names, else any of the type.</summary>
     public string LookupKind(string entityType)
         => LookupKinds.TryGetValue(entityType, out var kind) ? kind : $"*:*:{entityType}:*";
@@ -468,6 +489,12 @@ public sealed record DimensionAttributeSpec(
     DimensionValueMany Many = DimensionValueMany.First, DimensionValueDecode Decode = DimensionValueDecode.None,
     int MaxReferences = DimensionAttributeSpec.DefaultMaxReferences, bool Trim = true)
 {
+    /// <summary>
+    /// For an attribute read out of a dataset the key's record holds, the lookup that finds the item and the path read in it;
+    /// its <see cref="Steps"/> are then the lookup's <see cref="DimensionLookupSpec.In"/>. Null for an attribute read at a path.
+    /// </summary>
+    public DimensionLookupRead? Lookup { get; init; }
+
     /// <summary>The records a step follows for one key unless the attribute says otherwise: a wellbore names a handful of fields and political entities.</summary>
     public const int DefaultMaxReferences = 20;
 
@@ -535,6 +562,12 @@ public enum DimensionValueKeep
 public sealed record DimensionElementsSpec(string Path, IReadOnlyList<DimensionElementField> Fields, bool KeepNulls = false)
 {
     /// <summary>
+    /// The lookups the element fields read: each finds, for every element, one item of an array of objects the element's record
+    /// holds, comparing what the element (or the record) holds (osdu/docs/reference/flow/dimension-lookups.md).
+    /// </summary>
+    public IReadOnlyList<DimensionLookupSpec> Lookups { get; init; } = [];
+
+    /// <summary>
     /// The column of the table that tells the rows of one key apart: each object's place among the key's, from 1, in the order
     /// of the records' ids and then of the objects in each record.
     /// </summary>
@@ -558,7 +591,8 @@ public sealed record DimensionElementsSpec(string Path, IReadOnlyList<DimensionE
         var path = Parsed;
         var names = path.Segments.Select(s => s.Name).ToList();
         var fields = new List<string>(path.ReturnedFields.Skip(1));
-        foreach (var field in Fields)
+        var element = string.Join('.', names);
+        foreach (var field in Fields.Where(f => f.Lookup is null))
         {
             var at = string.Join('.', names.Take(names.Count - field.Up));
             if (field.Path == Self)
@@ -568,6 +602,16 @@ public sealed record DimensionElementsSpec(string Path, IReadOnlyList<DimensionE
             }
 
             fields.AddRange(DimensionPath.Parse(field.Path).Path!.ReturnedFields.Select(f => at.Length == 0 ? f : at + "." + f));
+        }
+
+        // A lookup reads the dataset whole, and what its lines compare: a path of the element, or of the record.
+        foreach (var lookup in Lookups.Where(l => Fields.Any(f => f.Lookup?.Lookup == l)))
+        {
+            fields.AddRange(DimensionPath.Parse(lookup.In[^1]).Path!.ReturnedFields);
+            foreach (var comparison in lookup.FindBy.SelectMany(line => line.Comparisons).Where(c => c.Path is not null))
+            {
+                fields.AddRange(DimensionPath.Parse(comparison.Path).Path!.ReturnedFields.Select(f => comparison.FromRecord ? f : element + "." + f));
+            }
         }
 
         return fields.Distinct(StringComparer.Ordinal).ToList();
@@ -623,7 +667,77 @@ public sealed record DimensionElementField(
 {
     /// <summary>What joins several values of one field.</summary>
     public const string Separator = "; ";
+
+    /// <summary>
+    /// For a field read out of a dataset the element's record holds, the lookup that finds the item and the path read in it
+    /// (<see cref="Path"/> is that path too). Null for a field read at a path of the element.
+    /// </summary>
+    public DimensionLookupRead? Lookup { get; init; }
 }
+
+/// <summary>
+/// A lookup in a dataset a record holds (osdu/docs/reference/flow/dimension-lookups.md): an array of objects at a path of the
+/// record, usually under <c>data.ExtensionProperties</c>, whose items are matched as a mapping's findBy lines match a cached
+/// type's records. The lines are tried in order and the first that finds exactly one item wins; a line compares fields of an
+/// item, joined by <c>and</c>, with values the record (or the element) holds or fixed text; an item found that names another
+/// in its own fields (<see cref="Redirect"/>) is replaced by it. Matched exactly, then ignoring case, then, when asked,
+/// ignoring punctuation and spacing; a field holding OSDU references meets their codes too; several items answering give no
+/// value.
+/// </summary>
+/// <param name="Name">The name attributes and fields read it by: a letter, then letters, digits and underscores.</param>
+/// <param name="In">
+/// Where the dataset is: for a key's lookup, paths read as a label's are, each but the last reading the reference to the next
+/// record, the last the dataset in the record reached; for an element's, one path of the element's record.
+/// </param>
+/// <param name="FindBy">The lines, tried in order.</param>
+/// <param name="Redirect">The redirect lines an item found is followed through, in the same dataset; none when it is used as found.</param>
+/// <param name="IgnoreSeparators">Whether a last tier compares with punctuation and spacing folded away.</param>
+/// <param name="CaseSensitive">Whether values are compared as written only.</param>
+public sealed record DimensionLookupSpec(
+    string Name, IReadOnlyList<string> In, IReadOnlyList<DimensionLookupLine> FindBy, IReadOnlyList<RedirectBy> Redirect,
+    bool IgnoreSeparators = false, bool CaseSensitive = false)
+{
+    /// <summary>The most lines a lookup tries.</summary>
+    public const int MaxLines = 10;
+
+    /// <summary>The most items of a dataset a lookup reads in one record; a dataset holding more is not looked up in, with a note.</summary>
+    public const int MaxItems = 10_000;
+
+    /// <summary>The longest explanation of how a value was found, or why none was, a build keeps beside it.</summary>
+    public const int MaxHowLength = 1000;
+
+    /// <summary>The dataset's path in the record that holds it: the last of <see cref="In"/>.</summary>
+    public string Dataset => In[^1];
+}
+
+/// <summary>One line of a <see cref="DimensionLookupSpec"/>: the comparisons an item must meet together.</summary>
+public sealed record DimensionLookupLine(IReadOnlyList<DimensionLookupComparison> Comparisons)
+{
+    public override string ToString() => string.Join(" and ", Comparisons);
+}
+
+/// <summary>
+/// One comparison of a lookup line: a field of an item (on the left, a path inside it) with what it must hold, fixed text or a
+/// value read where the lookup is made.
+/// </summary>
+/// <param name="Field">The path inside an item compared (<c>AliasName</c>, <c>Set.Code</c>).</param>
+/// <param name="Path">
+/// Where the value compared is read: for a key's lookup, a path of the record holding the dataset; for an element's, a path of
+/// the element, or of its record when <see cref="FromRecord"/>. Null for fixed text.
+/// </param>
+/// <param name="Literal">The fixed text compared; null for a value read at <see cref="Path"/>.</param>
+/// <param name="FromRecord">For an element's lookup, whether <see cref="Path"/> is read from the record rather than the element (written <c>$record.</c>).</param>
+public sealed record DimensionLookupComparison(string Field, string? Path, string? Literal, bool FromRecord = false)
+{
+    /// <summary>How a line writes a path of the record in an element's lookup.</summary>
+    public const string RecordPrefix = "$record.";
+
+    public override string ToString()
+        => Literal is not null ? $"{Field} = '{Literal}'" : $"{Field} = {(FromRecord ? RecordPrefix : string.Empty)}{Path}";
+}
+
+/// <summary>What an attribute or an element field reads of a lookup: the lookup, and the path inside the item it finds (<c>Family.Name</c>).</summary>
+public sealed record DimensionLookupRead(DimensionLookupSpec Lookup, string Read);
 
 /// <summary>What a clean step does.</summary>
 public enum CleanStepKind
