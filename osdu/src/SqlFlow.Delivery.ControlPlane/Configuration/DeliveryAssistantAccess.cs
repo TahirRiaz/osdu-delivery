@@ -124,7 +124,8 @@ public static class DeliveryAssistantAccess
     /// <summary>
     /// The delivery endpoints that start an operation destroying or reversing what earlier runs wrote, whatever their request
     /// says: removing records from OSDU (one, a selection, an inventory's finding, what a removal flow's guard held), taking a
-    /// run or submission back, bringing removed records back, deleting a ledger or what a missing document left, purging
+    /// run or submission back, bringing removed records back (an inventory's restore, a removal lifted), deleting a ledger or
+    /// what a missing document left, purging
     /// records from a ledger, leaving records in OSDU (the removals OSDU refused, or any an operator picks, which gives up taking
     /// them out and marks them removed in the ledger), pruning a cache's
     /// history, and removing a dimension with what was kept of it. SQLFlow refuses an
@@ -141,6 +142,8 @@ public static class DeliveryAssistantAccess
         "ReverseDeliveryRun", "DeleteDeliveryLedger", "DeleteDeliveryOrphanedLedgers",
         // An inventory's removal and restore, and the approval that lets a removal flow's held removals through.
         "RemoveDeliveryInventoryRecords", "RestoreDeliveryInventoryRecords", "ApproveDeliveryRemovals",
+        // A removal lifted, one record's or a selection's, which delivers what a removal took out again.
+        "LiftDeliveryRecordRemoval", "LiftDeliveryFlowRemovals",
         // Removals OSDU refused, given up and left in OSDU for their owners, and any records left there as they are.
         "LeaveDeliveryFlowRefusedRemovals", "LeaveDeliveryRecordsInOsdu",
         // A cache's history and a dimension's table, which the runs that refreshed and built them wrote.
