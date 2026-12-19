@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "9695935145923570630"
+      "templateHash": "14640416786807271341"
     }
   },
   "definitions": {
@@ -2688,7 +2688,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "10079363857318535364"
+              "templateHash": "16119586660336784424"
             }
           },
           "parameters": {
@@ -2818,9 +2818,12 @@
               "items": {
                 "type": "string"
               },
-              "defaultValue": [],
+              "defaultValue": [
+                "0.0.0.0/0",
+                "::/0"
+              ],
               "metadata": {
-                "description": "CIDRs of the ingress hops to trust for X-Forwarded-* headers. Leave empty to keep proxy trust off; per-client rate limiting then keys on the ingress hop address instead of the real client."
+                "description": "CIDRs of the ingress hops to trust for X-Forwarded-For and X-Forwarded-Proto. The Container Apps ingress is every request's only way in, connects from addresses the platform does not publish, and sets the rightmost X-Forwarded-For entry itself, the only one the control plane reads (ControlPlane:Proxy:ForwardLimit 1), so the default trusts it wherever it connects from, as Microsoft's guide to .NET on Container Apps does: the audit, the rate limiter and the sign-in throttle see each caller's own address. Empty turns proxy trust off, and every caller then shares the ingress's."
               }
             },
             "azureAdAllowedTenantIds": {
@@ -4224,8 +4227,7 @@
           "publicNetworkAccess": "[if(variables('privateOn'), createObject('value', 'Disabled'), createObject('value', 'Enabled'))]",
           "userPrincipalIds": {
             "value": [
-              "[reference('controlPlane').outputs.identityPrincipalId.value]",
-              "[reference('worker').outputs.identityPrincipalId.value]"
+              "[reference('controlPlane').outputs.identityPrincipalId.value]"
             ]
           },
           "agentPrincipalIds": "[if(variables('chatAssistantEnabled'), createObject('value', createArray(reference('controlPlane').outputs.identityPrincipalId.value)), createObject('value', createArray()))]",
@@ -4241,7 +4243,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.44.1.10279",
-              "templateHash": "17598569475605183139"
+              "templateHash": "6849753918517395714"
             }
           },
           "parameters": {
@@ -4353,9 +4355,9 @@
             },
             "disableLocalAuth": {
               "type": "bool",
-              "defaultValue": false,
+              "defaultValue": true,
               "metadata": {
-                "description": "Disable key-based auth so only Entra identities can call the endpoint."
+                "description": "Turn key-based auth off, so only Entra identities call the endpoint and the account has no keys to read. On by default: the control plane calls the account with its managed identity, so nothing in the estate uses a key."
               }
             },
             "publicNetworkAccess": {
@@ -4542,8 +4544,7 @@
         }
       },
       "dependsOn": [
-        "controlPlane",
-        "worker"
+        "controlPlane"
       ]
     }
   },

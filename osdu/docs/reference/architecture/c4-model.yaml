@@ -1021,7 +1021,7 @@ views:
       | --- | --- |
       | Setup (`osdu-delivery-setup`) | Key Vault Secrets Officer; the SQL server's Entra administrator. No app runs as it |
       | Control plane | Key Vault Secrets User on each secret it reads (the worker's, and the JWT signing key, the first admin's password and the triggers' keys), AcrPull, Storage Blob Data Reader on the landing account, `db_owner` on `OsduDelivery`, `db_datareader` on `OsduData`, Cognitive Services User (and OpenAI User with the assistant on) |
-      | Worker | Key Vault Secrets User on each secret it reads (the catalog's connection, the node token, the connections, the partitions' client secrets, the repositories' credentials and the secrets the flows name), AcrPull, Storage Blob Data Contributor, on `OsduDelivery` the `osdu` schema only (select, insert, update, delete, execute, alter, references, create table and view), on `OsduData` `db_ddladmin`, `db_datareader` and `db_datawriter`, Cognitive Services User |
+      | Worker | Key Vault Secrets User on each secret it reads (the catalog's connection, the node token, the connections, the partitions' client secrets, the repositories' credentials and the secrets the flows name), AcrPull, Storage Blob Data Contributor, on `OsduDelivery` the `osdu` schema only (select, insert, update, delete, execute, alter, references, create table and view), on `OsduData` `db_ddladmin`, `db_datareader` and `db_datawriter` |
       | GUI, MCP server | AcrPull |
       | The estate's SQL administrators | `db_owner` on every database |
 

@@ -1989,9 +1989,9 @@ module mcp 'mcp.bicep' = if (mcpOn) {
   }
 }
 
-// Optional: an AI Foundry account + project beside the estate. The app identities are granted caller access
-// (Cognitive Services User), so anything they run can call models keylessly; the control plane's identity is granted
-// the OpenAI-inference role (Responses API + audio transcription) when the chat assistant is on.
+// Optional: an AI Foundry account + project beside the estate, called through Entra alone (its keys are off). The control
+// plane's identity is granted caller access (Cognitive Services User), and the OpenAI-inference role (Responses API +
+// audio transcription) when the chat assistant is on. The worker runs no AI feature, so its identity gets neither.
 module aiFoundry 'ai-foundry.bicep' = if (aiFoundryEnabled) {
   name: 'osdu-delivery-ai-foundry'
   params: {
@@ -2007,7 +2007,6 @@ module aiFoundry 'ai-foundry.bicep' = if (aiFoundryEnabled) {
     publicNetworkAccess: privateOn ? 'Disabled' : 'Enabled'
     userPrincipalIds: [
       controlPlane.outputs.identityPrincipalId
-      worker.outputs.identityPrincipalId
     ]
     agentPrincipalIds: chatAssistantEnabled
       ? [

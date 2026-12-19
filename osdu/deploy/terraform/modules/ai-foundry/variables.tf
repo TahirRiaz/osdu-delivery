@@ -102,9 +102,9 @@ variable "transcription_model_capacity" {
 }
 
 variable "disable_local_auth" {
-  description = "Disable key-based auth so only Entra identities can call the endpoint."
+  description = "Turn key-based auth off, so only Entra identities call the endpoint and the account has no keys to read. On by default: the control plane calls the account with its managed identity, so nothing in the estate uses a key."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "tags" {

@@ -222,9 +222,31 @@ service the bundled design loads its typeface and logo from ([the designs](../co
 A value that is not an http or https address stops the container, naming the variable, rather than reaching nginx. The
 VS Code extension does not use this image: it loads its own build of the pages with its own policy.
 
+## Each caller's address
+
+Every request reaches the control plane through the Container Apps ingress, which connects from addresses the platform
+does not publish and writes the caller's address as the last entry of `X-Forwarded-For`. The Terraform and the Bicep
+trust that header from any address (`proxy_known_networks`, `proxyKnownNetworks`, both `0.0.0.0/0` and `::/0` by
+default) and the control plane reads only its last entry (`ControlPlane:Proxy:ForwardLimit` 1), so an entry a caller
+writes itself is never read, as Microsoft's guide to .NET on Container Apps sets it. The access audit records each
+caller's own address, the rate limiter gives each address its own window, and the sign-in throttle locks out an account
+only from the address that failed. An empty list turns the trust off, and every caller then shares the ingress's
+address.
+
+## AI Foundry without keys
+
+The AI Foundry account the deployment creates takes Entra tokens alone (`disable_local_auth`, `disableLocalAuth`, on by
+default): it has no key that works. The control plane calls it with its managed identity, as Cognitive Services User, and
+as Cognitive Services OpenAI User while the chat assistant is on. The worker runs no AI feature and holds no role on it.
+
 ## What an earlier estate gains
 
 An estate made by an earlier version gains every control above on its next deployment, with these things to know:
+
+- **AI Foundry stops taking keys.** Anything outside the estate that called the account with a key must call it with an
+  Entra identity holding Cognitive Services OpenAI User instead. A Terraform apply removes the worker's role on the
+  account; a Bicep deployment, being incremental, leaves it: remove it once with
+  `az role assignment delete --assignee <worker identity principal id> --role "Cognitive Services User" --scope <account resource id>`.
 
 - **Purge protection turns on** in an environment that does not set `key_vault_purge_protection_enabled = false`, and
   stays on for good. Set it to false first in any environment that is torn down and made again.

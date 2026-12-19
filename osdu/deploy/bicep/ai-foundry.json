@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "17598569475605183139"
+      "templateHash": "6849753918517395714"
     }
   },
   "parameters": {
@@ -118,9 +118,9 @@
     },
     "disableLocalAuth": {
       "type": "bool",
-      "defaultValue": false,
+      "defaultValue": true,
       "metadata": {
-        "description": "Disable key-based auth so only Entra identities can call the endpoint."
+        "description": "Turn key-based auth off, so only Entra identities call the endpoint and the account has no keys to read. On by default: the control plane calls the account with its managed identity, so nothing in the estate uses a key."
       }
     },
     "publicNetworkAccess": {
