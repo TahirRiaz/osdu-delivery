@@ -78,7 +78,14 @@ pub const CENSUS: &[&str] = &[
     osdu_doc!("census/keys.mapping.json"),
     osdu_doc!("census/keys.dictionary.json"),
     osdu_doc!("census/keys.repository.json"),
+    // No document of its own: what the product leaves out of SQLFlow's file-flow census (the reader it takes out of
+    // the engine, and the keys only that reader reads).
+    NARROW,
 ];
+
+/// How the product narrows SQLFlow's own census, and the pages of SQLFlow's documentation it does not serve
+/// (`withheldPages`), for the source types it has no reader for.
+pub const NARROW: &str = osdu_doc!("census/narrow.sqlflow.json");
 
 #[cfg(test)]
 mod tests {
@@ -284,11 +291,17 @@ mod tests {
         assert_eq!(CENSUS.len(), files, "a census file in osdu/docs/census is not registered in CENSUS");
 
         let mut kinds = HashSet::new();
+        let mut narrowings = 0;
         for census in CENSUS {
             let parsed: serde_json::Value = serde_json::from_str(census).expect("a census file is json");
+            if parsed.get("narrow").is_some() {
+                narrowings += 1;
+                continue;
+            }
             let kind = parsed["flowType"].as_str().or(parsed["documentType"].as_str()).expect("a kind").to_string();
             assert!(kinds.insert(kind.clone()), "{kind} is described twice");
         }
+        assert_eq!(narrowings, 1, "one file narrows SQLFlow's own census");
         for kind in ["delivery", "retrieval", "cache", "assertion", "dimension", "inventory", "removal", "download", "mapping", "dictionary", "repository"] {
             assert!(kinds.contains(kind), "no census describes {kind}");
         }

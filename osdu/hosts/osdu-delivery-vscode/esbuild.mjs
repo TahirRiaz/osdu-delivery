@@ -3,6 +3,7 @@ import { execSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withheldPages, withholdPages } from './corpus.mts';
 import { shippedPrograms } from './programs.mts';
 
 // The OSDU Delivery extension is SQLFlow's extension with the delivery module installed. SQLFlow's sources are compiled in
@@ -25,6 +26,8 @@ function copyDocuments() {
             cpSync(source, join(corpus, folder), { recursive: true });
         }
     }
+    // SQLFlow's pages on what the product does not offer stay out (corpus.mts).
+    withholdPages(corpus, withheldPages(join(repository, 'osdu', 'docs', 'census', 'narrow.sqlflow.json')));
 
     const census = join(here, 'dist', 'census');
     rmSync(census, { recursive: true, force: true });

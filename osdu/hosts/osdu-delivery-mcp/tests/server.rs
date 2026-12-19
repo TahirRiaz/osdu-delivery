@@ -16,7 +16,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
-use osdu_delivery_mcp::{docs, instructions, WITHHELD};
+use osdu_delivery_mcp::{docs, instructions, withheld_docs, WITHHELD};
 use serde_json::{json, Value};
 use sqlflow_mcp::config::TokenCache;
 use sqlflow_mcp::control_plane::ControlPlane;
@@ -643,6 +643,30 @@ async fn the_products_documentation_and_flow_kinds_are_answered_by_sqlflows_own_
     assert_eq!(key["path"], json!("render.mapping"), "{key}");
     assert!(key["description"].as_str().is_some_and(|d| !d.is_empty()));
     assert!(estate.calls().is_empty(), "the docs and the census are in the binary");
+}
+
+/// A source type the product has no reader for is neither documented nor offered: SQLFlow's page on it is not served, and
+/// a file flow's key census leaves out the types, the keys only their reader reads, and the reader in the descriptions.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_source_type_the_product_has_no_reader_for_is_neither_documented_nor_offered() {
+    let estate = Estate::start(vec![]).await;
+    let mut session = Session::open(&estate).await;
+
+    let withheld = withheld_docs();
+    assert!(!withheld.is_empty(), "the narrowing names the pages it withholds");
+    for id in &withheld {
+        let answer = session.call("get_doc", json!({ "id": id })).await;
+        assert!(answer.starts_with("No doc with id"), "{id} is not served: {}", &answer[..answer.len().min(200)]);
+    }
+    let source_type = session.json("describe_flow_key", json!({ "path": "source.type" })).await;
+    let offered: Vec<&str> = source_type["enumValues"].as_array().expect("its values").iter().filter_map(Value::as_str).collect();
+    assert!(!offered.contains(&"duckdb") && !offered.contains(&"delta"), "{offered:?}");
+    assert!(offered.contains(&"csv") && offered.contains(&"parquet") && offered.contains(&"dataverse"), "{offered:?}");
+    assert!(!source_type["description"].as_str().unwrap_or_default().to_lowercase().contains("duckdb"), "{source_type}");
+
+    let keys = session.call("list_flow_keys", json!({})).await;
+    assert!(!keys.contains("source.options.query") && !keys.contains("source.options.extensions"), "{keys}");
+    assert!(keys.contains("source.options.columns"), "a key another reader reads stays");
 }
 
 /// A test of known values as a QC sheet's rows become one: the flow-language tools read it as the loader does, its full

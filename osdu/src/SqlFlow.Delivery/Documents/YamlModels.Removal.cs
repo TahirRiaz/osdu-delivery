@@ -68,7 +68,7 @@ internal sealed class RemovalEntryYaml
 
 internal sealed class RemovalKeySourceYaml
 {
-    /// <summary>A SQLFlow source reader: csv, xls, xlsx, json, jsonl, ndjson, xml, parquet, prq, duckdb, delta.</summary>
+    /// <summary>A SQLFlow source reader: csv, xls, xlsx, json, jsonl, ndjson, xml, parquet, prq.</summary>
     public string? Type { get; set; }
 
     public string? Location { get; set; }

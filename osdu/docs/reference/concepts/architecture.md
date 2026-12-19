@@ -78,6 +78,7 @@ flow runs the same way on the control plane, on a node and from the command line
 | The direct operations | What a person asks and waits for, run in the process asked: a target probe, a record read back, a record's source rows, a preview, a scope's values, the explorer's reads |
 | The repository sync extension | Mapping documents, cache definitions and delivery interfaces projected as rows of the `osdu` schema on every sync |
 | The engine's services | The ingestion table reader, the payload file stores, the route implementations, the record search on the platform |
+| The source readers | SQLFlow's, less one: a flow reads `csv`, `json`, `jsonl`, `ndjson`, `xml`, `xls`, `xlsx`, `parquet` and `prq` files and `dataverse` tables, and any other source type is refused when it plans. The editor and the MCP server offer the same types (`osdu/docs/census/narrow.sqlflow.json`) |
 
 A host that also has the module's database calls `AddDeliveryLedger`, which adds the ledger, the template store, the
 cache store, the central configuration and the partition registry over the `osdu` schema. A host without it can

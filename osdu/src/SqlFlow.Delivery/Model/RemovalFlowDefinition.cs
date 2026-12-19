@@ -312,7 +312,7 @@ public sealed record RemovalKeySource
 /// <summary>Files or a dataset a SQLFlow source reader reads (<c>type</c>, <c>location</c>, <c>options</c>), exactly as a SQLFlow file flow's source.</summary>
 public sealed record RemovalReaderSource
 {
-    /// <summary>The reader, as SQLFlow names it (<c>csv</c>, <c>xlsx</c>, <c>json</c>, <c>xml</c>, <c>parquet</c>, <c>duckdb</c>, ...).</summary>
+    /// <summary>The reader, as SQLFlow names it (<c>csv</c>, <c>xlsx</c>, <c>json</c>, <c>xml</c>, <c>parquet</c>, ...).</summary>
     public required string Type { get; init; }
 
     /// <summary>The folder, file, glob or URI, as written: relative to the flow file unless rooted, a URI or a reference.</summary>
