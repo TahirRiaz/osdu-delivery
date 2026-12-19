@@ -67,7 +67,7 @@ partition. The rest of what the module adds to the workbench is on [the OSDU pag
 
 ## Delivery
 
-Every delivery flow as a card, counted in the title bar's partition, the flows that need someone first. A card reads top
+Every delivery flow as a card, counted in the title bar's partition, in the order of the flows' names. A card reads top
 to bottom:
 
 - a **ring** of the flow's records by status, in the status colours, with the share delivered in its middle (never 100%
@@ -109,9 +109,11 @@ to bottom:
 | No records yet | the ledger holds none for the flow | |
 | All N delivered (, M removed) | every record delivered as its latest version | |
 
-The verdicts are in that order of precedence, and the cards take it too, once every flow's counts have answered: failed
-and a failed submission, then held and removals waiting for an approval, then drifted, then delivering and waiting, then the rest; a flow that delivers only to
-other partitions comes last, dimmed, saying where it delivers, without counts. The header line says how many flows deliver
+The verdicts are in that order of precedence: a card says the first that holds for its flow. The cards go by the flows'
+names, ignoring case and reading the numbers in a name by value (`well-2` before `well-10`), whatever their records do, so
+a card stays where the reader last saw it and no run or verdict moves one; two flows of one name go by their path. A flow
+that delivers only to other partitions follows the others, by name too, dimmed, saying where it delivers, without counts.
+The header line says how many flows deliver
 to the partition, the share of their records delivered, and only the counts that ask for someone (failed, held, drifted,
 pending), with how many flows need attention. **Filter flows**, first in the header, narrows the cards to the flows whose
 card shows every word typed, in any order and ignoring case: the flow's name, its path, its batch, the partitions it

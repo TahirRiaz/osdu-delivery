@@ -10,27 +10,29 @@ import { PageHeader } from "@/components/PageHeader";
 import { SearchInput } from "@/components/SearchInput";
 import { deliversTo, useDeliveryTotals } from "./deliveryTotals";
 import { FlowCard } from "./FlowCard";
-import { attentionOrder, elsewhereLine, flowVerdict, overviewSubtitle } from "./flowHealth";
+import { cardOrder, elsewhereLine, flowVerdict, overviewSubtitle } from "./flowHealth";
 import { filteredLine, matchingFlows } from "./flowSearch";
 import { OrphanedLedgersNotice } from "./OrphanedLedgersNotice";
 import { RepositorySyncControl } from "./RepositorySyncControl";
 
 /**
  * Every delivery flow with what it has delivered in the workbench's partition: the "uploaded versus not" view. Each card
- * leads with its verdict, and once the counts have answered, the flows that need someone come first (a flow that cannot
- * be counted, with why, then failed, held and drifted), then the ones still delivering, then the delivered. A flow that
- * delivers only to other partitions is listed last, dimmed, with where it delivers, and left out of the totals. The
- * header's filter narrows the cards to the flows whose card shows every word typed; the totals stay the partition's.
+ * leads with its verdict, and the cards go by the flows' names, whatever their records do, so a card stays where the
+ * reader last saw it. A flow that delivers only to other partitions follows the others, dimmed, with where it delivers,
+ * and is left out of the totals. The header's filter narrows the cards to the flows whose card shows every word typed;
+ * the totals stay the partition's.
  */
 export default function DeliveryOverviewPage() {
   const { flows, counts, pipelines, active, stats, problems, elsewhere, totals, counted, uncounted } = useDeliveryTotals();
   const [filter, setFilter] = useState("");
   const verdicts = stats.map((s, index) => (s === undefined || elsewhere[index] ? null : flowVerdict(s)));
-  // Sorted once the counts have answered, so cards do not move while the answer comes in; afterwards a card moves only
-  // when its verdict does. A flow that cannot be counted needs someone before any other.
-  const order = counted
-    ? attentionOrder(verdicts.map((verdict, index) => (problems[index] !== null ? -1 : verdict?.rank ?? null)), elsewhere)
-    : pipelines.map((_, index) => index);
+  // By name from the first draw: a verdict never moves a card. Only a flow found, once the counts answer, to deliver
+  // elsewhere goes to the end, and it stays there.
+  const order = cardOrder(pipelines.map((pipeline, index) => ({
+    name: pipeline.name,
+    relativePath: pipeline.relativePath,
+    elsewhere: elsewhere[index] ?? false,
+  })));
   const here = pipelines.length - elsewhere.filter(Boolean).length;
   const needing = uncounted
     + verdicts.filter((verdict) => verdict !== null && (verdict.tone === "destructive" || verdict.tone === "warning")).length;

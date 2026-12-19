@@ -1023,6 +1023,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **The Delivery page's cards go by the flows' names, whatever their records do.** A card no longer moves when its
+  verdict changes: a run, a failure or a release leaves every card where it was, so a flow is found where it was last
+  seen. A flow that needs someone still says so in the line under its name, the header line counts those flows, and
+  **Filter flows** with `failed` or `held` leaves just them; a flow that delivers only to other partitions still comes
+  last ([Delivery](osdu/docs/reference/concepts/gui-ledger.md#delivery)).
 - **The AI Foundry account the deployment creates takes no keys, and the worker holds no role on it.** The Terraform's
   `disable_local_auth` and the Bicep's `disableLocalAuth` are on by default: the control plane calls the account with
   its managed identity, and the worker runs no AI feature. Anything outside the estate that called the account with a
