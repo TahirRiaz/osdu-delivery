@@ -218,7 +218,7 @@ The person's own credential is otherwise unchanged, with one exception: the cont
 | A delivery flow's `reverse`, `undo`, `remove` and `delete-ledger` | Taking a run or submission back, undoing unfinished deliveries, removing records, deleting the ledger ([removal and reversal](../concepts/removal-and-reversal.md)) |
 | An inventory flow's `remove` and `restore` | Removing a finding's ids from OSDU, and bringing removed records back |
 | A removal flow's `remove`, run on its own | Its default, so a run of a removal flow naming no operation is refused too, and so is a node scope with such a member |
-| The delivery routes that do the same (`DeliveryAssistantAccess.Destructive`) | Removing, deleting or purging records, reversing a run, deleting a ledger or what a missing document left, an inventory's removal and restore, approving a removal flow's held removals, pruning a cache's history, removing a dimension |
+| The delivery routes that do the same (`DeliveryAssistantAccess.Destructive`) | Removing, deleting or purging records, reversing a run, deleting a ledger or what a missing document left, an inventory's removal and restore, approving a removal flow's held removals, lifting a removal (delivering what it took out again), leaving records in OSDU, pruning a cache's history, removing a dimension |
 
 The refusal names what was refused and says the person runs it in the GUI or with the `sqlflow` CLI, which send no
 marker; the server's instructions and `trigger_run`'s description say the same, so the assistant does not try. Every

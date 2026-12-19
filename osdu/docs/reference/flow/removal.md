@@ -348,7 +348,7 @@ flow's **Deletions** tab, through `GET /api/v1/delivery/removals/ledgers/{ledger
 A deletion is lifted on its own when the source holds the key again, its row was loaded again, its mark was taken off, or
 a newer row of it was delivered ([What a run finds](#what-a-run-finds)). An operator lifts one at any time: **Deliver again** on the record's page, a
 selection of up to 1,000 on a deletions grid, `POST /api/v1/delivery/flows/{pipelineId}/lift-removal` or
-`sqlflow records lift-removal`. The deletion goes and the record table's row is unmarked (when the table cannot be
+`sqlflow records lift-removal`; an AI client is refused with 403. The deletion goes and the record table's row is unmarked (when the table cannot be
 reached from where the lift runs, the answer says the row keeps its mark and why); a record the removal took out is asked
 to be planned again, so the
 delivery flow's next run (or the deliver run the lift queues, when asked) reads its row and delivers it under its id; a
