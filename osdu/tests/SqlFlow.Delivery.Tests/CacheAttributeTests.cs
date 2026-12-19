@@ -133,8 +133,9 @@ public class CacheAttributeTests
                 """),
             StringComparison.Ordinal);
 
+        // A table's rows hold no references to read through: its attributes read the partition's cache, in a form of their own.
         Assert.Contains(
-            "types[0] holds table OsduData.silver.UnitAlias, which takes no 'attributes'",
+            "types[0].attributes.Unit names the record of another cached type the row reads and how the row finds it, such as LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }",
             Refused(
                 """
                   - table: OsduData.silver.UnitAlias
@@ -144,6 +145,16 @@ public class CacheAttributeTests
                       Unit: data.Code
                 """,
                 "  connection: ${env:OSDU_DATA_DB}"),
+            StringComparison.Ordinal);
+
+        Assert.Contains(
+            "types[0] holds dictionary UnitAlias, which takes no 'attributes'",
+            Refused(
+                """
+                  - dictionary: UnitAlias
+                    attributes:
+                      Unit: data.Code
+                """),
             StringComparison.Ordinal);
     }
 

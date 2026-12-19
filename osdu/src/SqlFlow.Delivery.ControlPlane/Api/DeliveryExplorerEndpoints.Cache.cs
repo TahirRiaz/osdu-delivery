@@ -189,7 +189,7 @@ public static partial class DeliveryExplorerEndpoints
         => new(
             type.Name, type.EntityType, type.Kind ?? string.Empty, type.Query == "*" ? null : type.Query, type.FetchRecords,
             type.OnChange == CacheChangeMode.Approve ? "approve" : "auto",
-            [.. type.Fields.Select(f => new DeliveryCacheDraftFieldDto(f.Name, f.Path, f.IsAttribute))]);
+            [.. type.Fields.Select(f => new DeliveryCacheDraftFieldDto(f.Name, f.Path, f.IsAttribute || f.IsTableAttribute))]);
 
     /// <summary>The cache flows the catalog holds, as the loader reads each; one whose copy does not parse declares nothing a refresh would cache, and is left out.</summary>
     internal static async Task<List<CacheDefinition>> CatalogCacheFlowsAsync(
@@ -252,7 +252,7 @@ public static partial class DeliveryExplorerEndpoints
                         issues.Add(new DimensionDraftIssue(
                             severity,
                             $"Cache flow {declared.Name} caches {other.Name}.{field.Name} from {theirs.Path}, and this reads it from {field.Path}. A partition's cache keeps one value under a name, so in a partition both flows fill the two must read it alike: read it as that flow does, or keep it under another name.",
-                            field.IsAttribute ? $"attributes.{field.Name}" : "fields"));
+                            field.IsAttribute || field.IsTableAttribute ? $"attributes.{field.Name}" : "fields"));
                     }
                 }
             }

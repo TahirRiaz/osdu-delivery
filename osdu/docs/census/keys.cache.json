@@ -6,7 +6,7 @@
   "includeEnvelope": true,
   "generatedFrom": "osdu/docs/reference/flow/cache.md and osdu/src/SqlFlow.Delivery/Documents/YamlModels.cs",
   "naming": "The loader deserializes with YamlDotNet's CamelCaseNamingConvention and refuses any key it does not know.",
-  "keyCount": 96,
+  "keyCount": 98,
   "keys": [
     {
       "path": "batch",
@@ -457,14 +457,14 @@
       "path": "types[].attributes",
       "type": "map",
       "required": false,
-      "description": "Further facts of each cached record, each under a name, read exactly as a dimension's attributes are, the record's own id the key: a path, or a list of paths, read from the cached record and through the records its references name (`attributes: { WellName: [data.WellID, data.FacilityName], FieldID: { path: 'data.GeoContexts[GeoTypeID$=:Field:].FieldID', keep: id } }`). Each is kept beside the type's `fields` under its name, so a mapping reads it as any cached field (`$cache: Wellbore.WellName`, `$findBy: WellName = well_name`). At most 64; a name is a letter, then letters, digits and underscores, at most 64, unique ignoring case among the attributes and the fields, and not `id`. A value is at most 256 characters, as a dimension keeps it. The records a step reaches are read by id through the search, as a dimension reads them, or whole from storage when the type says `fetchRecords: true`. `collect` is refused: each cached record is its own key, so its own values are `fields`. With attributes, `fields` may be left out.",
-      "appliesWhen": "OSDU origin only: a type with `kind`, searched on OSDU. Refused on a table, dictionary or dimension type."
+      "description": "Further facts of each cached record or row, each under a name. On an OSDU type, read exactly as a dimension's attributes are, the record's own id the key: a path, or a list of paths, read from the cached record and through the records its references name (`attributes: { WellName: [data.WellID, data.FacilityName], FieldID: { path: 'data.GeoContexts[GeoTypeID$=:Field:].FieldID', keep: id } }`); a value is at most 256 characters, as a dimension keeps it; the records a step reaches are read by id through the search, as a dimension reads them, or whole from storage when the type says `fetchRecords: true`; `collect` is refused: each cached record is its own key, so its own values are `fields`. On a table type, values of the record of another type of the partition's cache each row's own columns find, written as a mapping's cache node without the `$`: `attributes: { LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key } }` gives each alias row the id of the curve type whose Code is the row's key, in the partition the cache belongs to; read from the type as the same refresh captured it, else as the partition's newest version holds it, and read again whenever a version moves that type. Each is kept beside the type's `fields` under its name, so a mapping reads it as any cached field (`$cache: Wellbore.WellName`, `$findBy: WellName = well_name`). At most 64; a name is a letter, then letters, digits and underscores, at most 64, unique ignoring case among the attributes and the fields, and not `id`. With attributes, `fields` may be left out.",
+      "appliesWhen": "OSDU origin (a type with `kind`, searched on OSDU), in the dimension's form; table origin (a type with `table`), in the `{ cache, findBy }` form. Refused on a dictionary or dimension type."
     },
     {
       "path": "types[].attributes.<name>",
       "type": "list",
       "required": false,
-      "description": "One attribute, as a dimension's is written. A path of the cached record, or a list of paths, each but the last reading the references the next records are found by, at most 3; every reference is followed, and the first record reached that holds a value at the last path gives the attribute's value. A segment holding objects can filter them: `[Property=text]`, `[Property*=text]` (containing it, ignoring case), `[Property$=text]` (ending with it, ignoring case), and `[Property->path=text]`, which compares what the record each reference names holds at the path. Or settings: `{ path: ..., keep: id }`, with `many`, `decode`, `maxReferences` and `trim` beside `path`.",
+      "description": "One attribute. On an OSDU type, as a dimension's is written: a path of the cached record, or a list of paths, each but the last reading the references the next records are found by, at most 3; every reference is followed, and the first record reached that holds a value at the last path gives the attribute's value. A segment holding objects can filter them: `[Property=text]`, `[Property*=text]` (containing it, ignoring case), `[Property$=text]` (ending with it, ignoring case), and `[Property->path=text]`, which compares what the record each reference names holds at the path. Or settings: `{ path: ..., keep: id }`, with `many`, `decode`, `maxReferences` and `trim` beside `path`. On a table type: `{ cache: <Type>.<field>, findBy: <lines> }`.",
       "freeForm": true
     },
     {
@@ -525,6 +525,20 @@
       "description": "Whether each value loses the white space at its ends: `true` (the default), or `false` to keep it as the record holds it. Only with `keep: value`."
     },
     {
+      "path": "types[].attributes.<name>.cache",
+      "type": "string",
+      "required": false,
+      "description": "On a table type: the cached type of the partition the row's record is found in, and what is read of it, `<Type>.<field>`: `id`, the record id as the cache keeps it (`LogCurveType.id`), or a field or path the type caches (`LogCurveType.LogCurveFamilyID`). A mapping writing an id to a relationship writes it with the separator before a version, checked against the records the partition's cache holds, as every cached reference is. A type neither the same capture nor the partition's cache holds, or a field none of its records holds, refuses the capture.",
+      "appliesWhen": "Table origin only, beside `findBy`."
+    },
+    {
+      "path": "types[].attributes.<name>.findBy",
+      "type": "list",
+      "required": false,
+      "description": "On a table type: how a row finds its record, one line or a list tried in order, each `<field of the type> = <column of the row>`, several joined by `and` on one line when the record must meet them together (`findBy: [Code = key, id = key]`). The column is the type's `key` or a column under `fields`, by the name it is kept under, never one read with `decode: json`, another attribute or a quoted text. The record is found as a mapping's findBy line finds one: exactly, then ignoring case when one record answers, `id` by the record id and its code, a field holding references by their ids and codes. A row whose lines find no record, or several, is kept without the attribute.",
+      "appliesWhen": "Table origin only, beside `cache`."
+    },
+    {
       "path": "types[].dictionary",
       "type": "string",
       "required": false,
@@ -565,7 +579,7 @@
       "type": "list",
       "required": false,
       "description": "What the cache keeps of each record. For an OSDU type: the paths to keep. For a table type: the columns to keep beside the key. A path that yields nothing on every record is reported at capture. For a dimension type: the attributes of the dimension each row carries, by name (`fields: [Country, Field]`), each one the dimension reads.",
-      "appliesWhen": "Required for a table type (`table`), and for an OSDU type (`kind`) unless it reads `attributes`; optional for a dimension type (`dimension`), naming the attributes it carries; refused for a dictionary type (`dictionary`)."
+      "appliesWhen": "Required for a table type (`table`) unless it reads `attributes`, and for an OSDU type (`kind`) unless it reads `attributes`; optional for a dimension type (`dimension`), naming the attributes it carries; refused for a dictionary type (`dictionary`)."
     },
     {
       "path": "types[].fields[]",

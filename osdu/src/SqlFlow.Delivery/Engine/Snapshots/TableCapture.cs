@@ -17,7 +17,8 @@ namespace SqlFlow.Delivery.Engine.Snapshots;
 /// cached table and the same value read from a dataset are the same text; a column the type decodes as JSON
 /// (<see cref="CacheColumnDecode.Json"/>) is kept as the JSON object its text holds (<see cref="JsonColumnValue"/>). A key
 /// the cache could not hold, or a decoded value that holds no JSON object, refuses the capture, naming the rows: nothing
-/// of a table is captured unless all of it can be.
+/// of a table is captured unless all of it can be. A type's attributes are no columns of the table: each row is given them
+/// once it is read, from the records of the partition's cache its own values find (<see cref="TableAttributes"/>).
 /// </summary>
 internal static class TableCapture
 {
@@ -30,11 +31,16 @@ internal static class TableCapture
     /// <summary>How many of the keys that refuse a capture its message names.</summary>
     private const int NamedKeys = 5;
 
-    /// <summary>Captures <paramref name="type"/> from its table into a lookup table of the partition's cache.</summary>
-    public static async Task<ReferenceType> CaptureAsync(CacheDefinition flow, ReferenceTypeSpec type, ISecretResolver secrets, ILogger logger, CancellationToken ct)
+    /// <summary>
+    /// Captures <paramref name="type"/> from its table into a lookup table of the partition's cache, each row given the values
+    /// its attributes read from <paramref name="cache"/>.
+    /// </summary>
+    public static async Task<ReferenceType> CaptureAsync(
+        CacheDefinition flow, ReferenceTypeSpec type, CachedTypes cache, ISecretResolver secrets, ILogger logger, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(flow);
         ArgumentNullException.ThrowIfNull(type);
+        ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(secrets);
         ArgumentNullException.ThrowIfNull(logger);
         var table = SourceObjectName.Parse(type.Table!);
@@ -89,14 +95,14 @@ internal static class TableCapture
 
                 seen[key!] = rowNumber;
                 var fields = new Dictionary<string, ReferenceValue>(StringComparer.OrdinalIgnoreCase) { [type.Key!] = ReferenceValue.Of(key!) };
-                for (var i = 0; i < type.Fields.Count; i++)
+                for (var i = 0; i < layout.Columns.Count; i++)
                 {
                     if (SourceRow.Stringify(SourceValues.Normalize(reader.GetValue(i + 1))) is not { } value)
                     {
                         continue;
                     }
 
-                    var field = type.Fields[i];
+                    var field = layout.Columns[i];
                     if (field.Decode != CacheColumnDecode.Json)
                     {
                         fields[field.Name] = ReferenceValue.Of(value);
@@ -152,7 +158,7 @@ internal static class TableCapture
         }
 
         logger.LogInformation("Captured {Count} {Type} row(s) from table {Table}, keyed by {Key}.", rows.Count, type.Name, table, type.Key);
-        return new ReferenceType(type.Name, type.EntityType, rows.OrderBy(r => r.Id, StringComparer.Ordinal), type.Key);
+        return TableAttributes.Attach(flow.Name, type, new ReferenceType(type.Name, type.EntityType, rows.OrderBy(r => r.Id, StringComparer.Ordinal), type.Key), cache, logger);
     }
 
     /// <summary>How many rows a capture of <paramref name="type"/> would hold now, for a plan: every row its ingestion flow has not marked deleted.</summary>
@@ -203,9 +209,10 @@ internal static class TableCapture
 
     /// <summary>
     /// The columns a capture selects, the key first, and the filter that leaves out rows the ingestion flow marked deleted,
-    /// checked against what the table holds so a missing column is named with the columns the table has.
+    /// checked against what the table holds so a missing column is named with the columns the table has. The type's attributes
+    /// are not among them: they are read from the partition's cache once the rows are.
     /// </summary>
-    private static async Task<(string Select, string Where)> LayoutAsync(
+    private static async Task<(string Select, string Where, IReadOnlyList<ReferenceFieldSpec> Columns)> LayoutAsync(
         SqlConnection connection, CacheDefinition flow, ReferenceTypeSpec type, SourceObjectName table, CancellationToken ct)
     {
         IReadOnlyDictionary<string, SourceColumn> columns;
@@ -236,14 +243,15 @@ internal static class TableCapture
                 $"Cache flow '{flow.Name}': type {type.Name} is keyed by column '{type.Key}' of table {table}, whose type {key.SqlType} cannot be compared as a key. Key the table by a text or number column of a bounded length.");
         }
 
-        var missing = type.Fields.Where(f => !columns.ContainsKey(f.Path)).Select(f => $"'{f.Path}'").ToList();
+        var kept = type.Fields.Where(f => !f.IsTableAttribute).ToList();
+        var missing = kept.Where(f => !columns.ContainsKey(f.Path)).Select(f => $"'{f.Path}'").ToList();
         if (missing.Count > 0)
         {
             throw new DeliveryException(
                 $"Cache flow '{flow.Name}': type {type.Name} keeps {(missing.Count == 1 ? "column" : "columns")} {string.Join(", ", missing)}, which table {table} does not hold. Columns: {known}.");
         }
 
-        var untexted = type.Fields
+        var untexted = kept
             .Where(f => f.Decode == CacheColumnDecode.Json && !columns[f.Path].IsText)
             .Select(f => $"'{f.Path}' ({columns[f.Path].SqlType})")
             .ToList();
@@ -253,11 +261,11 @@ internal static class TableCapture
                 $"Cache flow '{flow.Name}': type {type.Name} decodes {(untexted.Count == 1 ? "column" : "columns")} {string.Join(", ", untexted)} of table {table} as JSON, and only a text column holds the text of a JSON object: char, varchar, nchar, nvarchar, text, ntext or json. Read the column that holds the object's text, or leave decode out to keep the value as text.");
         }
 
-        var select = string.Join(", ", type.Fields.Select(f => SourceObjectName.Quote(columns[f.Path].Name)).Prepend(SourceObjectName.Quote(key.Name)));
+        var select = string.Join(", ", kept.Select(f => SourceObjectName.Quote(columns[f.Path].Name)).Prepend(SourceObjectName.Quote(key.Name)));
         var where = columns.TryGetValue(FlowSystemColumns.DefaultDeleted, out var deleted)
             ? $" WHERE {SourceObjectName.Quote(deleted.Name)} IS NULL"
             : string.Empty;
-        return (select, where);
+        return (select, where, kept);
     }
 
     private static DeliveryException Failure(CacheDefinition flow, SourceObjectName table, SqlException ex, string what)

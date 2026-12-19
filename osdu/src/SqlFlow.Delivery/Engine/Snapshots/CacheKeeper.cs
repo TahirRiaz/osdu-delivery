@@ -180,80 +180,77 @@ public sealed class CacheKeeper
         long released = 0;
         string? version = null;
         var written = false;
+        ReferenceSnapshot? newest = null;
+        var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (searched.Count > 0)
+        {
+            using var osdu = await connect(ct).ConfigureAwait(false);
+            var storage = new StorageRecords(osdu.Client, storagePath);
+
+            // One capture per declaring cache flow, merged as that flow's, so each flow keeps exactly what its own query finds.
+            foreach (var flow in searched.GroupBy(s => s.Flow, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+            {
+                var builder = new SnapshotBuilder(store, scope, flow.Key, _context.Time, _context.Loggers.CreateLogger<SnapshotBuilder>(), declaration.RetentionDays);
+                var captured = new List<ReferenceType>();
+                foreach (var (_, type, declared) in flow)
+                {
+                    // Read whole when any flow of the partition reads the type so, as its refresh would: a capture of the index
+                    // alone would drop the values only storage holds from every record it found.
+                    captured.Add(await builder.CaptureTypeAsync(
+                        osdu,
+                        new ReferenceTypeSpec
+                        {
+                            Name = type.TypeName,
+                            EntityType = type.EntityType,
+                            Kind = declared.Kind,
+                            Query = declared.Query,
+                            Fields = type.Fields,
+                            OnChange = declared.OnChange,
+                            FetchRecords = type.FetchRecords,
+                        },
+                        storagePath,
+                        ct).ConfigureAwait(false));
+                }
+
+                var gone = await CacheRefresher.GoneAsync(store, scope, storage, captured, _logger, ct).ConfigureAwait(false);
+                var capture = new CacheCapture(runId, actor, $"{flow.Key}'s {string.Join(", ", captured.Select(c => c.Name))}, searched before pipeline '{pipeline}' ran, through its connection")
+                {
+                    Gone = gone,
+                };
+                var write = await builder.WriteAsync(captured, capture, [], ct).ConfigureAwait(false);
+                found += captured.Sum(c => c.Items.Count);
+                removed += gone.Values.Sum(ids => ids.Count);
+                released += await TagAsync(scope, declaration, write, captured.Select(c => c.Name), ct).ConfigureAwait(false);
+                version = write.Snapshot.Version;
+                written |= write.Written;
+                newest = write.Snapshot;
+                changed.UnionWith(Moved(write));
+            }
+        }
 
         // A lookup table is declared by one cache flow, and its capture replaces the whole type, as that flow's refresh does.
+        // It is read after the searches, so its attributes read what they put into the cache.
         foreach (var type in tables)
         {
-            var declared = type.Declarations[0];
-            var spec = new ReferenceTypeSpec
-            {
-                Name = type.TypeName,
-                EntityType = type.EntityType,
-                Origin = CacheOrigin.Table,
-                Table = declared.SourceObject,
-                Key = declared.Key,
-                Fields = declared.Fields,
-                OnChange = declared.OnChange,
-                MaxRows = declared.MaxRows,
-            };
-            var flow = new CacheDefinition { Name = declared.FlowName, Source = new CacheSource { Connection = declared.Connection }, Types = [spec] };
-            var table = await TableCapture.CaptureAsync(flow, spec, _context.Secrets, _logger, ct).ConfigureAwait(false);
-            var builder = new SnapshotBuilder(store, scope, declared.FlowName, _context.Time, _context.Loggers.CreateLogger<SnapshotBuilder>(), declaration.RetentionDays);
-            var write = await builder.WriteAsync(
-                [table], new CacheCapture(runId, actor, $"{declared.FlowName}'s {type.TypeName} from {declared.SourceObject}, read before pipeline '{pipeline}' ran"), [], ct)
+            newest ??= await NewestAsync(store, scope, ct).ConfigureAwait(false);
+            var write = await CaptureTableAsync(
+                scope, declaration, type, newest, runId, actor, $"{type.Declarations[0].FlowName}'s {type.TypeName} from {type.Declarations[0].SourceObject}, read before pipeline '{pipeline}' ran", ct)
                 .ConfigureAwait(false);
-            found += table.Items.Count;
+            found += write.Snapshot.Type(type.TypeName)?.Items.Count ?? 0;
             released += await TagAsync(scope, declaration, write, [type.TypeName], ct).ConfigureAwait(false);
             version = write.Snapshot.Version;
             written |= write.Written;
+            newest = write.Snapshot;
+            changed.UnionWith(Moved(write));
         }
 
-        if (searched.Count == 0)
+        if (newest is not null && changed.Count > 0)
         {
-            var only = new CacheStepOutcome(CacheStepOutcome.BeforeStep, scope, names, found, found, removed, version, written, released, null);
-            _logger.LogInformation("{Outcome}", only.Describe());
-            return only;
-        }
-
-        using var osdu = await connect(ct).ConfigureAwait(false);
-        var storage = new StorageRecords(osdu.Client, storagePath);
-
-        // One capture per declaring cache flow, merged as that flow's, so each flow keeps exactly what its own query finds.
-        foreach (var flow in searched.GroupBy(s => s.Flow, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
-        {
-            var builder = new SnapshotBuilder(store, scope, flow.Key, _context.Time, _context.Loggers.CreateLogger<SnapshotBuilder>(), declaration.RetentionDays);
-            var captured = new List<ReferenceType>();
-            foreach (var (_, type, declared) in flow)
-            {
-                // Read whole when any flow of the partition reads the type so, as its refresh would: a capture of the index alone
-                // would drop the values only storage holds from every record it found.
-                captured.Add(await builder.CaptureTypeAsync(
-                    osdu,
-                    new ReferenceTypeSpec
-                    {
-                        Name = type.TypeName,
-                        EntityType = type.EntityType,
-                        Kind = declared.Kind,
-                        Query = declared.Query,
-                        Fields = type.Fields,
-                        OnChange = declared.OnChange,
-                        FetchRecords = type.FetchRecords,
-                    },
-                    storagePath,
-                    ct).ConfigureAwait(false));
-            }
-
-            var gone = await CacheRefresher.GoneAsync(store, scope, storage, captured, _logger, ct).ConfigureAwait(false);
-            var capture = new CacheCapture(runId, actor, $"{flow.Key}'s {string.Join(", ", captured.Select(c => c.Name))}, searched before pipeline '{pipeline}' ran, through its connection")
-            {
-                Gone = gone,
-            };
-            var write = await builder.WriteAsync(captured, capture, [], ct).ConfigureAwait(false);
-            found += captured.Sum(c => c.Items.Count);
-            removed += gone.Values.Sum(ids => ids.Count);
-            released += await TagAsync(scope, declaration, write, captured.Select(c => c.Name), ct).ConfigureAwait(false);
-            version = write.Snapshot.Version;
-            written |= write.Written;
+            var followed = await FollowAsync(scope, declaration, newest, changed, names, runId, actor, $"before pipeline '{pipeline}' ran", ct).ConfigureAwait(false);
+            released += followed.Released;
+            version = followed.Version ?? version;
+            written |= followed.Version is not null;
         }
 
         var outcome = new CacheStepOutcome(CacheStepOutcome.BeforeStep, scope, names, found, found, removed, version, written, released, null);
@@ -390,8 +387,10 @@ public sealed class CacheKeeper
         };
         var write = await builder.WriteAsync(captured, capture, [], ct).ConfigureAwait(false);
         var released = await TagAsync(scope, declaration, write, names, ct).ConfigureAwait(false);
+        var followed = await FollowAsync(scope, declaration, write.Snapshot, Moved(write), [], runId, actor, $"after {ledgerName} ran", ct).ConfigureAwait(false);
         var outcome = new CacheStepOutcome(
-            CacheStepOutcome.AfterStep, scope, names, ids.Count, records.Count, missing.Count, write.Snapshot.Version, write.Written, released, null);
+            CacheStepOutcome.AfterStep, scope, names, ids.Count, records.Count, missing.Count, followed.Version ?? write.Snapshot.Version, write.Written || followed.Version is not null,
+            released + followed.Released, null);
         _logger.LogInformation("{Outcome}", outcome.Describe());
         return outcome;
     }
@@ -402,6 +401,97 @@ public sealed class CacheKeeper
     /// </summary>
     private static bool Takes(CacheStepType type, JsonObject record)
         => record["kind"] is not JsonValue value || !value.TryGetValue<string>(out var kind) || type.Holds(kind);
+
+    /// <summary>
+    /// Brings up to date the table types of <paramref name="scope"/>'s cache whose attributes read a type <paramref name="changed"/>
+    /// names (osdu/docs/reference/flow/cache-table-attributes.md, When a record they read changes): each is read again from its
+    /// table as its cache flow reads it, its rows given the values of <paramref name="newest"/>, merged as that flow's own and
+    /// tagged, so its rows never keep values the cache no longer holds. A table that changed so brings the tables reading it up
+    /// to date in turn, each once. <paramref name="fresh"/> names the types the caller captured after everything it changed,
+    /// which need nothing more.
+    /// </summary>
+    /// <returns>The version the last table brought up to date wrote, null when none wrote one, and how many records built from what moved were asked to be planned again.</returns>
+    internal async Task<(string? Version, long Released)> FollowAsync(
+        string scope, CacheDeclaration declaration, ReferenceSnapshot newest, IEnumerable<string> changed, IEnumerable<string> fresh, Guid? runId, string actor, string when, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(newest);
+        ArgumentNullException.ThrowIfNull(changed);
+        ArgumentNullException.ThrowIfNull(fresh);
+        var done = new HashSet<string>(fresh, StringComparer.OrdinalIgnoreCase);
+        var waiting = new Queue<string>(changed.Distinct(StringComparer.OrdinalIgnoreCase));
+        var dependents = declaration.Steps().Where(step => step.IsTable && step.Declarations[0].Fields.Any(f => f.IsTableAttribute)).ToList();
+        string? version = null;
+        long released = 0;
+        while (dependents.Count > 0 && waiting.TryDequeue(out var moved))
+        {
+            foreach (var step in dependents.Where(step => !done.Contains(step.TypeName) && Reads(step, moved)).ToList())
+            {
+                done.Add(step.TypeName);
+                var declared = step.Declarations[0];
+                var write = await CaptureTableAsync(
+                    scope, declaration, step, newest, runId, actor, $"{declared.FlowName}'s {step.TypeName} from {declared.SourceObject}, read again {when} because {moved} changed", ct)
+                    .ConfigureAwait(false);
+                released += await TagAsync(scope, declaration, write, [step.TypeName], ct).ConfigureAwait(false);
+                newest = write.Snapshot;
+                if (write.Written)
+                {
+                    version = write.Snapshot.Version;
+                }
+
+                _logger.LogInformation(
+                    "The cache of partition {Scope}: {Type} read again from {Table} {When}, since its attributes read {Moved}, which changed; {State}.",
+                    scope, step.TypeName, declared.SourceObject, when, moved, write.Written ? $"version {write.Snapshot.Version} written" : "its rows already held what it holds");
+                if (Moved(write).Contains(step.TypeName, StringComparer.OrdinalIgnoreCase))
+                {
+                    waiting.Enqueue(step.TypeName);
+                }
+            }
+        }
+
+        return (version, released);
+
+        static bool Reads(CacheStepType step, string type)
+            => step.Declarations[0].Fields.Any(f => f.TableAttribute is { } read && string.Equals(read.Type, type, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Reads a lookup table its cache flow declares from its ingestion table, as that flow reads it (at most the rows its
+    /// <c>maxRows</c> takes), each row given the values its attributes read from <paramref name="newest"/>, and merges it as
+    /// that flow's own, replacing the whole type.
+    /// </summary>
+    private async Task<CacheWrite> CaptureTableAsync(
+        string scope, CacheDeclaration declaration, CacheStepType type, ReferenceSnapshot? newest, Guid? runId, string actor, string origin, CancellationToken ct)
+    {
+        var store = _context.Cache!;
+        var declared = type.Declarations[0];
+        var spec = new ReferenceTypeSpec
+        {
+            Name = type.TypeName,
+            EntityType = type.EntityType,
+            Origin = CacheOrigin.Table,
+            Table = declared.SourceObject,
+            Key = declared.Key,
+            Fields = declared.Fields,
+            OnChange = declared.OnChange,
+            MaxRows = declared.MaxRows,
+        };
+        var flow = new CacheDefinition { Name = declared.FlowName, Source = new CacheSource { Connection = declared.Connection }, Types = [spec] };
+        var table = await TableCapture.CaptureAsync(flow, spec, new CachedTypes([], newest, scope), _context.Secrets, _logger, ct).ConfigureAwait(false);
+        var builder = new SnapshotBuilder(store, scope, declared.FlowName, _context.Time, _context.Loggers.CreateLogger<SnapshotBuilder>(), declaration.RetentionDays);
+        return await builder.WriteAsync([table], new CacheCapture(runId, actor, origin), [], ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The partition's newest version, or null when it holds none yet.</summary>
+    private static async Task<ReferenceSnapshot?> NewestAsync(ICacheStore store, string scope, CancellationToken ct)
+        => await store.CurrentVersionAsync(scope, ct).ConfigureAwait(false) is { } version
+            ? await store.LoadAsync(scope, version, ct).ConfigureAwait(false)
+            : null;
+
+    /// <summary>The types a write added, changed or removed.</summary>
+    internal static IReadOnlyList<string> Moved(CacheWrite write)
+        => !write.Written ? [] : [.. write.Changes.Moved, .. write.Changes.Removed];
 
     /// <summary>
     /// Tags what a step's version changed for the records built from it, as a refresh's changes are tagged, and carries the

@@ -166,9 +166,9 @@ ambiguous one.
   something else. A type whose cache flow keeps a field called `ID` (the `data.ID` of reference data) compares that
   field under `id` and `ID` instead. `$cache: <Type>.id` always writes the record id.
 - **A field holding OSDU references** (`UnitOfMeasureID`, an alias's `AliasNameTypeID`) is met the same way: by each
-  reference as it holds it (`dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted:`), by the id it names,
-  and by the code that id ends with, as the id encodes it (`Cased%20Hole_STAT_ILT_Interpreted`) or decoded
-  (`Cased Hole_STAT_ILT_Interpreted`). A row names reference data by its code, with no partition, and finds the record
+  reference as it holds it (`dev:reference-data--AliasNameType:Cased%20Hole_Interpreted:`), by the id it names,
+  and by the code that id ends with, as the id encodes it (`Cased%20Hole_Interpreted`) or decoded
+  (`Cased Hole_Interpreted`). A row names reference data by its code, with no partition, and finds the record
   holding the reference. The ids and codes are compared only when no record holds the value as written, at any step the
   node takes, and then by the same steps, so a value that finds a record, or several, by what the field holds finds what
   it found before; a value two references end in (one per partition) names both, and holds the record. On a line of

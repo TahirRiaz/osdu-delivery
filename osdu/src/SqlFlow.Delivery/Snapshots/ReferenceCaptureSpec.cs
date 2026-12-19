@@ -194,6 +194,7 @@ public sealed record ReferenceTypeSpec
         Refuse(Dictionary, "dictionary");
         Refuse(Dimension, "dimension");
         RefuseDecode();
+        RefuseTableAttributes();
         if (Fields.Count == 0)
         {
             throw new FlowValidationException($"Cached type '{Name}' declares no fields to capture.");
@@ -267,6 +268,83 @@ public sealed record ReferenceTypeSpec
         }
 
         ValidateLookupNames(Key.Trim(), $"column of {Table}");
+        ValidateTableAttributes(Key.Trim());
+    }
+
+    /// <summary>The most attributes a table type keeps beside its columns, as an OSDU type's or a dimension's.</summary>
+    public const int MaxTableAttributes = 64;
+
+    /// <summary>
+    /// A table type's attributes (osdu/docs/reference/flow/cache-table-attributes.md): each named as a dimension's attribute
+    /// is, at most <see cref="MaxTableAttributes"/>, reading a record of another type of the partition's cache by lines that
+    /// compare the row's key or a column it keeps as text, by the name it keeps it under; never a column read as JSON, which
+    /// holds an object rather than a value to compare, and never another attribute, which a row does not hold until it is
+    /// attached.
+    /// </summary>
+    private void ValidateTableAttributes(string key)
+    {
+        var attributes = Fields.Where(f => f.IsTableAttribute).ToList();
+        if (attributes.Count == 0)
+        {
+            return;
+        }
+
+        if (attributes.Count > MaxTableAttributes)
+        {
+            throw new FlowValidationException(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Cached type '{Name}' reads {attributes.Count} attributes, and a type reads at most {MaxTableAttributes}."));
+        }
+
+        var columns = Fields.Where(f => !f.IsTableAttribute).ToList();
+        foreach (var attribute in attributes)
+        {
+            var read = attribute.TableAttribute!;
+            if (!DimensionAttributeSpec.IsName(attribute.Name))
+            {
+                throw new FlowValidationException(
+                    $"Cached type '{Name}' names an attribute '{attribute.Name}'; an attribute is named by a letter, then letters, digits and underscores, at most {DimensionAttributeSpec.MaxNameLength} characters.");
+            }
+
+            if (string.Equals(read.Type, Name, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FlowValidationException(
+                    $"Cached type '{Name}' reads attribute {attribute.Name} from {read.Type}, its own type; an attribute reads a record of another type of the partition's cache, and a value of the row itself is a column under fields.");
+            }
+
+            foreach (var column in read.Columns)
+            {
+                if (string.Equals(column, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (columns.FirstOrDefault(f => string.Equals(f.Name, column, StringComparison.OrdinalIgnoreCase)) is not { } kept)
+                {
+                    var other = attributes.Any(a => string.Equals(a.Name, column, StringComparison.OrdinalIgnoreCase))
+                        ? $"'{column}' is an attribute, which a row holds only once it is attached"
+                        : $"the type keeps no column '{column}'";
+                    throw new FlowValidationException(
+                        $"Cached type '{Name}' finds the {read.Type} record of attribute {attribute.Name} by {read.Lines}, and {other}; a line compares the row's key ({key}) or a column it keeps under fields, by the name it keeps it under: {string.Join(", ", columns.Select(f => f.Name).Prepend(key))}.");
+                }
+
+                if (kept.Decode != CacheColumnDecode.None)
+                {
+                    throw new FlowValidationException(
+                        $"Cached type '{Name}' finds the {read.Type} record of attribute {attribute.Name} by {read.Lines}, and column '{column}' is read as JSON, which holds an object rather than a value a record is found by; compare a column kept as text.");
+                }
+            }
+        }
+    }
+
+    /// <summary>Only a table type reads an attribute from another type of the partition's cache: its rows carry the values a record is found by.</summary>
+    private void RefuseTableAttributes()
+    {
+        if (Fields.FirstOrDefault(f => f.IsTableAttribute) is { } attribute)
+        {
+            throw new FlowValidationException(
+                $"Cached type '{Name}' comes from {Describe()}, which takes no attribute read from another cached type ({attribute.Name}): only a table type's rows are given values of the records their columns name.");
+        }
     }
 
     private void ValidateDictionary()
@@ -282,6 +360,7 @@ public sealed record ReferenceTypeSpec
         Refuse(Dimension, "dimension");
         RefuseQuery();
         RefuseDecode();
+        RefuseTableAttributes();
         ValidateLookupEntityType();
 
         // As a cache flow declares it, a dictionary type names only its dictionary; once the document is read, it carries
@@ -316,6 +395,7 @@ public sealed record ReferenceTypeSpec
         Refuse(Dictionary, "dictionary");
         RefuseQuery();
         RefuseDecode();
+        RefuseTableAttributes();
         ValidateLookupEntityType();
         if (!string.Equals(Key, DimensionColumns.Value, StringComparison.Ordinal)
             || !Fields.Take(DimensionColumns.Fields.Count).Select(f => f.Name).SequenceEqual(DimensionColumns.Fields, StringComparer.Ordinal)
@@ -433,6 +513,19 @@ public sealed record ReferenceFieldSpec
     }
 
     /// <summary>
+    /// A table type's attribute, kept under <paramref name="name"/>: a value of the record another cached type of the partition
+    /// holds, found by the row's own values (<see cref="TableAttributeSpec"/>).
+    /// </summary>
+    public ReferenceFieldSpec(string name, TableAttributeSpec attribute)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(attribute);
+        TableAttribute = attribute;
+        Name = name.Trim();
+        Path = attribute.Definition;
+    }
+
+    /// <summary>
     /// The path into the OSDU record, from its root (<c>data.Code</c>, <c>legal.legaltags</c>); for an attribute, its
     /// definition (<c>{ path: [data.WellID, data.FacilityName], keep: id }</c>), every setting it is read with.
     /// </summary>
@@ -456,6 +549,15 @@ public sealed record ReferenceFieldSpec
     /// <summary>True for an attribute, read through the dimension's labeler rather than as a path of the record.</summary>
     public bool IsAttribute => Attribute is not null;
 
+    /// <summary>
+    /// For a table type's attribute: the record of another cached type it reads, and how the row finds it; null for a column
+    /// of the table and for every field of another origin.
+    /// </summary>
+    public TableAttributeSpec? TableAttribute { get; }
+
+    /// <summary>True for a table type's attribute, attached to each row as the type is captured rather than read from a column.</summary>
+    public bool IsTableAttribute => TableAttribute is not null;
+
     /// <summary>The lookup kinds as one text, so attributes read with the same ones are read together.</summary>
     public string LookupSignature => string.Join(',', LookupKinds.OrderBy(k => k.Key, StringComparer.Ordinal).Select(k => k.Value));
 
@@ -465,15 +567,15 @@ public sealed record ReferenceFieldSpec
     /// </summary>
     public bool Equals(ReferenceFieldSpec? other)
         => other is not null && string.Equals(Path, other.Path, StringComparison.Ordinal) && string.Equals(Name, other.Name, StringComparison.Ordinal)
-           && IsAttribute == other.IsAttribute && Decode == other.Decode;
+           && IsAttribute == other.IsAttribute && IsTableAttribute == other.IsTableAttribute && Decode == other.Decode;
 
-    public override int GetHashCode() => HashCode.Combine(Path, Name, IsAttribute, Decode);
+    public override int GetHashCode() => HashCode.Combine(Path, Name, IsAttribute, IsTableAttribute, Decode);
 
     /// <summary>
     /// The field as the catalog keeps it: <c>{ "path": ..., "as": ... }</c>, with <c>decode</c> for a column decoded before it
-    /// is kept, and for an attribute its steps and settings under <c>attribute</c> and the kinds it looks records up in under
-    /// <c>lookupKinds</c>. A field decoded from nothing writes no <c>decode</c>, so it is stored as it was before columns were
-    /// decoded.
+    /// is kept, for an attribute its steps and settings under <c>attribute</c> and the kinds it looks records up in under
+    /// <c>lookupKinds</c>, and for a table type's attribute the record it reads under <c>tableAttribute</c>. A field decoded
+    /// from nothing writes no <c>decode</c>, so it is stored as it was before columns were decoded.
     /// </summary>
     public JsonObject ToJson()
     {
@@ -481,6 +583,11 @@ public sealed record ReferenceFieldSpec
         if (Decode != CacheColumnDecode.None)
         {
             json["decode"] = Text(Decode);
+        }
+
+        if (TableAttribute is { } read)
+        {
+            json["tableAttribute"] = read.ToJson();
         }
 
         if (Attribute is { } attribute)
@@ -514,6 +621,13 @@ public sealed record ReferenceFieldSpec
         }
 
         var name = json["as"] is JsonValue alias && alias.TryGetValue<string>(out var given) && !string.IsNullOrWhiteSpace(given) ? given : null;
+        if (json["tableAttribute"] is JsonObject read)
+        {
+            return name is null
+                ? throw new FormatException($"Attribute '{text}' names no 'as'.")
+                : new ReferenceFieldSpec(name, TableAttributeSpec.FromJson(read, name));
+        }
+
         if (json["attribute"] is not JsonObject attribute)
         {
             return new ReferenceFieldSpec(text, name, Parse(json["decode"], CacheColumnDecode.None, $"Field {name ?? text}"));
@@ -547,8 +661,12 @@ public sealed record ReferenceFieldSpec
             kinds);
     }
 
-    /// <summary>True when <paramref name="path"/> is an attribute's definition, as <see cref="Path"/> gives it, not a path of a record.</summary>
-    public static bool IsDefinition(string path) => path.StartsWith(AttributeOpen, StringComparison.Ordinal);
+    /// <summary>
+    /// True when <paramref name="path"/> is an attribute's definition, as <see cref="Path"/> gives it, an OSDU type's or a table
+    /// type's, not a path of a record or a column.
+    /// </summary>
+    public static bool IsDefinition(string path)
+        => path.StartsWith(AttributeOpen, StringComparison.Ordinal) || path.StartsWith(TableAttributeSpec.Open, StringComparison.Ordinal);
 
     /// <summary>
     /// An attribute's definition as one line: its steps, and each setting it is read with that is not the default, in the

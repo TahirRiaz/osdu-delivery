@@ -114,12 +114,12 @@ alias item holds the set as a reference to an `AliasNameType` record, beside the
 ```json
 {
   "AliasName": "GR",
-  "AliasNameTypeID": "dev:reference-data--AliasNameType:Composite_STAT_COMP_Interpreted:",
-  "DefinitionOrganisationID": "dev:master-data--Organisation:Equinor:"
+  "AliasNameTypeID": "dev:reference-data--AliasNameType:Composite_Interpreted:",
+  "DefinitionOrganisationID": "dev:master-data--Organisation:Acme:"
 }
 ```
 
-A row names the set by its code, with no partition (`Composite_STAT_COMP_Interpreted`, or `Cased Hole_STAT_ILT_Interpreted`
+A row names the set by its code, with no partition (`Composite_Interpreted`, or `Cased Hole_Interpreted`
 with its space), so the same rows deliver to every partition. The reference meets the code, encoded as the id writes it or
 decoded, as a line on `id` meets a record's code ([a field holding OSDU references](mapping-lookups.md#special-values)):
 

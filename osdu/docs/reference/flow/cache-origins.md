@@ -80,8 +80,10 @@ delivery flow names the types in its `cache` block ([cache](delivery.md#cache)).
 ## Ingestion tables (`table`)
 
 A table type holds the rows of a table SQLFlow's own flows load, usually the keyed silver table an `ing` flow writes.
-It is kept as the lookup table `lookup--<name>`, keyed by `key`, with the `fields` columns beside the key. A refresh
-reads the table over `source.connection`:
+It is kept as the lookup table `lookup--<name>`, keyed by `key`, with the `fields` columns beside the key, and each row
+given its `attributes`, values of the record of another type of the partition's cache its columns name, such as an alias
+row its curve type's id ([table attributes](cache-table-attributes.md)). A refresh reads the table over
+`source.connection`, after the flow's other types, so its attributes read what the same refresh captured:
 
 - **Every row the ingestion flow has not marked deleted.** When the table has `DeletedDate_DW`, rows where it is set are
   left out, so a row the ing flow's deleted-row detection tags leaves the cache at the next refresh.

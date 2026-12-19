@@ -76,6 +76,9 @@ types:
     lookupKinds: [osdu:wks:master-data--Well:1.2.0]
 ```
 
+A table type's rows hold no references to read through: a table's `attributes` read the partition's cache instead, the
+record of another cached type a row's columns find ([table attributes](cache-table-attributes.md)).
+
 A mapping reads them as any cached field ([lookups](mapping-lookups.md)):
 
 ```yaml
@@ -160,7 +163,7 @@ type](cache-origins.md#dimension-values-dimension-dimensionflow).
 | `types[<n>]: lookupKinds names the kind each entity type's records are looked up in ..., and the type reads no attribute.` | `lookupKinds` without `attributes`. |
 | `types[<n>]: attributes.<name> takes a name a cached record holds already (id); ...` | An attribute named `id`. |
 | `types[<n>]: Cached type '<type>' caches two paths under the name '<name>'; ...` | An attribute named like a field. |
-| `types[<n>] holds table <table>, which takes no 'attributes': ...` | Attributes on a table, dictionary or dimension type. |
+| `types[<n>] holds dictionary <name>, which takes no 'attributes': ...` | Attributes on a dictionary or dimension type. A table's attributes take [their own form](cache-table-attributes.md), `{ cache: <Type>.<field>, findBy: <lines> }`, reading the partition's cache rather than OSDU. |
 | `types[<n>]: attributes.<name> reads through 4 records; an attribute reads through at most 3, ...` | More than three steps. |
 
 Every other message about an attribute's path or settings is a dimension's ([Dimension errors](dimension-errors.md)).
