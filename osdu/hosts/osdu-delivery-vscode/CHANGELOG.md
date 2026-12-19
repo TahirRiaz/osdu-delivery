@@ -20,6 +20,13 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   language server knows `cache` and `findBy` under a table's attributes, and the docs the MCP server serves describe them
   ([table attributes](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/cache-table-attributes.md)).
 
+### Flows
+
+- **The editor offers only the source types the product reads.** Completion, hover and the key checks of the language
+  server, and the MCP server's `list_flow_keys`, `describe_flow_key` and docs, no longer offer `duckdb` or `delta`, the
+  keys only that reader reads, or its page; a flow naming either type is flagged, as the product refuses to run it
+  ([the source readers](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/architecture.md#one-composition-in-every-host)).
+
 ### Mappings
 
 - **A lookup can redirect a record.** `$redirect` beside `$findBy` on a `$cache` node or a lookup uses the record the

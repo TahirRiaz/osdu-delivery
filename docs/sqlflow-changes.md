@@ -631,6 +631,19 @@ reads and the four mapping-builder previews. `confirm_question` stays off the as
 This project's solution holds the extractor service and its suite, and its CI builds pbix-extract, tests it under the
 sanitizers, and runs the .NET suites and the GUI's unit suite with it.
 
+### What the threat model found
+
+Made here while reviewing the product's threat model. Two are fixes SQLFlow wants regardless (a landed payload's XML,
+and how long a session outlives Entra's confirmation of its account); two are extension points any product that offers
+less than SQLFlow does would use. Each commit's tests are its own.
+
+| SQLFlow commit | What was wrong | What it does now |
+| --- | --- | --- |
+| (this change) | `landing.protect` parsed an XML payload with `XDocument.Parse`, which reads a document type declaration and expands the entities it declares, where the XML source reader and the acquire reader refuse one. | `XmlProtection` reads the payload through an `XmlReader` with `DtdProcessing.Prohibit` and no resolver, so a payload that declares a document type is refused as not valid XML (`ProtectionTests`). |
+| (this change) | A browser's Entra session rolled without a fresh Entra ID token whenever Microsoft gave the GUI none, so an account blocked or removed in Entra kept its session for up to `SessionMaxDays` (30 days). | The session token carries when Entra last confirmed the account (`idp_time`, `TokenIssuer.ConfirmedClaim`): the exchange sets it, a roll with a fresh ID token sets it again, a roll without one keeps it, a token never runs past it plus `AccessTokenMinutes`, and a roll without one is refused with 401 once less than a minute of that is left. A device token carries none and rolls as before (`IdentityApiTests`, `AssistantDelegationTests`). |
+| (this change) | A product could add census files for its own kinds but not leave out what SQLFlow's flow kinds document and it does not offer, so its editor and MCP server offered a source type it has no reader for, the keys only that reader reads, and descriptions naming it. | `census::register` takes a file whose top level is `narrow`: values withheld from a key, keys withheld with everything below them, and descriptions a key reads with instead, each checked against SQLFlow's flow censuses and applied to them (`CensusKind::Narrowing`). The GUI's `registerCensus` takes it with `narrows: true`, and the WebAssembly engine is rebuilt (`census.rs` tests, `tests/narrowing.rs`). |
+| (this change) | An MCP host could leave out SQLFlow's tools but not its pages, so a product served the page of a source type it has no reader for. | `McpHost::without_docs` leaves pages out by id: neither listed, searched nor fetched, and gone from related lists; an id that is not one of SQLFlow's pages stops the host at start (`host.rs` tests). |
+
 ## 5. Removed here, kept upstream
 
 Neither an extension point nor a fix: pruning this project chose for its copy, and the one difference between

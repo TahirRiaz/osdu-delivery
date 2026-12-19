@@ -1023,6 +1023,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **The AI Foundry account the deployment creates takes no keys, and the worker holds no role on it.** The Terraform's
+  `disable_local_auth` and the Bicep's `disableLocalAuth` are on by default: the control plane calls the account with
+  its managed identity, and the worker runs no AI feature. Anything outside the estate that called the account with a
+  key calls it with an Entra identity instead; a Bicep deployment leaves the worker's old role to remove once
+  ([AI Foundry without keys](osdu/docs/reference/guides/estate-security.md#ai-foundry-without-keys)).
 - **A findBy line meets fields of one repeated array in one item of it.** `NameAlias.AliasName = curve_id and
   NameAlias.AliasNameTypeID = $dataset.alias_name_type` finds only the record holding both in one alias; a record holding
   the name in one alias and the alias set in another no longer meets it, and a record whose aliases multiply past 64 name
@@ -1688,6 +1693,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([The control plane](sqlflow/docs/reference/concepts/control-plane.md)).
 
 ### Removed
+- **A flow reads no `duckdb` or `delta` source.** The product takes that reader of SQLFlow's out of its engine, so a flow
+  naming either type is refused when it plans, before it reads or writes anything, and the editor, the language server
+  and the MCP server no longer offer the types, the keys only that reader reads, or its page. No flow of the product
+  used them ([the source readers](osdu/docs/reference/concepts/architecture.md#one-composition-in-every-host)).
 - `POST /api/v1/delivery/ledger/prune` is gone: set a limit for, or clean up, the areas `osdu.attempts`,
   `osdu.activity-logs` and `osdu.assertion-runs` on the Maintenance page or through `/api/v1/maintenance/areas/{areaId}`,
   and retire any scheduled job that called the old route
@@ -2183,6 +2192,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Deployment](sqlflow/docs/reference/guides/deployment.md)).
 
 ### Security
+- **A browser session Microsoft Entra ID stops confirming ends within one token lifetime.** An account blocked or
+  removed in Entra keeps its browser session at most 12 hours (`ControlPlane:Jwt:AccessTokenMinutes`) after Entra last
+  confirmed it, where it could roll for up to 30 days; deactivating the account in the product still ends every session
+  and token at once
+  ([sessions roll](sqlflow/docs/reference/concepts/authentication-and-identity.md#sessions-roll-they-do-not-expire-under-the-user)).
+- **The control plane sees each caller's own address behind the Container Apps ingress.** The Terraform and the Bicep
+  trust the ingress's `X-Forwarded-For` by default, reading only the entry the ingress writes, so the access audit records
+  the caller's address, each address has a rate-limit window of its own, and a failed sign-in locks out only the
+  address it came from ([each caller's address](osdu/docs/reference/guides/estate-security.md#each-callers-address)).
+- **An AI client cannot lift a removal.** Lifting a removal, which delivers what it took out again, is refused to the
+  MCP server and the assistant as restoring an inventory's removal is
+  ([what an AI client cannot start](osdu/docs/reference/guides/mcp.md#what-an-ai-client-cannot-start)).
+- **XML from outside is read without a document type declaration.** An ETP object a source supplies, a seismic store's
+  answer and a landed payload a flow protects are refused when they declare one, so no entity they declare is expanded
+  ([dspdm and etp](osdu/docs/reference/flow/routes.md#dspdm-and-etp)).
+- **The MCP server's image runs on Debian 13 (trixie),** the current Debian release, built on the same release
+  ([the MCP server](osdu/docs/reference/guides/mcp.md#where-it-lives)).
 - **The images take their distribution's security fixes when they are built.** Each image's runtime stage installs the
   updates Ubuntu, Alpine or Debian has published since its base image was built, so a fix no longer waits for the base
   image to be rebuilt: the images now carry glibc's fix for CVE-2026-136270 and the fixes for brotli, musl, OpenSSL,

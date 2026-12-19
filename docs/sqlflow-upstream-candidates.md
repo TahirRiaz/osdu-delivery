@@ -9,6 +9,9 @@ in [sqlflow-changes.md](sqlflow-changes.md).
 | Change | Fixed here | Same weakness upstream | Upstream |
 | --- | --- | --- | --- |
 | Happy Eyeballs | `osdu/src/SqlFlow.Delivery/Http/HttpClientBuilder.cs` | `src/SqlFlow.Acquire/Runtime/HttpClientBuilder.cs` (`KeepAliveConnectAsync`) | taken, SQLFlow `c18a657d` |
+| Proxy trust behind the Container Apps ingress | `osdu/deploy/terraform/modules/control-plane/variables.tf` (`proxy_known_networks`), `osdu/deploy/bicep/control-plane.bicep` (`proxyKnownNetworks`): `0.0.0.0/0` and `::/0` by default | `deploy/bicep/control-plane.bicep` (`proxyKnownNetworks` empty, so every caller shares the ingress's address in the rate limiter, the sign-in throttle and the access audit) | not yet |
+| AI Foundry without keys | `osdu/deploy/terraform/modules/ai-foundry/variables.tf`, `osdu/deploy/bicep/ai-foundry.bicep` (`disableLocalAuth` true by default) | `deploy/bicep/ai-foundry.bicep` (`disableLocalAuth` false, though the assistant calls Foundry with a managed identity) | not yet |
+| The MCP image on Debian 13 | `osdu/deploy/docker/mcp.Dockerfile` (`rust:1.100-slim-trixie`, `debian:trixie-slim`) | `Dockerfile.mcp` (bookworm) | not yet |
 | A quoted name in a JSON path | `osdu/src/SqlFlow.Delivery/Json/JsonPathReader.cs` (`Parse`), with `RecordPathNotation.TryReadQuoted` | `src/SqlFlow.Acquire/Runtime/JsonPathReader.cs` (`Parse`) | not yet |
 
 ## Connection attempts raced across address families (Happy Eyeballs)
