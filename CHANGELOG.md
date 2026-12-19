@@ -1009,7 +1009,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **A findBy line meets fields of one repeated array in one item of it.** `NameAlias.AliasName = curve_id and
-  NameAlias.AliasNameType = $dataset.alias_name_type` finds only the record holding both in one alias; a record holding
+  NameAlias.AliasNameTypeID = $dataset.alias_name_type` finds only the record holding both in one alias; a record holding
   the name in one alias and the alias set in another no longer meets it, and a record whose aliases multiply past 64 name
   and set combinations is indexed again. The pairing needs the array cached whole (`data.NameAlias`): a line comparing
   two paths into one array that the cache keeps as fields of their own is refused by the preflight and holds its records
@@ -1018,6 +1018,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   differently, and a `deliver` run with `rerender` sends only them. A record that keeps both values but no longer in one
   item is a change that tags the records found by it
   ([fields of one repeated array](osdu/docs/reference/flow/mapping-lookups-composite.md#fields-of-one-repeated-array)).
+- **A field holding OSDU references is met by the code they end with.** A findBy comparison on `UnitOfMeasureID`, or on an
+  alias's `NameAlias.AliasNameTypeID`, finds the record holding
+  `dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted:` by `Cased Hole_STAT_ILT_Interpreted`, by
+  `Cased%20Hole_STAT_ILT_Interpreted` or by the id, as a line on `id` meets a record's code, so a row naming reference
+  data without a partition finds it; on a line of several it is met in one alias with the name. Only a value no record
+  holds as written is compared so, at every step, so a line that found a record, or several, finds the same; a line that
+  found nothing may find one the next time its records are rendered, and a refresh does not tag them for this alone. A
+  `$findAll` key is compared as before
+  ([a field holding OSDU references](osdu/docs/reference/flow/mapping-lookups.md#special-values)).
+- **A findBy line naming a property the records do not hold, where they hold it with an ID suffix, is refused.**
+  `NameAlias.AliasNameType`, against a cache holding `data.NameAlias` whole, fails the preflight naming
+  `NameAlias.AliasNameTypeID`, the property OSDU's alias items hold, so a delivery flow whose mapping compares it stops
+  until the line is corrected, where it used to find nothing by that line and let a later one decide. A render finding
+  nothing by such a line names the property too, and a path into a value the cache holds whole that no record holds is
+  warned of as such ([what is checked](osdu/docs/reference/flow/mapping-lookups-composite.md#what-is-checked)).
 - **A value several records rightly share points to another field.** The hold for one field's value that several records
   answer to says, as a line of several already did, to compare another field that tells them apart, as well as to make
   the value exact ([how a value is matched](osdu/docs/reference/flow/mapping-lookups.md#how-a-value-is-matched)).

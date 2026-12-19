@@ -195,12 +195,17 @@ internal static partial class EntryValues
         var described = tried.All(values => values.Count == 1) && tried.Select(values => values[0].Value).Distinct(StringComparer.Ordinal).Count() == 1
             ? $"'{tried[0][0].Value}' by {string.Join("/", tried.Select(values => ReferenceField.Normalize(values[0].Find.Field)))}"
             : string.Join(" or ", tried.Select(Compared));
+
+        // A field the records hold nothing at, where they hold one whose name differs only by an ID suffix, is the likelier
+        // reason than the value: the line names a property the records do not have.
+        var near = string.Concat(tried.SelectMany(values => values).Select(t => ReferenceField.Normalize(t.Find.Field)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(field => type.NearField(field) is { } held ? $"; no {typeName} record holds {field}, and they hold {held}, which differs from it only by an ID suffix" : string.Empty));
         Missing(
             entry,
             new RenderMiss
             {
                 Kind = RenderMissKind.NoMatch,
-                Reason = $"{path}: no {typeName} matches {described}{fold} in {version}",
+                Reason = $"{path}: no {typeName} matches {described}{fold} in {version}{near}",
                 Columns = tried.SelectMany(values => values).Select(t => t.Find.Column).OfType<DatasetColumn>().Distinct().ToList(),
                 Types = [typeName],
                 EntityType = type.IsLookup ? null : type.EntityType,

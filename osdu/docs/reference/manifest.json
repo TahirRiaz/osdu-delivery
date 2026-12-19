@@ -7084,6 +7084,8 @@
         "$redirect",
         "reference data lookup",
         "find record by code",
+        "reference code",
+        "match by code of a reference",
         "wellbore id by name",
         "cache miss held record"
       ],
@@ -7190,8 +7192,10 @@
         "findBy several fields",
         "repeated array",
         "same item of an array",
-        "NameAlias AliasName AliasNameType",
-        "alias name type"
+        "NameAlias AliasName AliasNameTypeID",
+        "alias name type",
+        "alias set code",
+        "reference code"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$findBy, lookups.<name>.$findBy",
       "related": [

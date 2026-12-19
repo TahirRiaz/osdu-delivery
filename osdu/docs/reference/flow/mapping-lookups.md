@@ -16,6 +16,8 @@ keywords:
   - "$redirect"
   - reference data lookup
   - find record by code
+  - reference code
+  - match by code of a reference
   - wellbore id by name
   - cache miss held record
 yamlPath: "(documentType: mapping) lookups, searches, record.<property>.$cache | $lookup | $search"
@@ -163,6 +165,18 @@ ambiguous one.
   reference data by its code therefore finds the record that code is the id of, even where the record's own `Code` says
   something else. A type whose cache flow keeps a field called `ID` (the `data.ID` of reference data) compares that
   field under `id` and `ID` instead. `$cache: <Type>.id` always writes the record id.
+- **A field holding OSDU references** (`UnitOfMeasureID`, an alias's `AliasNameTypeID`) is met the same way: by each
+  reference as it holds it (`dev:reference-data--AliasNameType:Cased%20Hole_STAT_ILT_Interpreted:`), by the id it names,
+  and by the code that id ends with, as the id encodes it (`Cased%20Hole_STAT_ILT_Interpreted`) or decoded
+  (`Cased Hole_STAT_ILT_Interpreted`). A row names reference data by its code, with no partition, and finds the record
+  holding the reference. The ids and codes are compared only when no record holds the value as written, at any step the
+  node takes, and then by the same steps, so a value that finds a record, or several, by what the field holds finds what
+  it found before; a value two references end in (one per partition) names both, and holds the record. On a line of
+  several, the same holds for each field, in one item of a repeated array
+  ([a findBy line of several comparisons](mapping-lookups-composite.md#fields-of-one-repeated-array)). A value that
+  already is an OSDU id, alone on a line, names its record by id, as below. A `$findAll` compares what the field holds
+  alone, and asks for a reference key with and without its version separator itself
+  ([`$findAll`](mapping-lookups-find-all.md)).
 - **A value that already is an OSDU id** (`dev:reference-data--UnitOfMeasure:m`) names its record by id, exactly, a code
   holding colons of its own included (`dev:reference-data--CoordinateReferenceSystem:Projected:EPSG::23031:`). When
   the cache does not hold it, a `<Type>.id` node writes it as it is, ending in `:` unless it names a version

@@ -84,13 +84,15 @@ types:
 # mapping
 LogCurveTypeID:
   $cache: LogCurveType.id
-  $findBy: NameAlias.AliasName = curve_id and NameAlias.AliasNameType = $dataset.alias_name_type
+  $findBy: NameAlias.AliasName = curve_id and NameAlias.AliasNameTypeID = $dataset.alias_name_type
   $redirect: Code = RedirectTo
 ```
 
 A record may name its replacement by its key instead, `NameAlias.AliasName = RedirectAliasName and
-NameAlias.AliasNameType = RedirectAliasNameType`, met in one alias of the record redirected to as a findBy line meets it
-([fields of one repeated array](mapping-lookups-composite.md#fields-of-one-repeated-array)).
+NameAlias.AliasNameTypeID = RedirectAliasNameType`, met in one alias of the record redirected to as a findBy line meets it
+([fields of one repeated array](mapping-lookups-composite.md#fields-of-one-repeated-array)): `RedirectAliasNameType` may
+hold the alias set's code (`Composite_STAT_COMP_Interpreted`) or its reference, since the reference an alias holds meets
+both.
 
 ## How a redirect is followed
 
@@ -101,7 +103,8 @@ NameAlias.AliasNameType = RedirectAliasNameType`, met in one alias of the record
   the first that applies decides, and a record none applies to is the one the node reads.
 - The record to use is found as a findBy line finds one ([how a value is matched](mapping-lookups.md#how-a-value-is-matched)):
   exactly, then ignoring case when one record answers, then with `$ignoreSeparators` on the node ignoring separators;
-  `$caseSensitive` keeps the exact comparison alone. `id` on the left compares the record id and the code it ends with,
+  `$caseSensitive` keeps the exact comparison alone. `id` on the left compares the record id and the code it ends with, a
+  field holding OSDU references compares their ids and codes too ([special values](mapping-lookups.md#special-values)),
   and a value already an OSDU id (`dev:reference-data--LogCurveType:Equinor-GR:`) names its record by that id.
 - A record redirected to that names another is redirected again, until one names no other: the record the node reads is
   the last.
