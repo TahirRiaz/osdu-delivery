@@ -31,9 +31,10 @@ are described in [authentication and identity](osdu/docs/reference/concepts/auth
 ### Trust boundaries
 
 - People reach the GUI host, the control plane and the MCP server over HTTPS, signed in with Microsoft Entra ID, a
-  personal access token or a device-grant session.
+  personal access token or a device-grant session; the break-glass administrator alone signs in with a password.
 - Compute nodes take no inbound traffic. They call the control plane with a node token.
-- The apps reach Azure SQL, storage and Key Vault with their managed identities.
+- The apps reach storage and Key Vault with their managed identities, and Azure SQL with them too unless the deployment
+  chooses SQL logins, whose connection strings stay in Key Vault.
 - The apps reach an OSDU platform with each partition's service principal, and source systems with a managed identity
   or a credential referenced from Key Vault.
 
@@ -41,9 +42,10 @@ are described in [authentication and identity](osdu/docs/reference/concepts/auth
 
 - **Microsoft Entra ID** decides who signs in and with which role: `SqlFlow.Viewer` reads, `SqlFlow.Operator` runs
   flows, removes records and approves cache changes, and `SqlFlow.Admin` administers users, configuration and
-  repository sources.
+  repository sources. A browser session Entra stops confirming ends within one session token's lifetime (12 hours by
+  default); deactivating the account in OSDU Delivery ends every session and token it holds at once.
 - **Whoever can merge to a synced repository branch.** Flows, mappings and SQL from that branch run with the compute
-  nodes' rights, so protect the branch with required review.
+  nodes' rights, as any pipeline deployed from a repository runs with its platform's.
 - **Whoever holds an Azure role** on the deployment's subscription, resource group, Key Vault or Terraform state.
 - **The OSDU platform** enforces its own entitlements, ACLs and legal tags. The partition's service principal bounds
   what any user of OSDU Delivery can do in OSDU.
@@ -60,9 +62,10 @@ are described in [authentication and identity](osdu/docs/reference/concepts/auth
   paths that leave the target, and YAML and JSON deserialize into fixed types.
 - **Addresses a flow calls.** Link-local, metadata and wireserver addresses are refused; private ranges and loopback
   only when the deployment lists them; each redirect is checked.
-- **AI clients.** An AI assistant or coding assistant acts with no more than its user's role, is refused every
-  destructive run and route, and receives metadata, not values, through the MCP server. A schedule it fires runs as
-  the schedule defines it.
+- **AI clients.** The GUI's assistant and every client of the MCP server act with no more than their user's role and
+  are refused every destructive run and route. The MCP server answers with metadata, and with rows only in data mode,
+  from the columns an approved AI context opens. A schedule an AI client fires runs as the schedule defines it. A coding
+  assistant that runs the `sqlflow` CLI acts as its user, as the user's own shell would.
 
 ### What counts as a vulnerability
 
