@@ -29,6 +29,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ### Mappings
 
+- **A mapping's template findings arrive however busy the editor is.** A key the template lacks was reported only
+  when no other document changed within the next 300 ms; a change elsewhere (an output channel is a document) dropped
+  the check. Each open mapping is now checked on its own.
 - **A lookup can redirect a record.** `$redirect` beside `$findBy` on a `$cache` node or a lookup uses the record the
   found record names in fields of its own, by one field or the several its key is made of (`name = nameRedirect and
   type = typeRedirect`), and the language server and the docs the MCP server serves describe it
