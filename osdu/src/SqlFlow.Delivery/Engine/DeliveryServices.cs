@@ -49,6 +49,17 @@ public static class DeliveryServices
 
         services.TryAddSingleton(TimeProvider.System);
 
+        // SQLFlow's DuckDB reader (the source types duckdb and delta) is no part of OSDU Delivery: no flow of the product
+        // reads through it, and it installs DuckDB extensions and reads remote files outside the network policy the
+        // product's own readers keep. The platform registers it with its engine, so the module takes it out again, and a
+        // flow naming either type is refused when it plans, before it reads or writes anything.
+        foreach (var duckDb in services
+            .Where(d => d.ServiceType == typeof(ISourceReader) && d.ImplementationType == typeof(SqlFlow.DuckDb.DuckDbSourceReader))
+            .ToList())
+        {
+            services.Remove(duckDb);
+        }
+
         // Storage: the platform's file stores list and read forward; these writers and readers add the streamed
         // writes, the seekable reads and the range reads the engine needs.
         services.AddSingleton<IFileWriter, LocalFileWriter>();

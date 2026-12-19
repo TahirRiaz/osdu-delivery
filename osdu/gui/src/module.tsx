@@ -132,7 +132,9 @@ const RunSearchHits = lazyRoute(
 /**
  * The key census of every document this module adds, so the YAML editor documents, colours and checks them as it does
  * SQLFlow's own flows: the delivery, retrieval, cache, assertion, dimension, inventory, removal and download flows by their flowType, the
- * mapping, the dictionary and the repository document by their documentType. Each file loads when the editor first starts, not with the page.
+ * mapping, the dictionary and the repository document by their documentType. The last narrows SQLFlow's own file flow to
+ * what the product reads: no source type it has no reader for, and no key only that reader reads. Each file loads when the
+ * editor first starts, not with the page.
  */
 const census: GuiModule["census"] = [
   { flowType: "delivery", load: () => import("../../docs/census/keys.delivery.json?raw").then((file) => file.default) },
@@ -146,6 +148,7 @@ const census: GuiModule["census"] = [
   { documentType: "mapping", load: () => import("../../docs/census/keys.mapping.json?raw").then((file) => file.default) },
   { documentType: "dictionary", load: () => import("../../docs/census/keys.dictionary.json?raw").then((file) => file.default) },
   { documentType: "repository", load: () => import("../../docs/census/keys.repository.json?raw").then((file) => file.default) },
+  { narrows: true, load: () => import("../../docs/census/narrow.sqlflow.json?raw").then((file) => file.default) },
 ];
 
 /**

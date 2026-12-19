@@ -18,7 +18,9 @@ pub const INSTRUCTIONS: &str = "\
 OSDU DELIVERY (the extension: the delivery_* tools and the delivery- pages).
 The chain: a pre flow lands source files into staging tables, an ing flow keys them into ingestion (silver) tables,
 and the OSDU flows read those tables. Pre and ing flows, connections, schedules, lineage and the run queue are
-SQLFlow's, documented in SQLFlow's pages (flow-ing, flow-source, guide-table-to-table-ingestion, ...). What the
+SQLFlow's, documented in SQLFlow's pages (flow-ing, flow-source, guide-table-to-table-ingestion, ...). A pre flow's
+source.type is one of csv, json, jsonl, ndjson, xml, xls, xlsx, parquet, prq and dataverse: this product has no reader
+for any other type a SQLFlow page names. What the
 extension adds: delivery flows (render each row through a mapping checked against the OSDU template its repository's
 template folders hold, resolving ids from the partition's cache or a search, and deliver it), cache, retrieval,
 assertion, dimension, inventory, removal and download flows (a removal flow compares a source's keys with a delivery ledger

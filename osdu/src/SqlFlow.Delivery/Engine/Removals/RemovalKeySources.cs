@@ -95,7 +95,7 @@ public sealed class RemovalKeySources
     {
         var reader = _readers.FirstOrDefault(r => r.CanHandle(declared.Type))
             ?? throw new DeliveryException(
-                $"{source.Path}.type '{declared.Type}' is not a reader this host has; SQLFlow reads csv, xls, xlsx, json, jsonl, ndjson, xml, parquet, prq, duckdb and delta.");
+                $"{source.Path}.type '{declared.Type}' is not a reader this host has; it reads csv, xls, xlsx, json, jsonl, ndjson, xml, parquet and prq.");
         var spec = new SourceSpec
         {
             Type = declared.Type,

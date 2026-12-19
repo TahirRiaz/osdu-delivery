@@ -52,6 +52,21 @@ pub const WITHHELD: &[&str] = &[
     "scaffold_ingestion_flow",
 ];
 
+/// The pages of SQLFlow's documentation this product does not serve, as `withheldPages` in the narrowing of SQLFlow's
+/// census names them (`osdu/docs/census/narrow.sqlflow.json`): each documents a source type the product has no reader for
+/// (the module takes that reader out of the engine, `DeliveryServices.AddDeliveryKind`). The VS Code extension leaves the
+/// same pages out of the corpus it carries, read from the same file.
+pub fn withheld_docs() -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Narrow {
+        #[serde(rename = "withheldPages")]
+        withheld_pages: Vec<String>,
+    }
+    serde_json::from_str::<Narrow>(docs::NARROW)
+        .expect("the embedded narrow.sqlflow.json names its withheldPages")
+        .withheld_pages
+}
+
 /// The verbs the delivery module adds to the `sqlflow` command line that work with a sign-in alone, as `get_environment`
 /// shows them after SQLFlow's. The ledger verbs (`records`, `assertions`) read the module's database (`--db`), which a
 /// person's assistant does not hold; the delivery tools answer those through the control plane.
@@ -85,5 +100,6 @@ pub fn host() -> McpHost {
         .state_prefix(SERVER_NAME)
         .introduced_as(instructions::INTRODUCTION)
         .without_tools(WITHHELD.iter().copied())
+        .without_docs(withheld_docs())
         .with_module(module())
 }

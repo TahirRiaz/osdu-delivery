@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "product": "OSDU Delivery",
+  "generatedFrom": "osdu/src/SqlFlow.Delivery/Engine/DeliveryServices.cs, which takes SQLFlow's reader of the source types duckdb and delta out of the engine",
+  "withheldPages": [
+    "source-type-duckdb"
+  ],
+  "narrow": {
+    "values": {
+      "source.type": [
+        "duckdb",
+        "delta"
+      ]
+    },
+    "keys": [
+      "source.options.cloudAuth",
+      "source.options.deltaTimestamp",
+      "source.options.deltaVersion",
+      "source.options.extensions",
+      "source.options.format",
+      "source.options.hivePartitioning",
+      "source.options.init",
+      "source.options.query",
+      "source.options.unionByName",
+      "source.options[\"fileDate.partitions\"]"
+    ],
+    "descriptions": {
+      "source.type": "Open string discriminator selecting an ISourceReader at run time via case-insensitive CanHandle; it never changes the YAML shape of source.options. The readers: csv (CsvSourceReader), json/jsonl/ndjson (JsonSourceReader), xml (XmlSourceReader), xls/xlsx (XlsSourceReader), parquet/prq (ParquetSourceReader). dataverse (DataverseSourceReader, src/SqlFlow.Dataverse): a Microsoft Dataverse (Power Apps) table read through the Dataverse Web API, typed from the table's metadata, into the same load and schema evolution as a file.",
+      "source.location": "Path, URI, or glob interpreted by the selected reader: for the file readers it is the search root (SrcPath, falling back to options.srcPath). A non-rooted location is resolved against the flow file's directory by DocumentLoader.ResolveRelativeLocation (src/SqlFlow.Execution/DocumentLoader.cs:81-91). For dataverse it is the environment URL alone (https://<org>.crm.dynamics.com, no path), or a ${...} reference resolved when the flow runs; the reader adds the Web API path itself.",
+      "source.options.columns": "dataverse: comma-separated logical names to read, in the order written; the table's primary key lands first and the incremental watermark column is always read, named or not.",
+      "source.options.filter": "dataverse: an OData $filter expression (statecode eq 0) AND-combined with the injected watermark bound; the flow author is the trust boundary.",
+      "incremental.watermarkColumn": "When set (non-blank), switches the flow to row-level incremental mode: the engine probes MAX(watermarkColumn) on the probe table, applies watermarkOverlap, and injects the typed bound into source options (watermark column/value/kind, FlowRunner.cs:325-350); every reader is then filtered row by row via WatermarkFilteringDataReader (FlowRunner.cs:356-367). The column must exist on both source and target with a name that survives column-name cleanup unchanged. Blank/whitespace values are treated as unset (YamlFlowLoader.cs:100).",
+      "source.options[\"fileDate.hive\"]": "Read the business date from Hive key=value tokens in the path (year/yyyy, month/mm, day/dd, hour/hh; missing finer components widen the interval, so year=2025 spans the whole year)."
+    }
+  }
+}

@@ -256,7 +256,7 @@
       "path": "removals[].keys.type",
       "type": "string",
       "required": false,
-      "description": "For a reader source: the SQLFlow source reader, as a SQLFlow file flow's source names it: `csv`, `xls`, `xlsx`, `json`, `jsonl`, `ndjson`, `xml`, `parquet`, `prq`, `duckdb` or `delta`. Required with `location` or `options`."
+      "description": "For a reader source: the SQLFlow source reader, as a SQLFlow file flow's source names it: `csv`, `xls`, `xlsx`, `json`, `jsonl`, `ndjson`, `xml`, `parquet` or `prq`. Required with `location` or `options`."
     },
     {
       "path": "removals[].name",
@@ -380,7 +380,7 @@
       "path": "removals[].removed.type",
       "type": "string",
       "required": false,
-      "description": "For a reader source: the SQLFlow source reader, as a SQLFlow file flow's source names it: `csv`, `xls`, `xlsx`, `json`, `jsonl`, `ndjson`, `xml`, `parquet`, `prq`, `duckdb` or `delta`. Required with `location` or `options`."
+      "description": "For a reader source: the SQLFlow source reader, as a SQLFlow file flow's source names it: `csv`, `xls`, `xlsx`, `json`, `jsonl`, `ndjson`, `xml`, `parquet` or `prq`. Required with `location` or `options`."
     },
     {
       "path": "removals[].values",

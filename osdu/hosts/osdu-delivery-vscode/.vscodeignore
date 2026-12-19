@@ -18,5 +18,6 @@ media/**
 package.mjs
 notices.mts
 programs.mts
+corpus.mts
 signing/**
 *.vsix

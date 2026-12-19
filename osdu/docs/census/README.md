@@ -18,6 +18,7 @@ checks for these documents in the GUI's YAML editor, and in the language server 
 | `keys.mapping.json` | A mapping, `documentType: mapping`: its header and its `record` tree, whose node grammar (every `$` word, modifier and setting) is described on `record.<name>`. |
 | `keys.dictionary.json` | A dictionary, `documentType: dictionary`. |
 | `keys.repository.json` | A repository document, `documentType: repository`: the code a repository's runs carry in their correlation id. |
+| `narrow.sqlflow.json` | No document of its own: what the product leaves out of SQLFlow's file-flow census (`narrow`), the source types it has no reader for and the keys only that reader reads, with the descriptions of the keys it narrowed. The module takes that reader out of the engine (`DeliveryServices.AddDeliveryKind`), so the editor neither offers nor documents what a flow could not run. |
 
 Every loader of the module refuses a key it does not know, so each file says `strictKeys: true`, and the flow kinds
 take the platform envelope (`includeEnvelope: true`) as SQLFlow documents it. The descriptions are written from
