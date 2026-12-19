@@ -53,10 +53,14 @@ keywords:
   - DimensionRun
   - DimensionView
   - dimension tables
+  - lookups
+  - fetchRecords
+  - source.recordQueryPath
 yamlPath: "(root, flowType: dimension)"
 related:
   - delivery-flow-dimension-views
   - delivery-flow-dimension-attributes
+  - delivery-flow-dimension-lookups
   - delivery-flow-dimension-elements
   - delivery-flow-dimension-clean
   - delivery-flow-dimension-table
@@ -269,6 +273,7 @@ type ...`).
 | `queryPath` | text | `/api/search/v2/query` | The search service's offset search: aggregations, counts, and the searches that read labels by id. |
 | `searchPath` | text | `/api/search/v2/query_with_cursor` | The cursor search a build scans records through where an aggregation cannot answer. |
 | `paging` | `cursor` or `createTime` | `cursor` | How a build's scans page: through `searchPath`, or through `queryPath` in the order each record was created, which holds nothing on the service between pages. See [Search paging](../concepts/search-paging.md). |
+| `recordQueryPath` | text | `/api/storage/v2/query/records` | The storage service's read of records by id, which a dimension with `fetchRecords: true` reads its records whole through. |
 | `aggregationSize` | integer | 1000 | How many groups the platform's aggregation returns (its `AGGREGATION_SIZE`), 10 to 10,000. A range answered with fewer groups is taken as complete, so this must not be more than the platform's setting; less only costs requests. |
 
 A path must start with `/` and hold no whitespace, query or fragment.
@@ -304,6 +309,8 @@ partitions, and a build elsewhere skips it. See [partitions](../concepts/partiti
 | `countRecords` | boolean | `false` | Count each value's records exactly, with one count of the search per value whose keys could share a record. Without it, a value's count is exact where a record holds the path once, and otherwise the sum of its keys' counts. |
 | `maxValues` | integer | 1,000,000 | The most distinct keys a build reads, 1 to 5,000,000. A field holding more fails the build before it writes anything. |
 | `partitions` | list | every partition of the flow | The flow's partitions this dimension is built in. Refused on a flow whose partition is its header's. |
+| `lookups` | map | none | Lookups in a dataset the record a key names holds, each under a name an attribute reads it by: `in`, `findBy`, `redirect`, `ignoreSeparators`, `caseSensitive`. See [Dimension lookups](dimension-lookups.md). |
+| `fetchRecords` | boolean | `false` | Read the records the dimension reads by id (the record a key names, and its elements' records) whole from the storage service, so what the search index leaves out (`data.ExtensionProperties`) can be read and looked up in. See [Dimension lookups](dimension-lookups.md#whole-records). |
 | `lookupKinds` | list | every kind of each type | The kind the records of an entity type are looked up in when a label or an attribute reads through a reference to one, one per entity type (`[osdu:wks:master-data--Basin:1.2.0]`). See [The kinds references are looked up in](dimension-attributes.md#the-kinds-references-are-looked-up-in). |
 
 ## Paths

@@ -116,6 +116,8 @@ export interface BlueprintColumn {
   role: BlueprintColumnRole;
   attribute: string | null;
   from: string[];
+  /** For an attribute read out of a dataset its key's record holds, how its item is found and what is read in it. */
+  lookup?: string | null;
 }
 
 /** How a dimension is built: its own records, the records read through each key step by step, and the table's columns. */

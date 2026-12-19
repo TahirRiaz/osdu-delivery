@@ -12,7 +12,14 @@ namespace SqlFlow.Delivery.Engine.Dimensions;
 /// <param name="Label">The text the last step's path holds in the record reached; null when none was read.</param>
 /// <param name="From">The id of the record the label was read from; null when none was reached.</param>
 /// <param name="Problem">Why the key has no label; null when it has one.</param>
-public sealed record KeyLabel(string? Label, string? From, string? Problem);
+public sealed record KeyLabel(string? Label, string? From, string? Problem)
+{
+    /// <summary>For an attribute read out of a dataset, how the item was found, or why none was (<see cref="DimensionLookupOutcome.How"/>).</summary>
+    public string? How { get; init; }
+
+    /// <summary>For an attribute read out of a dataset and none read, why in words that hold none of the key's values, as a note counts it.</summary>
+    public string? Reason { get; init; }
+}
 
 /// <summary>What reading a dimension's keys' labels and attributes came to.</summary>
 /// <param name="Labels">Each key's label, by key; empty for a dimension that reads none.</param>
@@ -39,6 +46,13 @@ public sealed record KeyLabels(
     /// read of them all would have (<see cref="LabelTally.Add"/>); null for a read of nothing.
     /// </summary>
     public LabelTally? Tally { get; init; }
+
+    /// <summary>
+    /// For each key, its attributes read out of a dataset (osdu/docs/reference/flow/dimension-lookups.md) that found no item to
+    /// read, each with why, which a build keeps beside the value a key holding none is given.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<(string Name, string Why)>> Misses { get; init; } =
+        new Dictionary<string, IReadOnlyList<(string Name, string Why)>>(StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -438,7 +452,7 @@ public sealed class DimensionLabeler
         }
 
         chains.AddRange(attributes.Where(a => a.Steps.Count > 0)
-            .Select(a => new Chain(a.Name, a.Steps, IsLabel: false, a.Keep, a.Many, a.Decode, a.MaxReferences, a.Trim)));
+            .Select(a => new Chain(a.Name, a.Steps, IsLabel: false, a.Keep, a.Many, a.Decode, a.MaxReferences, a.Trim, a.Lookup)));
         if (chains.Count == 0 || keys.Count == 0)
         {
             return KeyLabels.None;
@@ -446,6 +460,7 @@ public sealed class DimensionLabeler
 
         var labels = new Dictionary<string, KeyLabel>(chains[0].IsLabel ? keys.Count : 0, StringComparer.Ordinal);
         var values = new Dictionary<string, IReadOnlyList<DimensionAttributeState>>(keys.Count, StringComparer.Ordinal);
+        var misses = new Dictionary<string, IReadOnlyList<(string Name, string Why)>>(StringComparer.Ordinal);
         var records = new Dictionary<string, IReadOnlyList<string>>(keys.Count, StringComparer.Ordinal);
         LabelTally? tally = null;
         long labelled = 0;
@@ -482,6 +497,11 @@ public sealed class DimensionLabeler
                 values[key] = found;
             }
 
+            foreach (var (key, missed) in read.Misses)
+            {
+                misses[key] = missed;
+            }
+
             foreach (var (key, through) in read.Records)
             {
                 records[key] = through;
@@ -499,7 +519,7 @@ public sealed class DimensionLabeler
             }
         }
 
-        return new KeyLabels(labels, values, labelled, unlabelled, queries, tally!.Notes(), records) { Tally = tally };
+        return new KeyLabels(labels, values, labelled, unlabelled, queries, tally!.Notes(), records) { Tally = tally, Misses = misses };
     }
 
     /// <summary>
@@ -508,7 +528,12 @@ public sealed class DimensionLabeler
     /// </summary>
     private sealed record PassRead(
         Dictionary<string, KeyLabel> Labels, Dictionary<string, IReadOnlyList<DimensionAttributeState>> Attributes, long Labelled, long Unlabelled,
-        Dictionary<string, IReadOnlyList<string>> Records, LabelTally Tally, long MostReached);
+        Dictionary<string, IReadOnlyList<string>> Records, LabelTally Tally, long MostReached)
+    {
+        /// <summary>For each key, the attributes read out of a dataset that found none, each with why.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<(string Name, string Why)>> Misses { get; init; } =
+            new Dictionary<string, IReadOnlyList<(string Name, string Why)>>(StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// Reads every step of every chain for <paramref name="keys"/>, in order: each step reads the records the keys have reached,
@@ -548,7 +573,7 @@ public sealed class DimensionLabeler
             found[chain][key] = label;
             if (label.Label is null)
             {
-                tally.Lacks(chain, Reason(label.Problem!), step, place[key], key);
+                tally.Lacks(chain, label.Reason ?? Reason(label.Problem!), step, place[key], key);
             }
         }
 
@@ -557,15 +582,18 @@ public sealed class DimensionLabeler
             var at = step;
             var active = Enumerable.Range(0, chains.Count).Where(c => chains[c].Steps.Count > at).ToList();
 
-            // What this step reads: each path, with the records it is read in. A path two chains read is read once.
-            var needed = new Dictionary<string, (DimensionPath Path, HashSet<string> Ids)>(StringComparer.Ordinal);
+            // What this step reads: each path, with the records it is read in. A path two chains read is read once, and so is a
+            // lookup two attributes read; a lookup's step is read apart from a plain read of its dataset.
+            var needed = new Dictionary<string, (DimensionPath Path, DimensionLookupSpec? Lookup, HashSet<string> Ids)>(StringComparer.Ordinal);
             foreach (var c in active)
             {
                 var path = chains[c].Paths[at];
-                if (!needed.TryGetValue(path.Text, out var need))
+                var lookup = chains[c].LookupAt(at);
+                var text = StepKey(path, lookup);
+                if (!needed.TryGetValue(text, out var need))
                 {
-                    need = (path, new HashSet<string>(StringComparer.Ordinal));
-                    needed[path.Text] = need;
+                    need = (path, lookup, new HashSet<string>(StringComparer.Ordinal));
+                    needed[text] = need;
                 }
 
                 foreach (var (key, (references, _)) in reached[c])
@@ -591,12 +619,13 @@ public sealed class DimensionLabeler
             foreach (var c in active.Where(c => chains[c].Paths[at].HasLookups))
             {
                 var path = chains[c].Paths[at];
+                var text = StepKey(path, chains[c].LookupAt(at));
                 foreach (var (key, (references, _)) in reached[c])
                 {
                     var through = readThrough[key];
                     foreach (var id in references)
                     {
-                        if (read.TryGetValue((path.Text, id), out var projected))
+                        if (read.TryGetValue((text, id), out var projected))
                         {
                             foreach (var named in projected.LookedUp)
                             {
@@ -617,6 +646,7 @@ public sealed class DimensionLabeler
                 var chain = chains[c];
                 var last = at == chain.Steps.Count - 1;
                 var path = chain.Paths[at];
+                var text = StepKey(path, chain.LookupAt(at));
                 var where = reached[c];
                 foreach (var key in where.Keys.ToList())
                 {
@@ -628,7 +658,7 @@ public sealed class DimensionLabeler
                         continue;
                     }
 
-                    var held = references.Where(id => read.ContainsKey((path.Text, id))).ToList();
+                    var held = references.Where(id => read.ContainsKey((text, id))).ToList();
                     if (held.Count == 0)
                     {
                         Stop(c, key, new KeyLabel(null, null, $"the search holds no record {references[0]}"), at);
@@ -638,7 +668,7 @@ public sealed class DimensionLabeler
 
                     if (last)
                     {
-                        Stop(c, key, Value(chain, path, held, read, tally), at);
+                        Stop(c, key, chain.Lookup is { } lookupRead ? LookedUp(chain, lookupRead, text, held, read, tally) : Value(chain, path, held, read, tally), at);
                         where.Remove(key);
                         continue;
                     }
@@ -646,7 +676,7 @@ public sealed class DimensionLabeler
                     // Every reference the records reached hold at the path, in order, each once: the next step reads them all,
                     // up to as many as the chain follows, and a key naming more is counted for a note. A reference no query
                     // can carry cannot be read, so it is passed over.
-                    var named = References(held.SelectMany(id => read[(path.Text, id)].Values)).Distinct(StringComparer.Ordinal).ToList();
+                    var named = References(held.SelectMany(id => read[(text, id)].Values)).Distinct(StringComparer.Ordinal).ToList();
                     var next = named.Where(Carried).ToList();
                     if (next.Count > chain.MaxReferences)
                     {
@@ -671,6 +701,7 @@ public sealed class DimensionLabeler
         var labels = chains[0].IsLabel ? found[0] : new Dictionary<string, KeyLabel>(StringComparer.Ordinal);
         var unlabelled = labels.Values.LongCount(l => l.Label is null);
         var attributes = new Dictionary<string, IReadOnlyList<DimensionAttributeState>>(keys.Count, StringComparer.Ordinal);
+        var misses = new Dictionary<string, List<(string Name, string Why)>>(StringComparer.Ordinal);
         for (var c = 0; c < chains.Count; c++)
         {
             if (chains[c].IsLabel)
@@ -683,14 +714,23 @@ public sealed class DimensionLabeler
                 if (value.Label is not null)
                 {
                     var listed = attributes.TryGetValue(key, out var list) ? (List<DimensionAttributeState>)list : [];
-                    listed.Add(new DimensionAttributeState(chains[c].Name, value.Label, value.From));
+                    listed.Add(new DimensionAttributeState(chains[c].Name, value.Label, value.From) { How = value.How });
                     attributes[key] = listed;
+                }
+                else if (value.How is { } why)
+                {
+                    // Why a lookup found nothing is kept with the key, for the value a key holding none is given.
+                    var missed = misses.TryGetValue(key, out var list) ? list : misses[key] = [];
+                    missed.Add((chains[c].Name, why));
                 }
             }
         }
 
         var records = readThrough.ToDictionary(a => a.Key, a => (IReadOnlyList<string>)a.Value, StringComparer.Ordinal);
-        return (new PassRead(labels, attributes, labels.Count - unlabelled, unlabelled, records, tally, mostReached), queries);
+        return (new PassRead(labels, attributes, labels.Count - unlabelled, unlabelled, records, tally, mostReached)
+        {
+            Misses = misses.ToDictionary(m => m.Key, m => (IReadOnlyList<(string Name, string Why)>)m.Value, StringComparer.Ordinal),
+        }, queries);
     }
 
     /// <summary>
@@ -757,8 +797,72 @@ public sealed class DimensionLabeler
                 : $"record {held[0]} holds nothing at {path.Text}");
     }
 
-    /// <summary>What a path read of one record: the values it reaches there, and the records its filters look up through it.</summary>
-    private sealed record Projection(List<string> Values, List<string> LookedUp);
+    /// <summary>
+    /// The value a lookup chain's last step gives a key from the records it reached (osdu/docs/reference/flow/dimension-lookups.md):
+    /// in each record, in the order reached, the item its dataset's lookup found, and in it the path the attribute reads, kept
+    /// and chosen as a value read at a path is; with how the item was found, or why there is none.
+    /// </summary>
+    private static KeyLabel LookedUp(
+        Chain chain, DimensionLookupRead lookup, string text, List<string> held, Dictionary<(string Path, string Id), Projection> read, LabelTally tally)
+    {
+        var path = DimensionPath.Parse(lookup.Read).Path!;
+        var values = new List<(string Id, string Text, string How)>();
+        DimensionLookupOutcome? first = null;
+        foreach (var id in held)
+        {
+            var outcome = read[(text, id)].Found!;
+            first ??= outcome;
+            if (outcome.Item is { } item)
+            {
+                values.AddRange(DimensionLookups.Read(item, path).Select(v => (id, v, outcome.How)));
+                if (chain.Many == DimensionValueMany.First && values.Any(v => DimensionKeeping.IsValue(v.Text, chain.Keep, chain.Trim)))
+                {
+                    break;
+                }
+            }
+        }
+
+        var (kept, chosen, wasCut, tooLong) = DimensionKeeping.KeepMany(
+            values.Select(v => v.Text).ToList(), chain.Keep, chain.Many, chain.Decode, DimensionSpec.MaxAttributeValueLength, chain.Trim);
+        if (kept is not null)
+        {
+            if (wasCut)
+            {
+                tally.CutOne();
+            }
+
+            return new KeyLabel(kept, values[chosen].Id, null) { How = values[chosen].How };
+        }
+
+        if (tooLong)
+        {
+            tally.UncutOne();
+        }
+
+        // None read: the first record's outcome says why, or, where an item was found, that it holds nothing at the path read.
+        var found = values.Count > 0 || first is { Found: true };
+        var why = found
+            ? $"{first!.How}, and the item holds nothing at {lookup.Read}{(tooLong ? " a key kept whole can hold" : string.Empty)}"
+            : first!.How;
+        var reason = found ? $"the item found holds nothing at {lookup.Read}" : first.Reason;
+        return new KeyLabel(null, held[0], why) { How = why, Reason = reason };
+    }
+
+    /// <summary>
+    /// What one step of a chain is read under: its path, or, for the last step of an attribute read out of a dataset, the
+    /// lookup made at that path, which reads more of a record than the path alone and gives an item rather than values.
+    /// </summary>
+    private static string StepKey(DimensionPath path, DimensionLookupSpec? lookup)
+        => lookup is null ? path.Text : $"{path.Text} lookup:{lookup.Name}";
+
+    /// <summary>
+    /// What a path read of one record: the values it reaches there, and the records its filters look up through it; for a
+    /// lookup's step, the item the lookup found and how, or why none.
+    /// </summary>
+    private sealed record Projection(List<string> Values, List<string> LookedUp)
+    {
+        public DimensionLookupOutcome? Found { get; init; }
+    }
 
     /// <summary>
     /// What each path of <paramref name="needed"/> reads of each record it is read in, by the path's text and the record's id;
@@ -768,12 +872,12 @@ public sealed class DimensionLabeler
     /// Returns the readings and the searches asked.
     /// </summary>
     private async Task<(Dictionary<(string Path, string Id), Projection> Read, int Queries)> ProjectAsync(
-        Dictionary<string, (DimensionPath Path, HashSet<string> Ids)> needed, int step, IReadOnlyDictionary<string, string> kinds, CancellationToken ct)
+        Dictionary<string, (DimensionPath Path, DimensionLookupSpec? Lookup, HashSet<string> Ids)> needed, int step, IReadOnlyDictionary<string, string> kinds, CancellationToken ct)
     {
         var read = new Dictionary<(string Path, string Id), Projection>();
-        var paths = new Dictionary<string, List<DimensionPath>>(StringComparer.Ordinal);
+        var paths = new Dictionary<string, List<(string Text, DimensionPath Path, DimensionLookupSpec? Lookup)>>(StringComparer.Ordinal);
         var wanted = new Dictionary<string, (HashSet<string> Ids, HashSet<string> Fields)>(StringComparer.Ordinal);
-        foreach (var (text, (path, ids)) in needed)
+        foreach (var (text, (path, lookup, ids)) in needed)
         {
             foreach (var id in ids)
             {
@@ -787,7 +891,7 @@ public sealed class DimensionLabeler
                     continue;
                 }
 
-                (paths.TryGetValue(id, out var of) ? of : paths[id] = []).Add(path);
+                (paths.TryGetValue(id, out var of) ? of : paths[id] = []).Add((text, path, lookup));
                 var type = EntityTypeOf(id);
                 if (!wanted.TryGetValue(type, out var need))
                 {
@@ -797,6 +901,12 @@ public sealed class DimensionLabeler
 
                 need.Ids.Add(id);
                 need.Fields.UnionWith(path.ReturnedFields);
+                if (lookup is not null)
+                {
+                    // A lookup reads the dataset whole, and the paths of the record its lines compare.
+                    need.Fields.UnionWith(lookup.FindBy.SelectMany(l => l.Comparisons).Where(c => c.Path is not null)
+                        .SelectMany(c => DimensionPath.Parse(c.Path).Path!.ReturnedFields));
+                }
             }
         }
 
@@ -831,11 +941,11 @@ public sealed class DimensionLabeler
                 var projected = new List<(string Path, string Id, Projection? Read)>(ask.Ids.Length);
                 foreach (var id in ask.Ids)
                 {
-                    foreach (var path in paths[id])
+                    foreach (var (text, path, lookup) in paths[id])
                     {
-                        projected.Add((path.Text, id, records.TryGetValue(id, out var record)
-                            ? new Projection(path.Read(record, Lookup), path.HasLookups ? Referenced(record, path) : [])
-                            : null));
+                        projected.Add((text, id, !records.TryGetValue(id, out var record) ? null
+                            : lookup is not null ? new Projection([], []) { Found = DimensionLookups.Find(lookup, path.Nodes(record), c => c.Path is null ? [] : DimensionPath.Parse(c.Path).Path!.Read(record)) }
+                            : new Projection(path.Read(record, Lookup), path.HasLookups ? Referenced(record, path) : [])));
                     }
                 }
 
@@ -866,12 +976,12 @@ public sealed class DimensionLabeler
     /// the searches asked.
     /// </summary>
     private async Task<(Dictionary<string, JsonObject> Looked, int Queries)> LookUpAsync(
-        Dictionary<string, JsonObject> records, Dictionary<string, List<DimensionPath>> paths, IReadOnlyDictionary<string, string> kinds, CancellationToken ct)
+        Dictionary<string, JsonObject> records, Dictionary<string, List<(string Text, DimensionPath Path, DimensionLookupSpec? Lookup)>> paths, IReadOnlyDictionary<string, string> kinds, CancellationToken ct)
     {
         var wanted = new Dictionary<string, (HashSet<string> Ids, HashSet<string> Fields)>(StringComparer.Ordinal);
         foreach (var (id, record) in records)
         {
-            foreach (var path in paths[id].Where(p => p.HasLookups))
+            foreach (var (_, path, _) in paths[id].Where(p => p.Path.HasLookups))
             {
                 foreach (var (referencesAt, readThere) in path.Lookups)
                 {
@@ -1050,8 +1160,11 @@ public sealed class DimensionLabeler
     private sealed record Chain(
         string Name, IReadOnlyList<string> Steps, bool IsLabel, DimensionValueKeep Keep = DimensionValueKeep.Value,
         DimensionValueMany Many = DimensionValueMany.First, DimensionValueDecode Decode = DimensionValueDecode.None,
-        int MaxReferences = DimensionAttributeSpec.DefaultMaxReferences, bool Trim = true)
+        int MaxReferences = DimensionAttributeSpec.DefaultMaxReferences, bool Trim = true, DimensionLookupRead? Lookup = null)
     {
+        /// <summary>The lookup made at step <paramref name="at"/>: an attribute read out of a dataset looks it up at its last step.</summary>
+        public DimensionLookupSpec? LookupAt(int at) => Lookup is { } read && at == Steps.Count - 1 ? read.Lookup : null;
+
         /// <summary>
         /// Each step's path, parsed; a step the document mapper would have refused reads nothing, never the wrong thing.
         /// </summary>

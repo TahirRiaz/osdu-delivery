@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SqlFlow.Delivery.Identity;
+using SqlFlow.Delivery.Json;
 
 namespace SqlFlow.Delivery.Model;
 
@@ -265,11 +266,22 @@ public sealed class DimensionPath
     public List<string> Read(JsonNode? node, Func<string, JsonObject?>? lookup = null)
     {
         var found = new List<string>();
-        Collect(node, 0, found, lookup);
+        Collect(node, 0, found, lookup, whole: false);
         return found;
     }
 
-    private void Collect(JsonNode? node, int at, List<string> into, Func<string, JsonObject?>? lookup)
+    /// <summary>
+    /// The nodes the path ends at in <paramref name="node"/>: objects and values, an array on the way or at the end stepped into
+    /// and its items taken one by one, filters applied. What a lookup's dataset is read as: the objects it looks up in.
+    /// </summary>
+    public List<JsonNode> Nodes(JsonNode? node)
+    {
+        var found = new List<JsonNode>();
+        Reach(node, 0, found);
+        return found;
+    }
+
+    private void Reach(JsonNode? node, int at, List<JsonNode> into)
     {
         switch (node)
         {
@@ -278,7 +290,55 @@ public sealed class DimensionPath
             case JsonArray array:
                 foreach (var item in array)
                 {
-                    Collect(item, at, into, lookup);
+                    Reach(item, at, into);
+                }
+
+                return;
+            case JsonObject obj when at < Segments.Count:
+                var segment = Segments[at];
+                if (!obj.TryGetPropertyValue(segment.Name, out var child) || child is null)
+                {
+                    return;
+                }
+
+                foreach (var item in segment.FilterProperty is null ? [child] : child is JsonArray items ? items.Select(i => i) : [child])
+                {
+                    if (segment.FilterProperty is null || segment.Keeps(item))
+                    {
+                        Reach(item, at + 1, into);
+                    }
+                }
+
+                return;
+            case not null when at == Segments.Count:
+                into.Add(node);
+                return;
+            default:
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Every value the path reaches in <paramref name="node"/>, as <see cref="Read"/> reads them, and an object it ends at as its
+    /// canonical JSON rather than nothing: what a lookup reads of the item it found (<c>read: Family</c> keeps the family whole).
+    /// </summary>
+    public List<string> ReadWhole(JsonNode? node)
+    {
+        var found = new List<string>();
+        Collect(node, 0, found, null, whole: true);
+        return found;
+    }
+
+    private void Collect(JsonNode? node, int at, List<string> into, Func<string, JsonObject?>? lookup, bool whole)
+    {
+        switch (node)
+        {
+            case null:
+                return;
+            case JsonArray array:
+                foreach (var item in array)
+                {
+                    Collect(item, at, into, lookup, whole);
                 }
 
                 return;
@@ -291,7 +351,7 @@ public sealed class DimensionPath
 
                 if (segment.FilterProperty is null)
                 {
-                    Collect(child, at + 1, into, lookup);
+                    Collect(child, at + 1, into, lookup, whole);
                     return;
                 }
 
@@ -299,10 +359,13 @@ public sealed class DimensionPath
                 {
                     if (segment.Keeps(item, lookup))
                     {
-                        Collect(item, at + 1, into, lookup);
+                        Collect(item, at + 1, into, lookup, whole);
                     }
                 }
 
+                return;
+            case JsonObject reached when whole:
+                into.Add(CanonicalJson.ToString(reached));
                 return;
             case JsonValue value when at == Segments.Count:
                 var text = value.TryGetValue<string>(out var s) ? s : value.ToJsonString();

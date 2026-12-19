@@ -798,7 +798,8 @@ public sealed partial class DimensionRunner
         var elementPages = 0;
         if (dimension.Elements is { } elements)
         {
-            var read = await new DimensionElementReader(search, _log, concurrency).ReadAsync(dimension, scopes, field, stage, ct).ConfigureAwait(false);
+            var storage = dimension.FetchRecords ? search.Storage(_flow.Source.RecordQueryPath) : null;
+            var read = await new DimensionElementReader(search, _log, concurrency, storage).ReadAsync(dimension, scopes, field, stage, ct).ConfigureAwait(false);
             elementNotes = read.Notes(elements.Path, await stage.KeysWithElementsAsync(ct).ConfigureAwait(false), scopes.Sum(s => s.Keys));
             elementPages = read.Pages;
         }
@@ -826,7 +827,12 @@ public sealed partial class DimensionRunner
     {
         // The labels take as many places as the build's search allows, which every dimension building shares, so a dimension
         // labelled while the others are done asks for as much as the whole build may.
-        var labeler = reads ? new DimensionLabeler(search, search.RequestsAtOnce > 0 ? search.RequestsAtOnce : concurrency) : null;
+        // A dimension that reads its records whole reads every record its steps reach out of storage, so a lookup in a dataset
+        // the index leaves out (data.ExtensionProperties) finds what the record holds.
+        var labeler = !reads ? null
+            : new DimensionLabeler(
+                dimension.FetchRecords ? new Snapshots.StorageLabelRecords(search.Storage(_flow.Source.RecordQueryPath)) : new SearchLabelRecords(search),
+                search.RequestsAtOnce > 0 ? search.RequestsAtOnce : concurrency);
         var cleaner = Cleaner(dimension);
         LabelTally? tally = null;
         var counts = LabelCounts.None;
@@ -1354,9 +1360,11 @@ public sealed partial class DimensionRunner
 
         if (dimension.Unlabelled is { } none)
         {
+            // An attribute read out of a dataset that found nothing keeps why beside the value it is given.
+            var missed = labels.Misses.TryGetValue(key, out var misses) ? misses : [];
             values.AddRange(dimension.Attributes
                 .Where(a => !a.IsCollected && values.All(v => v.Name != a.Name))
-                .Select(a => new DimensionAttributeState(a.Name, none, null)));
+                .Select(a => new DimensionAttributeState(a.Name, none, null) { How = missed.FirstOrDefault(m => m.Name == a.Name).Why }));
         }
 
         return values;

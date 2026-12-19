@@ -927,14 +927,14 @@ public sealed partial class DimensionStore : LedgerStore
                     .Where(a => a.PartitionId == partition && a.DimensionId == dimensionId && ids.Contains(a.ValueId))
                     .Join(
                         db.DeliveryDimensionAttributeNames, a => new { a.PartitionId, a.AttributeId }, n => new { n.PartitionId, n.AttributeId },
-                        (a, n) => new { a.ValueId, n.Name, a.Value, a.ValueFrom, a.Records })
+                        (a, n) => new { a.ValueId, n.Name, a.Value, a.ValueFrom, a.Records, a.How })
                     .ToListAsync(ct),
                 ct).ConfigureAwait(false))
             .GroupBy(a => a.ValueId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<DimensionAttributeState>)g
                 .OrderBy(a => a.Name, StringComparer.Ordinal)
                 .ThenByDescending(a => a.Records ?? 0).ThenBy(a => a.Value, StringComparer.Ordinal)
-                .Select(a => new DimensionAttributeState(a.Name, a.Value, a.ValueFrom, a.Records))
+                .Select(a => new DimensionAttributeState(a.Name, a.Value, a.ValueFrom, a.Records) { How = a.How })
                 .ToList());
         return attributes.Count == 0
             ? page

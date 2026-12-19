@@ -43,6 +43,7 @@ attribute is a column of the dimension's table ([The tables a dimension keeps](.
 | `AttributeId` | `int` | no | The attribute, by its number. |
 | `Value` | `nvarchar(256)` | no | Collation `Latin1_General_100_BIN2`. The value read, trimmed, compared exactly, at most 256 characters. |
 | `ValueFrom` | `nvarchar(1024)` | yes | Where it was read: the id of the record the original names, or of the last one the attribute's steps reached; for a collected attribute, the text the key's records hold, as the index holds it. Null for the value a key holding none is given. |
+| `How` | `nvarchar(1000)` | yes | For an attribute read out of a dataset the key's record holds ([dimension lookups](../flow/dimension-lookups.md)), how the item it was read from was found (`item 2 of data.ExtensionProperties.Codes, by line 1 (System 'SourceA'), once case is ignored`), or, beside the value a key holding none is given, why no item was; at most 1,000 characters. Null for an attribute read at a path. |
 | `Records` | `bigint` | yes | For a collected attribute, how many of the key's records hold the value; null for an attribute read through the record the key names, which is every record of the key's. |
 
 ## Keys and indexes

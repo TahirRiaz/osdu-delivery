@@ -48,7 +48,24 @@ public sealed record BlueprintSource(
     string Kind, string? Query, bool Built, IReadOnlyList<BlueprintKind> Kinds, BlueprintTemplate? Template, string? Missing, IReadOnlyList<BlueprintRead> Reads);
 
 /// <summary>A column of the dimension's table, in the table's order: its name, what it holds (<see cref="BlueprintRoles"/>), the attribute it is, and the reads it is written from.</summary>
-public sealed record BlueprintColumn(string Name, string Role, string? Attribute, IReadOnlyList<string> From);
+public sealed record BlueprintColumn(string Name, string Role, string? Attribute, IReadOnlyList<string> From)
+{
+    /// <summary>
+    /// For an attribute read out of a dataset its key's record holds (osdu/docs/reference/flow/dimension-lookups.md), how its
+    /// item is found and what is read in it: <c>an item of data.ExtensionProperties.Codes where System = 'SourceA', reading
+    /// Code</c>. Null for a column read at a path.
+    /// </summary>
+    public string? Lookup { get; init; }
+
+    /// <summary>How a lookup is said on a column: its dataset, its lines in the order tried, its redirect, and the path read.</summary>
+    public static string Describe(DimensionLookupRead read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        var lookup = read.Lookup;
+        var redirect = lookup.Redirect.Count == 0 ? string.Empty : $", redirected by {string.Join(" or ", lookup.Redirect)}";
+        return $"an item of {lookup.Dataset} where {string.Join(", else where ", lookup.FindBy)}{redirect}, reading {read.Read}";
+    }
+}
 
 /// <summary>
 /// How a dimension is built, as its declaration and the templates of the records it reads say
@@ -268,7 +285,10 @@ public static class DimensionBlueprints
         };
         columns.AddRange(dimension.Attributes.Select(a => new BlueprintColumn(
             a.Name, BlueprintRoles.Attribute, a.Name,
-            [a.IsCollected ? BlueprintRoles.CollectRead(a.Name) : lastReads.GetValueOrDefault((BlueprintRoles.Attribute, a.Name)) ?? BlueprintRoles.KeyRead])));
+            [a.IsCollected ? BlueprintRoles.CollectRead(a.Name) : lastReads.GetValueOrDefault((BlueprintRoles.Attribute, a.Name)) ?? BlueprintRoles.KeyRead])
+        {
+            Lookup = a.Lookup is { } read ? BlueprintColumn.Describe(read) : null,
+        }));
 
         return new DimensionBlueprint(
             new BlueprintSource(dimension.Kind, dimension.Query, built.Count > 0, kinds, sourceTemplate, sourceMissing, sourceReads.Select(r => r.Freeze()).ToList()),

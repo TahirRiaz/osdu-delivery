@@ -22,7 +22,7 @@ namespace SqlFlow.Delivery.Documents;
 /// What needs the kind's templates (how a property of data is indexed, in every version the partition holds) is checked
 /// when a build or a plan reads them.
 /// </summary>
-internal static class DimensionMapper
+internal static partial class DimensionMapper
 {
     private static readonly JsonSerializerOptions HashJson = new()
     {
@@ -104,6 +104,7 @@ internal static class DimensionMapper
                 Headers = headers,
                 QueryPath = ServicePath(src.QueryPath, DimensionSource.DefaultQueryPath, "source.queryPath", source),
                 SearchPath = ServicePath(src.SearchPath, DimensionSource.DefaultSearchPath, "source.searchPath", source),
+                RecordQueryPath = ServicePath(src.RecordQueryPath, DimensionSource.DefaultRecordQueryPath, "source.recordQueryPath", source),
                 Paging = FlowMapper.ParseEnum(src.Paging, SearchPaging.Cursor, "source.paging", source),
                 AggregationSize = aggregationSize,
             },
@@ -324,7 +325,9 @@ internal static class DimensionMapper
         }
 
         var label = MapLabel(d.Label, where, source);
-        var attributes = MapAttributes(d.Attributes, where, source);
+        var lookups = MapLookups(d.Lookups, element: false, where, source);
+        var attributes = MapAttributes(d.Attributes, where, source, lookups: lookups);
+        CheckLookupsRead(lookups, attributes.Select(a => a.Lookup), "lookups", "attributes", where, source);
         var elements = MapElements(d.Elements, attributes, where, source);
 
         // An element's field is a column of the table as an attribute is, so the key's and the value's columns are named apart from both.
@@ -362,6 +365,8 @@ internal static class DimensionMapper
             MaxValues = maxValues,
             Partitions = MapDimensionPartitions(d.Partitions, partitions, followsRegistry, where, source),
             LookupKinds = MapLookupKinds(d.LookupKinds, where, source),
+            Lookups = lookups,
+            FetchRecords = d.FetchRecords ?? false,
         };
         return dimension with { DefinitionHash = Hash(dimension) };
     }
@@ -477,7 +482,7 @@ internal static class DimensionMapper
     /// here, naming itself as their holder.
     /// </summary>
     internal static IReadOnlyList<DimensionAttributeSpec> MapAttributes(
-        Dictionary<string, object?>? declared, string where, string source, AttributeHolder? holder = null)
+        Dictionary<string, object?>? declared, string where, string source, AttributeHolder? holder = null, IReadOnlyList<DimensionLookupSpec>? lookups = null)
     {
         if (declared is null || declared.Count == 0)
         {
@@ -510,6 +515,22 @@ internal static class DimensionMapper
             if (attributes.Any(a => string.Equals(a.Name, trimmed, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new FlowValidationException($"{source}: {where}: attributes.{trimmed} is named twice, ignoring case.");
+            }
+
+            if (steps is IDictionary<object, object?> looking && looking.ContainsKey("lookup"))
+            {
+                // An attribute read out of a dataset the key's record holds: its steps are the lookup's way to the dataset.
+                var (lookupRead, lookupKeep, lookupMany, lookupDecode, lookupTrim) = MapLookupRead(
+                    looking, lookups ?? [], "lookups",
+                    owner == AttributeHolder.Dimension
+                        ? $"the dimension declares no lookups; declare it under lookups ({LookupExample})"
+                        : $"{owner.Name} declares no lookups: its attributes are read at paths of the records it captures and of those they reference",
+                    $"attributes.{trimmed}", where, source);
+                attributes.Add(new DimensionAttributeSpec(trimmed, lookupRead.Lookup.In, null, lookupKeep, lookupMany, lookupDecode, DimensionAttributeSpec.DefaultMaxReferences, lookupTrim)
+                {
+                    Lookup = lookupRead,
+                });
+                continue;
             }
 
             if (steps is IDictionary<object, object?> settings)
@@ -811,6 +832,7 @@ internal static class DimensionMapper
                 $"{source}: {where}: attributes and elements.fields name {attributes.Count + fieldsDeclared.Count} columns; a dimension's table holds {DimensionSpec.MaxAttributes} beside its key and value. Read the rest in a dimension of its own."));
         }
 
+        var lookups = MapLookups(declared.Lookups, element: true, where, source);
         var fields = new List<DimensionElementField>(fieldsDeclared.Count);
         foreach (var (name, declaredField) in fieldsDeclared)
         {
@@ -833,6 +855,17 @@ internal static class DimensionMapper
             {
                 throw new FlowValidationException(
                     $"{source}: {where}: {at} is named as another field or an attribute is, ignoring case; each is a column of the table, and a table has one column of a name.");
+            }
+
+            if (declaredField is IDictionary<object, object?> looking && looking.ContainsKey("lookup"))
+            {
+                // A field read out of a dataset the element's record holds, found by what the element holds.
+                var (lookupRead, lookupKeep, lookupMany, lookupDecode, lookupTrim) = MapLookupRead(
+                    looking, lookups, "elements.lookups",
+                    $"the elements declare no lookups; declare it under elements.lookups ({{ in: data.ExtensionProperties.CurveTypes, findBy: AliasName = Mnemonic }})",
+                    at, where, source);
+                fields.Add(new DimensionElementField(trimmed, lookupRead.Read, lookupKeep, 0, lookupMany, lookupDecode, lookupTrim) { Lookup = lookupRead });
+                continue;
             }
 
             var (fieldPath, keep, up, many, decode, trimValues) = declaredField switch
@@ -871,7 +904,8 @@ internal static class DimensionMapper
             fields.Add(new DimensionElementField(trimmed, fieldPath, keep, up, many, decode, trimValues));
         }
 
-        return new DimensionElementsSpec(path, fields, keepNulls);
+        CheckLookupsRead(lookups, fields.Select(f => f.Lookup), "elements.lookups", "element fields", where, source);
+        return new DimensionElementsSpec(path, fields, keepNulls) { Lookups = lookups };
     }
 
     /// <summary>
@@ -1186,6 +1220,9 @@ internal static class DimensionMapper
             RemoveDefault(attribute, nameof(DimensionAttributeSpec.Decode), DimensionValueDecode.None);
             RemoveIf(attribute, nameof(DimensionAttributeSpec.MaxReferences), v => v is JsonValue n && n.TryGetValue<int>(out var max) && max == DimensionAttributeSpec.DefaultMaxReferences);
             RemoveIf(attribute, nameof(DimensionAttributeSpec.Trim), v => v is JsonValue b && b.TryGetValue<bool>(out var trim) && trim);
+
+            // An attribute read out of a dataset says so; one read at a path hashes as it did before lookups existed.
+            RemoveIf(attribute, nameof(DimensionAttributeSpec.Lookup), v => v is null);
         }
 
         if (node[nameof(DimensionSpec.Elements)] is JsonObject elementsNode)
@@ -1194,7 +1231,10 @@ internal static class DimensionMapper
             {
                 RemoveDefault(field, nameof(DimensionElementField.Decode), DimensionValueDecode.None);
                 RemoveIf(field, nameof(DimensionElementField.Trim), v => v is JsonValue b && b.TryGetValue<bool>(out var trim) && trim);
+                RemoveIf(field, nameof(DimensionElementField.Lookup), v => v is null);
             }
+
+            RemoveIf(elementsNode, nameof(DimensionElementsSpec.Lookups), v => v is JsonArray { Count: 0 });
 
             RemoveIf(elementsNode, nameof(DimensionElementsSpec.KeepNulls), v => v is JsonValue b && b.TryGetValue<bool>(out var keep) && !keep);
 
@@ -1212,6 +1252,8 @@ internal static class DimensionMapper
         }
 
         RemoveIf(node, nameof(DimensionSpec.LookupKinds), v => v is JsonObject { Count: 0 });
+        RemoveIf(node, nameof(DimensionSpec.Lookups), v => v is JsonArray { Count: 0 });
+        RemoveIf(node, nameof(DimensionSpec.FetchRecords), v => v is JsonValue b && b.TryGetValue<bool>(out var whole) && !whole);
 
         if (string.Equals(dimension.KeyColumn, DimensionColumnNames.KeyOf(dimension.Path, dimension.ValueColumn), StringComparison.Ordinal))
         {

@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A dimension looks values up in a dataset its record holds.** `lookups` on a dimension, and under its `elements`, find
+  one item of an array of objects the record holds (`in: data.ExtensionProperties.CurveTypes`) by `findBy` lines, as a
+  mapping's findBy lines find a cached record: in one item, by tiers, a reference met by its code, several items giving
+  none, and `redirect` followed in the dataset. An attribute or an element field reads it with `{ lookup, read }`, and
+  `fetchRecords: true` reads the records whole from storage (`source.recordQueryPath`), since the index leaves
+  `data.ExtensionProperties` out. How each value was found, or why none was, is kept beside it and shown on the Table and
+  Keys tabs ([dimension lookups](osdu/docs/reference/flow/dimension-lookups.md)).
 - **A table type's rows can carry values of the OSDU records they name.** `attributes` on a table type
   (`LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }`) gives each row, as it is captured, the id and any field
   of the record of another type of the partition's cache its own columns find, so a table that names curve types by their

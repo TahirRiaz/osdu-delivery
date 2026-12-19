@@ -5,6 +5,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ## [Unreleased]
 
+### Dimensions
+
+- **A dimension's attributes and element fields can be looked up in a dataset the record holds.** `lookups` with `in`,
+  `findBy` and `redirect`, read by `{ lookup, read }`, and `fetchRecords` for datasets under `data.ExtensionProperties`;
+  the language server knows the keys, a dimension's Table and Keys tabs mark each looked-up value with how it was found,
+  or why none was, and the docs the MCP server serves describe them
+  ([dimension lookups](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/dimension-lookups.md)).
+
 ### Cache flows
 
 - **A table type takes attributes read from the partition's cache.** `attributes: { LogCurveTypeID: { cache:

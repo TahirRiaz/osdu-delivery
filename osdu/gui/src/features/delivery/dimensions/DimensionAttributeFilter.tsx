@@ -8,6 +8,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { RichTooltip } from "@/components/RichTooltip";
 import { deliveryApi, type DeliveryDimensionAttributeSpec, type DeliveryDimensionKey, type DimensionAttributeCondition } from "../../../api/delivery";
 import { DimensionValueText } from "./DimensionValueText";
+import { LookupHow } from "./LookupHow";
 
 /** The attribute values a picker lists: those most records hold that match what is typed. */
 const VALUE_LIMIT = 30;
@@ -193,6 +194,7 @@ export function ValueAttributeCell({ name, values, faint }: { name: string; valu
 /**
  * An attribute's column in a grid of keys: the value read for the key, with the record it was read from on hover; for a
  * collected attribute, the value most of the key's records hold, the rest counted, and every one with its records on hover.
+ * A value read out of a dataset the key's record holds carries the mark saying how its item was found, or why none was.
  */
 export function KeyAttributeCell({ row, name, faint }: { row: DeliveryDimensionKey; name: string; faint: string | null }) {
   const held = row.attributes.filter((a) => a.name === name);
@@ -201,7 +203,7 @@ export function KeyAttributeCell({ row, name, faint }: { row: DeliveryDimensionK
   }
 
   const collected = held[0].records !== null;
-  return (
+  const values = (
     <AttributeValues
       values={held.map((a) => a.value)}
       faint={faint}
@@ -212,4 +214,8 @@ export function KeyAttributeCell({ row, name, faint }: { row: DeliveryDimensionK
       testId="dimension-key-attribute"
     />
   );
+  const how = held[0].how ?? null;
+  return how === null
+    ? values
+    : <span className="inline-flex items-center gap-1">{values}<LookupHow how={how} found={held[0].from !== null} name={name} /></span>;
 }

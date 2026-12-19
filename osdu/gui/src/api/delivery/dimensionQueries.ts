@@ -103,7 +103,10 @@ export interface DeliveryDimensionChangeQuery {
  * One row of a dimension's table: the row's number (what a table of facts joins on), the key's number, the key, its value,
  * its attributes in the order of the table's attribute columns (null where the key has none), the records of the row,
  * the search finding the key's records, and when a build first wrote the row and last changed it, in UTC (the table's
- * `InsertedDate_DW` and `UpdatedDate_DW`; null from a table its next build has yet to give them).
+ * `InsertedDate_DW` and `UpdatedDate_DW`; null from a table its next build has yet to give them). `element` is the row's
+ * object's place among its key's, for a dimension with elements; `hows`, in the order of the attributes, how a value read
+ * out of a dataset the record holds was found or why none was, null where a column looks nothing up, and null for a row
+ * none of whose columns does.
  */
 export interface DeliveryDimensionTableRow {
   id: number;
@@ -115,6 +118,8 @@ export interface DeliveryDimensionTableRow {
   filter: string | null;
   insertedUtc: string | null;
   updatedUtc: string | null;
+  element?: number | null;
+  hows?: (string | null)[] | null;
 }
 
 /**

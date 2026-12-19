@@ -19,7 +19,14 @@ public sealed record StagedKey(long Seq, string Key, long Count);
 /// object's fields that hold a value, by the field's name, as the field keeps them. A dimension reading elements is keyed by
 /// its records' ids, so a key's objects are one record's.
 /// </summary>
-public sealed record StagedElements(string Key, IReadOnlyList<IReadOnlyList<KeyValuePair<string, string>>> Objects);
+public sealed record StagedElements(string Key, IReadOnlyList<IReadOnlyList<KeyValuePair<string, string>>> Objects)
+{
+    /// <summary>
+    /// For each object, in the order of <see cref="Objects"/>, how its fields read out of a dataset found the item they were
+    /// read from, or why none was, by field (osdu/docs/reference/flow/dimension-lookups.md); null where no field looks anything up.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyDictionary<string, string>>? Hows { get; init; }
+}
 
 /// <summary>A key of a value a build lays out: the value, the key, how many records hold it, and whether a query can carry it.</summary>
 public sealed record StagedMemberKey(string Value, string Original, long Count, bool Filterable);
@@ -239,15 +246,17 @@ public sealed class DimensionStage : IAsyncDisposable
     /// The attribute values read through a key's record as the stage keeps them, and their SHA-256: each value cut to what an
     /// attribute keeps and where it was read cut to what a key keeps, one that is empty or under a name longer than an
     /// attribute's left out, each name and value once (the first where it was read), ordered by name, value and where it was
-    /// read, as a JSON array of <c>[name, value, read from]</c>. The same values give the same text and hash, whatever order
-    /// they were read in; a key with none has neither.
+    /// read, as a JSON array of <c>[name, value, read from]</c>, and for a value read out of a dataset how its item was found as a
+    /// fourth (<c>[name, value, read from, how]</c>), cut to what a key keeps beside it. The same values give the same text and
+    /// hash, whatever order they were read in; a key with none has neither.
     /// </summary>
     internal static (string? Json, byte[]? Hash) AttributesOf(IReadOnlyList<DimensionAttributeState> attributes)
     {
         ArgumentNullException.ThrowIfNull(attributes);
         var kept = attributes
             .Where(a => !string.IsNullOrEmpty(a.Value) && a.Name.Length <= DeliveryDimensionAttributeValue.MaxNameLength)
-            .Select(a => (a.Name, Value: OsduLedger.Truncate(a.Value, DeliveryDimensionAttributeValue.MaxValueLength)!, From: OsduLedger.Truncate(a.From, DeliveryDimensionValue.MaxOriginalLength)))
+            .Select(a => (a.Name, Value: OsduLedger.Truncate(a.Value, DeliveryDimensionAttributeValue.MaxValueLength)!, From: OsduLedger.Truncate(a.From, DeliveryDimensionValue.MaxOriginalLength),
+                How: OsduLedger.Truncate(a.How, DeliveryDimensionAttributeValue.MaxHowLength)))
             .OrderBy(a => a.Name, StringComparer.Ordinal).ThenBy(a => a.Value, StringComparer.Ordinal).ThenBy(a => a.From, StringComparer.Ordinal)
             .DistinctBy(a => (a.Name, a.Value))
             .ToList();
@@ -260,7 +269,7 @@ public sealed class DimensionStage : IAsyncDisposable
         using (var json = new Utf8JsonWriter(buffer, Compact))
         {
             json.WriteStartArray();
-            foreach (var (name, value, from) in kept)
+            foreach (var (name, value, from, how) in kept)
             {
                 json.WriteStartArray();
                 json.WriteStringValue(name);
@@ -272,6 +281,11 @@ public sealed class DimensionStage : IAsyncDisposable
                 else
                 {
                     json.WriteStringValue(from);
+                }
+
+                if (how is not null)
+                {
+                    json.WriteStringValue(how);
                 }
 
                 json.WriteEndArray();
@@ -287,9 +301,13 @@ public sealed class DimensionStage : IAsyncDisposable
     /// The objects of a key's nested array as the stage keeps them, and their SHA-256: in the order the record holds them,
     /// each a JSON object of its fields in the order read, a field named twice keeping its first value, one that is empty or
     /// under a name longer than a field's left out, and a value cut to what a field keeps; an object holding none of the
-    /// fields is an empty object, which the write makes one row with no field. The same objects give the same text and hash.
+    /// fields is an empty object, which the write makes one row with no field. A field read out of a dataset is written with
+    /// how its item was found, <c>[value, how]</c>, and one that found none as <c>[null, how]</c>, so the write keeps why
+    /// beside the row (<paramref name="hows"/>, by object). The same objects give the same text and hash, and objects no field
+    /// of which looks anything up the text and hash they gave before lookups existed.
     /// </summary>
-    internal static (string Json, byte[] Hash) ElementsOf(IReadOnlyList<IReadOnlyList<KeyValuePair<string, string>>> objects)
+    internal static (string Json, byte[] Hash) ElementsOf(
+        IReadOnlyList<IReadOnlyList<KeyValuePair<string, string>>> objects, IReadOnlyList<IReadOnlyDictionary<string, string>>? hows = null)
     {
         ArgumentNullException.ThrowIfNull(objects);
         using var buffer = new MemoryStream();
@@ -297,18 +315,42 @@ public sealed class DimensionStage : IAsyncDisposable
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             json.WriteStartArray();
-            foreach (var fields in objects)
+            for (var i = 0; i < objects.Count; i++)
             {
+                var explained = hows is not null && i < hows.Count ? hows[i] : null;
                 seen.Clear();
                 json.WriteStartObject();
-                foreach (var (name, value) in fields)
+                foreach (var (name, value) in objects[i])
                 {
                     if (name.Length > DeliveryDimensionAttributeValue.MaxNameLength || string.IsNullOrEmpty(value) || !seen.Add(name))
                     {
                         continue;
                     }
 
-                    json.WriteString(name, OsduLedger.Truncate(value, DeliveryDimensionElement.MaxValueLength));
+                    var kept = OsduLedger.Truncate(value, DeliveryDimensionElement.MaxValueLength);
+                    if (explained is not null && explained.TryGetValue(name, out var how))
+                    {
+                        json.WriteStartArray(name);
+                        json.WriteStringValue(kept);
+                        json.WriteStringValue(OsduLedger.Truncate(how, DeliveryDimensionAttributeValue.MaxHowLength));
+                        json.WriteEndArray();
+                    }
+                    else
+                    {
+                        json.WriteString(name, kept);
+                    }
+                }
+
+                // A field whose lookup found nothing has no value, and keeps why.
+                foreach (var (name, how) in (explained ?? new Dictionary<string, string>()).OrderBy(h => h.Key, StringComparer.Ordinal))
+                {
+                    if (name.Length <= DeliveryDimensionAttributeValue.MaxNameLength && seen.Add(name))
+                    {
+                        json.WriteStartArray(name);
+                        json.WriteNullValue();
+                        json.WriteStringValue(OsduLedger.Truncate(how, DeliveryDimensionAttributeValue.MaxHowLength));
+                        json.WriteEndArray();
+                    }
                 }
 
                 json.WriteEndObject();
@@ -427,7 +469,7 @@ public sealed class DimensionStage : IAsyncDisposable
                 continue;
             }
 
-            var (json, hash) = ElementsOf(element.Objects);
+            var (json, hash) = ElementsOf(element.Objects, element.Hows);
             rows.Add([0L, element.Key, json, hash, element.Objects.Count]);
             objects += element.Objects.Count;
         }

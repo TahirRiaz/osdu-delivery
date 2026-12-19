@@ -6,7 +6,7 @@
   "includeEnvelope": true,
   "generatedFrom": "osdu/docs/reference/flow/dimension.md and osdu/src/SqlFlow.Delivery/Documents/YamlModels.cs",
   "naming": "The loader deserializes with YamlDotNet's CamelCaseNamingConvention and refuses any key it does not know.",
-  "keyCount": 145,
+  "keyCount": 165,
   "keys": [
     {
       "path": "batch",
@@ -161,10 +161,79 @@
       "description": "Whether each value the field reads loses the white space at its ends, as an attribute's `trim` says: `false` keeps it as the record holds it. Only with `keep: value`."
     },
     {
+      "path": "dimensions[].elements.fields.<name>.lookup",
+      "type": "string",
+      "required": false,
+      "description": "The lookup under `elements.lookups` the value is read out of: `{ lookup: code, read: Code }` reads `Code` of the item the lookup `code` finds. Takes `read`, and `keep`, `many`, `decode` and `trim` as a value read at a path does."
+    },
+    {
+      "path": "dimensions[].elements.fields.<name>.read",
+      "type": "string",
+      "required": false,
+      "description": "With `lookup`, the path inside the item found that is read (`Code`, `Family.Name`, `Names[Kind=Short].Value`); an object reached is kept whole as its JSON."
+    },
+    {
+      "path": "dimensions[].elements.lookups",
+      "type": "map",
+      "required": false,
+      "description": "Lookups in a dataset the record holds, each under a name its element fields read it by (`{ lookup: <name>, read: <path> }`): an array of objects, usually under `data.ExtensionProperties`, whose items are found as a mapping's findBy lines find a cached record, by `findBy` lines tried in order, the first finding exactly one item winning, exactly, then ignoring case, then with `ignoreSeparators` ignoring punctuation and spacing; a field holding OSDU references meets their codes too; several items answering give no value; an item found is followed through `redirect`. How each value was found, or why none was, is kept beside it. See osdu/docs/reference/flow/dimension-lookups.md."
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>",
+      "type": "map",
+      "required": false,
+      "description": "One lookup: `{ in: <dataset>, findBy: <line or lines>, redirect: <line or lines>, ignoreSeparators, caseSensitive }`.",
+      "freeForm": true
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>.in",
+      "type": "string",
+      "required": true,
+      "description": "Where the dataset is: a path of the element's record, the array of objects looked up in, such as `data.ExtensionProperties.CurveTypes`. Its path filters on the objects' own properties and reads through no reference."
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>.findBy",
+      "type": "list",
+      "required": true,
+      "description": "One line or a list, at most 10, tried in order; each compares fields of an item (a path inside it, on the left) with a path of the element (`Mnemonic`), a path of its record written `$record.` (`$record.data.ExtensionProperties.AliasSet`), or quoted text, several joined by `and` and met in one item: `AliasName = Mnemonic and AliasSetID = $record.data.ExtensionProperties.AliasSet`. A line whose value is missing, or several, is not tried."
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>.redirect",
+      "type": "list",
+      "required": false,
+      "description": "One line or a list, each comparing a field of the item to use (on the left) with a field of the item found (on the right) whose value names it, joined by `and` where several tell items apart: `Code = ReplacedBy`. An item found is replaced by the item it names, and so on; one naming an item the dataset does not hold, several, or a circle gives no value."
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>.ignoreSeparators",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "A last tier comparing with punctuation and spacing folded away, as a mapping's `$ignoreSeparators`. Not with `caseSensitive`."
+    },
+    {
+      "path": "dimensions[].elements.lookups.<name>.caseSensitive",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "Values compared as written only, as a mapping's `$caseSensitive`. Not with `ignoreSeparators`."
+    },
+    {
       "path": "dimensions[].attributes.<name>.collect",
       "type": "string",
       "required": false,
       "description": "The path of the dimension's own records whose values the attribute collects: `Source: { collect: data.Source }` on a dimension keyed by the logs' `data.WellboreID` gives each wellbore every source its logs hold, with how many logs hold each, the logs holding none under the `unlabelled` value. A path search can match exactly, as `path` is. As many distinct values as the dimension keeps keys (`maxValues`): a build reads few a read per value, many in one pass over the records. One collected attribute per dimension, so each row of the dimension's table is a key and one collected value. A search picking a collected value finds the records holding it, not every record of the keys holding it; a pick of the `unlabelled` value excludes every value, so it is refused past 1,000 values."
+    },
+    {
+      "path": "dimensions[].attributes.<name>.lookup",
+      "type": "string",
+      "required": false,
+      "description": "The lookup under `lookups` the value is read out of: `{ lookup: code, read: Code }` reads `Code` of the item the lookup `code` finds. Takes `read`, and `keep`, `many`, `decode` and `trim` as a value read at a path does."
+    },
+    {
+      "path": "dimensions[].attributes.<name>.read",
+      "type": "string",
+      "required": false,
+      "description": "With `lookup`, the path inside the item found that is read (`Code`, `Family.Name`, `Names[Kind=Short].Value`); an object reached is kept whole as its JSON."
     },
     {
       "path": "dimensions[].clean",
@@ -294,6 +363,58 @@
       "type": "string",
       "required": false,
       "description": "One kind: authority:source:entityType:version, the entity type written out, any other segment a wildcard if need be."
+    },
+    {
+      "path": "dimensions[].fetchRecords",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "Read the records the dimension reads by id (the record a key names, and its elements' records) whole from the storage service, a hundred a request, rather than as the search index holds them: `data.ExtensionProperties`, which every schema leaves open, is in no index, so a lookup in a dataset there needs it. The flow's identity needs `service.storage.viewer` beside `service.search.user`."
+    },
+    {
+      "path": "dimensions[].lookups",
+      "type": "map",
+      "required": false,
+      "description": "Lookups in a dataset the record holds, each under a name its attributes read it by (`{ lookup: <name>, read: <path> }`): an array of objects, usually under `data.ExtensionProperties`, whose items are found as a mapping's findBy lines find a cached record, by `findBy` lines tried in order, the first finding exactly one item winning, exactly, then ignoring case, then with `ignoreSeparators` ignoring punctuation and spacing; a field holding OSDU references meets their codes too; several items answering give no value; an item found is followed through `redirect`. How each value was found, or why none was, is kept beside it. See osdu/docs/reference/flow/dimension-lookups.md."
+    },
+    {
+      "path": "dimensions[].lookups.<name>",
+      "type": "map",
+      "required": false,
+      "description": "One lookup: `{ in: <dataset>, findBy: <line or lines>, redirect: <line or lines>, ignoreSeparators, caseSensitive }`.",
+      "freeForm": true
+    },
+    {
+      "path": "dimensions[].lookups.<name>.in",
+      "type": "list",
+      "required": true,
+      "description": "Where the dataset is: the path of the array of objects in the record the key names (`data.ExtensionProperties.Codes`), or a list of paths, each but the last reading the reference the next record is found by, the last the dataset, at most 3. Its path filters on the objects' own properties and reads through no reference."
+    },
+    {
+      "path": "dimensions[].lookups.<name>.findBy",
+      "type": "list",
+      "required": true,
+      "description": "One line or a list, at most 10, tried in order; each compares fields of an item (a path inside it, on the left) with a path of the record holding the dataset (`data.ExtensionProperties.Set`), or quoted text, several joined by `and` and met in one item: `AliasName = Mnemonic and AliasSetID = $record.data.ExtensionProperties.AliasSet`. A line whose value is missing, or several, is not tried."
+    },
+    {
+      "path": "dimensions[].lookups.<name>.redirect",
+      "type": "list",
+      "required": false,
+      "description": "One line or a list, each comparing a field of the item to use (on the left) with a field of the item found (on the right) whose value names it, joined by `and` where several tell items apart: `Code = ReplacedBy`. An item found is replaced by the item it names, and so on; one naming an item the dataset does not hold, several, or a circle gives no value."
+    },
+    {
+      "path": "dimensions[].lookups.<name>.ignoreSeparators",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "A last tier comparing with punctuation and spacing folded away, as a mapping's `$ignoreSeparators`. Not with `caseSensitive`."
+    },
+    {
+      "path": "dimensions[].lookups.<name>.caseSensitive",
+      "type": "boolean",
+      "required": false,
+      "default": "false",
+      "description": "Values compared as written only, as a mapping's `$caseSensitive`. Not with `ignoreSeparators`."
     },
     {
       "path": "dimensions[].partitions[]",
@@ -825,6 +946,13 @@
       "required": false,
       "description": "The search service's cursor search, which a build scans the records of a range through when an aggregation cannot answer it (openapi search v2, POST /query_with_cursor).",
       "default": "/api/search/v2/query_with_cursor"
+    },
+    {
+      "path": "source.recordQueryPath",
+      "type": "string",
+      "required": false,
+      "default": "/api/storage/v2/query/records",
+      "description": "The storage service's read of records by id (openapi storage v2, POST /query/records), which a dimension with `fetchRecords: true` reads its records whole through."
     },
     {
       "path": "target",

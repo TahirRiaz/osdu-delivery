@@ -231,6 +231,8 @@ export interface DeliveryDimensionAttribute {
   value: string;
   from: string | null;
   records: number | null;
+  /** For an attribute read out of a dataset the key's record holds, how the item was found, or why none was. */
+  how?: string | null;
 }
 
 /** A value an attribute holds among a value's keys, with how many of them hold it. */

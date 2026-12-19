@@ -18,6 +18,7 @@ import { attributeColumnId } from "./dimensionColumns";
 import { DimensionGrid, GridFooter, GridViewMenu } from "./DimensionGrid";
 import { useHiddenColumns, type GridColumnChoice } from "./dimensionGridState";
 import { DimensionValueText } from "./DimensionValueText";
+import { LookupHow } from "./LookupHow";
 import { keyTail } from "./dimensionFormat";
 
 const PAGE = 100;
@@ -201,9 +202,14 @@ export function DimensionTableGrid({ dimensionId, table, keyColumn, valueColumn,
       header: name,
       render: (row) => {
         const value = row.attributes[index] ?? null;
-        return value === null
+        const how = row.hows?.[index] ?? null;
+        const shown = value === null
           ? <span className="text-muted-foreground/50">-</span>
           : <DimensionValueText value={value} search={search} maxWidth={ATTRIBUTE_WIDTH} className={value === unlabelled ? "text-muted-foreground/70" : undefined} />;
+        // A value read out of a dataset carries how its item was found, or why none was, so it can be checked where it is shown.
+        return how === null
+          ? shown
+          : <span className="inline-flex items-center gap-1">{shown}<LookupHow how={how} found={value !== null && value !== unlabelled} name={name} /></span>;
       },
     })),
     {

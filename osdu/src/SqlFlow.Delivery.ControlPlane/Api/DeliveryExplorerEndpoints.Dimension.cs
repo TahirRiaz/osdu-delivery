@@ -502,7 +502,7 @@ public static partial class DeliveryExplorerEndpoints
 
                     return (new DeliveryDimensionExampleDto(
                         made.Key, made.Label, made.LabelFrom, made.Problem, made.Value, made.LeftOut, made.Note,
-                        made.Attributes.Select(a => new DeliveryDimensionAttributeDto(a.Name, a.Value, a.From, a.Records)).ToList(),
+                        made.Attributes.Select(a => new DeliveryDimensionAttributeDto(a.Name, a.Value, a.From, a.Records, a.How)).ToList(),
                         made.Records, made.Filter, made.Notes), null, null);
                 }
 

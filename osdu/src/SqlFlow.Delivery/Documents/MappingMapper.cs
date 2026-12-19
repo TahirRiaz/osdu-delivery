@@ -1023,7 +1023,7 @@ internal static partial class MappingMapper
         _ => "equals: REGULAR",
     };
 
-    private static string? Quoted(string text)
+    internal static string? Quoted(string text)
         => text.Length >= 2 && ((text[0] == '\'' && text[^1] == '\'') || (text[0] == '"' && text[^1] == '"')) ? text[1..^1] : null;
 
     /// <summary>
@@ -1069,11 +1069,11 @@ internal static partial class MappingMapper
     private static partial Regex FieldPattern();
 
     [GeneratedRegex(@"^\s*(?<field>[^=\s]+)\s*=\s*(?<operand>.+?)\s*$")]
-    private static partial Regex FindByPattern();
+    internal static partial Regex FindByPattern();
 
     /// <summary>A findBy comparison that starts or ends with the word and: a line joined by and with one side left out.</summary>
     [GeneratedRegex(@"^\s*and\s|\sand\s*$", RegexOptions.IgnoreCase)]
-    private static partial Regex DanglingAndPattern();
+    internal static partial Regex DanglingAndPattern();
 
     [GeneratedRegex(@"^(?<column>\S+)\s+is\s+(?<not>not\s+)?(?<rest>.+)$")]
     private static partial Regex ConditionPattern();

@@ -116,6 +116,7 @@ public static partial class DeliveryModel
             e.Property(a => a.AttributeValueId).ValueGeneratedOnAdd();
             ExactText(e.Property(a => a.Value)).HasMaxLength(DeliveryDimensionAttributeValue.MaxValueLength).IsRequired();
             e.Property(a => a.ValueFrom).HasMaxLength(DeliveryDimensionValue.MaxOriginalLength);
+            e.Property(a => a.How).HasMaxLength(DeliveryDimensionAttributeValue.MaxHowLength);
             e.HasIndex(a => a.AttributeValueId).IsUnique();
             // A key's attributes, read with it a page at a time: one row per value, so a collected attribute holds several,
             // and a key holds a value of an attribute once.
@@ -133,6 +134,7 @@ public static partial class DeliveryModel
             e.HasKey(x => new { x.PartitionId, x.DimensionId, x.ElementValueId });
             e.Property(x => x.ElementValueId).ValueGeneratedOnAdd();
             OptionalOsduId(e.Property(x => x.Value)).HasMaxLength(DeliveryDimensionElement.MaxValueLength);
+            e.Property(x => x.How).HasMaxLength(DeliveryDimensionAttributeValue.MaxHowLength);
             e.HasIndex(x => x.ElementValueId).IsUnique();
             // A key's objects in their order, each field once: what a build matches its rows by and its table is laid out from.
             e.HasIndex(x => new { x.PartitionId, x.DimensionId, x.ValueId, x.Seq, x.AttributeId }).IsUnique();
