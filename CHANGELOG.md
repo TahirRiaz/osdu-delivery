@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **A key that does nothing says so.** `sqlflow validate` and every run of a landing or ingestion flow warn about a key its
-  loader reads past, misspelled or under the wrong section, with its line and what was probably meant, and about the skip
-  flags a history ignores. Such a key did nothing and said nothing; a delivery flow's own documents refuse one already
-  ([loading and error contract](sqlflow/docs/reference/flow/overview.md#loading-and-error-contract)).
+  loader reads past, misspelled or under the wrong section, with its line and what was probably meant, about an option under
+  a landing flow's `source.options` its reader does not read, and about the skip flags a history ignores. Such a key did
+  nothing and said nothing; a delivery flow's own documents refuse one already
+  ([loading and error contract](sqlflow/docs/reference/flow/overview.md#loading-and-error-contract),
+  [source.options](sqlflow/docs/reference/flow/source.md#sourceoptions)).
 - **A run warns when an incremental source fell below its watermark,** as a source table recreated with its ids counting
   from the start again does: it read as one with nothing new, on every run
   ([a source that fell below the watermark](sqlflow/docs/reference/flow/ing-schema-incremental.md#a-source-that-fell-below-the-watermark)).
@@ -1059,6 +1061,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A target replaced on each run is replaced only by a read that returned rows.** With `target.truncateBeforeLoad`, an
   empty read keeps the rows and warns, unless `target.allowEmptySource` is on; and the truncate and the load commit together
   ([replacing the target](sqlflow/docs/reference/flow/ing.md#replacing-the-target-on-each-run)).
+- **A landing flow that replaces its table (`load.mode: truncateLoad`) keeps it when the file holds no rows.** A file with
+  only its header emptied the table and the run reported success; now the run keeps the rows and warns, unless
+  `load.allowEmptySource` is on, and a file that cannot be read leaves the table as it was
+  ([load.allowEmptySource](sqlflow/docs/reference/flow/load.md#loadallowemptysource)).
+- **A landing's inferred view gives a landed text back as what it says, or not at all.** A column of `Y` and `N` read as NULL
+  throughout, a column of 0 and 1 read every later number as 1, a blank as 0 or 1900-01-01, a lone `-` as 0, and a
+  uniqueidentifier with more text after it as the plain id, so a record could be delivered with a value its source does not
+  hold. Types already chosen stay, and a run warns with how many values a view reads as NULL
+  ([emitted expression](sqlflow/docs/reference/concepts/type-inference.md#emitted-expression-and-error-modes)).
+- **A landing's inferred view never drops a time's offset without saying so.** A column holding times such as
+  `2026-06-01T12:00:00+05:00` stays text in a new view, with a warning, until the flow declares a type for it
+  (`datetimeoffset`, say); a view that already reads it as a date and time keeps that type and warns
+  ([times with an offset](sqlflow/docs/reference/concepts/type-inference.md#times-with-an-offset)).
 - **Of several source rows with one key, an ingestion flow loads the latest,** by its watermark, then the file and line it was
   landed from, where SQL Server picked one by chance; a history no longer opens a version over an unchanged source
   ([several staged rows with one key](sqlflow/docs/reference/concepts/upsert-and-change-detection.md#several-staged-rows-with-one-key)).
@@ -1776,6 +1791,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a batched ingestion flow (`load.batchUpsert`), were read past by the next run, so the rows that had not arrived never
   did; the next run now reads from where the stopped one began
   ([a load that stops part way](sqlflow/docs/reference/flow/incremental.md#a-load-that-stops-part-way)).
+- **An export split by key (`export.by: key`) writes every key.** Keys below 0, and keys with a fraction between two ranges
+  (99.5, with 100 to a file), were in no file, without a word; the first go to a `_NegativeKeys` file, the second to the
+  range they fall in ([export.by](sqlflow/docs/reference/flow/exp.md#exportby)).
+- **The inferred view over a column that landed with a type of its own reads it as it is.** One over a `float` rounded it to
+  six digits, and one over a `datetimeoffset` failed when it was read; a view that already rounds a column keeps its type,
+  and the run warns ([decision order](sqlflow/docs/reference/concepts/type-inference.md#decision-order)).
 - **A first load (`initLoad`) reads every row unless the flow sets a bound.** It left out rows dated more than three years back
   or ahead of today, and keys below 0 or above 10,000,000, without a word
   ([initLoad](sqlflow/docs/reference/flow/ing-schema-incremental.md#initload-section)).
