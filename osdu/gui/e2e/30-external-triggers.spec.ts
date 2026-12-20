@@ -180,6 +180,8 @@ test.describe.serial("External triggers", () => {
 
     for (const name of [KEY_TRIGGER, GITHUB_TRIGGER]) {
       const row = table.getByTestId("table-row").filter({ hasText: name });
+      // A menu opened while the last one is still closing closes with it.
+      await expect(adminPage.getByRole("menu")).toHaveCount(0);
       await row.getByTestId("trigger-actions").click();
       await adminPage.getByTestId("trigger-action-remove").click();
       await adminPage.getByTestId("confirm-dialog-confirm").click();
