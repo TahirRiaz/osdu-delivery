@@ -972,3 +972,12 @@ Source: the guide `delivery-guide-consolidating-aliases`, and the redirect it se
 
 Added a row to [the pattern catalog](maps/pattern-catalog.md) for names the reference data holds a record for each of and
 a delivery should read as one: the rule kept on the reference record, followed by `$redirect` with `$entry` and `$to`.
+
+## [2026-12-20] ingest | A key match never acts on an empty source read
+
+Source: a review of the engine's loads, which found that a flow's own `matchKeys.thresholdPercent: 100` let a source read
+that landed no key mark or delete every row, and the human's word to look at it; the flows of the estate, none of which sets
+100; and SQLFlow's key match as built.
+
+Amended decision 0066, which had rejected refusing that read. What the key match does now is documented in SQLFlow's
+`flow-ing-match-keys-threshold`.

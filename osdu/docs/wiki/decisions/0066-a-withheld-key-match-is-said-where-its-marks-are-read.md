@@ -12,9 +12,11 @@ keywords:
   - action skipped
   - SqlFlow_MatchKeysWithheld
   - removal of the marks alone
+  - empty source read
+  - allowEmptySource
   - bulk removal
   - guardPercent
-updated: 2026-12-16
+updated: 2026-12-20
 sourceRefs:
   - sqlflow/src/SqlFlow.SqlServer/Ingestion/IngestionFlowRunner.cs
   - sqlflow/src/SqlFlow.SqlServer/Schema/MatchKeyGenerator.cs
@@ -39,6 +41,9 @@ related:
 Status: accepted. Documented in [the key match's threshold](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md),
 [the ingestion table's marks](../../reference/flow/removal-marks.md#sqlflows-key-match-beside-a-removal) and
 [the guard](../../reference/flow/removal-guard.md#a-removal-of-the-marks-alone). Builds on [0043](0043-removal-marks-the-ingestion-table.md).
+
+> **Amended on 2026-12-20.** An empty source read is withheld whatever the threshold, the document's own included, which
+> this decision had rejected ([below](#amended-an-empty-read-is-never-let-through-by-a-threshold)).
 
 ## Context
 
@@ -79,11 +84,21 @@ that held was the key match's threshold, which no run could change.
   catalog run to find. The note is on the table the removal already reads, current whatever ran it.
 - **Failing the ingestion run when the key match withholds.** The load succeeded and its rows are delivered; a failure
   would stop the chain behind it for a safety check that did its job.
-- **Refusing an empty source read whatever the document's threshold.** A document's threshold of 100 says the author lets a
-  full wipe through; changing that would change SQLFlow's flows. Only a run's own threshold, given for one run by a person,
-  keeps the empty read held.
+- **Refusing an empty source read whatever the document's threshold**, because a document's 100 was read as the author
+  letting a full wipe through. Taken up since ([below](#amended-an-empty-read-is-never-let-through-by-a-threshold)).
 - **A note written on every key match.** It would change the table on every run and show in every schema snapshot; it is
   written only while marks are withheld.
+
+## Amended: an empty read is never let through by a threshold
+
+A document's threshold of 100 usually means "do not limit me", not "trust a read that returned nothing", and the two cannot
+be told apart when the read comes back empty: every row within the filter was marked or deleted, and the run reported
+success. A run's own threshold already refused that read, so the flow's document was the weaker guard of the two.
+
+Every run now withholds the action when the source's key read lands no key, and says so as for any withheld key match. A
+flow whose source may really be empty says it in so many words, `matchKeys.allowEmptySource: true`, and its threshold then
+weighs the empty read like any other. No flow in the production estate's repository, and none in the samples, sets a threshold of 100, so
+nothing changes for them.
 
 ## Consequences
 
