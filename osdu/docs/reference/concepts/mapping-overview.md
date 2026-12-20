@@ -14,6 +14,8 @@ keywords:
   - cache table
   - source table
   - found by
+  - redirect on the canvas
+  - loop on a dot
   - preview rows
   - first 100 rows
   - search a table's rows
@@ -103,9 +105,10 @@ One line is one property of the record, read left to right.
 | On the canvas | What it is |
 | --- | --- |
 | A table on the left | Where a row comes from: the flow's record table, and a child table level with the `$forEach` that repeats it. A key column carries a key. A table the catalog describes says what each column is, and how many it holds that the mapping does not read. A column a [lookup table joined into the read](../flow/delivery-lookups.md) gives the row carries a link, sits after the table's own columns with the rest of its lookup's, and its tooltip names the lookup table and the key columns the row finds it by; the table's details list its lookups. |
-| A table on the shelf above | What a value is looked up in: a type of the partition's cache, a record set searched in OSDU, and the flow's parameters. A field marked **found by** is one a lookup compares; the others are what it reads. |
+| A table on the shelf above | What a value is looked up in: a type of the partition's cache, a record set searched in OSDU, and the flow's parameters. A field marked **found by** is one a lookup compares, and one marked **redirects** names the record to use in place of the one found ([redirecting a record](../flow/mapping-lookups-redirect.md)); the others are what it reads. A path too long for its table is named by its last step, and whole in its tooltip. |
 | A dot | Where a line crosses a table on the shelf: the value is looked up there, or for the parameters, is read from there. |
-| A mark on a line | Something done to the value (`trim`, `split`, `replace`, `equals`, `date`, `number`, `id`, `ref`, `expr`), in the order a render does it. A mark before the dots changes the value a lookup compares ([mapping lookups](../flow/mapping-lookups.md)). |
+| A loop on a dot | The record found there may name another of the same table to use in its place (`$redirect`): the line goes back into the table before it goes on. A closed section shows it while any line under it does, and pointing at the dot says what is followed. |
+| A mark on a line | Something done to the value (`trim`, `split`, `replace`, `equals`, `date`, `number`, `id`, `ref`, `expr`), or to the record a lookup found (`redirect`), in the order a render does it. A mark before the dots changes the value a lookup compares ([mapping lookups](../flow/mapping-lookups.md)). |
 | A dashed mark | A condition: `when` decides whether the property is written, and `where` which child rows become items ([mapping expressions](../flow/mapping-expressions.md)). |
 | A dashed line | A column a condition tests, rather than a value the property takes. |
 | A chip in quotes | A literal, written as it stands on every record. |
@@ -170,7 +173,8 @@ it, and a column, a field or a table in it opens its own panel on a click.
 | **Input** | The columns the value starts from, each with its table, the flow's parameters it reads, or the literal it writes. A column a condition only tests is not an input. |
 | **Changed** | The modifiers that change the value, each as the document writes it and what it does; **Computed** for an expression. |
 | **Compared in** a table | For a lookup: the table it looks in, and each line it finds the record by, the table's field beside the column or text it has to equal (`FacilityName = wellbore_uwi`), numbered in the order they are tried. Under them, how the lines decide: in turn until one finds exactly one record, as written and then ignoring case (and punctuation and spacing with `$ignoreSeparators`), or as written alone with `$caseSensitive`, and what several records or none do ([mapping lookups](../flow/mapping-lookups.md)). A value a step changed first is compared as that step leaves it. |
-| **Fetched** | The field read from what the lookup found: `id` of `Wellbore`. |
+| **Redirected** | For a lookup with a [`$redirect`](../flow/mapping-lookups-redirect.md): the field of the record to use beside the field of the record found that names it, or, [by an entry of a list](../flow/mapping-lookups-redirect-entry.md), how the entry is chosen and what it names. Under them, what is followed and what holds the delivered record. |
+| **Fetched** | The field read from what the lookup found, or from the last record it was redirected to: `id` of `Wellbore`. |
 | **Written to** | The property. |
 
 With **Show a record** on, each column shows the row's value, under the input and at the first line comparing it, and the

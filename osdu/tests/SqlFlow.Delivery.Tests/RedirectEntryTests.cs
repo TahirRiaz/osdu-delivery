@@ -355,10 +355,24 @@ public sealed class RedirectEntryTests
         Assert.Equal(("AliasName", "RedirectAliasNameType"), (redirect.Entry.Inside(redirect.Entry.Key[0].Field), redirect.Entry.Inside(redirect.Comparisons[1].From)));
 
         var symbol = Walk(MappingOutline.Of(mapping).Record).Single(node => node.Path == "data.Symbol");
-        Assert.Contains(
-            $"A record found holding a NameAliasRedirect entry for the alias it was found by ({EntryLine}) is replaced by the record holding the alias the entry names ({ToLine})",
-            Assert.Single(symbol.Flow!.Steps, s => s.Kind == "find").Detail,
-            StringComparison.Ordinal);
+        var said = Assert.Single(Assert.Single(symbol.Flow!.Steps, s => s.Kind == "find").Lookups).Redirect!;
+        Assert.Equal(("NameAliasRedirect", $"$redirect: {{ $entry: {EntryLine}, $to: {ToLine} }}"), (said.List, said.Text));
+        Assert.Equal([new MappingOutlineMatch("AliasName", "NameAlias.AliasName"), new MappingOutlineMatch("AliasNameType", "NameAlias.AliasNameTypeID", And: true)], said.Entry);
+        Assert.Equal([new MappingOutlineMatch("NameAlias.AliasName", "RedirectAliasName"), new MappingOutlineMatch("NameAlias.AliasNameTypeID", "RedirectAliasNameType", And: true)], said.To);
+        Assert.StartsWith("The entry of NameAliasRedirect for what the record was found by names the record to use in its place", said.Detail, StringComparison.Ordinal);
+
+        // The node's line, which the canvas's search reads, says that the record found is redirected and by what.
+        Assert.EndsWith(") or NameAlias.AliasName = dataset.mnemonic, redirected by its NameAliasRedirect entry", symbol.Flow.Summary, StringComparison.Ordinal);
+
+        // The list is one field of the cached type, whatever of its entry the redirect reads.
+        Assert.Equal(
+            [("NameAlias.AliasName", true, false, 0), ("NameAlias.AliasNameTypeID", true, false, 0), ("NameAliasRedirect", false, true, 0), ("Code", false, false, 1)],
+            MappingOutline.Of(mapping).Sources.Single(source => source.Name == "LogCurveType").Fields.Select(field => (field.Name, field.Match, field.Redirects, field.Reads)));
+
+        // A findBy line writing its fields from data. names the same fields.
+        var written = MappingOutline.Of(TestSchema.Mapping(Node().Replace("- NameAlias.AliasName = mnemonic and NameAlias.", "- data.NameAlias.AliasName = mnemonic and data.NameAlias.", StringComparison.Ordinal)));
+        Assert.Contains(written.Sources.Single(source => source.Name == "LogCurveType").Fields, field => field is { Name: "data.NameAlias.AliasNameTypeID", Match: true });
+        Assert.DoesNotContain(written.Sources.Single(source => source.Name == "LogCurveType").Fields, field => field.Name == "NameAlias.AliasNameTypeID");
     }
 
     private static IEnumerable<MappingOutlineNode> Walk(IEnumerable<MappingOutlineNode> nodes)

@@ -116,10 +116,21 @@ internal static partial class EntryValues
         }
 
         var origin = source.Resolves
-            ? node.FindBy.Count == 0 ? source.ToString() : $"{source} by {FindText(node)}"
+            ? node.FindBy.Count == 0 ? source.ToString() : $"{source} by {FindText(node)}{RedirectText(node.Redirect)}"
             : node.Modifiers.Count == 0 ? source.ToString() : $"{source} | {ModifierText(node.Modifiers)}";
         return node.Unverified ? origin + " (unverified)" : origin;
     }
+
+    /// <summary>
+    /// What the record found is redirected by, after its findBy lines: <c>, redirected by its NameAliasRedirect entry</c>,
+    /// <c>, redirected by Code = RedirectTo</c>; empty for a node that redirects nothing.
+    /// </summary>
+    private static string RedirectText(IReadOnlyList<RedirectBy> redirect) => redirect switch
+    {
+        [] => string.Empty,
+        [{ Entry: { } entry }] => $", redirected by its {entry.List} entry",
+        _ => $", redirected by {string.Join(" or ", redirect)}",
+    };
 
     /// <summary>A <c>$findAll</c>'s lines as one phrase, its column operand with the modifiers that change it.</summary>
     private static string FindAllText(MappingEntry node, FindAllQuery findAll)

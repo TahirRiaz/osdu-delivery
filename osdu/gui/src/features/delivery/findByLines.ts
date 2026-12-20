@@ -88,6 +88,58 @@ export function findByPhrase(finds: readonly DraftFind[], operandOf: (find: Draf
     .join(" or ");
 }
 
+/** What a cached record's entries of a list name for an alias, as a change to them keeps it. */
+export interface EntryNamed {
+  /** The list the entries are of: `NameAliasRedirect`. */
+  list: string;
+  /** The alias asked for, each field with its value: `AliasName = GR1 and AliasNameType = Image_GR_Interpreted`. */
+  asked: string;
+  /** What each entry for it names, in the order the record holds them: none when it holds no entry for it. */
+  named: string[];
+  /** The same values alone, for a row with no room for the fields they stand at: `GR1, Image_GR_Interpreted`. */
+  brief: { asked: string; named: string[] };
+}
+
+const ENTRY_PATH = /^([^[\]\s]+)\[([^[\]]+)\] to ([^[\]]+)$/;
+
+const isTexts = (value: unknown): value is (string | null)[] => Array.isArray(value) && value.every((item) => item === null || typeof item === "string");
+
+/**
+ * What the entries of a list named for an alias, as the cache's changes keep what a `$redirect` read from one asked (the path
+ * `NameAliasRedirect[AliasName] to RedirectAliasName`, the value `{"for":["GR1"],"names":[["GR"]]}`). Null for anything else,
+ * which is shown as it is.
+ */
+export function entryNamed(path: string, value: string | null): EntryNamed | null {
+  const shape = ENTRY_PATH.exec(path);
+  if (shape === null || value === null) {
+    return null;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    // A value the ledger cut short at its column's length: shown as it is kept.
+    return null;
+  }
+
+  if (parsed === null || typeof parsed !== "object") {
+    return null;
+  }
+
+  const { for: asked, names } = parsed as { for?: unknown; names?: unknown };
+  const key = shape[2].split(" and ");
+  const to = shape[3].split(" and ");
+  if (!isTexts(asked) || asked.length !== key.length || !Array.isArray(names) || !names.every((entry) => isTexts(entry) && entry.length === to.length)) {
+    return null;
+  }
+
+  const joined = (fields: readonly string[], values: readonly (string | null)[]) => fields.map((field, index) => `${field} = ${values[index] ?? "nothing"}`).join(" and ");
+  const alone = (values: readonly (string | null)[]) => values.map((item) => item ?? "nothing").join(", ");
+  const entries = names as (string | null)[][];
+  return { list: shape[1], asked: joined(key, asked), named: entries.map((entry) => joined(to, entry)), brief: { asked: alone(asked), named: entries.map(alone) } };
+}
+
 /**
  * What a line of several comparisons looked up and found no row meeting together, as the cache's gaps and changes keep it
  * (a path of fields joined by " and ", the values as a JSON array): `Well = A-12 and Mnemonic = GR`. Null for anything

@@ -169,6 +169,10 @@ what a refresh does.
 | Is read from a field holding several values | Holds the record: `LogCurveType '<id>' holds 2 values at 'RedirectTo' in <version> (...), and $redirect '<line>' names one record by it; ...`. |
 | Leads in a circle | Holds the record: `the LogCurveTypeAlias redirects in <version> lead in a circle ('21' to '22' to '21'), so no record of them is the one to use; one of them names no other`. |
 
+The mapping's [overview](../concepts/mapping-overview.md#reading-the-canvas) draws a redirect as a loop on the lookup's dot and a
+`redirect` mark on the line, marks the fields naming the record to use **redirects** on the cached table, and lays the lines out
+in the property's panel.
+
 A redirect that leads nowhere holds the record rather than leaving the property out: the business said not to use the
 record found, and a record without the property would hide that.
 

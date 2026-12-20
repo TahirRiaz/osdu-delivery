@@ -8,7 +8,7 @@ import type { CardField, OutlineCard } from "../src/features/delivery/overview/o
 import { cardPreviewLabel, matchRuns, previewColumns, previewLabel, recordColumnsOf, rowsOfRecord, rowsSourceOf } from "../src/features/delivery/overview/tableRows.ts";
 
 function field(name: string, key = false): CardField {
-  return { id: `dataset\u0000${name}`, name, key, displayOnly: false, match: false, read: true, type: null, lookup: null };
+  return { id: `dataset\u0000${name}`, name, key, displayOnly: false, match: false, redirects: false, read: true, type: null, lookup: null };
 }
 
 function card(source: Partial<MappingOutlineSource> & Pick<MappingOutlineSource, "id" | "kind">, fields: CardField[] = []): OutlineCard {

@@ -13,6 +13,8 @@ export interface MappingOutlineField {
   /** How many value nodes read it. */
   reads: number;
   description?: string | null;
+  /** A field of a cached record that names the record to use in its place (`$redirect`), itself or by an entry of the list it is. */
+  redirects?: boolean;
 }
 
 /** What a source of a mapping's values is. */
@@ -41,12 +43,35 @@ export interface MappingOutlineRead {
   role: "value" | "match" | "condition";
 }
 
+/** One comparison of a line: a field, and what it has to hold. `and` marks one that joins the comparison before it on its line. */
+export interface MappingOutlineMatch {
+  field: string;
+  value: string;
+  and?: boolean;
+}
+
 /** A table a step reads: the field it takes, and the lines that find the record holding it. */
 export interface MappingOutlineLookup {
   source: string;
   field?: string | null;
-  /** The comparisons, in order; `and` marks one that joins the comparison before it on the same findBy line. */
-  matches: { field: string; value: string; and?: boolean }[];
+  /** The comparisons, in order. */
+  matches: MappingOutlineMatch[];
+  /** How the record found names another of the table to read in its place; absent where it does not. */
+  redirect?: MappingOutlineRedirect | null;
+}
+
+/** How the record a lookup found names another of the same table to read in its place (`$redirect`). */
+export interface MappingOutlineRedirect {
+  /** The list whose entry names the record to use; absent where fields of the record do. */
+  list?: string | null;
+  /** How the entry is chosen: each field inside it, and the field of the record whose value, as the lookup compared it, it holds. */
+  entry: MappingOutlineMatch[];
+  /** The record to use: each of its fields, and the field of the record found, or of the entry, whose value it holds. */
+  to: MappingOutlineMatch[];
+  /** What following it does, in plain words. */
+  detail: string;
+  /** How the mapping writes it. */
+  text: string;
 }
 
 /** One thing done to a value on its way to the property. */

@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   several hold, or a circle hold the record. What each record's entries named for the alias is recorded, so a refresh that
   adds, changes or removes the entry for it tags exactly the records built from it, and the preflight reads every entry of
   the version: targets that lead nowhere, entries for an alias their record does not hold, a mistyped list or field. A
-  curve type that keeps its redirects needs no table of alias rows and no `$coalesce` fallback
+  curve type that keeps its redirects needs no table of alias rows and no `$coalesce` fallback. The cache page's
+  **Deliveries** lists a change to an entry by the alias it is for and what it named before and names now
   ([redirecting by an entry of a list](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md)).
 - **A dimension looks values up in a dataset its record holds.** `lookups` on a dimension, and under its `elements`, find
   one item of an array of objects the record holds (`in: data.ExtensionProperties.CurveTypes`) by `findBy` lines, as a
@@ -39,7 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   record's extension properties), by one field (`Code = RedirectTo`) or by the several its key is made of
   (`name = nameRedirect and type = typeRedirect`). A record redirected again is followed to the last; one that names a
   record the cache does not hold, several, or a circle holds the record. Every step is recorded, so a cache refresh that
-  adds, changes or removes a redirect tags the records built from it
+  adds, changes or removes a redirect tags the records built from it. A mapping's **Overview** draws a redirect as a loop on
+  the lookup's dot and a `redirect` mark on its line, and a property's panel shows what is followed
   ([redirecting a record](osdu/docs/reference/flow/mapping-lookups-redirect.md)).
 - **One approval lets a large removal of source rows through.** When a source loses many rows at once on purpose, the
   ingestion flow's key match holds them and so does a removal's guard; **Approve removals (N)** on the delivery flow's

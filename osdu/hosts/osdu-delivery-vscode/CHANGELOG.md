@@ -34,7 +34,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   the check. Each open mapping is now checked on its own.
 - **A lookup can redirect a record.** `$redirect` beside `$findBy` on a `$cache` node or a lookup uses the record the
   found record names in fields of its own, by one field or the several its key is made of (`name = nameRedirect and
-  type = typeRedirect`), and the language server and the docs the MCP server serves describe it
+  type = typeRedirect`), and the language server and the docs the MCP server serves describe it. A mapping's
+  **Overview** draws it as a loop on the lookup's dot and a `redirect` mark on the line, and a property's panel shows what
+  is followed
   ([redirecting a record](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-redirect.md)).
 - **A redirect can be read from the entry for the alias a record was found by.** `$redirect: { $entry: ..., $to: ... }`
   uses the record holding the alias that the found record's entry for its alias names (a curve type's

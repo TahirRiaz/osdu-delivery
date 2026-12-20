@@ -3,12 +3,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineNode } from "../src/api/mappingOutline.ts";
+import type { DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineNode, MappingOutlineRedirect, MappingOutlineSource } from "../src/api/mappingOutline.ts";
 import {
   cardsOf, countsOf, defaultOpen, dotId, everyFolding, fieldId, foundOf, lightOfCard, lightOfField, lightOfRows, lookupOrigin, marksFor, nodeAtLine, opensTo, pathsOfHow, pathsOfSearch, propertiesOf,
-  rowShowing, rowsOf, tableName, valueAt, wayOf,
+  readersOf, rowShowing, rowsOf, tableName, valueAt, wayOf,
 } from "../src/features/delivery/overview/outlineModel.ts";
 import { boundsOf, fitText, fitValue, framingOf, layoutOf, MEASURE, ZOOM } from "../src/features/delivery/overview/outlineLayout.ts";
+import { linesOfPart } from "../src/features/delivery/overview/partLines.ts";
 
 function flow(origin: string, reads: [string, string][], steps: { kind: string; lookups?: { source: string; field: string; matches?: { field: string; value: string }[] }[] }[] = []): MappingOutlineFlow {
   return {
@@ -112,6 +113,84 @@ describe("a value's marks", () => {
     const [when] = rowsOf(outline, new Set());
     assert.equal(when.after[0].label, "when");
     assert.equal(when.after[0].gate, true);
+  });
+});
+
+/** Curves filed under a curve type found by their alias, whose entry for it may name another curve type to use; one more read by its code. */
+const ALIAS = "NameAlias.AliasName";
+const SET = "NameAlias.AliasNameTypeID";
+const found = (field: string, redirect: MappingOutlineRedirect): MappingOutlineFlow => ({
+  ...flow("cache", [["dataset.curves", "curve_id"]]),
+  steps: [{ kind: "find", label: "cache", detail: "", text: "", lookups: [{ source: "cache.LogCurveType", field, matches: [{ field: ALIAS, value: "dataset.curves.curve_id" }, { field: SET, value: "'Image'", and: true }], redirect }] }],
+});
+const BY_ENTRY: MappingOutlineRedirect = {
+  list: "NameAliasRedirect",
+  entry: [{ field: "AliasName", value: ALIAS }, { field: "AliasNameType", value: SET, and: true }],
+  to: [{ field: ALIAS, value: "RedirectAliasName" }, { field: SET, value: "RedirectAliasNameType", and: true }],
+  detail: "The entry names the record to use.",
+  text: "$redirect: { $entry: ..., $to: ... }",
+};
+const BY_FIELD: MappingOutlineRedirect = { entry: [], to: [{ field: "Code", value: "RedirectTo" }], detail: "", text: "$redirect: Code = RedirectTo" };
+const cacheField = (name: string, extra: Partial<MappingOutlineSource["fields"][number]>) => ({ name, key: false, display: false, match: false, reads: 0, ...extra });
+const REDIRECTED: MappingOutline = {
+  ...OUTLINE,
+  sources: [
+    OUTLINE.sources[1],
+    { id: "cache.LogCurveType", kind: "cache", name: "LogCurveType", fields: [
+      cacheField(ALIAS, { match: true }), cacheField(SET, { match: true }), cacheField("NameAliasRedirect", { redirects: true }), cacheField("Code", { match: true }), cacheField("RedirectTo", { redirects: true }),
+      cacheField("id", { reads: 1 }), cacheField("Family", { reads: 1 }),
+    ] },
+  ],
+  record: [node("data.Curves", "repeat", "", { dataset: "curves", children: [
+    node("data.Curves[].TypeID", "value", "lookedUp", { line: 2, endLine: 4, flow: found("id", BY_ENTRY) }),
+    node("data.Curves[].FamilyID", "value", "lookedUp", { line: 5, endLine: 7, flow: found("Family", BY_FIELD) }),
+    node("data.Curves[].CurveID", "value", "copied", { line: 8, endLine: 8, flow: flow("column", [["dataset.curves", "curve_id"]]) }),
+  ] })],
+};
+
+describe("a record found that names another to use in its place", () => {
+  const rows = rowsOf(REDIRECTED, everyFolding(REDIRECTED));
+  const type = rows.find((row) => row.path === "data.Curves[].TypeID")!;
+
+  it("is marked after the dot, in the words the mapping writes, and counted where the section is closed", () => {
+    assert.deepEqual([type.before.length, type.after.map((pill) => [pill.label, pill.text, pill.detail])], [0, [["redirect", BY_ENTRY.text, BY_ENTRY.detail]]]);
+    const [closed] = rowsOf(REDIRECTED, new Set());
+    assert.deepEqual(closed.after.map((pill) => [pill.label, pill.count]), [["redirect", 2]]);
+  });
+
+  it("loops its dot back into the table, open or closed, and no other dot", () => {
+    const dotsOf = (open: ReadonlySet<string>, outline: MappingOutline) => {
+      const shown = rowsOf(outline, open);
+      return layoutOf(shown, cardsOf(outline, open, null), shown).dots.map((dot) => [dot.row, dot.redirected]);
+    };
+
+    assert.deepEqual(dotsOf(everyFolding(REDIRECTED), REDIRECTED), [["data.Curves[].TypeID", true], ["data.Curves[].FamilyID", true]]);
+    assert.deepEqual(dotsOf(new Set(), REDIRECTED), [["data.Curves", true]]);
+    assert.equal(dotsOf(everyFolding(OUTLINE), OUTLINE).some(([, redirected]) => redirected), false);
+  });
+
+  it("says on its table which field names the record to use, the list an entry is read from once", () => {
+    const card = cardsOf(REDIRECTED, new Set(), null).find((candidate) => candidate.id === "cache.LogCurveType")!;
+    assert.deepEqual(card.fields.filter((field) => field.redirects).map((field) => field.name), ["NameAliasRedirect", "RedirectTo"]);
+  });
+
+  it("is lit from what names it, and lights it", () => {
+    assert.equal(lightOfField(rows, "cache.LogCurveType", "NameAliasRedirect").rows.has("data.Curves[].TypeID"), true);
+    assert.equal(lightOfField(rows, "cache.LogCurveType", "NameAliasRedirect").rows.has("data.Curves[].FamilyID"), false);
+    assert.equal(lightOfField(rows, "cache.LogCurveType", "RedirectTo").rows.has("data.Curves[].FamilyID"), true);
+    const light = lightOfRows(rows, new Set(["data.Curves[].TypeID"]));
+    assert.deepEqual([ALIAS, SET, "NameAliasRedirect", "id", "RedirectTo"].map((field) => light.fields.has(fieldId("cache.LogCurveType", field))), [true, true, true, true, false]);
+    assert.deepEqual(readersOf(REDIRECTED, "cache.LogCurveType", "NameAliasRedirect").map((reader) => reader.path), ["data.Curves[].TypeID"]);
+  });
+
+  it("is a stage of the value's way, between what is compared and what is fetched", () => {
+    assert.deepEqual(wayOf(type.node.flow!).map((stage) => stage.kind), ["input", "compared", "redirected", "fetched", "written"]);
+  });
+
+  it("lights the lines of the document that write it from the field naming it", () => {
+    const lines = ["Curves:", "  TypeID:", "    $findBy: ...", "    $redirect: { $entry: NameAliasRedirect.AliasName = ... }", "  FamilyID:", "    $findBy: ...", "    $redirect: Code = RedirectTo", "  CurveID: ..."];
+    const part = linesOfPart(REDIRECTED, lines, { source: "cache.LogCurveType", field: "NameAliasRedirect" });
+    assert.deepEqual([[...part.lit], part.first], [[2, 3, 4], 4]);
   });
 });
 

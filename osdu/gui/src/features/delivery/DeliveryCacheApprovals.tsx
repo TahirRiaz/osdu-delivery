@@ -19,7 +19,7 @@ import { TruncatedText } from "@/components/TruncatedText";
 import { useOwnedPanel } from "@/layout/workbench/useOwnedPanel";
 import { ChangeBadge } from "./ChangeMark";
 import { DeliveryCacheGaps } from "./DeliveryCacheGaps";
-import { compositeLookedUp } from "./findByLines";
+import { compositeLookedUp, entryNamed, type EntryNamed } from "./findByLines";
 import { RecordId } from "./DeliveryCacheRecords";
 
 /** The bottom panel content ids this surface owns. */
@@ -72,37 +72,82 @@ function useDecideTags(onDecided?: () => void) {
   });
 }
 
-/**
- * What a change moved away from, as its row shows it: for values a findBy line of several comparisons looked up together and
- * a row now meets, each field with its value (`Well = A-12 and Mnemonic = GR`); otherwise the value as kept.
- */
-function lookedUp(tag: DeliveryUpdateTag): string {
-  return (tag.change === "listed" ? compositeLookedUp(tag.path, tag.oldValue) : null) ?? tag.oldValue ?? "";
+/** What a change to the entries of a list means: the record redirects the alias delivered records found it by otherwise than it did. */
+const ENTRY_MEANING = "The cached record's entry for the alias delivered records found it by was added, changed or removed, so another record may be read in its place.";
+
+/** What the entries of a list name for an alias, before or after a change to them; null for any other change. */
+const entriesOf = (tag: DeliveryUpdateTag, value: string | null) => (tag.change === "changed" ? entryNamed(tag.path, value) : null);
+
+/** The list and the alias a change to its entries is about, read from whichever side of the change holds them; null for any other change. */
+const entryOf = (tag: DeliveryUpdateTag) => entriesOf(tag, tag.newValue) ?? entriesOf(tag, tag.oldValue);
+
+/** Where the value that moved sits: the path read of the cached record, or for an entry of a list, the list and the alias it is for. */
+function ChangedPath({ tag }: { tag: DeliveryUpdateTag }) {
+  const entries = entryOf(tag);
+  return entries === null ? <>{tag.path}</> : <span title={tag.path}>{entries.list}</span>;
+}
+
+/** For an entry of a list, the alias it is for, under where the value sits: its values alone in a row, with their fields in the details. */
+function EntryAsked({ tag, maxWidth }: { tag: DeliveryUpdateTag; maxWidth?: number }) {
+  const entries = entryOf(tag);
+  return entries === null ? null : (
+    <span className="inline-flex min-w-0 items-baseline gap-1 text-[12px] text-muted-foreground" data-testid="delivery-cache-tag-entry">
+      for {maxWidth === undefined ? <span className="font-mono">{entries.asked}</span> : <TruncatedText text={entries.brief.asked} mono maxWidth={maxWidth} />}
+    </span>
+  );
 }
 
 /**
- * The value before and after, as one line: what OSDU holds now struck through, what the cache holds now beside it. For a
+ * What a change moved away from, as its row shows it: for values a findBy line of several comparisons looked up together and
+ * a row now meets, each field with its value (`Well = A-12 and Mnemonic = GR`); for an entry of a list, what it named, its
+ * values alone when `brief`; otherwise the value as kept.
+ */
+function lookedUp(tag: DeliveryUpdateTag, brief: boolean): string {
+  return (tag.change === "listed" ? compositeLookedUp(tag.path, tag.oldValue) : null) ?? namedIn(entriesOf(tag, tag.oldValue), brief) ?? tag.oldValue ?? "";
+}
+
+/** What the entries for an alias name, as one text; null for a change that is about no entry. */
+const namedIn = (entries: EntryNamed | null, brief: boolean) => (entries === null ? null : (brief ? entries.brief.named : entries.named).join("; "));
+
+/** Whether a change starts from nothing: a path that gave no value, or a list holding no entry for the alias. */
+const fromNothing = (tag: DeliveryUpdateTag) => tag.oldValue === null || entriesOf(tag, tag.oldValue)?.named.length === 0;
+
+/** The word for nothing on either side of a change: no value at a path, no entry in a list. */
+const nothingOf = (tag: DeliveryUpdateTag) => (entryOf(tag) === null ? "no value" : "no entry");
+
+/**
+ * The value before and after: what OSDU holds now struck through, what the cache holds now beside it, or under it where the
+ * column has no room for both, since what it became is what the decision is about. For a
  * key a lookup table now lists, the key the records looked up, and what its row gives them.
  */
 function ValueChange({ row, maxWidth }: { row: DeliveryUpdateTag; maxWidth: number }) {
   // A newly listed key and a newly found record did not replace a value: what they had is kept, not struck through.
   const listed = row.change === "listed" || row.change === "found";
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
-      {row.oldValue === null
-        ? <span className="font-sans text-muted-foreground">no value</span>
-        : <TruncatedText text={lookedUp(row)} mono maxWidth={maxWidth} className={cn("text-muted-foreground", !listed && "line-through")} />}
-      <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
-      <NewValue tag={row} maxWidth={maxWidth} />
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[12px]">
+      {fromNothing(row)
+        ? <span className="font-sans text-muted-foreground">{nothingOf(row)}</span>
+        : <TruncatedText text={lookedUp(row, true)} mono maxWidth={maxWidth} className={cn("text-muted-foreground", !listed && "line-through")} />}
+      <span className="inline-flex items-center gap-1.5">
+        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+        <NewValue tag={row} maxWidth={maxWidth} />
+      </span>
     </span>
   );
 }
 
 /** What the cache holds now: a removed record or a lost match is gone; a newly listed row may give no value. */
 function NewValue({ tag, maxWidth }: { tag: DeliveryUpdateTag; maxWidth?: number }) {
+  const named = namedIn(entriesOf(tag, tag.newValue), maxWidth !== undefined);
+  if (named !== null) {
+    return named === ""
+      ? <span className="font-sans text-[12px] text-muted-foreground">no entry</span>
+      : maxWidth === undefined ? <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{named}</span> : <TruncatedText text={named} mono maxWidth={maxWidth} />;
+  }
+
   if (tag.newValue !== null) {
     return maxWidth === undefined
-      ? <span className="break-all font-mono text-[12px]">{tag.newValue}</span>
+      ? <span className="[overflow-wrap:anywhere] font-mono text-[12px]">{tag.newValue}</span>
       : <TruncatedText text={tag.newValue} mono maxWidth={maxWidth} />;
   }
 
@@ -213,8 +258,9 @@ const columns: Column<DeliveryUpdateTag>[] = [
       <span className="flex flex-col gap-0.5">
         <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
           <ChangeBadge change={row.change} className="font-sans" />
-          {row.typeName}<span className="-mx-1 text-muted-foreground">.</span>{row.path}
+          {row.typeName}<span className="-mx-1 text-muted-foreground">.</span><ChangedPath tag={row} />
         </span>
+        <EntryAsked tag={row} maxWidth={280} />
         <RecordId id={row.itemId} maxWidth={300} />
       </span>
     ),
@@ -246,8 +292,9 @@ function TagDetail({ tag, onDecided }: { tag: DeliveryUpdateTag; onDecided: () =
       <div className="flex flex-wrap items-center gap-2">
         <ChangeBadge change={tag.change} />
         <span className="font-mono text-[13px] font-medium">
-          {tag.typeName}<span className="text-muted-foreground">.</span>{tag.path}
+          {tag.typeName}<span className="text-muted-foreground">.</span><ChangedPath tag={tag} />
         </span>
+        <EntryAsked tag={tag} />
         <span className="inline-flex items-center gap-0.5">
           <RecordId id={tag.itemId} maxWidth={420} />
           <CopyButton iconOnly label="Copy the cached record id" text={tag.itemId} testId="delivery-cache-tag-copy-id" />
@@ -279,16 +326,18 @@ function TagDetail({ tag, onDecided }: { tag: DeliveryUpdateTag; onDecided: () =
       </div>
 
       {changeMeaning[tag.change] !== undefined && (
-        <p className="text-[12.5px] text-muted-foreground" data-testid="delivery-cache-tag-meaning">{changeMeaning[tag.change]}</p>
+        <p className="text-[12.5px] text-muted-foreground" data-testid="delivery-cache-tag-meaning">
+          {entryOf(tag) === null ? changeMeaning[tag.change] : ENTRY_MEANING}
+        </p>
       )}
 
       <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
         <DetailPair label={tag.change === "listed" ? "Looked up" : "Was"}>
-          {tag.oldValue === null
-            ? <span className="text-[12px] text-muted-foreground">no value</span>
+          {fromNothing(tag)
+            ? <span className="text-[12px] text-muted-foreground">{nothingOf(tag)}</span>
             : (
-              <span className={cn("break-all font-mono text-[12px] text-muted-foreground", tag.change !== "listed" && "line-through")}>
-                {lookedUp(tag)}
+              <span className={cn("[overflow-wrap:anywhere] font-mono text-[12px] text-muted-foreground", tag.change !== "listed" && "line-through")}>
+                {lookedUp(tag, false)}
               </span>
             )}
         </DetailPair>
@@ -296,7 +345,7 @@ function TagDetail({ tag, onDecided }: { tag: DeliveryUpdateTag; onDecided: () =
           <NewValue tag={tag} />
         </DetailPair>
         <DetailPair label="Versions">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[12px]">
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 font-mono text-[12px]">
             <span className="text-muted-foreground">{tag.fromVersion ?? "-"}</span>
             <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
             <span>{tag.toVersion}</span>
@@ -381,7 +430,7 @@ export function DeliveryCacheApprovals({ scope, approvalTypes, pendingTotal, ope
 
   const raise = useCallback((tag: DeliveryUpdateTag) => show(
     String(tag.tagId),
-    `Change · ${tag.typeName}.${tag.path}`,
+    `Change · ${tag.typeName}.${entryOf(tag)?.list ?? tag.path}`,
     <TagDetail tag={tag} onDecided={close} />,
   ), [show, close]);
 
