@@ -20,8 +20,11 @@ import { useActivePartition } from "./activePartition";
  * the listing has loaded and while the flow is outside. `current` is the interface in view once the listing has loaded,
  * and `scope` is what every flow-level request of the view carries. `clearOnChange` names the URL parameters that meant
  * something only for the ledger that was showing.
+ *
+ * `every` is for a view that can show a source's interfaces together: it shows them all until one is picked, with
+ * `interfaceName` null and `together` true, and `selectEvery` goes back to them.
  */
-export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly string[] = []) {
+export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly string[] = [], every = false) {
   const [searchParams, setSearchParams] = useSearchParams();
   // Listed without a partition, a flow that works in partitions lists every interface in every partition, each row
   // naming its partition: the one listing that says both which partitions there are and how each stands.
@@ -64,7 +67,9 @@ export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly s
     [rows]);
   const many = names.length > 1;
   const asked = searchParams.get("interface");
-  const interfaceName = many ? (asked !== null && names.includes(asked) ? asked : names[0]) : null;
+  const picked = asked !== null && names.includes(asked) ? asked : null;
+  const together = many && every && picked === null;
+  const interfaceName = !many || together ? null : picked ?? names[0];
   const current = rows === undefined
     ? undefined
     : rows.find((row) => row.interface === interfaceName) ?? (many ? undefined : rows[0]);
@@ -73,18 +78,24 @@ export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly s
   const ready = (interfaces.data !== undefined || interfaces.isError) && outside === null && !unplaced;
   const scope = useMemo<DeliveryFlowScope>(() => ({ interfaceName, partition }), [interfaceName, partition]);
   const clearKey = clearOnChange.join("\u001f");
-  const choose = useCallback((name: "interface", next: string) => setSearchParams((existing) => {
+  const choose = useCallback((next: string | null) => setSearchParams((existing) => {
     const params = new URLSearchParams(existing);
-    params.set(name, next);
+    if (next === null) {
+      params.delete("interface");
+    } else {
+      params.set("interface", next);
+    }
+
     for (const cleared of clearKey === "" ? [] : clearKey.split("\u001f")) {
       params.delete(cleared);
     }
 
     return params;
   }), [setSearchParams, clearKey]);
-  const selectInterface = useCallback((next: string) => choose("interface", next), [choose]);
+  const selectInterface = useCallback((next: string) => choose(next), [choose]);
+  const selectEvery = useCallback(() => choose(null), [choose]);
   return {
     interfaces, rows, names, many, interfaceName, current, partitions, partition, headerPartition, outside, unplaced, active, scope, ready,
-    selectInterface,
+    together, selectInterface, selectEvery,
   };
 }

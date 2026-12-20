@@ -125,9 +125,9 @@ public sealed class LedgerPartitionKeyTests : IDisposable
         Assert.Empty(await Ledger.ListRecentAsync(10, partition: "prod"));
 
         // A flow and a partition named together are both filters: a ledger of another partition reads empty.
-        Assert.Single(await Ledger.ListRecentAsync(10, flowId: _dev, partition: Dev));
-        Assert.Empty(await Ledger.ListRecentAsync(10, flowId: _dev, partition: Test));
-        Assert.Empty(await Ledger.LookupAsync(key.Value.ToString(), 10, flowId: _test, partition: Dev));
+        Assert.Single(await Ledger.ListRecentAsync(10, flowIds: [_dev], partition: Dev));
+        Assert.Empty(await Ledger.ListRecentAsync(10, flowIds: [_dev], partition: Test));
+        Assert.Empty(await Ledger.LookupAsync(key.Value.ToString(), 10, flowIds: [_test], partition: Dev));
 
         // An OSDU id is held within its partition: each ledger's partition answers for its own ids only.
         Assert.Equal(["dev:master-data--Wellbore:WB-A-1-19"], await Ledger.HeldIdsAsync(_dev, ["dev:master-data--Wellbore:WB-A-1-19", "test:master-data--Wellbore:WB-A-1-19"]));
@@ -286,7 +286,8 @@ public sealed class LedgerPartitionKeyTests : IDisposable
             await db.DeliveryRecordIdentities.ExecuteDeleteAsync();
         }
 
-        Assert.Empty(await Ledger.LookupAsync("WELL-test-1", 10));
+        // By the OSDU id, which only the index holds for this lookup; a label has an index of its own.
+        Assert.Empty(await Ledger.LookupAsync("test:master-data--Wellbore:1", 10));
         var written = 0;
         RecordCursor? after = null;
         var partitions = new List<short>();
@@ -306,8 +307,8 @@ public sealed class LedgerPartitionKeyTests : IDisposable
         // Every record of both partitions was indexed once, the partitions walked in key order.
         Assert.Equal(5, written);
         Assert.Equal(partitions.Order(), partitions);
-        Assert.Equal(_test, Assert.Single(await Ledger.LookupAsync("WELL-test-1", 10, partition: Test)).FlowId);
-        Assert.Empty(await Ledger.LookupAsync("WELL-test-1", 10, partition: Dev));
+        Assert.Equal(_test, Assert.Single(await Ledger.LookupAsync("test:master-data--Wellbore:1", 10, partition: Test)).FlowId);
+        Assert.Empty(await Ledger.LookupAsync("test:master-data--Wellbore:1", 10, partition: Dev));
     }
 
     /// <summary>

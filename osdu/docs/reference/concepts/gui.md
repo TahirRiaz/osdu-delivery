@@ -161,7 +161,7 @@ A delivery flow's pipeline page (Pipelines) gains six tabs, Delivery first, and 
 they are about: what the ledger holds (**Delivery**, **Records**, **Issues**, **Deletions**), then when and how the flow
 ran (**Runs**, **Submissions**, **Schedules**; a run coordinates the submissions it plans), then what the flow is and
 renders (**Preview**, **YAML**). A source that delivers several interfaces is read one interface at a time, through an
-interface picker whose choice is in the address; a flow that names its partitions is read in the title bar's partition.
+interface picker whose choice is in the address, except that its records are searched in all of them until one is picked; a flow that names its partitions is read in the title bar's partition.
 
 - **Delivery**: the source's counts and status bar, the records whose access in OSDU is restricted beside the statuses
   (each once, as the [Delivery page's cards](gui-ledger.md#delivery) count them; a count of some opens them on the Records
@@ -183,14 +183,19 @@ interface picker whose choice is in the address; a flow that names its partition
   left to undo. The tab follows the
   flow's newest run as the Delivery page does: its counts and submissions move with a run, and every view of the flow is
   read again within seconds of a run ending.
-- **Records**: the ledger's records, searched by delivery key, or by the start of the label, source key, OSDU id or
-  ingestion file, or of a word or key value a row shows inside them (`LOG-0002` finds `Wellbore B-1 / COMPOSITE / LOG-0002/1`),
-  with a status picker, an **Access** picker beside it while any record is restricted (**Any access**, **restricted**
+- **Records**: the ledger's records, searched as the [Records](gui-ledger.md#records) page searches every flow's: by
+  delivery key, or by the start of the label, source key, OSDU id, ingestion file or an identity the mapping declares, or of
+  a word or key value a row shows inside them (`LOG-0002` finds `Wellbore B-1 / COMPOSITE / LOG-0002/1`), each hit saying
+  which value matched. A source of several interfaces is searched in **All interfaces** together until one is picked, so a
+  record is found whichever interface delivers it; each row names its interface, which narrows the list to it and keeps the
+  search. Records are selected and acted on in one interface, and a link that names a run, a submission, an issue or a
+  finding is read in one. Beside the search are a status picker, an **Access** picker beside it while any record is restricted (**Any access**, **restricted**
   either way, **restricted until complete**, [records OSDU holds under their mapping's restricted access while values are
   missing](../flow/mapping-restricted-access.md), and **restricted by an operator**, [restricting access](access-restriction.md),
   each with its count), **Drifted only**, **Step held** (while an enrichment is set aside on any record,
   [an enrichment set aside on its hold](../flow/enrich-holds.md)) and **Match anywhere**, a picker set to anything but
-  all wearing the tint of a filter in use; an **Access** column beside the
+  all wearing the tint of a filter in use. The search and the filters are in the address under the Records page's own names
+  (`q`, `mode`, `status`), so coming back from a record finds them as they were left; an **Access** column beside the
   status marks each restricted record, and one restricted until complete lists what it goes without on hover. Links from
   elsewhere narrow it to the records one run touched (`?run=`: those an attempt of the run names, and of the parts it
   split its delivery into, [Many nodes](submissions.md#many-nodes)), what a submission last planned (`?submission=`) or

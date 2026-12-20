@@ -134,8 +134,9 @@ read every 15 seconds, for what no run does (a release).
 Where an operator starts from what they hold rather than from a flow. With nothing typed, the page lists the latest
 records the delivery system took in or sent, newest first, refreshing every ten seconds. Typed, it lists the records any
 of whose values start with the term, across every flow: an identity the mapping declares (`dataset.identity`), the
-source key or one of its key columns, a word of the label, the OSDU id, the delivery key (which lands on one record),
-or the ingestion file. **Match anywhere** finds the term inside the source key, the label, the OSDU id or the ingestion
+source key or one of its key columns, the label or a word of it, the OSDU id, the delivery key (which lands on one record),
+or the ingestion file. A flow's Records tab searches the flow's own records the same way
+([a delivery flow's page](gui.md#a-delivery-flows-page)). **Match anywhere** finds the term inside the source key, the label, the OSDU id or the ingestion
 file instead (`-0002` finds `LOG-0002/1`); it reads every record the other filters leave, so with more than 100,000 of
 them it asks for a flow or a status first ([finding records](ledger.md#finding-records)). Each hit says which value
 matched. The filters a flow's Records tab has narrow both the listing and a lookup: a status picker (`pending`,
@@ -146,7 +147,7 @@ access](../flow/mapping-restricted-access.md)) and **restricted by an operator**
 still holds) and **Step held** ([an enrichment set aside on its hold](../flow/enrich-holds.md)), with a flow picker beside
 them. A row shows the status, its access (**Access**: restricted by an operator, or restricted until complete with what it
 goes without on hover), the record (label, source key,
-ingestion file and row), the flow, when it last changed and was last delivered, and its OSDU type, a link to the
+ingestion file and row, and its last error when it is held, failed or left), the flow, when it last changed and was last delivered, and its OSDU type, a link to the
 record's OSDU tab; a row opens the record's page. The term (`q`), status (`status`), flow (`flow`, the ledger's flow
 id), the access (`accessRestricted=true`, `incomplete=true` or `restricted=true`), **Match anywhere** (`mode=contains`),
 **Drifted only** (`drifted=true`) and **Step held** (`stepHeld=true`) are in

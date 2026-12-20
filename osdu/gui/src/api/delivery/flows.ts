@@ -270,7 +270,8 @@ export interface DeliveryPartition {
 /**
  * Which ledger of a flow a request is about: the interface of a source (null for the single form), and the partition of a
  * flow that names its partitions (null for one that names none). A flow keeps a ledger per interface and partition, so its
- * records, submissions, target, previews and interventions are read and acted on one ledger at a time, never summed.
+ * records, submissions, target, previews and interventions are read and acted on one ledger at a time, never summed; only
+ * the lookup (`lookupRecords`) searches the records of every interface together.
  */
 export interface DeliveryFlowScope {
   interfaceName?: string | null;

@@ -259,7 +259,7 @@ public sealed class StepFilesDeliveryTests : IDisposable
         Assert.Equal(("delivered", null), (created.Outcome, created.PriorVersion));
 
         // A lookup by the dataset's id finds the log it was added to.
-        Assert.Equal(SampleEstate.Key(0), Assert.Single(await ledger.LookupAsync(dataset, 10, flowId: flowId)).DeliveryKey);
+        Assert.Equal(SampleEstate.Key(0), Assert.Single(await ledger.LookupAsync(dataset, 10, flowIds: [flowId])).DeliveryKey);
 
         // A log without a LAS file lists the enrichment with nothing added.
         Assert.Empty((await EnrichmentAsync(ledger, flowId, 2)).Enrichment.Records);

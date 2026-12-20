@@ -36,6 +36,8 @@ export interface DeliveryRecordHit {
   restrictedUntilComplete?: boolean;
   /** What a record restricted until complete goes without, one value to an item. */
   incompleteMissing?: string[] | null;
+  /** Why a record that is held, failed or left in OSDU stands where it does. Absent from an older control plane. */
+  lastError?: string | null;
 }
 
 /** One value of a record a lookup matched: the value as it was read, and what it is (identity, key, label, osdu, file). */
@@ -84,8 +86,8 @@ export interface DeliveryRecordListQuery extends PageQuery {
 }
 
 /**
- * What the Records page asks the ledger for: a term over every flow, and the filters a flow's Records tab has (a custody
- * state, drift, a held step, matching anywhere) with a flow to narrow it to.
+ * What the Records page asks the ledger for, and a flow's Records tab over every interface: a term over every flow or one,
+ * and the filters a flow's listing has (a custody state, drift, a held step, matching anywhere).
  */
 export interface DeliveryRecordLookupQuery extends PageQuery {
   /**
@@ -111,7 +113,9 @@ export interface DeliveryRecordLookupQuery extends PageQuery {
   missing?: string;
   /** Only the records whose access in OSDU is restricted either way, until complete or by an operator. */
   accessRestricted?: boolean;
-  /** The ledger identity of one flow (a {@link DeliveryRecordFlow}'s `flowId`); left out, every flow. */
+  /** The pipeline of one delivery flow, every interface it delivers searched together; left out, every flow. */
+  pipelineId?: string;
+  /** The ledger identity of one flow or interface (a {@link DeliveryRecordFlow}'s `flowId`); left out, every one. */
   flowId?: string;
   /** The partition whose ledgers are read; left out, the workbench's, which every call carries. */
   partition?: string;

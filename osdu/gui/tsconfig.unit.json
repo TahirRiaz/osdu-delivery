@@ -22,6 +22,7 @@
     "src/features/delivery/templateMoveReport.ts",
     "src/features/delivery/runMeasures.ts",
     "src/features/delivery/recordAccess.ts",
+    "src/features/delivery/recordSearch.ts",
     "src/hosted/workingCopy.ts",
     "src/features/delivery/cacheVersionsKept.ts",
     "src/features/delivery/osduDocument.ts",

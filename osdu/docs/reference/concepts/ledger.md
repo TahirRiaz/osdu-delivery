@@ -309,18 +309,25 @@ partition-first index. A term that parses as a UUID is a delivery key and finds 
 | --- | --- |
 | `identity` | The columns the mapping declares in `dataset.identity` (a wellbore name, a UWI). |
 | `key` | The source key whole, and each of its key values. |
-| `label` | Up to 8 words of the rendered label. |
+| `label` | Up to 8 words of the rendered label. The label as it is written out, across its words, is matched by its own index. |
 | `osdu` | The OSDU id, and its part after the last colon. |
 | `file` | The ingestion file the current version came from. |
 | `added` | The OSDU id of each record the mapping's enrichments add to the record, and its part after the last colon ([enrichments](../flow/enrich.md#what-the-ledger-keeps)). |
 
 A record contributes at most 24 values of its own and at most 64 of the records its enrichments add, each at most 200
 characters; values shorter than 3 characters are not stored. A
-record's values are rewritten as a set whenever it is staged. The lookup takes at most 1,000 candidates from the index,
-answers every one of them that matches (newest first), and reports a larger match as a floor.
+record's values are rewritten as a set whenever it is staged. The lookup takes at most 1,000 candidates from each index of
+each partition it reads, answers the newest 1,000 of them that match, and reports a larger match as a floor. When more
+values start with the term than an index gave as candidates, the count is a floor whatever the other filters kept, so a
+lookup never says there is no record while matches were left unread.
 
-The lookup takes the filters a flow's listing has, read over every flow of the partition: `status`, `flowId` (one
-ledger), `drifted=true` (the records whose last verify found drift or a missing record), `stepHeld=true` (the records
+**Within one flow.** `pipelineId` narrows the lookup to one delivery flow and every interface it delivers: the ledgers the
+flow's counts add up, each read from its own range of the indexes to the same depth, so an interface with many matches
+never crowds out another's one. It is what a flow's Records tab reads until an interface is picked, so the tab finds what
+the Records page finds. `flowId` narrows it to one ledger, and beside `pipelineId` only to a ledger of that flow.
+
+The lookup takes the filters a flow's listing has, read over every flow of the partition or the one it is narrowed to:
+`status`, `drifted=true` (the records whose last verify found drift or a missing record), `stepHeld=true` (the records
 an enrichment was set aside on, [held steps](../flow/enrich-holds.md)), `restricted=true` (the records restricted by an
 operator, [restricting access](access-restriction.md)), `incomplete=true` with `missing=<group>` (the records OSDU holds
 [restricted until complete](../flow/mapping-restricted-access.md), and of them those missing one set of values) and
@@ -332,9 +339,10 @@ label, the OSDU id or the ingestion file (the one the version OSDU holds came fr
 listing does. It has no index: it runs only when the rest of the lookup leaves at most 100,000 records, and is refused
 otherwise (400) with
 `A contains search reads every record the rest of the filter leaves, and this filter leaves more than 100000. Use a prefix search, which is indexed, or narrow by flow or status first.`
+(or by interface, within one flow).
 `GET /api/v1/delivery/records/export` takes the same parameters.
 
-**A flow's listing** (a flow's Records tab, `GET /flows/{pipelineId}/records`, `sqlflow records list`) filters by status,
+**A flow's listing** (a flow's Records tab with one interface in view, `GET /flows/{pipelineId}/records`, `sqlflow records list`) filters by status,
 submission, run, the submission that delivered it, issue, drift or a held step, and searches by a UUID (exact) or a
 prefix. A prefix matches the start of the source key, label, OSDU id or origin file name whole, or of any value the
 flow's records hold in `osdu.RecordIdentity` (the table above: a key value, a word of the label, the OSDU id's own

@@ -164,7 +164,7 @@ this table through its status indexes on every call; nothing keeps a running tot
 | `IX_Record_LeaseOwner` | `LeaseOwner` | index | none | none | The records a lease holds: the ones a checkpoint or a close hands back, and the ones a submission waits on. |
 | `IX_Record_PartitionId_FlowId_LastSubmissionId_UpdatedUtc` | `PartitionId`, `FlowId`, `LastSubmissionId`, `UpdatedUtc` | index | none | none | A submission's records, most recent first, read in index order however many it holds. |
 | `IX_Record_PartitionId_FlowId_LastVerifiedUtc` | `PartitionId`, `FlowId`, `LastVerifiedUtc` | index | none | none | A flow's records by when they were last verified. |
-| `IX_Record_PartitionId_FlowId_Label` | `PartitionId`, `FlowId`, `Label` | index | none | none | Prefix search by label within a flow. |
+| `IX_Record_PartitionId_FlowId_Label` | `PartitionId`, `FlowId`, `Label` | index | none | none | Prefix search by label within a flow, one interface or each of them. |
 | `IX_Record_PartitionId_FlowId_SourceKey` | `PartitionId`, `FlowId`, `SourceKey` | index | none | none | Prefix search by source key within a flow. |
 | `IX_Record_PartitionId_FlowId_TargetId` | `PartitionId`, `FlowId`, `TargetId` | index | none | none | Prefix search by OSDU id within a flow. |
 | `IX_Record_PartitionId_FlowId_UpdatedUtc` | `PartitionId`, `FlowId`, `UpdatedUtc` | index | none | none | A flow's records, most recently updated first. |
