@@ -4,6 +4,7 @@
 
 import type { MappingOutline, MappingOutlineFlow, MappingOutlineNode } from "../../../api/mappingOutline.ts";
 import { tokensOf, type Token } from "../dimensions/yamlTokens.ts";
+import { fieldsOf } from "./outlineModel.ts";
 
 /** A stretch of a line, by the offsets of its first character and of the one after its last. */
 export interface LineRun {
@@ -68,8 +69,7 @@ function reads(flow: MappingOutlineFlow | null | undefined, part: LinesPart): bo
   }
 
   return flow.reads.some((read) => read.source === part.source && (part.field === null || read.field === part.field))
-    || flow.steps.some((step) => step.lookups.some((lookup) => lookup.source === part.source
-      && (part.field === null || lookup.field === part.field || lookup.matches.some((match) => match.field === part.field))));
+    || flow.steps.some((step) => step.lookups.some((lookup) => lookup.source === part.source && (part.field === null || fieldsOf(lookup).includes(part.field))));
 }
 
 /** The child dataset a source id names (`curves` of `dataset.curves`), or null for another source. */

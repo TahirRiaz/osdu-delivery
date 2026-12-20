@@ -144,7 +144,7 @@ function drawFields(scene: CanvasScene, parent: Selection<SVGGElement, PlacedCar
   all.select("text.name")
     .attr("x", (field) => (field.field.key || field.field.lookup !== null ? 31 : 12))
     .attr("class", (field) => `name font-mono text-[12px] ${field.field.displayOnly ? "fill-muted-foreground" : "fill-foreground"}`)
-    .text((field) => fitText(shownName(card, field.field), nameRoom(card, field.field, dress), 12));
+    .text((field) => nameOn(card, field.field, dress));
   all.select("text.end")
     .attr("x", card.width - 10)
     .attr("class", (field) => `end ${dress.values.has(field.field.id) ? TEXT.value : TEXT.faint}`)
@@ -153,7 +153,7 @@ function drawFields(scene: CanvasScene, parent: Selection<SVGGElement, PlacedCar
   menued(scene, all, (field) => ({ type: "field", source: card.card.id, field: field.field.name }), true);
   tipped(scene, all, (field) => {
     const value = dress.values.get(field.field.id);
-    const shown = fitText(shownName(card, field.field), nameRoom(card, field.field, dress), 12);
+    const shown = nameOn(card, field.field, dress);
     if (field.field.lookup !== null) {
       return { title: field.field.name, body: value === undefined ? lookupOrigin(field.field.lookup) : `${value}\n${lookupOrigin(field.field.lookup)}` };
     }
@@ -169,12 +169,18 @@ function endOf(card: PlacedCard, field: CardField, dress: OverviewDress): string
     return fitValue(value, card.width * 0.42, 11);
   }
 
-  // A table is read unless it says otherwise, so only what a lookup compares is marked.
+  // A table is read unless it says otherwise, so only what a lookup compares, and what names the record to use, is marked.
   if (card.shelf) {
-    return field.match && !field.read ? "found by" : "";
+    return field.read ? "" : field.redirects ? "redirects" : field.match ? "found by" : "";
   }
 
   return fitText(shortType(field.type), 84, 11);
+}
+
+/** A field's name as it stands on its table, cut to the room beside what is at its end. */
+function nameOn(card: PlacedCard, field: CardField, dress: OverviewDress): string {
+  const room = nameRoom(card, field, dress);
+  return fitText(shownName(card, field, room), room, 12);
 }
 
 function nameRoom(card: PlacedCard, field: CardField, dress: OverviewDress): number {

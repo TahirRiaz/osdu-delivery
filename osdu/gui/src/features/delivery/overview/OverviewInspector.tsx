@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { LineageColumn } from "@/features/chat/columnLineage";
 import { ExplainColumnLineageButton } from "@/features/chat/ExplainColumnLineageButton";
 import { cn } from "@/lib/utils";
-import type { MappingOutline, MappingOutlineFlow, MappingOutlineNode, MappingOutlineRowRule } from "../../../api/delivery";
+import type { MappingOutline, MappingOutlineFlow, MappingOutlineMatch, MappingOutlineNode, MappingOutlineRowRule } from "../../../api/delivery";
 import { lastStepStart, outlinePathOf } from "../recordPath";
 import type { OverviewPart } from "./OverviewCanvas";
 import { PartLineageButton, SourceGlyph } from "./OverviewLineage";
@@ -128,7 +128,49 @@ function Compared({ stage, cards, values, onPick }: {
   );
 }
 
-/** A value's way to its property, in the order a render takes it: what enters, what changes it, what it is compared in and fetches, and where it is written. */
+/** One side of a redirect's comparison that is no field of the table the canvas lists: a field inside an entry. */
+function Inside({ name }: { name: string }) {
+  return <span className="font-mono text-[12px] [overflow-wrap:anywhere]">{dotted(name)}</span>;
+}
+
+/**
+ * How the record found names another of the same table to read in its place: the entry chosen among those of a list it holds, when
+ * one does, and the record the entry, or the record found, names.
+ */
+function Redirected({ stage, cards, onPick }: { stage: Extract<WayStage, { kind: "redirected" }>; cards: readonly OutlineCard[]; onPick: (part: OverviewPart) => void }) {
+  const { lookup, redirect } = stage;
+  const list = redirect.list ?? null;
+  const fieldOf = (name: string) => <FieldButton source={lookup.source} field={name} cards={cards} onPick={onPick} />;
+  const lineCount = redirect.to.filter((line) => line.and !== true).length;
+  // Both sides can be long paths, so a comparison too wide for the panel goes on at its equals sign rather than inside a name.
+  const rows = (matches: readonly MappingOutlineMatch[], left: (name: string) => ReactNode, right: (name: string) => ReactNode, numbered: boolean) => matches.map((match, index) => (
+    <li key={`${index}-${match.field}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      {match.and === true && <span className="text-[11px] text-muted-foreground">and</span>}
+      {match.and !== true && numbered && <span className="text-[11px] text-muted-foreground tabular-nums">{matches.slice(0, index + 1).filter((line) => line.and !== true).length}</span>}
+      {left(match.field)}
+      <span className="inline-flex min-w-0 items-baseline gap-x-2">
+        <span className="font-mono text-[12px] text-muted-foreground">=</span>
+        {right(match.value)}
+      </span>
+    </li>
+  ));
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-muted/30 px-2.5 py-1.5" data-testid="mapping-overview-redirected">
+      {list !== null && (
+        <>
+          <span className="text-[11px] text-muted-foreground">The entry holding what the record was found by</span>
+          <ul className="flex min-w-0 flex-col gap-1">{rows(redirect.entry, (name) => <Inside name={name} />, fieldOf, false)}</ul>
+        </>
+      )}
+      <span className={cn("text-[11px] text-muted-foreground", list !== null && "mt-1 border-t border-border pt-1.5")}>
+        {list === null ? "The record holding what the one found names" : "names the record to use in its place"}
+      </span>
+      <ul className="flex min-w-0 flex-col gap-1">{rows(redirect.to, fieldOf, list === null ? fieldOf : (name) => <Inside name={name} />, lineCount > 1)}</ul>
+    </div>
+  );
+}
+
+/** A value's way to its property, in the order a render takes it: what enters, what changes it, what it is compared in, what the record found redirects to, what is fetched, and where it is written. */
 function Way({ flow, node, cards, value, values, onPick }: {
   flow: MappingOutlineFlow;
   node: MappingOutlineNode;
@@ -194,6 +236,21 @@ function Way({ flow, node, cards, value, values, onPick }: {
                 <span className="text-[12px] text-muted-foreground">{stage.step.detail}</span>
               </Stage>
             );
+          case "redirected": {
+            const list = stage.redirect.list ?? null;
+            return (
+              <Stage
+                key={index}
+                title={list === null
+                  ? "Redirected"
+                  : <>Redirected by <button type="button" className="min-w-0 text-left font-mono outline-none hover:underline focus-visible:underline" onClick={() => onPick({ type: "field", source: stage.lookup.source, field: list })}>{list}</button></>}
+                aside={list === null ? `by the ${sourceName(cards, stage.lookup.source)} record found` : undefined}
+              >
+                <Redirected stage={stage} cards={cards} onPick={onPick} />
+                <span className="text-[12px] text-muted-foreground">{stage.redirect.detail}</span>
+              </Stage>
+            );
+          }
           case "fetched":
             return (
               <Stage key={index} title="Fetched">

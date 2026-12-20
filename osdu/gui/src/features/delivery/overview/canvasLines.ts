@@ -123,6 +123,12 @@ export function drawWires(scene: CanvasScene, wires: readonly PlacedWire[], move
   joined.transition().duration(moves).attr("d", (wire) => wire.d);
 }
 
+/**
+ * A redirect on a dot: a loop out of the table and back into it, since the record read in place of the one found is of the same
+ * table. It hangs over the right of the dot, clear of the line through it and of the table's column.
+ */
+const LOOP = { turn: "M1.5,-4.5C2.5,-14 15,-11.5 7,-3.2", head: "M4.2,-1.2L9,-2.1L5.8,-5.6Z" };
+
 export function drawDots(scene: CanvasScene, dots: readonly PlacedDot[], moves: number): void {
   const joined = scene.layers.dots.selectAll<SVGGElement, PlacedDot>("g.dot").data(dots, (dot) => dot.id);
   joined.exit().transition().duration(moves / 2).style("opacity", 0).remove();
@@ -132,10 +138,16 @@ export function drawDots(scene: CanvasScene, dots: readonly PlacedDot[], moves: 
     .style("opacity", 0);
   entered.transition().duration(moves).style("opacity", null);
   entered.append("circle").attr("r", 12).attr("fill", "transparent");
+  const loop = entered.append("g").attr("class", "loop").attr("aria-hidden", "true");
+  loop.append("path").attr("class", "turn").attr("d", LOOP.turn);
+  loop.append("path").attr("class", "head").attr("d", LOOP.head);
   entered.append("circle").attr("class", "spot").attr("r", 4.5).attr("stroke-width", 2);
   joined.transition().duration(moves).attr("transform", (dot) => `translate(${dot.x},${dot.y})`);
   const all = entered.merge(joined);
   all.attr("data-testid", (dot) => `mapping-overview-dot-${dot.id.replace("\u0000", "-")}`);
+  all.select("g.loop").attr("display", (dot) => (dot.redirected ? null : "none")).attr("data-testid", (dot) => (dot.redirected ? "mapping-overview-dot-redirected" : null));
+  all.select("path.turn").attr("class", (dot) => `turn fill-none [stroke-width:1.25] ${toneOf(kindOf(scene, dot.source)).stroke}`);
+  all.select("path.head").attr("class", (dot) => `head ${toneOf(kindOf(scene, dot.source)).fill}`);
   all.select("circle.spot").attr("class", (dot) => `spot stroke-background ${toneOf(kindOf(scene, dot.source)).fill}`);
   wire(scene, all, (dot) => ({ type: "row", path: dot.row }));
   menued(scene, all, (dot) => ({ type: "row", path: dot.row }), false);
@@ -159,5 +171,9 @@ function dotTip(scene: CanvasScene, dot: PlacedDot): { title: string; body: stri
     ? "by the value"
     : `where ${lookup.matches.map((match, index) => `${index === 0 ? "" : match.and === true ? " and " : ", else "}${match.field} = ${operandOf(row.row.reads, match.value).text}`).join("")}`;
   const read = lookup?.field ?? "what it holds for it";
-  return { title: card.card.title, body: `Finds the row ${by}, and reads ${read}.` };
+  const redirect = lookup?.redirect;
+  const follows = redirect === null || redirect === undefined
+    ? ""
+    : redirect.list === null || redirect.list === undefined ? ", follows it to the row it names in its place" : `, follows its ${redirect.list} entry to the row to use in its place`;
+  return { title: card.card.title, body: `Finds the row ${by}${follows}, and reads ${read}.` };
 }

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  bareColumn, comparisonsOf, compositeLookedUp, findByPhrase, findLinesOf, findsOf, newFindLine, type DraftFind,
+  bareColumn, comparisonsOf, compositeLookedUp, entryNamed, findByPhrase, findLinesOf, findsOf, newFindLine, type DraftFind,
 } from "../src/features/delivery/findByLines.ts";
 
 const operand = (find: DraftFind): string => (find.literal !== null && find.literal !== "" ? `"${find.literal}"` : `dataset.${find.column ?? ""}`);
@@ -61,5 +61,31 @@ describe("what a line of several comparisons looked up", () => {
     assert.equal(compositeLookedUp("well and mnemonic", "[\"A-12\"]"), null, "a count that does not match the fields");
     assert.equal(compositeLookedUp("well and mnemonic", "[\"A-12\", 4]"), null);
     assert.equal(compositeLookedUp("well and mnemonic", null), null);
+  });
+});
+
+describe("what a record's entries name for an alias, as a cache change keeps it", () => {
+  const path = "NameAliasRedirect[AliasName and AliasNameType] to RedirectAliasName and RedirectAliasNameType";
+  const kept = (names: unknown) => JSON.stringify({ for: ["GR1", "Image"], names });
+
+  it("reads the list, the alias asked for, and what each entry for it names", () => {
+    assert.deepEqual(entryNamed(path, kept([["GR", "Composite"]])), {
+      list: "NameAliasRedirect",
+      asked: "AliasName = GR1 and AliasNameType = Image",
+      named: ["RedirectAliasName = GR and RedirectAliasNameType = Composite"],
+      brief: { asked: "GR1, Image", named: ["GR, Composite"] },
+    });
+    assert.deepEqual(entryNamed(path, kept([["GR", null], ["DT", "Composite"]]))!.named, [
+      "RedirectAliasName = GR and RedirectAliasNameType = nothing", "RedirectAliasName = DT and RedirectAliasNameType = Composite",
+    ]);
+    assert.deepEqual(entryNamed(path, kept([]))!.named, []);
+  });
+
+  it("leaves anything else as it is: another path, a value cut short, one of another shape", () => {
+    assert.equal(entryNamed("NameAlias.AliasName", kept([])), null);
+    assert.equal(entryNamed(path, null), null);
+    assert.equal(entryNamed(path, kept([["GR", "Composite"]]).slice(0, 30)), null);
+    assert.equal(entryNamed(path, kept([["GR"]])), null);
+    assert.equal(entryNamed(path, "[]"), null);
   });
 });

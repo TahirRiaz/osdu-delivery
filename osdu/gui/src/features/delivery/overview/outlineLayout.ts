@@ -140,6 +140,8 @@ export interface PlacedDot {
   source: string;
   x: number;
   y: number;
+  /** The record found there may name another of the table to read in its place: the dot carries a loop back into it. */
+  redirected: boolean;
 }
 
 /** The line a table drops to its column on, and on down to the last row reading it. */
@@ -326,7 +328,8 @@ export function layoutOf(rows: readonly OutlineRow[], cards: readonly OutlineCar
 
     for (const source of crossed) {
       const x = columns.get(source)!;
-      dots.push({ id: dotId(row.path, source), row: row.path, source, x, y: placed.y });
+      const redirected = row.lookups.some((lookup) => lookup.source === source && lookup.redirect !== null && lookup.redirect !== undefined);
+      dots.push({ id: dotId(row.path, source), row: row.path, source, x, y: placed.y, redirected });
       reach.set(source, Math.max(reach.get(source) ?? 0, placed.y));
     }
 

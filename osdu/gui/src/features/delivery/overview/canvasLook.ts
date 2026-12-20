@@ -4,7 +4,7 @@
 
 import type { BaseType, Selection } from "d3-selection";
 import type { CardField } from "./outlineModel";
-import type { PlacedCard, PlacedRow } from "./outlineLayout";
+import { textWidth, type PlacedCard, type PlacedRow } from "./outlineLayout";
 
 export interface Tone {
   fill: string;
@@ -86,9 +86,13 @@ export const LEAVE_MS = 40;
 /** The width a line takes the pointer in, wider than it is drawn. */
 export const EDGE_HIT = 9;
 
-/** A field as its table shows it: a searched record's path by its last step, which is what tells two of them apart. */
-export function shownName(card: PlacedCard, field: CardField): string {
-  return card.card.source.kind === "search" ? field.name.slice(field.name.lastIndexOf(".") + 1) : field.name;
+/**
+ * A field as its table shows it in `room` px: a searched record's path by its last step, which is what tells two of them apart, and
+ * so a cached record's where the whole path does not fit (`NameAlias.AliasName` beside `NameAlias.AliasNameTypeID`).
+ */
+export function shownName(card: PlacedCard, field: CardField, room: number): string {
+  const { kind } = card.card.source;
+  return kind === "search" || (kind === "cache" && textWidth(field.name, 12) > room) ? field.name.slice(field.name.lastIndexOf(".") + 1) : field.name;
 }
 
 /** A catalog type as it reads at a field's end: its name, without what only the database needs. */

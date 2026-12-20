@@ -234,7 +234,18 @@ public sealed class CacheRedirectTests
             Assert.Throws<FlowValidationException>(() => MappingBuilder.FromDefinition(redirecting)).Message, StringComparison.Ordinal);
 
         var symbol = Walk(MappingOutline.Of(redirecting).Record).Single(node => node.Path == "data.Symbol");
-        Assert.Contains("A record found that names another to use in its place (Code = RedirectTo) is replaced by it", Assert.Single(symbol.Flow!.Steps, s => s.Kind == "find").Detail, StringComparison.Ordinal);
+        var redirect = Assert.Single(Assert.Single(symbol.Flow!.Steps, s => s.Kind == "find").Lookups).Redirect!;
+        Assert.Equal((null, "$redirect: Code = RedirectTo"), (redirect.List, redirect.Text));
+        Assert.Empty(redirect.Entry);
+        Assert.Equal(new MappingOutlineMatch("Code", "RedirectTo"), Assert.Single(redirect.To));
+        Assert.StartsWith("A record found that names another is replaced by it", redirect.Detail, StringComparison.Ordinal);
+
+        Assert.EndsWith(", redirected by Code = RedirectTo", symbol.Flow.Summary, StringComparison.Ordinal);
+
+        // The cached type lists what names the record to use apart from what a lookup compares and what the value is read from.
+        Assert.Equal(
+            [("NameAlias.AliasName", true, false, 0), ("Code", true, false, 1), ("RedirectTo", false, true, 0)],
+            MappingOutline.Of(redirecting).Sources.Single(source => source.Name == "LogCurveType").Fields.Select(field => (field.Name, field.Match, field.Redirects, field.Reads)));
     }
 
     private static IEnumerable<MappingOutlineNode> Walk(IEnumerable<MappingOutlineNode> nodes)

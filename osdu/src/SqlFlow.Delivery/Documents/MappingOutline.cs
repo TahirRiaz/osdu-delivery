@@ -93,7 +93,11 @@ public static class MappingOutlineSourceKind
 /// <param name="Match">True for a field a lookup compares rather than reads.</param>
 /// <param name="Reads">How many value nodes read it.</param>
 /// <param name="Description">What it is, where the document says.</param>
-public sealed record MappingOutlineField(string Name, bool Key, bool Display, bool Match, int Reads, string? Description);
+/// <param name="Redirects">
+/// True for a field of a cached record that names the record to use in its place (<c>$redirect</c>): a field of its own, or the
+/// list whose entry for the alias the record was found by does.
+/// </param>
+public sealed record MappingOutlineField(string Name, bool Key, bool Display, bool Match, int Reads, string? Description, bool Redirects = false);
 
 /// <summary>Something a mapping reads: a table, the flow's parameters, a cached type, a searched record set, another record.</summary>
 /// <param name="Id">The name the outline's reads and lookups use for it (<c>dataset</c>, <c>dataset.curves</c>, <c>cache.UnitOfMeasure</c>).</param>
@@ -129,7 +133,26 @@ public sealed record MappingOutlineMatch(string Field, string Value, bool And = 
 /// <param name="Source">The <see cref="MappingOutlineSource.Id"/> looked in.</param>
 /// <param name="Field">The field read; null where the cached type decides it (a lookup table's value).</param>
 /// <param name="Matches">The lines tried, in order; empty for a table matched on its key.</param>
-public sealed record MappingOutlineLookup(string Source, string? Field, IReadOnlyList<MappingOutlineMatch> Matches);
+/// <param name="Redirect">How the record found names another of the table to read in its place; null where it does not.</param>
+public sealed record MappingOutlineLookup(string Source, string? Field, IReadOnlyList<MappingOutlineMatch> Matches, MappingOutlineRedirect? Redirect = null);
+
+/// <summary>
+/// How the record a lookup found names another of the same table to read in its place (<c>$redirect</c>), by fields of its own
+/// or by one entry of a list it holds.
+/// </summary>
+/// <param name="List">The list whose entry names the record to use; null where fields of the record do.</param>
+/// <param name="Entry">
+/// How the entry is chosen: each field of an entry, its path inside it, with the field of the record the lookup compared, whose
+/// value the entry holds there. Empty where fields of the record name the record to use.
+/// </param>
+/// <param name="To">
+/// The lines naming the record to use, in order: each of its fields, with the field whose value it holds, of the record found or,
+/// with a <paramref name="List"/>, of the entry.
+/// </param>
+/// <param name="Detail">What following it does, in plain words.</param>
+/// <param name="Text">How the mapping writes it.</param>
+public sealed record MappingOutlineRedirect(
+    string? List, IReadOnlyList<MappingOutlineMatch> Entry, IReadOnlyList<MappingOutlineMatch> To, string Detail, string Text);
 
 /// <summary>One thing done to a value on its way to the property.</summary>
 /// <param name="Kind">The modifier (<c>split</c>, <c>replace</c>, <c>ref</c>...), or <c>find</c>, <c>expr</c> or <c>key</c>.</param>
@@ -341,9 +364,16 @@ public sealed record MappingOutline(
             return field;
         }
 
+        /// <summary>
+        /// The field a redirect names, which is the one a findBy line of the node already compares where it is the same field of the
+        /// record, however each is written (<c>data.NameAlias.AliasName</c>, <c>NameAlias.AliasName</c>): the table lists it once.
+        /// </summary>
+        public FieldDraft Same(string name)
+            => Fields.Find(f => string.Equals(ReferenceField.Normalize(f.Name), ReferenceField.Normalize(name), StringComparison.OrdinalIgnoreCase)) ?? Field(name);
+
         public MappingOutlineSource Freeze((int Line, int EndLine)? declared)
             => new(
-                Id, Kind, Name, Detail, Fields.Select(f => new MappingOutlineField(f.Name, f.Key, f.Display, f.Match, f.Reads, f.Description)).ToList(),
+                Id, Kind, Name, Detail, Fields.Select(f => new MappingOutlineField(f.Name, f.Key, f.Display, f.Match, f.Reads, f.Description, f.Redirects)).ToList(),
                 declared?.Line, declared?.EndLine);
     }
 
@@ -356,6 +386,8 @@ public sealed record MappingOutline(
         public bool Display { get; set; }
 
         public bool Match { get; set; }
+
+        public bool Redirects { get; set; }
 
         public int Reads { get; set; }
 
@@ -924,28 +956,54 @@ public sealed record MappingOutline(
                     : node.RequiredWhen is null ? ", and so does finding none"
                     : $"; finding none holds the record{requiredWhere}{elsewhere}";
                 what = $"{order}{where} A value matches as written{loose}. Several matching records hold the record{none}.";
-                if (node.Redirect.Count > 0)
-                {
-                    foreach (var comparison in node.Redirect.SelectMany(line => line.Comparisons))
-                    {
-                        draft.Field(comparison.Field).Match = true;
-                        draft.Field(comparison.From).Reads++;
-                    }
-
-                    foreach (var key in node.Redirect.Where(line => line.Entry is not null).SelectMany(line => line.Entry!.Key))
-                    {
-                        draft.Field(key.Field).Reads++;
-                    }
-
-                    what += node.Redirect is [{ Entry: { } listed } line]
-                        ? $" A record found holding a {listed.List} entry for the alias it was found by ({listed}) is replaced by the record holding the alias the entry names ({string.Join(" and ", line.Comparisons)}), and so on from that one; an alias the cache does not hold holds the record."
-                        : $" A record found that names another to use in its place ({string.Join("; else ", node.Redirect)}) is replaced by it, and so on from that one; one it names that the cache does not hold holds the record.";
-                }
             }
 
+            var redirect = node.Redirect.Count > 0 ? Redirect(node.Redirect, draft) : null;
             draft.Field(source.CacheField!).Reads++;
-            return new MappingOutlineStep("find", searched ? "search" : "cache", what, source.ToString(), [new MappingOutlineLookup(id, source.CacheField, matches)]);
+            return new MappingOutlineStep("find", searched ? "search" : "cache", what, source.ToString(), [new MappingOutlineLookup(id, source.CacheField, matches, redirect)]);
         }
+
+        /// <summary>
+        /// How a record found names another to read in its place. A list is one field of the table however many of its entry's
+        /// fields the redirect reads: the entry is read as one, and its fields are told with the redirect.
+        /// </summary>
+        private static MappingOutlineRedirect Redirect(IReadOnlyList<RedirectBy> lines, SourceDraft draft)
+        {
+            foreach (var comparison in lines.SelectMany(line => line.Comparisons))
+            {
+                draft.Same(comparison.Field).Match = true;
+            }
+
+            if (lines is [{ Entry: { } entry } line])
+            {
+                var list = draft.Same(entry.List);
+                list.Redirects = true;
+                return new MappingOutlineRedirect(
+                    list.Name,
+                    Joined(entry.Key, key => new MappingOutlineMatch(entry.Inside(key.Field), draft.Same(key.From).Name)),
+                    Joined(line.Comparisons, to => new MappingOutlineMatch(draft.Same(to.Field).Name, entry.Inside(to.From))),
+                    $"The entry of {entry.List} for what the record was found by names the record to use in its place, whose own entries are followed in turn. "
+                        + "With no such entry, or found by a line that compares only part of it, the record is read as found. "
+                        + "The delivered record is held when two entries answer, when the cache holds no such record or several, and when entries lead in a circle.",
+                    $"{MappingMapper.RedirectKey}: {{ {MappingMapper.RedirectEntryKey}: {entry}, {MappingMapper.RedirectToKey}: {string.Join(" and ", line.Comparisons)} }}");
+            }
+
+            foreach (var comparison in lines.SelectMany(one => one.Comparisons))
+            {
+                draft.Same(comparison.From).Redirects = true;
+            }
+
+            return new MappingOutlineRedirect(
+                null,
+                [],
+                lines.SelectMany(one => Joined(one.Comparisons, to => new MappingOutlineMatch(draft.Same(to.Field).Name, draft.Same(to.From).Name))).ToList(),
+                "A record found that names another is replaced by it, and so on until one names no other. The delivered record is held when the cache holds no such record or several, and when they lead in a circle.",
+                lines.Count == 1 ? $"{MappingMapper.RedirectKey}: {lines[0]}" : $"{MappingMapper.RedirectKey}: [ {string.Join(", ", lines)} ]");
+        }
+
+        /// <summary>The comparisons of one line, each after the first marked as joining the one before it.</summary>
+        private static List<MappingOutlineMatch> Joined(IReadOnlyList<RedirectComparison> comparisons, Func<RedirectComparison, MappingOutlineMatch> match)
+            => comparisons.Select((comparison, index) => match(comparison) with { And = index > 0 }).ToList();
 
         private static string CacheId(string type) => $"{MappingSource.CachePrefix}.{type}";
 

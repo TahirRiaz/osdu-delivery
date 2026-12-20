@@ -3,7 +3,7 @@
 // and what lights up when something is pointed at. No drawing here: outlineLayout places these, and OverviewCanvas draws them.
 
 import type {
-  DeliverySourceLookup, DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineHow, MappingOutlineLookup, MappingOutlineNode, MappingOutlineRead, MappingOutlineSource, MappingOutlineStep,
+  DeliverySourceLookup, DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineHow, MappingOutlineLookup, MappingOutlineNode, MappingOutlineRead, MappingOutlineRedirect, MappingOutlineSource, MappingOutlineStep,
 } from "../../../api/mappingOutline.ts";
 import { outlinePathOf, parsePath } from "../recordPath.ts";
 
@@ -65,17 +65,37 @@ function isPureLookup(kind: string, lookups: readonly MappingOutlineLookup[]): b
   return kind === "find" || (kind === "replace" && lookups.length > 0);
 }
 
-function pillOf(step: MappingOutlineFlow["steps"][number]): Pill {
-  return { label: step.label, detail: step.detail, text: step.text, count: 1, gate: false };
+/**
+ * The marks a step leaves on a line, each with the kind a closed section counts it under. A lookup is its dot, and a redirect of
+ * the record it finds a mark after it: the dot says where the record was looked for, the mark that another may be read.
+ */
+function marksOf(step: MappingOutlineStep): { kind: string; pill: Pill }[] {
+  const redirect = step.lookups.find((lookup) => lookup.redirect !== null && lookup.redirect !== undefined)?.redirect ?? null;
+  return [
+    ...(isPureLookup(step.kind, step.lookups) ? [] : [{ kind: step.kind, pill: { label: step.label, detail: step.detail, text: step.text, count: 1, gate: false } }]),
+    ...(redirect === null ? [] : [{ kind: "redirect", pill: { label: "redirect", detail: redirect.detail, text: redirect.text, count: 1, gate: false } }]),
+  ];
+}
+
+/** Every field of its table a lookup touches: what it compares, what names the record to use in place of the one found, and what it reads. */
+export function fieldsOf(lookup: MappingOutlineLookup): string[] {
+  const { redirect } = lookup;
+  return [...new Set([
+    ...lookup.matches.map((match) => match.field),
+    ...(redirect === null || redirect === undefined ? [] : redirectFields(redirect)),
+    ...(lookup.field === null || lookup.field === undefined ? [] : [lookup.field]),
+  ])];
+}
+
+/** The fields a redirect reads: the ones the record to use is found by, and the list, or the fields of the record found, naming it. */
+function redirectFields(redirect: MappingOutlineRedirect): string[] {
+  return [...redirect.to.map((line) => line.field), ...(redirect.list === null || redirect.list === undefined ? redirect.to.map((line) => line.value) : [redirect.list])];
 }
 
 /** The marks of a value's line, those before the first table it passes through apart from those after. */
 function pillsOf(flow: MappingOutlineFlow): { before: Pill[]; after: Pill[] } {
   const first = flow.steps.findIndex((step) => step.lookups.length > 0);
-  const marked = (from: number, to: number) => flow.steps
-    .slice(from, to)
-    .filter((step) => !isPureLookup(step.kind, step.lookups))
-    .map(pillOf);
+  const marked = (from: number, to: number) => flow.steps.slice(from, to).flatMap(marksOf).map((mark) => mark.pill);
   return first < 0 ? { before: [], after: marked(0, flow.steps.length) } : { before: marked(0, first), after: marked(first, flow.steps.length) };
 }
 
@@ -84,8 +104,7 @@ export function readersOf(outline: MappingOutline, source: string, field: string
   return propertiesOf(outline.record).filter((node) => {
     const flows = [...leavesOf(node).map((leaf) => leaf.flow)];
     return flows.some((flow) => flow?.reads.some((read) => read.source === source && (field === null || read.field === field)) === true
-      || flow?.steps.some((step) => step.lookups.some((lookup) => lookup.source === source
-        && (field === null || lookup.field === field || lookup.matches.some((match) => match.field === field)))) === true);
+      || flow?.steps.some((step) => step.lookups.some((lookup) => lookup.source === source && (field === null || fieldsOf(lookup).includes(field)))) === true);
   });
 }
 
@@ -131,6 +150,8 @@ function uniqueLookups(lookups: MappingOutlineLookup[]): MappingOutlineLookup[] 
           known.matches.push(match);
         }
       }
+
+      known.redirect ??= lookup.redirect;
     }
   }
 
@@ -141,14 +162,10 @@ function uniqueLookups(lookups: MappingOutlineLookup[]): MappingOutlineLookup[] 
 function foldedPills(nodes: readonly MappingOutlineNode[]): Pill[] {
   const counted = new Map<string, Pill>();
   for (const leaf of nodes) {
-    for (const step of leaf.flow?.steps ?? []) {
-      if (isPureLookup(step.kind, step.lookups) || step.kind === "key") {
-        continue;
-      }
-
-      const known = counted.get(step.kind);
+    for (const { kind } of (leaf.flow?.steps ?? []).filter((step) => step.kind !== "key").flatMap(marksOf)) {
+      const known = counted.get(kind);
       if (known === undefined) {
-        counted.set(step.kind, { label: step.kind, detail: "", text: "", count: 1, gate: false });
+        counted.set(kind, { label: kind, detail: "", text: "", count: 1, gate: false });
       } else {
         known.count++;
       }
@@ -253,6 +270,8 @@ export interface CardField {
   /** Only the label or the identity read it. */
   displayOnly: boolean;
   match: boolean;
+  /** It names the record to use in place of the one found, itself or by an entry of the list it is. */
+  redirects: boolean;
   read: boolean;
   /** The catalog's type for it, when the catalog describes the table. */
   type: string | null;
@@ -385,6 +404,7 @@ export function cardsOf(
         key: field.key,
         displayOnly: field.display && field.reads === 0 && !field.key,
         match: field.match,
+        redirects: field.redirects === true,
         read: field.reads > 0,
         type: types.get(field.name.toLowerCase()) ?? null,
         lookup: givenBy.get(field.name.toLowerCase()) ?? null,
@@ -421,7 +441,7 @@ export function lookupOrigin(lookup: DeliverySourceLookup): string {
  * its key and what stands beside it as the cache knows them, else the words for them.
  */
 function pairFields(source: string, type: CachedTypeFields | null): CardField[] {
-  const field = (name: string, match: boolean): CardField => ({ id: fieldId(source, name), name, key: false, displayOnly: false, match, read: !match, type: null, lookup: null });
+  const field = (name: string, match: boolean): CardField => ({ id: fieldId(source, name), name, key: false, displayOnly: false, match, redirects: false, read: !match, type: null, lookup: null });
   const key = type?.key ?? "key";
   const value = type?.fields.find((name) => name !== key) ?? "value";
   return [field(key, true), field(value, false)];
@@ -446,13 +466,15 @@ export interface WayLine {
 
 /**
  * One stage of a value's way to its property, in the order a render takes them: what enters, what changes it, for a lookup
- * the table it is compared in and what is fetched from the record found, and the property it is written to.
+ * the table it is compared in, how the record found names another to read in its place, and what is fetched, and the property it
+ * is written to.
  */
 export type WayStage =
   | { kind: "input"; reads: MappingOutlineRead[]; literal: string | null }
   | { kind: "changed"; steps: MappingOutlineStep[] }
   /** `changed` when a step before it changed the value, so a column's value in the row is not what is compared. */
   | { kind: "compared"; step: MappingOutlineStep; lookup: MappingOutlineLookup; lines: WayLine[]; changed: boolean }
+  | { kind: "redirected"; lookup: MappingOutlineLookup; redirect: MappingOutlineRedirect }
   | { kind: "fetched"; lookup: MappingOutlineLookup }
   | { kind: "written" };
 
@@ -484,6 +506,10 @@ export function wayOf(flow: MappingOutlineFlow): WayStage[] {
       }
     } else {
       stages.push({ kind: "compared", step, lookup, lines: lookup.matches.map((match) => ({ field: match.field, operand: operandOf(reads, match.value), and: match.and === true })), changed });
+      if (lookup.redirect !== null && lookup.redirect !== undefined) {
+        stages.push({ kind: "redirected", lookup, redirect: lookup.redirect });
+      }
+
       stages.push({ kind: "fetched", lookup });
     }
 
@@ -572,12 +598,8 @@ function lightRow(light: OutlineLight, row: OutlineRow, ancestors: ReadonlyMap<s
   for (const lookup of row.lookups) {
     light.cards.add(lookup.source);
     light.dots.add(dotId(row.path, lookup.source));
-    if (lookup.field !== null && lookup.field !== undefined) {
-      light.fields.add(fieldId(lookup.source, lookup.field));
-    }
-
-    for (const match of lookup.matches) {
-      light.fields.add(fieldId(lookup.source, match.field));
+    for (const field of fieldsOf(lookup)) {
+      light.fields.add(fieldId(lookup.source, field));
     }
   }
 
@@ -635,7 +657,7 @@ export function lightOfField(rows: readonly OutlineRow[], source: string, field:
   light.cards.add(source);
   for (const row of rows) {
     const reads = row.reads.some((read) => read.source === source && read.field === field);
-    const looked = row.lookups.filter((lookup) => lookup.source === source && (lookup.field === field || lookup.matches.some((match) => match.field === field)));
+    const looked = row.lookups.filter((lookup) => lookup.source === source && fieldsOf(lookup).includes(field));
     if (!reads && looked.length === 0) {
       continue;
     }
@@ -685,12 +707,8 @@ export function lightOfCard(rows: readonly OutlineRow[], source: string): Outlin
     }
 
     for (const lookup of looked) {
-      if (lookup.field !== null && lookup.field !== undefined) {
-        light.fields.add(fieldId(lookup.source, lookup.field));
-      }
-
-      for (const match of lookup.matches) {
-        light.fields.add(fieldId(lookup.source, match.field));
+      for (const field of fieldsOf(lookup)) {
+        light.fields.add(fieldId(lookup.source, field));
       }
     }
 
