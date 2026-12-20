@@ -443,7 +443,7 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         ]);
 
         // The label's words are stored apart, and one of two characters not at all, yet what a row shows is what is typed.
-        foreach (var term in new[] { "NO 16/2-10", "no 16/2-10 / stat", "NO 16/2-10 / COMPOSITE / 50372/1" })
+        foreach (var term in new[] { "NO 16/2-10", "no 16/2-10 / comp", "NO 16/2-10 / COMPOSITE / 50372/1" })
         {
             Assert.Equal("A-1", Assert.Single(await Ledger.LookupAsync(term, 10)).SourceKey);
             Assert.Equal("A-1", Assert.Single(await Ledger.LookupAsync(term, 10, flowIds: [_flow])).SourceKey);
