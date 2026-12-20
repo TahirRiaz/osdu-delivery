@@ -8587,6 +8587,7 @@
         "reference data harmonisation"
       ],
       "related": [
+        "delivery-guide-consolidating-aliases-example",
         "delivery-flow-mapping-lookups-redirect-entry",
         "delivery-flow-mapping-lookups-redirect",
         "delivery-flow-mapping-lookups",
@@ -8611,6 +8612,40 @@
         "osdu/src/SqlFlow.Delivery/Snapshots/EntryQuestion.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
         "osdu/src/SqlFlow.Delivery/Validation/Preflight.RedirectEntry.cs"
+      ]
+    },
+    {
+      "id": "delivery-guide-consolidating-aliases-example",
+      "corpus": "reference",
+      "path": "guides/consolidating-aliases-example.md",
+      "title": "Consolidating aliases, a complete example: the five YAML files, the rows they read and the log they deliver",
+      "type": "guide",
+      "summary": "Five whole files to copy: curve types delivered with their redirect rules, the cache flow, and a well log mapping and flow that read GRC and GAMMA_RAY as GR.",
+      "keywords": [
+        "consolidate aliases example",
+        "alias redirect example yaml",
+        "complete example",
+        "files to copy",
+        "$redirect example",
+        "NameAliasRedirect mapping",
+        "deliver redirect rules",
+        "curve type mapping",
+        "well log mapping"
+      ],
+      "related": [
+        "delivery-guide-consolidating-aliases",
+        "delivery-flow-mapping-lookups-redirect-entry",
+        "delivery-flow-cache",
+        "delivery-flow-delivery",
+        "delivery-flow-mapping",
+        "delivery-concept-templates"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
+        "osdu/src/SqlFlow.Delivery/Documents/CacheDocumentMapper.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs",
+        "osdu/samples/welldb/templates/osdu_wks_reference-data--LogCurveType_1.1.0.json",
+        "osdu/samples/welldb/templates/osdu_wks_work-product-component--WellLog_1.4.0.json"
       ]
     },
     {
