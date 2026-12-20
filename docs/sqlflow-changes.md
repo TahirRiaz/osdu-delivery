@@ -8,7 +8,7 @@ been carried to it as [section 3](#3-carried-to-sqlflow) lists: SQLFlow's `maste
 loads, views and exports that lost rows or values without saying so (`e0f91a36` through `0fb5505b`, and `f0eacd98`
 through `c2c2c9b7`) followed on their own. Not carried yet are five changes made before those, `landing.protect`
 reading XML without a document type declaration, the bound of a browser's Entra session, a host's narrowed census and
-the pages its MCP server leaves out, and a filtered trace's Copy of its problem lines alone, and the last three rows
+the pages its MCP server leaves out, and a filtered trace's Copy of its problem lines alone, and the last four rows
 under [what the threat model found](#what-the-threat-model-found). Besides them, `sqlflow/` is SQLFlow as it stands
 except for the one difference section 5 lists and SQLFlow's own README commits (`6136270`, `c205d9a`, `63ae5af`),
 which the next `git subtree pull` brings.
@@ -666,6 +666,7 @@ less than SQLFlow does would use. Each commit's tests are its own.
 | (this change) | Under a '.' decimal every comma and space was taken for a thousands separator, so inference read `1,5` as 15 and `12 34` as 1234, and under a ',' one `1,234.56` as 1.23456. A declared type with no expression was a plain `CAST`, so there a blank still read as 0 or 1900-01-01, and any number but 0 as a true `bit`. | A separator groups only where SQL Server itself would write one (`LocaleConversion.NumericInput`), and a value with one elsewhere does not convert; the check is in the view only for a column that has separators (`NumericConversionCandidate.Grouped`). A declared type reads a text column as an inferred one does (`LocaleConversion.DeclaredInput`), and the check of a changed declaration reads it the same way (`NumericInputIntegrationTests`, `TypedViewValueIntegrationTests`). |
 | (this change) | What depends on a table was read by `referenced_id` and by a sum over `sys.partitions`, which look at every table in the database, so a run waited for, or deadlocked with, a flow converting a column of another table. | `TableDependencyReader` filters on the stored name first, asks for one object's row count, and takes the object's id as a parameter, so the optimizer seeks (`TableDependencyReaderIntegrationTests`). |
 | (this change) | A repository sync read its pipelines and deleted its declared column rows by scanning both tables under a serializable transaction, so syncs side by side held each other up and deadlocked (46 times in 78 catalog tests), each time retried. | The two statements seek on the repository's index, and the rows a sync goes on to write are read under an update lock. The same tests meet 10 to 14 deadlocks, in the lineage reconciliation, which spans repositories (`CatalogSyncExtensionIntegrationTests`). |
+| (this change) | `DuckDbOptionNamesTests` and `UnreadSourceOptionsTests` found the repository by their own source path, which a CI build rewrites to `/_/`, so they failed there and nowhere else. | They start from the test's output folder, as the other tests that read the repository do. |
 
 ## 5. Removed here, kept upstream
 

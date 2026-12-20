@@ -51,7 +51,7 @@ four places and nowhere else:
 | `$expr` | The property's value, which then passes through `$modifiers` and `$required` like a column's | `$expr: coalesce(log_name, log_source)` |
 | `$when` | Whether the property is written for the row | `$when: depth_coding = "REGULAR"` |
 | `$where` on a `$forEach` | Whether a child row becomes an item | `$where: curve_id != "DEPT" and not empty(curve_unit)` |
-| `$required`, written as a condition | Whether a missing value holds the record for the row ([required where a condition holds](mapping-values.md#required-where-a-condition-holds)) | `$required: log_source = "STAT_COMP"` |
+| `$required`, written as a condition | Whether a missing value holds the record for the row ([required where a condition holds](mapping-values.md#required-where-a-condition-holds)) | `$required: log_source = "COMPOSITE"` |
 
 **Compute in the ingestion SQL; shape in the mapping.** An expression is for choosing, combining and cleaning the values
 of one row on the way into the record: the first value that is there, a name built from two columns, a flag from a
@@ -194,7 +194,7 @@ function it most likely meant, `concat` with `&`, and `if`, `case`, `when` and `
 
 A `$when`, a `$where` or a `$required` written as a condition must be a condition: a comparison, a test (`empty`,
 `contains`, `startsWith`, `endsWith`, `in`), a join of them with `and`, `or` and `not`, or an `iif` whose two results are
-conditions (`iif(log_source = "STAT_COMP", true, index_unit in ["M", "FT"])`). It must read a column, since one that reads
+conditions (`iif(log_source = "COMPOSITE", true, index_unit in ["M", "FT"])`). It must read a column, since one that reads
 none decides the same for every row; a `$required` that would is written `true` or `false`:
 
 ```text
