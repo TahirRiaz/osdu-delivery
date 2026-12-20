@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **A key that does nothing says so.** `sqlflow validate` and every run of a landing or ingestion flow warn about a key its
   loader reads past, misspelled or under the wrong section, with its line and what was probably meant, about an option under
-  a landing flow's `source.options` its reader does not read, and about the skip flags a history ignores. Such a key did
+  a landing flow's `source.options` its reader does not read or whose value it cannot (`maxRows: ten`, `header: yes`), and
+  about the skip flags a history ignores. Such a key did
   nothing and said nothing; a delivery flow's own documents refuse one already
   ([loading and error contract](sqlflow/docs/reference/flow/overview.md#loading-and-error-contract),
   [source.options](sqlflow/docs/reference/flow/source.md#sourceoptions)).
@@ -86,10 +87,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `POST /api/v1/runs`, `--match-keys-threshold-rows` on `sqlflow run` and `sqlflow trigger`) withholds the action when
   more rows would be marked or deleted, whatever their share, and is kept on the run beside who gave it
   ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md#a-runs-own-threshold)).
-- **A mapping's `$required` takes a condition.** `$required: log_source = "STAT_COMP"`, or a nested `iif(...)` for several
+- **A mapping's `$required` takes a condition.** `$required: log_source = "COMPOSITE"`, or a nested `iif(...)` for several
   branches, makes a node required only for the rows the condition holds for, read against the row the node reads (under
   a `$forEach`, the child row, and the record's row as `$dataset.<column>`); other rows go without the value, and a held
-  record's reason names the condition (`..., and the entry is required where log_source = "STAT_COMP"`). It goes on
+  record's reason names the condition (`..., and the entry is required where log_source = "COMPOSITE"`). It goes on
   value nodes, `$lookup`, `$coalesce` and `$forEach`, restricts only where it holds beside `$restrictWhenMissing`, and
   is shown in the outline, the shape and the mapping builder; `true` and `false` render as before. See
   [required where a condition holds](osdu/docs/reference/flow/mapping-values.md#required-where-a-condition-holds).
@@ -1395,7 +1396,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [an open assertion](osdu/docs/reference/flow/assertion-sets.md#an-open-assertion)).
 - **A check shows what it tested and the values it read, in place of saying in words that it holds.** A check's line is
   its mark, what it tests, whole (`data.WellboreID resolves to a master-data--Wellbore`, `record count equals 1`), under
-  the name its document gives it, and the value it found (`STAT_COMP`, `m (3), gAPI (2), g/cm3, +5 more`), where it read
+  the name its document gives it, and the value it found (`COMPOSITE`, `m (3), gAPI (2), g/cm3, +5 more`), where it read
   a name, a fragment of the rule and `The record passes`. Any check opens on what it did: what it tested, how it found
   out, what it found, and the values it read, each beside whether it holds. A check's outcome keeps its `criterion` and
   its `readings` (the values of a field, the references looked up, the legal tags, the groups, each proof value of a
@@ -1798,8 +1799,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([a load that stops part way](sqlflow/docs/reference/flow/incremental.md#a-load-that-stops-part-way)).
 - **A run no longer waits for, or fails on a deadlock with, another flow converting a column of another table.** To find what
   depends on its own table it looked at every table in the database; it asks about its own only.
-- **Repository syncs running side by side no longer hold each other up.** Each scanned every repository's pipelines and column
-  transforms under its transaction; each reads its own rows now.
+- **Repository syncs running side by side no longer hold each other up or deadlock.** A sync locks its own rows alone, takes the
+  objects it shares with others in one order, and settles what concerns the whole estate after it has committed.
+- **A target column created as `bit` can follow a source that came to hold other numbers.** The run stopped and asked for a
+  change by hand; `schema.allowTableRewrite: true` lets the column grow into the number
+  ([tiers](sqlflow/docs/reference/concepts/column-type-changes.md#the-three-tiers)).
 - **An export split by key (`export.by: key`) writes every key.** Keys below 0, and keys with a fraction between two ranges
   (99.5, with 100 to a file), were in no file, without a word; the first go to a `_NegativeKeys` file, the second to the
   range they fall in ([export.by](sqlflow/docs/reference/flow/exp.md#exportby)).
