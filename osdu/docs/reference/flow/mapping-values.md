@@ -319,19 +319,19 @@ record:
   data:
     TopMeasuredDepth:
       $from: top_depth
-      $required: log_source = "STAT_COMP"     # held without a top depth only for STAT_COMP logs
+      $required: log_source = "COMPOSITE"     # held without a top depth only for COMPOSITE logs
     SamplingInterval:
       $from: index_increment
       $required: >                             # several branches: nested iif
-        iif(log_source = "STAT_COMP", true,
-          iif(log_source in ["STAT_CPI", "STAT_PRESS"], index_unit in ["M", "FT"],
+        iif(log_source = "COMPOSITE", true,
+          iif(log_source in ["INTERPRETED", "PRESSURE"], index_unit in ["M", "FT"],
             false))
     Curves:
       $forEach: curves
       $item:
         CurveUnit:
           $from: curve_unit
-          $required: $dataset.log_source = "STAT_COMP" and curve_id != "MD"
+          $required: $dataset.log_source = "COMPOSITE" and curve_id != "MD"
 ```
 
 - **What it reads.** The row the node reads: the record table's row, or under a `$forEach` the child row by bare names
@@ -361,8 +361,8 @@ A record held where the condition holds names it, wherever the reason is shown (
 issue and the record's Render tab), and records held for it fall into one issue as any required value's do:
 
 ```text
-osdu.data.TopMeasuredDepth: dataset.top_depth is empty, and the entry is required where log_source = "STAT_COMP"
-osdu.data.Curves[].CurveUnit, in 3 of 12 items: dataset.curves.curve_unit is empty, and the entry is required where $dataset.log_source = "STAT_COMP" and curve_id != "MD"
+osdu.data.TopMeasuredDepth: dataset.top_depth is empty, and the entry is required where log_source = "COMPOSITE"
+osdu.data.Curves[].CurveUnit, in 3 of 12 items: dataset.curves.curve_unit is empty, and the entry is required where $dataset.log_source = "COMPOSITE" and curve_id != "MD"
 ```
 
 A condition longer than 120 characters is shortened in the reason, its start followed by `...`, and the record's Render
