@@ -24,6 +24,7 @@ keywords:
   - two entries for one alias
 yamlPath: "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to"
 related:
+  - delivery-guide-consolidating-aliases
   - delivery-flow-mapping-lookups-redirect
   - delivery-flow-mapping-lookups-composite
   - delivery-flow-mapping-lookups
@@ -61,6 +62,9 @@ hold the alias the record was found by, the values the findBy line compared at `
 `RedirectAliasName` and `RedirectAliasNameType`. `$entry` compares a field of the entry (on the left) with a field of the
 record found (on the right); `$to` compares a field of the record to use (on the left) with a field of the entry (on the
 right), as every [`$redirect`](mapping-lookups-redirect.md) line does.
+
+Why a source's names are worth reading as one, and the whole setup from the reference records to the delivered log, is
+the guide [consolidating aliases](../guides/consolidating-aliases.md).
 
 ## When to use it
 

@@ -22,6 +22,7 @@ related:
   - delivery-flow-mapping-lookups
   - delivery-flow-mapping-modifiers
   - delivery-guide-lookup-table-cache
+  - delivery-guide-consolidating-aliases
   - delivery-cli-cache
   - delivery-cli-check
   - delivery-concept-preflight
@@ -279,6 +280,7 @@ two paths) are refused; make them agree or rename one.
 
 - [Cache flow](../flow/cache.md): every key, and the other origins.
 - [Getting your own lookup table into the cache](lookup-table-cache.md): translating source spellings before resolving.
+- [Consolidating aliases](consolidating-aliases.md): several names the reference data holds, delivered as one record.
 - [Mapping lookups](../flow/mapping-lookups.md) and [modifiers](../flow/mapping-modifiers.md): `$cache`, `$findBy`,
   `$findAll`, `ref` and `id` in full.
 - [`sqlflow cache`](../cli/cache.md): listing versions, and importing type files where no platform is reachable.

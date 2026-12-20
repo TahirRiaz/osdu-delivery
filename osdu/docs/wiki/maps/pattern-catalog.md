@@ -79,7 +79,7 @@ related:
   - delivery-wiki-0051-lookups-match-several-fields-on-one-line
   - delivery-wiki-0061-environments-are-deployments
   - delivery-wiki-0062-restricted-until-complete-is-access-not-status
-updated: 2026-12-11
+updated: 2026-12-20
 ---
 
 # Pattern catalog: which delivery problem maps to which OSDU Delivery shape
@@ -115,6 +115,7 @@ it is.
 | --- | --- | --- |
 | OSDU reference data the partition holds (units, curve types, sampling domains) | A cache flow type with `kind: "osdu:wks:reference-data--UnitOfMeasure:*"`, read in the mapping with `ref` or `$cache` and `$findBy` | [reference data cache](../../reference/guides/reference-data-cache.md), [cache flow](../../reference/flow/cache.md), [lookups](../../reference/flow/mapping-lookups.md) |
 | Your own table, maintained outside OSDU (how the source spells a unit, as the partition's code) | Files, a pre flow, an `ing` flow to `OsduData.silver.UnitAlias`, a cache flow type with `table:`, then `replace: $cache.UnitAlias` in the mapping | [lookup table cache](../../reference/guides/lookup-table-cache.md), [modifiers](../../reference/flow/mapping-modifiers.md) |
+| Several names the reference data holds a record for each of, to be delivered as one (the curve mnemonics `GR`, `GRC` and `GAMMA_RAY`) | A list on each reference record naming the alias it is read as, cached whole with `fetchRecords: true`, followed by `$redirect: { $entry, $to }` beside `$findBy` | [consolidating aliases](../../reference/guides/consolidating-aliases.md), [redirecting by an entry of a list](../../reference/flow/mapping-lookups-redirect-entry.md) |
 | A handful of fixed pairs, reviewed in git | A dictionary document (`dictionaries/sampling-domain.yaml`), held by a cache flow type with `dictionary:` | [dictionary](../../reference/flow/dictionary.md) |
 | Only one mapping needs it, and it is a few values | An inline table: `replace: { DEPTH: Depth }` in the mapping itself, no cache at all | [modifiers](../../reference/flow/mapping-modifiers.md) |
 | The distinct values OSDU records actually hold (cleaned names, the keys behind each) | A dimension flow builds it; a cache flow type with `dimension:` and `dimensionFlow:` holds it for mappings | [dimension](../../reference/flow/dimension.md), [cache flow](../../reference/flow/cache.md), [dimensions guide](../../reference/guides/dimensions.md) |

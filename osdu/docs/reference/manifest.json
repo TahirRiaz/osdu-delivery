@@ -7408,6 +7408,7 @@
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect",
       "related": [
+        "delivery-guide-consolidating-aliases",
         "delivery-flow-mapping-lookups-redirect-entry",
         "delivery-flow-mapping-lookups",
         "delivery-flow-mapping-lookups-composite",
@@ -7462,6 +7463,7 @@
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to",
       "related": [
+        "delivery-guide-consolidating-aliases",
         "delivery-flow-mapping-lookups-redirect",
         "delivery-flow-mapping-lookups-composite",
         "delivery-flow-mapping-lookups",
@@ -8556,6 +8558,62 @@
       ]
     },
     {
+      "id": "delivery-guide-consolidating-aliases",
+      "corpus": "reference",
+      "path": "guides/consolidating-aliases.md",
+      "title": "Consolidating aliases: several incoming names for one thing, delivered to OSDU as one record",
+      "type": "guide",
+      "summary": "When a source names one thing in several ways, keep every name as an alias and say on its record which alias it is read as, so deliveries use one record.",
+      "keywords": [
+        "consolidate aliases",
+        "alias consolidation",
+        "redirection",
+        "how redirects work",
+        "several names for one thing",
+        "many to one",
+        "three incoming values one record",
+        "synonym",
+        "duplicate mnemonics",
+        "curve mnemonic",
+        "curve type",
+        "alias redirect",
+        "NameAliasRedirect",
+        "$redirect",
+        "$entry",
+        "$to",
+        "read an alias as another alias",
+        "alias without an alias set",
+        "master data decides",
+        "reference data harmonisation"
+      ],
+      "related": [
+        "delivery-flow-mapping-lookups-redirect-entry",
+        "delivery-flow-mapping-lookups-redirect",
+        "delivery-flow-mapping-lookups",
+        "delivery-flow-mapping-lookups-composite",
+        "delivery-flow-mapping-values",
+        "delivery-flow-mapping-modifiers",
+        "delivery-flow-cache",
+        "delivery-flow-cache-records",
+        "delivery-concept-partition-cache",
+        "delivery-concept-change-detection",
+        "delivery-concept-preflight",
+        "delivery-guide-reference-data-cache",
+        "delivery-guide-lookup-table-cache",
+        "delivery-guide-writing-a-mapping"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
+        "osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceRedirects.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceEntries.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/EntryQuestion.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
+        "osdu/src/SqlFlow.Delivery/Validation/Preflight.RedirectEntry.cs"
+      ]
+    },
+    {
       "id": "delivery-guide-data-quality-tests",
       "corpus": "reference",
       "path": "guides/data-quality-tests.md",
@@ -9510,6 +9568,7 @@
         "delivery-flow-mapping-lookups",
         "delivery-flow-mapping-modifiers",
         "delivery-guide-lookup-table-cache",
+        "delivery-guide-consolidating-aliases",
         "delivery-cli-cache",
         "delivery-cli-check",
         "delivery-concept-preflight"

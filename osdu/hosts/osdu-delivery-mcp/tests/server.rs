@@ -820,6 +820,9 @@ const QUESTIONS: &[(&str, &[&str])] = &[
     ("lookup table with more than a million rows in the cache", &["delivery-flow-cache-origins", "delivery-guide-lookup-table-cache"]),
     ("table holds more than 1000000 rows for type, raise maxRows", &["delivery-flow-cache-origins", "delivery-flow-cache"]),
     ("dimension attributes in a cache flow, read through a reference", &["delivery-flow-cache-attributes"]),
+    ("consolidate several curve mnemonics into one curve type", &["delivery-guide-consolidating-aliases"]),
+    ("several incoming names for one thing delivered as one record", &["delivery-guide-consolidating-aliases"]),
+    ("how does redirection of an alias work", &["delivery-guide-consolidating-aliases", "delivery-flow-mapping-lookups-redirect-entry"]),
     ("which table holds what in the osdu schema", &["delivery-concept-database"]),
     ("which database table holds a record's attempts", &["delivery-concept-database", "delivery-concept-ledger"]),
 ];

@@ -26,6 +26,7 @@ keywords:
   - RedirectTo
 yamlPath: "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect"
 related:
+  - delivery-guide-consolidating-aliases
   - delivery-flow-mapping-lookups-redirect-entry
   - delivery-flow-mapping-lookups
   - delivery-flow-mapping-lookups-composite
@@ -71,7 +72,8 @@ Use `$redirect` when the cached data itself says, record by record, "not this on
 
 - an alias that must resolve to another alias (a curve mnemonic filed under one alias set that the business wants read as
   another), kept on the record in a list read with [`$entry` and `$to`](mapping-lookups-redirect-entry.md), the case
-  [the example](#example-an-alias-read-as-another-alias) works through;
+  [the example](#example-an-alias-read-as-another-alias) works through and the guide
+  [consolidating aliases](../guides/consolidating-aliases.md) sets up from end to end;
 - a code or record superseded by another, the old one kept so old sources still find it (`ReplacedBy`, `SupersededBy`,
   `UseInstead`, `RedirectTo`);
 - two records merged into one, the other kept pointing at it.
