@@ -281,7 +281,7 @@ public sealed class ComputeUsageStoreTests : IDisposable
     {
         var clock = new TestClock(new DateTimeOffset(Noon));
         var meter = new ComputeUsageMeter(clock, cores: 8, ComputeUsageMeter.Capacity);
-        using var recorder = new ComputeUsageRecorder(meter, _store, clock, NullLogger<ComputeUsageRecorder>.Instance);
+        var recorder = new ComputeUsageRecorder(meter, _store, clock, NullLogger<ComputeUsageRecorder>.Instance);
         await recorder.StartAsync(CancellationToken.None);
 
         var finished = Guid.NewGuid();
@@ -317,7 +317,7 @@ public sealed class ComputeUsageStoreTests : IDisposable
         // The recorder of such a host starts, takes what the meter measured and stops, writing nothing.
         var clock = new TestClock();
         var meter = new ComputeUsageMeter(clock, cores: 2, ComputeUsageMeter.Capacity);
-        using var recorder = new ComputeUsageRecorder(meter, store, clock, NullLogger<ComputeUsageRecorder>.Instance);
+        var recorder = new ComputeUsageRecorder(meter, store, clock, NullLogger<ComputeUsageRecorder>.Instance);
         await recorder.StartAsync(CancellationToken.None);
         var run = Guid.NewGuid();
         meter.Polled(

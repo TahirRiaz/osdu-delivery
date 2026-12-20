@@ -14,9 +14,11 @@ namespace SqlFlow.Delivery.ComputeUsage;
 /// The recorder outlives the node's drain: a stopping host stops its services before, or while, the node finishes the
 /// runs it holds, and those runs' usage must still be written. So it keeps writing through the stop and finishes only
 /// once every service has stopped (<see cref="StoppedAsync"/>): what the node still held then ends as interrupted, the
-/// queue is written once more, and whatever the database does not take in that last try is named in the log.
+/// queue is written once more, and whatever the database does not take in that last try is named in the log. Nothing it
+/// holds needs disposing, so a host that disposes it before it is told the services stopped (a test host can) finds it
+/// as able to finish as ever.
 /// </remarks>
-public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDisposable
+public sealed partial class ComputeUsageRecorder : IHostedLifecycleService
 {
     /// <summary>The most measurements one write holds.</summary>
     internal const int BatchSize = 200;
@@ -28,7 +30,7 @@ public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDis
     private readonly ComputeUsageStore _store;
     private readonly TimeProvider _clock;
     private readonly ILogger<ComputeUsageRecorder> _logger;
-    private readonly CancellationTokenSource _finishing = new();
+    private readonly TaskCompletionSource _finishing = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task _writing = Task.CompletedTask;
     private long _reportedDropped;
 
@@ -70,7 +72,7 @@ public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDis
     public async Task StoppedAsync(CancellationToken cancellationToken)
     {
         _meter.Stop();
-        await _finishing.CancelAsync().ConfigureAwait(false);
+        _finishing.TrySetResult();
         try
         {
             await _writing.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -80,8 +82,6 @@ public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDis
             LogStopCutShort();
         }
     }
-
-    public void Dispose() => _finishing.Dispose();
 
     /// <summary>Writes the queue until the meter stops and the queue is empty.</summary>
     private async Task WriteAsync()
@@ -123,7 +123,7 @@ public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDis
             catch (Exception ex)
 #pragma warning restore CA1031
             {
-                if (_finishing.IsCancellationRequested)
+                if (_finishing.Task.IsCompleted)
                 {
                     LogLost(batch.Count, batch.Sum(w => w.Units), SecretHygiene.RedactedMessage(ex));
                     return;
@@ -132,14 +132,8 @@ public sealed partial class ComputeUsageRecorder : IHostedLifecycleService, IDis
                 LogWriteFailed(batch.Count, (int)wait.TotalSeconds, SecretHygiene.RedactedMessage(ex));
             }
 
-            try
-            {
-                await Task.Delay(wait, _clock, _finishing.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // The host is finishing: the loop tries once more at once, and names the batch if that fails too.
-            }
+            // Once the host is finishing, the loop tries once more at once, and names the batch if that fails too.
+            await Task.WhenAny(Task.Delay(wait, _clock), _finishing.Task).ConfigureAwait(false);
 
             wait = wait + wait < LongestRetry ? wait + wait : LongestRetry;
         }
