@@ -1069,7 +1069,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   throughout, a column of 0 and 1 read every later number as 1, a blank as 0 or 1900-01-01, a lone `-` as 0, and a
   uniqueidentifier with more text after it as the plain id, so a record could be delivered with a value its source does not
   hold. Types already chosen stay, and a run warns with how many values a view reads as NULL
-  ([emitted expression](sqlflow/docs/reference/concepts/type-inference.md#emitted-expression-and-error-modes)).
+  ([emitted expression](sqlflow/docs/reference/concepts/type-inference.md#emitted-expression-and-error-modes)). A column with
+  a declared `type` and no `expr` is read the same way ([type](sqlflow/docs/reference/flow/transform.md#type)).
+- **A separator groups thousands only where thousands are.** On a server whose decimal is a point, a landing's inferred view
+  read `1,5` as 15 and `12 34` as 1234. Such a column stays text in a new view; a view that already has it as a number reads
+  the value as NULL, with a warning, or stops on it (`onConvertError: fail`), until the flow maps it
+  ([numeric normalization](sqlflow/docs/reference/concepts/type-inference.md#numeric-normalization)).
 - **A landing's inferred view never drops a time's offset without saying so.** A column holding times such as
   `2026-06-01T12:00:00+05:00` stays text in a new view, with a warning, until the flow declares a type for it
   (`datetimeoffset`, say); a view that already reads it as a date and time keeps that type and warns
@@ -1791,6 +1796,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a batched ingestion flow (`load.batchUpsert`), were read past by the next run, so the rows that had not arrived never
   did; the next run now reads from where the stopped one began
   ([a load that stops part way](sqlflow/docs/reference/flow/incremental.md#a-load-that-stops-part-way)).
+- **A run no longer waits for, or fails on a deadlock with, another flow converting a column of another table.** To find what
+  depends on its own table it looked at every table in the database; it asks about its own only.
+- **Repository syncs running side by side no longer hold each other up.** Each scanned every repository's pipelines and column
+  transforms under its transaction; each reads its own rows now.
 - **An export split by key (`export.by: key`) writes every key.** Keys below 0, and keys with a fraction between two ranges
   (99.5, with 100 to a file), were in no file, without a word; the first go to a `_NegativeKeys` file, the second to the
   range they fall in ([export.by](sqlflow/docs/reference/flow/exp.md#exportby)).
