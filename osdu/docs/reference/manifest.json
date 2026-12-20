@@ -7392,6 +7392,8 @@
         "redirected alias",
         "one row per alias",
         "alias table",
+        "$entry",
+        "alias read as another alias",
         "RedirectAliasName",
         "RedirectAliasNameType",
         "replaced by",
@@ -7404,6 +7406,7 @@
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect",
       "related": [
+        "delivery-flow-mapping-lookups-redirect-entry",
         "delivery-flow-mapping-lookups",
         "delivery-flow-mapping-lookups-composite",
         "delivery-flow-mapping-lookups-case",
@@ -7426,6 +7429,55 @@
         "osdu/src/SqlFlow.Delivery/SearchTerms/SearchTermCompiler.cs",
         "osdu/src/SqlFlow.Delivery/Documents/MappingOutline.cs",
         "osdu/src/SqlFlow.Delivery/Templates/MappingBuilder.FromDefinition.cs"
+      ]
+    },
+    {
+      "id": "delivery-flow-mapping-lookups-redirect-entry",
+      "corpus": "reference",
+      "path": "flow/mapping-lookups-redirect-entry.md",
+      "title": "Redirecting by an entry of a list ($redirect: $entry, $to): an alias read as another alias, kept on the record",
+      "type": "flow-reference",
+      "summary": "Read an alias as another alias from a list the record keeps beside its aliases: $redirect with $entry and $to follows the entry for the alias found.",
+      "keywords": [
+        "$entry",
+        "$to",
+        "$redirect: { $entry, $to }",
+        "entry redirect",
+        "redirect from a list",
+        "redirect per alias",
+        "alias redirect list",
+        "alias read as another alias",
+        "NameAliasRedirect",
+        "ExtensionProperties.NameAliasRedirect",
+        "RedirectAliasName",
+        "RedirectAliasNameType",
+        "alias set redirect",
+        "curve alias redirect",
+        "no alias table",
+        "drop the alias table",
+        "several redirections on one record",
+        "two entries for one alias"
+      ],
+      "yamlPath": "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to",
+      "related": [
+        "delivery-flow-mapping-lookups-redirect",
+        "delivery-flow-mapping-lookups-composite",
+        "delivery-flow-mapping-lookups",
+        "delivery-flow-cache",
+        "delivery-flow-cache-table-attributes",
+        "delivery-concept-change-detection",
+        "delivery-concept-preflight",
+        "delivery-table-cache-set-value"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
+        "osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceRedirects.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceEntries.cs",
+        "osdu/src/SqlFlow.Delivery/Snapshots/EntryQuestion.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
+        "osdu/src/SqlFlow.Delivery/Validation/Preflight.RedirectEntry.cs"
       ]
     },
     {

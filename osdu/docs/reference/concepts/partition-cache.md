@@ -370,11 +370,13 @@ the next version bringing in what they missed, or an operator's release.
 Every delivered record points at the set of cached values its render read: the record a value was found by, each value
 written into the document, each path read that held nothing, each key a lookup table did not list, the values a
 [line of several comparisons](../flow/mapping-lookups-composite.md) found no record meeting together, each id written as
-an unverified reference, and each id a record was built without because the cache did not hold its record. Two values of
-one path of one cached record are two (a curve type found by two of its aliases). A refresh compares the new version with
-the one it replaces over those sets (thousands of them, never the records themselves) and writes one tag per change: the
-partition, the type, the cached record, the path, the value before and after, the versions it moved between, and how many
-delivered records it reaches.
+an unverified reference, each id a record was built without because the cache did not hold its record, and what the
+entries of a list a record holds named for the alias a
+[`$redirect` read from an entry](../flow/mapping-lookups-redirect-entry.md) asked for. Two values of one path of one
+cached record are two (a curve type found by two of its aliases). A refresh compares the new version with the one it
+replaces over those sets (thousands of them, never the records themselves) and writes one tag per change: the partition,
+the type, the cached record, the path, the value before and after, the versions it moved between, and how many delivered
+records it reaches.
 
 | Change | Meaning |
 | --- | --- |

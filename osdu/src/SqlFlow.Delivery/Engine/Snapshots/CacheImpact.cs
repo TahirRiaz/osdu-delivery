@@ -203,10 +203,11 @@ public sealed class CacheImpactAnalyzer
         var touched = holders
             .Select(use => (Use: use, Outcome: Describe(use, after.GetValueOrDefault(use.ItemId), current)))
             .Where(held => held.Outcome is not null && Moved(held.Use, previous, before, current, after))
-            .GroupBy(held => (held.Use.ItemId, held.Use.Path, held.Use.Kind));
+            .GroupBy(held => (held.Use.ItemId, held.Use.Path, held.Use.Kind, Asked: held.Use.Kind == CacheUsageKind.Entry ? EntryQuestion.Parse(held.Use.Path, held.Use.ValueText)?.Asked : null));
         foreach (var change in touched)
         {
-            // The outcome depends on the item, the path and the kind alone, so every set in the group shares it.
+            // The outcome depends on the item, the path and the kind alone, and for what a record's entries name, on the alias
+            // asked, so every set in the group shares it.
             var sample = change.First().Use;
             var outcome = change.First().Outcome!.Value;
             var sets = change.Select(held => held.Use.SetId).Distinct().ToList();
@@ -306,6 +307,20 @@ public sealed class CacheImpactAnalyzer
             return found.IsCaseAmbiguous ? ("listed", null, found.CaseVariants[0].Id) : null;
         }
 
+        if (use.Kind == CacheUsageKind.Entry)
+        {
+            // What the entries of a record's list named for one alias: the record changes when they name something else now,
+            // an entry for the alias added, changed or removed. A record that is gone is told by the match that found it,
+            // which every such read sits beside.
+            if (item is null || EntryQuestion.Parse(use.Path, use.ValueText) is not { } question)
+            {
+                return null;
+            }
+
+            var answered = question.ValueText(question.Ask(current, item));
+            return string.Equals(Hashing.ContentHash.Of(answered), use.ValueHash, StringComparison.Ordinal) ? null : ("changed", answered, use.ItemId);
+        }
+
         if (use.Kind is CacheUsageKind.Unverified or CacheUsageKind.Missing)
         {
             // An id written without its record: the type holds the record now, so the reference the record carries names
@@ -380,6 +395,15 @@ public sealed class CacheImpactAnalyzer
             return uses.MaxBy(u => u.SetId)!.ValueText;
         }
 
+        if (sample.Kind == CacheUsageKind.Entry)
+        {
+            // What the entries named for the alias in the version being replaced, or, where it did not hold the record, when
+            // the most recently built of the sets was.
+            return before.TryGetValue(sample.ItemId, out var listing) && EntryQuestion.Parse(sample.Path, sample.ValueText) is { } question
+                ? question.ValueText(question.Ask(previous, listing))
+                : uses.MaxBy(u => u.SetId)!.ValueText;
+        }
+
         if (sample.Kind is CacheUsageKind.Match or CacheUsageKind.ExactMatch or CacheUsageKind.Unlisted or CacheUsageKind.Unverified or CacheUsageKind.Missing)
         {
             return string.Join(", ", uses.Select(u => u.ValueText).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
@@ -422,6 +446,11 @@ public sealed class CacheImpactAnalyzer
 
             case CacheUsageKind.Unverified or CacheUsageKind.Missing:
                 return new Answer(items.ContainsKey(use.ItemId), null, null);
+            case CacheUsageKind.Entry:
+                // What the record's entries name for the alias.
+                return items.TryGetValue(use.ItemId, out var listing) && EntryQuestion.Parse(use.Path, use.ValueText) is { } asked
+                    ? new Answer(true, listing.Id, asked.ValueText(asked.Ask(type, listing)))
+                    : default;
 
             case CacheUsageKind.Match or CacheUsageKind.ExactMatch when CacheUsage.FoundTogether(use.Path, use.ValueText) is { } together:
                 // Values found together: whether the record is there, and whether it still holds them together.

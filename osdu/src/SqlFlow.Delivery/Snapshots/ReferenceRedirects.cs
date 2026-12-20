@@ -14,7 +14,8 @@ public static class ReferenceRedirects
 {
     /// <summary>
     /// The record <paramref name="lines"/> lead to from <paramref name="found"/>: the found record itself when no line applies
-    /// to it, else the last record redirected to; or, with no record, why the walk stopped.
+    /// to it, else the last record redirected to; or, with no record, why the walk stopped. A redirect read from an entry of
+    /// a list (<see cref="RedirectBy.Entry"/>, always the only line) is followed by <see cref="FollowEntry"/>.
     /// </summary>
     /// <param name="type">The type the records are of, which every record redirected to is found in.</param>
     /// <param name="found">The record a lookup found.</param>
@@ -28,11 +29,18 @@ public static class ReferenceRedirects
     /// record by itself (a lookup table, a record's own dataset).
     /// </param>
     /// <param name="met">Told of every record a line's values found, with the values, as the record to use next.</param>
+    /// <param name="foundBy">
+    /// The fields the lookup compared to find <paramref name="found"/>, each with the value it compared, which a redirect read
+    /// from an entry chooses the entry by. None where the record was found otherwise.
+    /// </param>
+    /// <param name="chose">Told, for a redirect read from an entry, of every record whose entries were asked for an alias, with the question and the entries meeting it.</param>
     public static RedirectOutcome Follow(
         ReferenceType type, ReferenceItem found, IReadOnlyList<RedirectBy> lines, bool ignoreSeparators, bool caseSensitive,
         Action<ReferenceItem, string, ReferenceValue?>? read = null,
         Func<string, (bool Names, ReferenceItem? Item)>? byId = null,
-        Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met = null)
+        Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met = null,
+        IReadOnlyList<(string Field, string Value)>? foundBy = null,
+        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose = null)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(found);
@@ -41,6 +49,13 @@ public static class ReferenceRedirects
         if (lines.Count == 0)
         {
             return new RedirectOutcome(found, visited, null);
+        }
+
+        if (lines.FirstOrDefault(line => line.Entry is not null) is { } entryLine)
+        {
+            return lines.Count == 1
+                ? FollowEntry(type, found, entryLine, foundBy ?? [], ignoreSeparators, caseSensitive, byId, met, chose)
+                : throw new ArgumentException("A redirect read from an entry of a list is the only redirect of its node.", nameof(lines));
         }
 
         var current = found;
@@ -80,47 +95,161 @@ public static class ReferenceRedirects
                 return new RedirectOutcome(current, visited, null);
             }
 
-            if (asked.Count > 1 && type.Unpaired(asked.Select(a => a.Field).ToList()) is { } apart)
+            var (next, problem) = Next(type, current, applies, asked, ignoreSeparators, caseSensitive, byId, met);
+            if (problem is not null)
             {
-                return Stopped(new RedirectProblem(RedirectProblemKind.Unpaired, current, applies) { Asked = asked, Apart = apart });
+                return Stopped(problem);
             }
 
-            ReferenceItem? next;
-            if (asked.Count == 1 && byId?.Invoke(asked[0].Value) is { Names: true } named)
+            if (visited.Any(item => string.Equals(item.Id, next!.Id, StringComparison.Ordinal)))
             {
-                next = named.Item;
-            }
-            else
-            {
-                var match = type.Find(asked, ignoreSeparators, caseSensitive);
-                if (match.IsCaseAmbiguous)
-                {
-                    return Stopped(new RedirectProblem(RedirectProblemKind.Several, current, applies) { Asked = asked, Match = match });
-                }
-
-                next = match.Item;
-                if (next is not null)
-                {
-                    met?.Invoke(next, asked);
-                }
-            }
-
-            if (next is null)
-            {
-                return Stopped(new RedirectProblem(RedirectProblemKind.None, current, applies) { Asked = asked });
-            }
-
-            if (visited.Any(item => string.Equals(item.Id, next.Id, StringComparison.Ordinal)))
-            {
-                visited.Add(next);
+                visited.Add(next!);
                 return Stopped(new RedirectProblem(RedirectProblemKind.Circle, current, applies) { Asked = asked });
             }
 
-            visited.Add(next);
-            current = next;
+            visited.Add(next!);
+            current = next!;
         }
 
         RedirectOutcome Stopped(RedirectProblem problem) => new(null, visited, problem);
+    }
+
+    /// <summary>
+    /// Follows a redirect read from an entry of a list (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md). The alias
+    /// the record was found by is what <paramref name="foundBy"/> compared at the fields the <c>$to</c> line names the record
+    /// to use by; one of them the lookup did not compare (a record found by the name alone) chooses no entry, and the record is
+    /// read as found. Among the entries of the record's list, the one holding that alias at the fields <c>$entry</c> reads,
+    /// all in one entry, matched as a findBy line matches (<see cref="ReferenceType.FindEntry"/>), names the alias to use at
+    /// the fields <c>$to</c> reads of it; the record holding that alias, met in one item as a findBy line meets it, is the
+    /// next, which may be the same record under another alias, and the alias just named is looked up among its own entries in
+    /// turn, until an entry names none. No entry for the alias, or one naming it at only some of those fields, leaves the
+    /// record as reached; several entries for it, several values at a field it is read from, an alias no record holds or
+    /// several hold, and a walk coming back to a record and alias it reached stop the walk on a problem.
+    /// </summary>
+    private static RedirectOutcome FollowEntry(
+        ReferenceType type, ReferenceItem found, RedirectBy line, IReadOnlyList<(string Field, string Value)> foundBy, bool ignoreSeparators, bool caseSensitive,
+        Func<string, (bool Names, ReferenceItem? Item)>? byId,
+        Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met,
+        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose)
+    {
+        var entry = line.Entry!;
+        var visited = new List<ReferenceItem> { found };
+        var alias = new List<(string Field, string Value)>(line.Comparisons.Count);
+        foreach (var to in line.Comparisons)
+        {
+            var compared = foundBy.Where(f => string.Equals(ReferenceField.Normalize(f.Field), to.Field, StringComparison.OrdinalIgnoreCase)).Select(f => f.Value).FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(compared))
+            {
+                return new RedirectOutcome(found, visited, null);
+            }
+
+            alias.Add((to.Field, compared.Trim()));
+        }
+
+        var aliases = new List<IReadOnlyList<(string Field, string Value)>> { alias };
+        var reached = new HashSet<string>(StringComparer.Ordinal) { Step(found, alias) };
+        var keyInside = entry.Key.Select(k => entry.Inside(k.Field)).ToList();
+        var toInside = line.Comparisons.Select(c => entry.Inside(c.From)).ToList();
+        var current = found;
+        while (true)
+        {
+            var values = entry.Key.Select(k => alias.First(a => string.Equals(a.Field, k.From, StringComparison.OrdinalIgnoreCase)).Value).ToList();
+            var question = new EntryQuestion(entry.List, keyInside, toInside, values, ignoreSeparators, caseSensitive);
+            var match = question.Ask(type, current);
+            chose?.Invoke(current, question, match);
+            if (match.Meeting.Count == 0)
+            {
+                return Done();
+            }
+
+            if (match.IsAmbiguous)
+            {
+                return Stopped(new RedirectProblem(RedirectProblemKind.SeveralEntries, current, line) { Alias = alias, Entries = match });
+            }
+
+            var asked = new List<(string Field, string Value)>(toInside.Count);
+            for (var i = 0; i < toInside.Count; i++)
+            {
+                if (match.Entry!.Select(toInside[i]) is not { Terms.Count: > 0 } held)
+                {
+                    // An entry naming the alias to use at only some of its fields names none: the record is read as reached.
+                    return Done();
+                }
+
+                if (held.Terms.Count > 1)
+                {
+                    return Stopped(new RedirectProblem(RedirectProblemKind.SeveralValues, current, line) { From = line.Comparisons[i].From, Held = held, Alias = alias });
+                }
+
+                asked.Add((line.Comparisons[i].Field, held.Terms[0]));
+            }
+
+            var (next, problem) = Next(type, current, line, asked, ignoreSeparators, caseSensitive, byId, met);
+            if (problem is not null)
+            {
+                return Stopped(problem with { Alias = alias });
+            }
+
+            visited.Add(next!);
+            aliases.Add(asked);
+            if (!reached.Add(Step(next!, asked)))
+            {
+                return Stopped(new RedirectProblem(RedirectProblemKind.Circle, current, line) { Asked = asked, Alias = alias });
+            }
+
+            current = next!;
+            alias = asked;
+        }
+
+        RedirectOutcome Done() => new(current, visited, null) { Aliases = aliases };
+
+        RedirectOutcome Stopped(RedirectProblem problem) => new(null, visited, problem) { Aliases = aliases };
+    }
+
+    /// <summary>
+    /// A record reached under an alias, as a walk of entries tells it was there before: the record's id and the alias's values,
+    /// each an OSDU reference read as the code it ends with and decoded, without case, so an alias named by its set's code and
+    /// one named by the set's reference are one.
+    /// </summary>
+    private static string Step(ReferenceItem item, IReadOnlyList<(string Field, string Value)> alias)
+        => item.Id + "\n" + string.Join('\n', alias.Select(a => (ReferenceType.ReferenceTerms(a.Value).LastOrDefault() ?? a.Value).ToUpperInvariant()));
+
+    /// <summary>
+    /// The record a redirect's values name, or why none can be used: fields of one repeated array the type keeps apart, several
+    /// records answering, or none. A value of a line of one comparison that is an OSDU id names its record by that id
+    /// (<paramref name="byId"/>); a record found by the values is told to <paramref name="met"/>.
+    /// </summary>
+    private static (ReferenceItem? Item, RedirectProblem? Problem) Next(
+        ReferenceType type, ReferenceItem current, RedirectBy line, List<(string Field, string Value)> asked, bool ignoreSeparators, bool caseSensitive,
+        Func<string, (bool Names, ReferenceItem? Item)>? byId,
+        Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met)
+    {
+        if (asked.Count > 1 && type.Unpaired(asked.Select(a => a.Field).ToList()) is { } apart)
+        {
+            return (null, new RedirectProblem(RedirectProblemKind.Unpaired, current, line) { Asked = asked, Apart = apart });
+        }
+
+        ReferenceItem? next;
+        if (asked.Count == 1 && byId?.Invoke(asked[0].Value) is { Names: true } named)
+        {
+            next = named.Item;
+        }
+        else
+        {
+            var match = type.Find(asked, ignoreSeparators, caseSensitive);
+            if (match.IsCaseAmbiguous)
+            {
+                return (null, new RedirectProblem(RedirectProblemKind.Several, current, line) { Asked = asked, Match = match });
+            }
+
+            next = match.Item;
+            if (next is not null)
+            {
+                met?.Invoke(next, asked);
+            }
+        }
+
+        return next is null ? (null, new RedirectProblem(RedirectProblemKind.None, current, line) { Asked = asked }) : (next, null);
     }
 }
 
@@ -132,6 +261,12 @@ public sealed record RedirectOutcome(ReferenceItem? Final, IReadOnlyList<Referen
 {
     /// <summary>Whether a line applied to the record found, so the record to use is another.</summary>
     public bool Redirected => Visited.Count > 1;
+
+    /// <summary>
+    /// For a redirect read from an entry, the alias each record of <see cref="Visited"/> was reached under, in the same order:
+    /// the one the record found was found by, then each an entry named. Empty for a redirect read from fields of the record.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<(string Field, string Value)>> Aliases { get; init; } = [];
 }
 
 /// <summary>Why a walk of redirects names no record to use.</summary>
@@ -151,6 +286,9 @@ public enum RedirectProblemKind
 
     /// <summary>The records reached name one another in a circle.</summary>
     Circle,
+
+    /// <summary>The record holds several entries of the list for the alias, and one names the alias to use.</summary>
+    SeveralEntries,
 }
 
 /// <summary>Why a walk stopped, with what a message needs to say so.</summary>
@@ -175,5 +313,18 @@ public sealed record RedirectProblem(RedirectProblemKind Kind, ReferenceItem At,
     public ReferenceMatch? Match { get; init; }
 
     /// <summary>The values the record names, as a message says them: <c>Code 'Acme-GR'</c>, joined by and.</summary>
-    public string To => string.Join(" and ", Asked.Select(a => $"{ReferenceField.Normalize(a.Field)} '{a.Value}'"));
+    public string To => Said(Asked);
+
+    /// <summary>For a redirect read from an entry, the alias the entry was chosen by at <see cref="At"/>.</summary>
+    public IReadOnlyList<(string Field, string Value)> Alias { get; init; } = [];
+
+    /// <summary>For <see cref="RedirectProblemKind.SeveralEntries"/>, the entries meeting the alias.</summary>
+    public EntryMatch? Entries { get; init; }
+
+    /// <summary><see cref="Alias"/> as a message says it: <c>NameAlias.AliasName 'GR1' and NameAlias.AliasNameTypeID 'Image'</c>.</summary>
+    public string AliasText => Said(Alias);
+
+    /// <summary>Fields with their values, as a message says them, joined by and.</summary>
+    public static string Said(IReadOnlyList<(string Field, string Value)> values)
+        => string.Join(" and ", values.Select(a => $"{ReferenceField.Normalize(a.Field)} '{a.Value}'"));
 }

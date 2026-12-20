@@ -54,6 +54,16 @@ internal static partial class MappingMapper
     /// lookup found by another record of the type, which the found record names in fields of its own.
     /// </summary>
     internal const string RedirectKey = "$redirect";
+
+    /// <summary>
+    /// <c>$redirect: { $entry, $to }</c> (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md): a redirect read from one entry
+    /// of a list the record found holds, <c>$entry</c> choosing the entry by the alias the record was found by and <c>$to</c>
+    /// naming the record to use by what the entry holds.
+    /// </summary>
+    internal const string RedirectEntryKey = "$entry";
+
+    /// <inheritdoc cref="RedirectEntryKey"/>
+    internal const string RedirectToKey = "$to";
     internal const string DescriptionKey = "$description";
     internal const string CoalesceKey = "$coalesce";
     internal const string UnverifiedKey = "$unverified";
@@ -224,7 +234,7 @@ internal static partial class MappingMapper
                 Name = name,
                 CacheType = type,
                 FindBy = findBy,
-                Redirect = RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), at),
+                Redirect = RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), findBy, at),
                 Modifiers = modifiers,
                 IgnoreSeparators = ignoreSeparators,
                 CaseSensitive = CaseSensitive(map, ignoreSeparators, at),
@@ -803,7 +813,7 @@ internal static partial class MappingMapper
             Source = read,
             FindBy = findBy,
             FindAll = findAll,
-            Redirect = read.Kind == MappingSourceKind.Cache ? RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), at) : [],
+            Redirect = read.Kind == MappingSourceKind.Cache ? RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), findBy, at) : [],
             Modifiers = modifiers,
             AppliesWhen = condition,
             Required = required.Required,
@@ -1433,68 +1443,183 @@ internal static partial class MappingMapper
     /// A cache node's or a lookup's <c>$redirect</c>: one line or a list, each <c>&lt;field&gt; = &lt;field&gt;</c>, or several
     /// joined by <c>and</c>, comparing a field of the record to use (on the left, as a findBy line names it) with a field of
     /// the record found (on the right), whose value names it. A quoted text or a column has no place on the right: what a
-    /// record is replaced by is the record's own to say. None when the node writes no <c>$redirect</c>.
+    /// record is replaced by is the record's own to say. Or one redirect read from an entry of a list the record holds
+    /// (<see cref="EntryRedirect"/>). None when the node writes no <c>$redirect</c>.
     /// </summary>
-    private static List<RedirectBy> RedirectLines(object? value, bool written, string at)
+    private static List<RedirectBy> RedirectLines(object? value, bool written, IReadOnlyList<FindBy> findBy, string at)
     {
         const string Example = "id = RedirectTo";
+        if (value is IDictionary<object, object> entry)
+        {
+            return [EntryRedirect(entry, findBy, at)];
+        }
+
         List<string> lines = value switch
         {
             null when !written => [],
             string one => [one],
             IEnumerable<object> many when many.Any() => many.Select(line => line as string
-                ?? throw new FlowValidationException($"{at}: each {RedirectKey} line is text, such as {Example}.")).ToList(),
+                ?? throw new FlowValidationException(line is IDictionary<object, object>
+                    ? $"{at}: a {RedirectKey} read from an entry of a list is written alone, {RedirectKey}: {{ {RedirectEntryKey}: ..., {RedirectToKey}: ... }}, never in a list of lines."
+                    : $"{at}: each {RedirectKey} line is text, such as {Example}.")).ToList(),
             _ => throw new FlowValidationException($"{at}: {RedirectKey} is one line or a list of lines, such as {RedirectKey}: {Example}, each naming the record to use by a field the found record holds."),
         };
 
         var result = new List<RedirectBy>(lines.Count);
         foreach (var line in lines)
         {
-            var parts = AndParts(line);
-            if (parts.Any(part => part.Length == 0) || DanglingAndPattern().IsMatch(line.Trim()))
-            {
-                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' has nothing on one side of an and; each side compares one field, such as {Example} and NameAlias.AliasNameTypeID = RedirectSet.");
-            }
-
-            var comparisons = new List<RedirectComparison>(parts.Count);
-            foreach (var part in parts)
-            {
-                var match = FindByPattern().Match(part);
-                if (!match.Success)
-                {
-                    throw new FlowValidationException($"{at}: {RedirectKey} '{part}' must read <field of the record to use> = <field of the record found>, such as {Example}.");
-                }
-
-                var field = match.Groups["field"].Value;
-                var from = match.Groups["operand"].Value.Trim();
-                foreach (var (name, side) in new[] { (field, "the record to use"), (from, "the record found") })
-                {
-                    if (Quoted(name) is not null)
-                    {
-                        throw new FlowValidationException(
-                            $"{at}: {RedirectKey} '{part}' compares with a fixed text; a record is redirected by what it holds itself, so both sides name fields of the cached type, such as {Example}.");
-                    }
-
-                    if (name.StartsWith(Marker, StringComparison.Ordinal) || name.Split('.').Any(p => p.Length == 0 || !FieldPattern().IsMatch(p) || p.Contains('$', StringComparison.Ordinal)))
-                    {
-                        throw new FlowValidationException(
-                            $"{at}: {RedirectKey} '{part}' names '{name}' as a field of {side}; both sides name fields of the cached type as the cache keeps them, such as {Example}, since a record is redirected by what it holds itself, never by the row.");
-                    }
-                }
-
-                comparisons.Add(new RedirectComparison(field, from));
-            }
-
-            if (comparisons.GroupBy(c => ReferenceField.Normalize(c.Field), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
-            {
-                throw new FlowValidationException($"{at}: {RedirectKey} '{line}' compares {twice.Key} twice; a line compares each field once.");
-            }
-
-            result.Add(new RedirectBy(comparisons));
+            result.Add(new RedirectBy(RedirectComparisons(line, RedirectKey, ("the record to use", "the record found"), at)));
         }
 
         return result;
     }
+
+    /// <summary>
+    /// The comparisons of one redirect line, each <c>&lt;field&gt; = &lt;field&gt;</c>, joined by <c>and</c>: both sides name
+    /// fields of the cached type as the cache keeps them, never a quoted text, a column or <c>$dataset</c>, and a line
+    /// compares each field on its left once. <paramref name="sides"/> says what the left and the right name, for messages.
+    /// </summary>
+    private static List<RedirectComparison> RedirectComparisons(string line, string key, (string Left, string Right) sides, string at)
+    {
+        const string Example = "id = RedirectTo";
+        var parts = AndParts(line);
+        if (parts.Any(part => part.Length == 0) || DanglingAndPattern().IsMatch(line.Trim()))
+        {
+            throw new FlowValidationException($"{at}: {key} '{line}' has nothing on one side of an and; each side compares one field, such as {Example} and NameAlias.AliasNameTypeID = RedirectSet.");
+        }
+
+        var comparisons = new List<RedirectComparison>(parts.Count);
+        foreach (var part in parts)
+        {
+            var match = FindByPattern().Match(part);
+            if (!match.Success)
+            {
+                throw new FlowValidationException($"{at}: {key} '{part}' must read <field of {sides.Left}> = <field of {sides.Right}>, such as {Example}.");
+            }
+
+            var field = match.Groups["field"].Value;
+            var from = match.Groups["operand"].Value.Trim();
+            foreach (var (name, side) in new[] { (field, sides.Left), (from, sides.Right) })
+            {
+                if (Quoted(name) is not null)
+                {
+                    throw new FlowValidationException(
+                        $"{at}: {key} '{part}' compares with a fixed text; a record is redirected by what it holds itself, so both sides name fields of the cached type, such as {Example}.");
+                }
+
+                if (name.StartsWith(Marker, StringComparison.Ordinal) || name.Split('.').Any(p => p.Length == 0 || !FieldPattern().IsMatch(p) || p.Contains('$', StringComparison.Ordinal)))
+                {
+                    throw new FlowValidationException(
+                        $"{at}: {key} '{part}' names '{name}' as a field of {side}; both sides name fields of the cached type as the cache keeps them, such as {Example}, since a record is redirected by what it holds itself, never by the row.");
+                }
+            }
+
+            comparisons.Add(new RedirectComparison(field, from));
+        }
+
+        if (comparisons.GroupBy(c => ReferenceField.Normalize(c.Field), StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new FlowValidationException($"{at}: {key} '{line}' compares {twice.Key} twice; a line compares each field once.");
+        }
+
+        return comparisons;
+    }
+
+    /// <summary>
+    /// A <c>$redirect</c> read from one entry of a list the record found holds (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md):
+    /// <c>$entry</c> names the entry by the alias the record was found by, each field of an entry (on the left, its path
+    /// from the record) compared with the field of the record (on the right) whose value the lookup compared to find it;
+    /// <c>$to</c> names the record to use, each field of it (on the left) holding what the entry holds at a field of its
+    /// own (on the right). Every field of an entry lies inside one list, the leading path they all share; the fields of the
+    /// record <c>$entry</c> reads are the ones <c>$to</c> names the record to use by, each once, so the alias an entry
+    /// names is looked up among the entries of the record it leads to by the same fields; and a findBy line of the node
+    /// compares every one of them, since the entry is chosen by what that line compared.
+    /// </summary>
+    private static RedirectBy EntryRedirect(IDictionary<object, object> map, IReadOnlyList<FindBy> findBy, string at)
+    {
+        var label = $"{RedirectKey}: {{ {RedirectEntryKey}, {RedirectToKey} }}";
+        foreach (var key in map.Keys.Select(KeyText).Where(key => key is not (RedirectEntryKey or RedirectToKey)))
+        {
+            throw new FlowValidationException(
+                $"{at}: a {RedirectKey} read from an entry of a list takes {RedirectEntryKey} and {RedirectToKey}, not '{key}', such as {RedirectKey}: {{ {RedirectEntryKey}: {EntryExample}, {RedirectToKey}: {ToExample} }}.");
+        }
+
+        string LineOf(string key) => Get(map, key) switch
+        {
+            string text when !string.IsNullOrWhiteSpace(text) => text,
+            null when !Has(map, key) => throw new FlowValidationException(
+                $"{at}: {label} needs {key}: {(key == RedirectEntryKey ? $"{RedirectEntryKey} says which entry of the list applies, such as {EntryExample}" : $"{RedirectToKey} names the record to use by what the entry holds, such as {ToExample}")}."),
+            _ => throw new FlowValidationException($"{at}: {RedirectKey}.{key} is one line, its comparisons joined by and, such as {(key == RedirectEntryKey ? EntryExample : ToExample)}."),
+        };
+
+        var keyed = RedirectComparisons(LineOf(RedirectEntryKey), $"{RedirectKey}.{RedirectEntryKey}", ("the entry", "the record found"), at)
+            .Select(c => new RedirectComparison(ReferenceField.Normalize(c.Field), ReferenceField.Normalize(c.From))).ToList();
+        var to = RedirectComparisons(LineOf(RedirectToKey), $"{RedirectKey}.{RedirectToKey}", ("the record to use", "the entry"), at)
+            .Select(c => new RedirectComparison(ReferenceField.Normalize(c.Field), ReferenceField.Normalize(c.From))).ToList();
+
+        // The list is the leading path every field of an entry shares, each keeping a field of its own inside it.
+        var inside = keyed.Select(c => c.Field).Concat(to.Select(c => c.From)).ToList();
+        var steps = inside.Select(field => field.Split('.')).ToList();
+        var shared = 0;
+        while (steps.All(s => s.Length > shared + 1) && steps.All(s => string.Equals(s[shared], steps[0][shared], StringComparison.OrdinalIgnoreCase)))
+        {
+            shared++;
+        }
+
+        if (shared == 0)
+        {
+            throw new FlowValidationException(
+                $"{at}: {label} reads one entry of a list, so every field of the entry ({string.Join(", ", inside)}), on the left of {RedirectEntryKey} and on the right of {RedirectToKey}, "
+                + $"is a path into that list, such as {EntryExample}; these share no list.");
+        }
+
+        var list = string.Join('.', steps[0][..shared]);
+        foreach (var field in keyed.Select(c => c.From).Concat(to.Select(c => c.Field)))
+        {
+            if (field.Equals(list, StringComparison.OrdinalIgnoreCase) || field.StartsWith(list + ".", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FlowValidationException(
+                    $"{at}: {label} names '{field}' as a field of the record, and it lies in {list}, the list the entry is read from; {RedirectEntryKey} compares a field of the entry with a field of the record found, and {RedirectToKey} a field of the record to use with a field of the entry.");
+            }
+        }
+
+        // The fields of the record the entry is chosen by are the ones the record to use is named by: what an entry names is then
+        // looked up among the entries of the record it leads to by those fields, and an entry's own alias is checked against the
+        // record holding it by them.
+        var read = keyed.Select(c => c.From).ToList();
+        var named = to.Select(c => c.Field).ToList();
+        if (read.Except(named, StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } unnamed)
+        {
+            throw new FlowValidationException(
+                $"{at}: {label} chooses the entry by '{unnamed}', which {RedirectToKey} does not name the record to use by; {RedirectEntryKey} compares each field of the entry with a field of the record that {RedirectToKey} compares too "
+                + $"({string.Join(", ", named)}), so the alias an entry names is looked up among the entries of the record it leads to by the same fields.");
+        }
+
+        if (named.Except(read, StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } unread)
+        {
+            throw new FlowValidationException(
+                $"{at}: {label} names the record to use by '{unread}', which {RedirectEntryKey} does not choose the entry by; {RedirectEntryKey} compares a field of the entry with each field of the record {RedirectToKey} compares "
+                + $"({string.Join(", ", named)}), so the alias an entry names is looked up among the entries of the record it leads to by the same fields.");
+        }
+
+        if (read.GroupBy(f => f, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new FlowValidationException($"{at}: {RedirectKey}.{RedirectEntryKey} compares {twice.Key} twice; each field of the record names one field of the entry.");
+        }
+
+        // The entry is chosen by what the line that found the record compared at those fields, so a line must compare them all.
+        if (!findBy.Any(line => named.All(field => line.Comparisons.Any(c => string.Equals(ReferenceField.Normalize(c.Field), field, StringComparison.OrdinalIgnoreCase)))))
+        {
+            throw new FlowValidationException(
+                $"{at}: {label} chooses the entry by the values a {FindByKey} line compared at {string.Join(" and ", named)} to find the record, and no {FindByKey} line compares {(named.Count == 1 ? "it" : "all of them")}, "
+                + $"so no record found could be redirected; compare them on a line, such as {FindByKey}: NameAlias.AliasName = mnemonic and NameAlias.AliasNameTypeID = $dataset.alias_set.");
+        }
+
+        return new RedirectBy(to) { Entry = new RedirectEntry(list, keyed) };
+    }
+
+    private const string EntryExample = "NameAliasRedirect.AliasName = NameAlias.AliasName and NameAliasRedirect.AliasNameType = NameAlias.AliasNameTypeID";
+    private const string ToExample = "NameAlias.AliasName = NameAliasRedirect.RedirectAliasName and NameAlias.AliasNameTypeID = NameAliasRedirect.RedirectAliasNameType";
 
     /// <summary>
     /// One comparison of a findBy line, <c>&lt;field&gt; = &lt;column&gt;</c> or <c>&lt;field&gt; = 'text'</c>: a whole line,

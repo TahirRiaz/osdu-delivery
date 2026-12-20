@@ -79,7 +79,7 @@ internal static partial class EntryValues
                 {
                     NoteEarlierLines();
                     NoteFound(entry, type, row, FieldsAndValues(values), usages);
-                    return Redirected(entry, type, row, version, holds, usages);
+                    return Redirected(entry, type, row, FieldsAndValues(values), version, holds, usages);
                 }
 
                 if (met.IsCaseAmbiguous)
@@ -100,7 +100,7 @@ internal static partial class EntryValues
                 if (RecordIds(oneValue).Select(type.ById).FirstOrDefault(found => found is not null) is { } byId)
                 {
                     usages.Add(new CacheUsage(typeName, byId.Id, "id", oneValue, CacheUsageKind.Match));
-                    return Redirected(entry, type, byId, version, holds, usages);
+                    return Redirected(entry, type, byId, [("id", oneValue)], version, holds, usages);
                 }
 
                 if (source.ReadsRecordId)
@@ -134,7 +134,7 @@ internal static partial class EntryValues
             {
                 NoteEarlierLines();
                 usages.Add(new CacheUsage(typeName, hit.Id, ReferenceField.Normalize(one.Field), oneValue, MatchKind(entry)));
-                return Redirected(entry, type, hit, version, holds, usages);
+                return Redirected(entry, type, hit, [(one.Field, oneValue)], version, holds, usages);
             }
 
             if (found.IsCaseAmbiguous)
@@ -307,17 +307,23 @@ internal static partial class EntryValues
     /// <paramref name="found"/>, unless a line applies to it, when the record of the type holding what the found record holds
     /// at the line's own fields replaces it, and so on from that record, so a record redirected to one redirected again
     /// leads to the last. A line applies to a record holding a value at every field of its own it reads; the lines are tried
-    /// in order, and the first that applies decides.
+    /// in order, and the first that applies decides. A redirect read from an entry of a list
+    /// (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md) chooses the entry by the alias <paramref name="foundBy"/>
+    /// compared, and the record holding the alias the entry names replaces the one found, and so on.
     /// </summary>
     /// <remarks>
     /// Every field a line read of a record is recorded among the render's cache usages, what it held or that it held nothing,
-    /// and so is the record each step found, as a findBy line records the record it finds. So a later version that adds a
-    /// redirect to the record found, changes or removes one, or moves the record redirected to, tags exactly the records built
-    /// from it. The record is held, whatever the node's required flag says, when the record named is not in the version, when
-    /// several answer to it, when a record holds several values at a field a line reads, and when the redirects lead in a
-    /// circle: each would deliver a record the business said not to use, or one nobody chose.
+    /// and so is the record each step found, as a findBy line records the record it finds; for a redirect read from an entry,
+    /// the alias each record's entries were asked for with what the entries meeting it name, none included
+    /// (<see cref="CacheUsageKind.Entry"/>). So a later version that adds a redirect to the record found, changes or removes
+    /// one, or moves the record redirected to, tags exactly the records built from it, and one changing an entry for another
+    /// alias tags none. The record is held, whatever the node's required flag says, when the record named is not in the
+    /// version, when several answer to it, when a record holds several values at a field a line reads, when it holds several
+    /// entries for the alias, and when the redirects lead in a circle: each would deliver a record the business said not to
+    /// use, or one nobody chose.
     /// </remarks>
-    internal static Located Redirected(MappingEntry entry, ReferenceType type, ReferenceItem found, string version, List<string> holds, List<CacheUsage> usages)
+    internal static Located Redirected(
+        MappingEntry entry, ReferenceType type, ReferenceItem found, IReadOnlyList<(string Field, string Value)> foundBy, string version, List<string> holds, List<CacheUsage> usages)
     {
         if (entry.Redirect.Count == 0)
         {
@@ -344,15 +350,39 @@ internal static partial class EntryValues
                     : new CacheUsage(type.Name, named.Id, "id", value, CacheUsageKind.Match));
                 return (true, named);
             },
-            met: (next, asked) => NoteFound(entry, type, next, asked, usages));
+            met: (next, asked) => NoteFound(entry, type, next, asked, usages),
+            foundBy: foundBy,
+            chose: (record, question, match) =>
+            {
+                // What the record's entries name for the alias, none included, so a version giving it an entry for the alias,
+                // changing what the entry names or removing it reaches this record, and one changing an entry for any other
+                // alias does not. A question too long to be asked again records the whole list instead, which every change
+                // to it reaches.
+                if (question.Usage(type.Name, record.Id, match) is { } asked)
+                {
+                    usages.Add(asked);
+                }
+                else
+                {
+                    var list = type.Value(record, question.List);
+                    usages.Add(new CacheUsage(type.Name, record.Id, question.List, list?.Text ?? string.Empty, list is null ? CacheUsageKind.Empty : CacheUsageKind.Value));
+                }
+            });
         if (walk.Final is { } final)
         {
             return new Located(final, null);
         }
 
         var problem = walk.Problem!;
+        holds.Add(problem.Line.Entry is { } listed ? EntryProblem(path, type, version, walk, problem, listed) : LineProblem(path, type, version, walk, problem));
+        return Located.Nothing;
+    }
+
+    /// <summary>Why a redirect read from fields of the record leads to no record a render can use, as a hold says it.</summary>
+    private static string LineProblem(string path, ReferenceType type, string version, RedirectOutcome walk, RedirectProblem problem)
+    {
         var at = problem.At;
-        holds.Add(problem.Kind switch
+        return problem.Kind switch
         {
             RedirectProblemKind.SeveralValues =>
                 $"{path}: {type.Name} '{at.Id}' holds {problem.Held!.Terms.Count} values at '{problem.From}' in {version} ({Clip(problem.Held.Text)}), and $redirect '{problem.Line}' names one record by it; the record redirected from names one",
@@ -362,10 +392,35 @@ internal static partial class EntryValues
                 $"{path}: {type.Name} '{at.Id}' redirects by '{problem.Line}' to {problem.To}, which matches {problem.Match!.Value.CaseVariants.Count} {type.Name} records {problem.Match.Value.Loosening} ({string.Join(", ", problem.Match.Value.CaseVariants.Select(c => c.Id))}) in {version}; the record redirected from names one",
             RedirectProblemKind.None =>
                 $"{path}: {type.Name} '{at.Id}' redirects by '{problem.Line}' to {problem.To}, and {version} holds no such {type.Name} record, so the record to use instead cannot be read",
-            _ =>
+            RedirectProblemKind.Circle =>
                 $"{path}: the {type.Name} redirects in {version} lead in a circle ({string.Join(" to ", walk.Visited.Select(item => $"'{item.Id}'"))}), so no record of them is the one to use; one of them names no other",
-        });
-        return Located.Nothing;
+            _ => throw new InvalidOperationException($"A redirect read from fields of the record stopped on {problem.Kind}, which only a redirect read from an entry stops on."),
+        };
+    }
+
+    /// <summary>Why a redirect read from an entry of a list leads to no record a render can use, as a hold says it.</summary>
+    private static string EntryProblem(string path, ReferenceType type, string version, RedirectOutcome walk, RedirectProblem problem, RedirectEntry listed)
+    {
+        var at = $"{type.Name} '{problem.At.Id}'";
+        var by = $"its {listed.List} entry for {problem.AliasText}";
+        return problem.Kind switch
+        {
+            RedirectProblemKind.SeveralEntries =>
+                $"{path}: {at} holds {problem.Entries!.Value.Meeting.Count} {listed.List} entries for {problem.AliasText}, met {problem.Entries.Value.Loosening}, in {version} "
+                + $"({Clip(string.Join(", ", problem.Entries.Value.Meeting.Select(e => e.Text)))}), and $redirect reads the alias to use from one; the record keeps one entry per alias",
+            RedirectProblemKind.SeveralValues =>
+                $"{path}: {by}, held by {at} in {version}, holds {problem.Held!.Terms.Count} values at '{problem.From}' ({Clip(problem.Held.Text)}), and $redirect names one alias to use by it; the entry names one",
+            RedirectProblemKind.Unpaired =>
+                $"{path}: {at} redirects by {by}: {problem.Apart!.Reason(type.Name, version)}",
+            RedirectProblemKind.Several =>
+                $"{path}: {at} redirects by {by} to {problem.To}, which {problem.Match!.Value.CaseVariants.Count} {type.Name} records hold {problem.Match.Value.Loosening} ({string.Join(", ", problem.Match.Value.CaseVariants.Select(c => c.Id))}) in {version}; the alias redirected to is one record's",
+            RedirectProblemKind.None =>
+                $"{path}: {at} redirects by {by} to {problem.To}, and {version} holds no {type.Name} record holding it, so the record to use instead cannot be read",
+            RedirectProblemKind.Circle =>
+                $"{path}: the {listed.List} entries of {type.Name} in {version} lead in a circle "
+                + $"({string.Join(" to ", walk.Visited.Zip(walk.Aliases, (item, alias) => $"{RedirectProblem.Said(alias)} of '{item.Id}'"))}), so no alias of them is the one to use; one of them names no other",
+            _ => throw new InvalidOperationException($"A redirect read from an entry stopped on {problem.Kind}, which it never stops on."),
+        };
     }
 
     /// <summary>

@@ -276,7 +276,9 @@ punctuation and spacing folded away, so `wb_1-1 a` finds `WB 1/1-A`; `$caseSensi
 alone, for keys that differ only by case ([case-sensitive lookups](mapping-lookups-case.md)). Several records answering
 holds the record, whatever `$required` says. A line of several comparisons meets fields inside one repeated array in one
 item of it ([a line of several comparisons](mapping-lookups-composite.md#fields-of-one-repeated-array)), and `$redirect`
-replaces a record found by the one it names in its place ([redirecting a record](mapping-lookups-redirect.md)).
+replaces a record found by the one it names in its place ([redirecting a record](mapping-lookups-redirect.md)), or, written
+with `$entry` and `$to`, by the record holding the alias its entry for the alias it was found by names
+([redirecting by an entry of a list](mapping-lookups-redirect-entry.md)).
 
 ## Value nodes
 

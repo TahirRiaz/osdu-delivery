@@ -155,7 +155,8 @@ public static class DimensionLookups
                 $"item {problem.At.Id} redirects by '{problem.Line}' to {problem.To}, which no item of {at} meets",
             RedirectProblemKind.Circle =>
                 $"the redirects lead in a circle (item {string.Join(" to item ", walk.Visited.Select(v => v.Id))}), so none of them is the one to use",
-            _ => $"item {problem.At.Id} redirects by '{problem.Line}': {problem.Apart!.Reason(lookup.Name, "the dataset")}",
+            RedirectProblemKind.Unpaired => $"item {problem.At.Id} redirects by '{problem.Line}': {problem.Apart!.Reason(lookup.Name, "the dataset")}",
+            _ => throw new InvalidOperationException($"A dimension lookup's redirect stopped on {problem.Kind}, which only a mapping's redirect read from an entry stops on."),
         };
     }
 

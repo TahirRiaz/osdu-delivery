@@ -611,10 +611,53 @@ public sealed record FindBy(string Type, string Field, DatasetColumn? Column, st
 /// compares them. A line applies to a record holding a value at every one of its own fields; the lines are tried in order,
 /// and a record none applies to is the one the node reads.
 /// </summary>
-/// <param name="Comparisons">Each field of the record to use, with the field of the found record whose value it must hold, in the order written.</param>
+/// <param name="Comparisons">
+/// Each field of the record to use, with the field of the found record whose value it must hold, in the order written. For a
+/// redirect read from an entry (<see cref="Entry"/>), the <c>$to</c> line's: each field of the record to use, with the field
+/// of the entry, its path from the record (<c>NameAliasRedirect.RedirectAliasName</c>), whose value it must hold.
+/// </param>
 public sealed record RedirectBy(IReadOnlyList<RedirectComparison> Comparisons)
 {
-    public override string ToString() => string.Join(" and ", Comparisons);
+    /// <summary>
+    /// For a redirect read from one entry of a list the record found holds (<c>$redirect: { $entry: ..., $to: ... }</c>): the
+    /// list, and how its entry is chosen by the alias the record was found by. Null for a line read from fields of the record
+    /// itself, which every redirect of a lookup table's rows and of a dimension's dataset is.
+    /// </summary>
+    public RedirectEntry? Entry { get; init; }
+
+    public override string ToString() => Entry is null
+        ? string.Join(" and ", Comparisons)
+        : $"$entry: {Entry}; $to: {string.Join(" and ", Comparisons)}";
+}
+
+/// <summary>
+/// How a <c>$redirect</c> read from an entry of a list chooses the entry (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md):
+/// the list the record holds (<c>NameAliasRedirect</c>, cached whole), and each field of an entry with the field of the record
+/// whose value the entry must hold there, the value the lookup compared at that field to find the record
+/// (<c>NameAliasRedirect.AliasName = NameAlias.AliasName and NameAliasRedirect.AliasNameType = NameAlias.AliasNameTypeID</c>).
+/// The fields of the record are the ones the <c>$to</c> line names the record to use by, so the alias an entry names is
+/// looked up among the entries of the record it leads to by the same fields.
+/// </summary>
+/// <param name="List">The path of the list in the record, as the cache keeps it: the leading path every field of the entry shares.</param>
+/// <param name="Key">
+/// Each field of an entry, its path from the record, with the field of the record whose value it must hold, in the order
+/// written; both as the cache keeps them, without <c>data.</c>.
+/// </param>
+public sealed record RedirectEntry(string List, IReadOnlyList<RedirectComparison> Key)
+{
+    /// <summary>
+    /// The path inside an entry of a field named by its path from the record, as the cache keeps it: <c>AliasName</c> of
+    /// <c>NameAliasRedirect.AliasName</c>.
+    /// </summary>
+    public string Inside(string field)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(field);
+        return field.Length > List.Length + 1 && field.StartsWith(List + ".", StringComparison.OrdinalIgnoreCase)
+            ? field[(List.Length + 1)..]
+            : throw new ArgumentException($"'{field}' is not a field of an entry of {List}.", nameof(field));
+    }
+
+    public override string ToString() => string.Join(" and ", Key);
 }
 
 /// <summary>One comparison of a <see cref="RedirectBy"/> line: a field of the record to use, and the field of the found record whose value it must hold.</summary>

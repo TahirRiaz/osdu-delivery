@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A redirect can be read from the entry for the alias a record was found by.** `$redirect: { $entry: ..., $to: ... }`
+  on a `$cache` node or a lookup reads, among the entries of a list the record found holds (a curve type's
+  `NameAliasRedirect`, beside its aliases), the one for the alias the findBy line found it by, all in one entry and
+  matched as a findBy line matches, and uses the record holding the alias it names, which may be the same record under
+  another alias; the alias named is looked up among that record's entries in turn. Entries for other aliases change
+  nothing, a record found by the name alone chooses none, and two entries for one alias, an alias no record holds or
+  several hold, or a circle hold the record. What each record's entries named for the alias is recorded, so a refresh that
+  adds, changes or removes the entry for it tags exactly the records built from it, and the preflight reads every entry of
+  the version: targets that lead nowhere, entries for an alias their record does not hold, a mistyped list or field. A
+  curve type that keeps its redirects needs no table of alias rows and no `$coalesce` fallback
+  ([redirecting by an entry of a list](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md)).
 - **A dimension looks values up in a dataset its record holds.** `lookups` on a dimension, and under its `elements`, find
   one item of an array of objects the record holds (`in: data.ExtensionProperties.CurveTypes`) by `findBy` lines, as a
   mapping's findBy lines find a cached record: in one item, by tiers, a reference met by its code, several items giving
@@ -22,7 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is followed to the row whose values are written. A version that moves that type reads the table again at once, whichever
   refresh or pipeline step wrote it, and the preflight warns of a row naming the record to redirect to by some of a line's
   fields only ([table attributes](osdu/docs/reference/flow/cache-table-attributes.md),
-  [one row per alias, with redirects](osdu/docs/reference/flow/mapping-lookups-redirect.md#example-one-row-per-alias-with-redirects)).
+  [a table of alias rows](osdu/docs/reference/flow/mapping-lookups-redirect.md#a-table-of-alias-rows)).
 - **A record a lookup finds can name another to use in its place.** `$redirect` on a `$cache` node or a lookup reads
   the record to use from fields of the record found, which its cache flow captures (a lookup table's columns, or an OSDU
   record's extension properties), by one field (`Code = RedirectTo`) or by the several its key is made of

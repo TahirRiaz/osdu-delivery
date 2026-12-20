@@ -13,6 +13,8 @@ keywords:
   - redirected alias
   - one row per alias
   - alias table
+  - "$entry"
+  - alias read as another alias
   - RedirectAliasName
   - RedirectAliasNameType
   - replaced by
@@ -24,6 +26,7 @@ keywords:
   - RedirectTo
 yamlPath: "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect"
 related:
+  - delivery-flow-mapping-lookups-redirect-entry
   - delivery-flow-mapping-lookups
   - delivery-flow-mapping-lookups-composite
   - delivery-flow-mapping-lookups-case
@@ -67,7 +70,8 @@ the right a field of the record found.
 Use `$redirect` when the cached data itself says, record by record, "not this one, that one":
 
 - an alias that must resolve to another alias (a curve mnemonic filed under one alias set that the business wants read as
-  another), the case [the example](#example-one-row-per-alias-with-redirects) works through;
+  another), kept on the record in a list read with [`$entry` and `$to`](mapping-lookups-redirect-entry.md), the case
+  [the example](#example-an-alias-read-as-another-alias) works through;
 - a code or record superseded by another, the old one kept so old sources still find it (`ReplacedBy`, `SupersededBy`,
   `UseInstead`, `RedirectTo`);
 - two records merged into one, the other kept pointing at it.
@@ -85,87 +89,63 @@ Use something else when:
 
 A redirect is no fallback: it applies to a record that was found, and only when that record names another.
 
-## Example: one row per alias, with redirects
+## Example: an alias read as another alias
 
 A well log's curves are filed under a curve type (`reference-data--LogCurveType`) found by the curve's alias: its
-mnemonic and the alias set it was named in. The master data keeps one row per alias in a table loaded from git, with the
-alias some aliases must be read as instead, and nothing of the partition: the same table delivers to every partition.
+mnemonic and the alias set it was named in. Some aliases must be read as another alias, and the master data keeps those
+on the curve type itself, beside its aliases: a list in `data.ExtensionProperties.NameAliasRedirect`, one entry per
+redirected alias, each naming the alias to read instead. Most curve types hold none, and one may hold several.
 
-| RecId | key | AliasName | AliasNameType | RedirectAliasName | RedirectAliasNameType |
-| --- | --- | --- | --- | --- | --- |
-| 17 | Acme-GR | GR | Composite_Interpreted | | |
-| 18 | Acme-IMAGE_GR | GR1 | Image_GR_Interpreted | GR | Composite_Interpreted |
-| 19 | Acme-IMAGE_GR | GRC | Image_GR_Interpreted | GR1 | Image_GR_Interpreted |
-| 20 | Acme-NEW | NEW | Composite_Interpreted | | |
-| 21 | Acme-IMAGE_GR | A1 | Image_GR_Interpreted | A2 | Image_GR_Interpreted |
-| 22 | Acme-IMAGE_GR | A2 | Image_GR_Interpreted | A1 | Image_GR_Interpreted |
-| 23 | Acme-IMAGE_GR | GRM | Image_GR_Interpreted | GONE | Composite_Interpreted |
-
-`key` is the curve type's code. The cache flow keeps the rows, and gives each the id and families of the curve type its
-key names in the partition's cache ([table attributes](cache-table-attributes.md)):
+The cache flow keeps the list whole beside the aliases:
 
 ```yaml
-  - table: OsduData.silver.CurveTypeAlias
-    name: LogCurveTypeAlias
-    key: RecId
-    fields: [key, AliasName, AliasNameType, RedirectAliasName, RedirectAliasNameType]
-    attributes:
-      LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }
-      LogCurveFamilyID: { cache: LogCurveType.LogCurveFamilyID, findBy: Code = key }
+types:
+  - kind: "osdu:wks:reference-data--LogCurveType:*"
+    name: LogCurveType
+    fetchRecords: true
+    fields:
+      - data.Code
+      - data.NameAlias
+      - { path: data.ExtensionProperties.NameAliasRedirect, as: NameAliasRedirect }
 ```
 
-Each curve finds its row by the alias name and set, follows the row's redirect, and writes what the row it ends at was
-given. A source that names no alias set falls back to the curve types themselves, by the name alone:
+Each curve finds its curve type by the alias with its set, else by the name alone, and reads the entry for the alias it
+was found by ([redirecting by an entry of a list](mapping-lookups-redirect-entry.md)):
 
 ```yaml
-Curves:
-  $forEach: curves
-  $item:
-    CurveID: { $from: mnemonic }
-    LogCurveTypeID:
-      $coalesce:
-        - $cache: LogCurveTypeAlias.LogCurveTypeID
-          $findBy: AliasName = mnemonic and AliasNameType = $dataset.alias_set
-          $redirect: AliasName = RedirectAliasName and AliasNameType = RedirectAliasNameType
-        - $cache: LogCurveType.id
-          $findBy: NameAlias.AliasName = mnemonic
-      $required: false
-    LogCurveFamilyID:
-      $coalesce:
-        - $cache: LogCurveTypeAlias.LogCurveFamilyID
-          $findBy: AliasName = mnemonic and AliasNameType = $dataset.alias_set
-          $redirect: AliasName = RedirectAliasName and AliasNameType = RedirectAliasNameType
-        - $cache: LogCurveType.LogCurveFamilyID
-          $findBy: NameAlias.AliasName = mnemonic
-      $required: false
+LogCurveTypeID:
+  $cache: LogCurveType.id
+  $findBy:
+    - NameAlias.AliasName = mnemonic and NameAlias.AliasNameTypeID = $dataset.alias_set
+    - NameAlias.AliasName = mnemonic
+  $redirect:
+    $entry: NameAliasRedirect.AliasName = NameAlias.AliasName and NameAliasRedirect.AliasNameType = NameAlias.AliasNameTypeID
+    $to: NameAlias.AliasName = NameAliasRedirect.RedirectAliasName and NameAlias.AliasNameTypeID = NameAliasRedirect.RedirectAliasNameType
+  $required: false
 ```
 
-| mnemonic | alias_set | Row found | Redirect | The curve gets |
+| mnemonic | alias_set | Found | The entry for the alias | The curve gets |
 | --- | --- | --- | --- | --- |
-| GR | Composite_Interpreted | 17 | None: its redirect columns hold empty text | Acme-GR's id and family |
-| GR1 | Image_GR_Interpreted | 18 | To GR in Composite_Interpreted: row 17 | Acme-GR's, not Acme-IMAGE_GR's |
-| GRC | Image_GR_Interpreted | 19 | To row 18, which redirects to row 17 | Acme-GR's: redirects are followed to the last |
-| NEW | Composite_Interpreted | 20 | None | Nothing while the partition holds no Acme-NEW: the row holds no id, and no curve type holds NEW either. The version whose row holds it reaches the record. |
-| A1 | Image_GR_Interpreted | 21 | To 22, which redirects back to 21 | The log is held: the redirects lead in a circle |
-| GRM | Image_GR_Interpreted | 23 | To GONE in Composite_Interpreted, which no row holds | The log is held: the alias to use cannot be read |
-| GRX | (none) | None: the line cannot decide without a set | | The curve type holding GRX, in any of its sets, by the second alternative |
-| GR | (none) | None | | The log is held when two curve types hold GR: name one set, or name the curve type in the master data under one |
+| GR | Composite_Interpreted | Acme-GR | None | Acme-GR's id |
+| GR1 | Image_GR_Interpreted | Acme-IMAGE_GR | Names GR in Composite_Interpreted | Acme-GR's, not Acme-IMAGE_GR's |
+| GRC | Image_GR_Interpreted | Acme-IMAGE_GR | Names GR1 in Image_GR_Interpreted, whose entry names GR in Composite_Interpreted | Acme-GR's: entries are followed to the last |
+| GRX | Image_GR_Interpreted | Acme-IMAGE_GR | None: the entries for GR1 and GRC are for other aliases | Acme-IMAGE_GR's |
+| GR1 | (none) | Acme-IMAGE_GR, by the name alone | None chosen: no alias set to choose by | Acme-IMAGE_GR's |
+| A1 | Image_GR_Interpreted | Acme-IMAGE_GR | Names A2, whose entry names A1 | The log is held: the entries lead in a circle |
 
-Why the fallback is an alternative of `$coalesce` against the curve types, and not a second line on the alias rows: a
-name a curve type lists in two sets is two rows, which a lookup cannot choose between, and rows are never taken as one
-because they give the same value: each row is also what its redirect is read from, and two rows of one name may redirect
-differently. Against the curve types, the name is one record. An alias row found whose curve type the partition does not
-hold yet gives nothing, so the alternative after it is tried; leave the alternative out where the curve should go
-without its type until the curve type arrives.
-
-Every node reading one row reads values of one record: the type id and the family come from the curve type of the row
-the redirects end at, never from two.
+The family nodes carry the same `$findBy` and `$redirect`, so every node of a curve ends at the same record. One cached
+type answers every line, the alias, the name alone and the redirect, so no table of alias rows and no `$coalesce`
+fallback is needed; [redirecting by an entry of a list](mapping-lookups-redirect-entry.md) has the rules, the holds and
+what a refresh does.
 
 ## How a redirect is followed
 
 - `$redirect` goes on a `$cache` node with `$findBy`, on an alternative of `$coalesce` that is one, and on a `lookups:`
   entry, where every node reading the lookup reads the record redirected to, so an id and the values read from its record
   never come from two records.
+- A redirect read from an entry of a list the record holds is a map of `$entry` and `$to`, chosen by the alias the record
+  was found by ([redirecting by an entry of a list](mapping-lookups-redirect-entry.md)); the rest of this section is
+  about lines read from fields of the record.
 - One line, or a list tried in order. A line applies to a record that holds a value at every field it reads on the right;
   empty text and blank text are no value. The first line that applies decides, and a record none applies to is the one
   the node reads.
@@ -193,6 +173,44 @@ A redirect that leads nowhere holds the record rather than leaving the property 
 record found, and a record without the property would hide that.
 
 ## Other shapes
+
+### A table of alias rows
+
+Master data kept as one row per alias, in a table loaded from git with the alias to read instead on the row, is a type
+of its own, each row given its curve type's id by [table attributes](cache-table-attributes.md):
+
+| RecId | key | AliasName | AliasNameType | RedirectAliasName | RedirectAliasNameType |
+| --- | --- | --- | --- | --- | --- |
+| 17 | Acme-GR | GR | Composite_Interpreted | | |
+| 18 | Acme-IMAGE_GR | GR1 | Image_GR_Interpreted | GR | Composite_Interpreted |
+
+```yaml
+  - table: OsduData.silver.CurveTypeAlias
+    name: LogCurveTypeAlias
+    key: RecId
+    fields: [key, AliasName, AliasNameType, RedirectAliasName, RedirectAliasNameType]
+    attributes:
+      LogCurveTypeID: { cache: LogCurveType.id, findBy: Code = key }
+```
+
+```yaml
+LogCurveTypeID:
+  $coalesce:
+    - $cache: LogCurveTypeAlias.LogCurveTypeID
+      $findBy: AliasName = mnemonic and AliasNameType = $dataset.alias_set
+      $redirect: AliasName = RedirectAliasName and AliasNameType = RedirectAliasNameType
+    - $cache: LogCurveType.id
+      $findBy: NameAlias.AliasName = mnemonic
+  $required: false
+```
+
+A name a curve type lists in two sets is two rows, which a lookup cannot choose between, and rows are never taken as one
+because they give the same value, since two rows of one name may redirect differently; so the name alone falls back to the
+curve types themselves, an alternative of `$coalesce`. An alias row whose curve type the partition does not hold yet gives
+nothing, and the alternative after it is tried. Where the redirects can live on the curve type,
+[the entry form](mapping-lookups-redirect-entry.md) needs neither the second type nor the fallback.
+
+### A lookup table, a code, a key
 
 A lookup table whose rows a `name` and a `type` tell apart names the row to use in `nameRedirect` and `typeRedirect`:
 
@@ -230,7 +248,8 @@ A record may name its replacement by its key instead, `NameAlias.AliasName = Red
 NameAlias.AliasNameTypeID = RedirectAliasNameType`, met in one alias of the record redirected to as a findBy line meets it:
 `RedirectAliasNameType` may hold the alias set's code (`Composite_Interpreted`) or its reference, since the reference an
 alias holds meets both. Such a redirect names a record, not one of its aliases: a record whose aliases resolve to
-different records keeps one row per alias instead, as [the example](#example-one-row-per-alias-with-redirects) does.
+different records keeps a list of entries, one per alias, read with [`$entry` and `$to`](mapping-lookups-redirect-entry.md),
+as [the example](#example-an-alias-read-as-another-alias) does.
 
 ## What a cache change does to it
 

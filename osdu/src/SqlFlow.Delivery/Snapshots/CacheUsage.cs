@@ -58,6 +58,16 @@ public enum CacheUsageKind
     /// one the node finds, as a version removing the value does.
     /// </summary>
     ExactMatch,
+
+    /// <summary>
+    /// What the entries of a list a record holds name for one alias, as a <c>$redirect</c> read from an entry chose among them
+    /// (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md): the item is the record, the path the list, the fields an
+    /// entry is chosen by and the fields it names the alias to use at (<see cref="EntryQuestion.Path"/>), and the value the
+    /// alias asked for with what the entries meeting it name, none when no entry does (<see cref="EntryQuestion.ValueText"/>).
+    /// If a later version gives the record an entry for the alias, changes what it names, or removes it, the record is built
+    /// again; an entry for any other alias changes nothing.
+    /// </summary>
+    Entry,
 }
 
 /// <summary>
