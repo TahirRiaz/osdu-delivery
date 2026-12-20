@@ -415,18 +415,23 @@ test.describe.serial("templates and the mapping builder", () => {
       await expect(sheet.getByTestId("templates-compare-to-link")).toHaveAttribute("href", `${DATA_DEFINITIONS}/-/blob/v0.30.0/Generated/abstract/AbstractFacility.1.1.0.json`);
 
       // The report says what moving from one version to the other takes, read against the synced mappings of the kind:
-      // copied as Markdown, or saved as a page, Markdown or JSON under the name the control plane gives the file.
-      await sheet.getByTestId("templates-compare-report").click();
+      // copied as Markdown, or saved as a page, Markdown or JSON under the name the control plane gives the file. A menu
+      // opened while the last one is still closing closes with it, so each opening waits until the last menu is gone.
+      const openReport = async () => {
+        await expect(adminPage.getByRole("menu")).toHaveCount(0);
+        await sheet.getByTestId("templates-compare-report").click();
+      };
+      await openReport();
       await expect(adminPage.getByTestId("templates-compare-report-about"))
         .toHaveText(/^Moving from 1\.0\.0 to 1\.3\.0, read against what each synced mapping of this kind writes: which changes are significant/);
       const [markdown] = await Promise.all([adminPage.waitForEvent("download"), adminPage.getByTestId("templates-compare-report-md").click()]);
       expect(markdown.suggestedFilename()).toBe("Wellbore-1.0.0-v0.30.0-to-1.3.0-v0.30.0-report.md");
       expect(readFileSync(await markdown.path(), "utf8")).toBe(REPORT);
-      await sheet.getByTestId("templates-compare-report").click();
+      await openReport();
       const [json] = await Promise.all([adminPage.waitForEvent("download"), adminPage.getByTestId("templates-compare-report-json").click()]);
       expect(json.suggestedFilename()).toBe("Wellbore-1.0.0-v0.30.0-to-1.3.0-v0.30.0-report.json");
       expect(JSON.parse(readFileSync(await json.path(), "utf8"))).toEqual({ kind: "osdu:wks:master-data--Wellbore", mappings: [] });
-      await sheet.getByTestId("templates-compare-report").click();
+      await openReport();
       const [page] = await Promise.all([adminPage.waitForEvent("download"), adminPage.getByTestId("templates-compare-report-html").click()]);
       expect(page.suggestedFilename()).toBe("Wellbore-1.0.0-v0.30.0-to-1.3.0-v0.30.0-report.html");
       expect(readFileSync(await page.path(), "utf8")).toBe(PAGE);
@@ -434,7 +439,7 @@ test.describe.serial("templates and the mapping builder", () => {
       await adminPage.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       const held = await adminPage.evaluate(() => navigator.clipboard.readText().catch(() => ""));
       try {
-        await sheet.getByTestId("templates-compare-report").click();
+        await openReport();
         await adminPage.getByTestId("templates-compare-report-copy").click();
         await expect(adminPage.getByText("The report is on the clipboard, as Markdown.")).toBeVisible();
         expect((await adminPage.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(REPORT);
