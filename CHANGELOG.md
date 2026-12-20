@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the version: targets that lead nowhere, entries for an alias their record does not hold, a mistyped list or field. A
   curve type that keeps its redirects needs no table of alias rows and no `$coalesce` fallback. The cache page's
   **Deliveries** lists a change to an entry by the alias it is for and what it named before and names now
-  ([redirecting by an entry of a list](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md)).
+  ([redirecting by an entry of a list](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md); the guide
+  [consolidating aliases](osdu/docs/reference/guides/consolidating-aliases.md) sets it up from end to end).
 - **A dimension looks values up in a dataset its record holds.** `lookups` on a dimension, and under its `elements`, find
   one item of an array of objects the record holds (`in: data.ExtensionProperties.CurveTypes`) by `findBy` lines, as a
   mapping's findBy lines find a cached record: in one item, by tiers, a reference met by its code, several items giving

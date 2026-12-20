@@ -41,7 +41,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **A redirect can be read from the entry for the alias a record was found by.** `$redirect: { $entry: ..., $to: ... }`
   uses the record holding the alias that the found record's entry for its alias names (a curve type's
   `NameAliasRedirect`); the language server's description of `$redirect` and the docs the MCP server serves describe it
-  ([redirecting by an entry of a list](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-redirect-entry.md)).
+  ([redirecting by an entry of a list](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-redirect-entry.md);
+  the guide [consolidating aliases](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/consolidating-aliases.md)
+  sets it up from end to end).
 - **A findBy line meets fields of one repeated array in one item.** `NameAlias.AliasName = ... and
   NameAlias.AliasNameTypeID = ...` finds the record holding both in one alias, never one in one alias and the other in
   another, with `data.NameAlias` cached whole; the preflight refuses the line against a cache that keeps the two apart

@@ -964,3 +964,11 @@ Added decision 0069; updated decision 0068's page `delivery-flow-removal-refused
 `delivery-concept-record-lifecycle`, `delivery-concept-gui-ledger`, `delivery-concept-api`, `delivery-concept-api-flow-kinds`,
 `delivery-concept-ledger`, `delivery-cli-records`, `delivery-cli-run`, `delivery-flow-delivery`, `delivery-table-activity` and
 `delivery-guide-rows-deleted-in-the-source`.
+
+## [2026-12-20] ingest | Several names the reference data holds, delivered as one record
+
+Source: the guide `delivery-guide-consolidating-aliases`, and the redirect it sets up (`Snapshots/ReferenceRedirects.cs`,
+`Snapshots/ReferenceEntries.cs`, `Rendering/EntryValues.Cache.cs`).
+
+Added a row to [the pattern catalog](maps/pattern-catalog.md) for names the reference data holds a record for each of and
+a delivery should read as one: the rule kept on the reference record, followed by `$redirect` with `$entry` and `$to`.
