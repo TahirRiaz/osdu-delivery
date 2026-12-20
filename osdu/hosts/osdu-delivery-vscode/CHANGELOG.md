@@ -27,12 +27,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   shows it, and keeps the search when a record opened from it is closed
   ([finding records](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/ledger.md#finding-records)).
 - **`sqlflow validate` names a key that does nothing.** A key a landing or ingestion flow's loader reads past is a warning
-  with its line and what was probably meant, as the editor already marked it, and so is every run's trace
+  with its line and what was probably meant, as the editor already marked it, and so is an option under `source.options` the
+  flow's reader does not read; every run's trace says the same
   ([loading and error contract](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/overview.md#loading-and-error-contract)).
-- **Two keys say a source may be empty.** The language server and the docs the MCP server serves know
-  `target.allowEmptySource` and `matchKeys.allowEmptySource`, without which an empty read no longer empties a target replaced
-  on each run, nor marks rows deleted
-  ([replacing the target](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing.md#replacing-the-target-on-each-run)).
+- **Three keys say a source may be empty.** The language server and the docs the MCP server serves know
+  `target.allowEmptySource`, a landing flow's `load.allowEmptySource` and `matchKeys.allowEmptySource`, without which an empty
+  read no longer empties a target replaced on each run, nor marks rows deleted
+  ([replacing the target](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/ing.md#replacing-the-target-on-each-run),
+  [landing](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/load.md#loadallowemptysource)).
 - **The editor offers only the source types the product reads.** Completion, hover and the key checks of the language
   server, and the MCP server's `list_flow_keys`, `describe_flow_key` and docs, no longer offer `duckdb` or `delta`, the
   keys only that reader reads, or its page; a flow naming either type is flagged, as the product refuses to run it
