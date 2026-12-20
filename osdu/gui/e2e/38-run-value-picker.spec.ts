@@ -139,6 +139,8 @@ async function pickEachWithoutTheListMoving(page: Page, side: "top" | "bottom"):
   await page.getByTestId(FIELD).click();
   const list = page.getByTestId(`${FIELD}-values`);
   await expect(list.getByTestId(`${FIELD}-value`)).toHaveCount(LOG_SOURCES.length);
+  // The list slides and grows into place as it opens; where it is on the way is not where it stays.
+  await list.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
   const opened = await placement(page);
   expect(opened.side).toBe(side);
 
