@@ -455,15 +455,20 @@ public sealed partial class OsduLedger
         static string ListedKey(string key) => Rendering.CachedReferences.Parse(key) is { } reference ? Rendering.CachedReferences.Written(reference.Id) : key;
     }
 
-    /// <summary>The set's entries in a stable order, without duplicates: two renders reading the same values hash alike.</summary>
+    /// <summary>
+    /// The set's entries in a stable order, without duplicates: two renders reading the same values hash alike. Two values of
+    /// one path of one cached record are two entries (a curve type found by two of its aliases), as the values table keeps
+    /// them, so a version moving one of them reaches the record.
+    /// </summary>
     private static IReadOnlyList<Snapshots.CacheUsage> Canonical(IReadOnlyList<Snapshots.CacheUsage> usages)
         => usages
-            .GroupBy(u => (u.TypeName, u.ItemId, u.Path, u.Kind))
+            .GroupBy(u => (u.TypeName, u.ItemId, u.Path, u.Kind, u.Value))
             .Select(g => g.First())
             .OrderBy(u => u.TypeName, StringComparer.Ordinal)
             .ThenBy(u => u.ItemId, StringComparer.Ordinal)
             .ThenBy(u => u.Path, StringComparer.Ordinal)
             .ThenBy(u => u.Kind)
+            .ThenBy(u => u.Value, StringComparer.Ordinal)
             .ToList();
 
     private static string SetHash(string scope, IReadOnlyList<Snapshots.CacheUsage> entries)

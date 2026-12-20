@@ -1047,7 +1047,11 @@ public sealed class MappingRenderer
         }
     }
 
-    /// <summary>One row per cached path a record actually consumed; a value read twice is one dependency.</summary>
+    /// <summary>
+    /// One row per cached value a record actually consumed; a value read twice is one dependency. Two values of one path of
+    /// one cached record are two (a curve type found by two of its aliases, the entries it holds asked for each), since a
+    /// version may move one and keep the other.
+    /// </summary>
     private static IReadOnlyList<CacheUsage> Distinct(List<CacheUsage> usages)
     {
         if (usages.Count <= 1)
@@ -1055,11 +1059,11 @@ public sealed class MappingRenderer
             return usages;
         }
 
-        var seen = new HashSet<(string, string, string, CacheUsageKind)>();
+        var seen = new HashSet<(string, string, string, CacheUsageKind, string)>();
         var unique = new List<CacheUsage>(usages.Count);
         foreach (var usage in usages)
         {
-            if (seen.Add((usage.TypeName, usage.ItemId, usage.Path, usage.Kind)))
+            if (seen.Add((usage.TypeName, usage.ItemId, usage.Path, usage.Kind, usage.Value)))
             {
                 unique.Add(usage);
             }

@@ -1731,6 +1731,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A record found by two values of one cached record keeps both.** A log two of whose curves find one curve type by two
+  of its aliases recorded only the first alias it was found by, so a refresh moving the second out of the curve type did
+  not reach it; each value of one path of one cached record is now kept in the record's set
+  ([from a cache change to OSDU](osdu/docs/reference/concepts/partition-cache.md#from-a-cache-change-to-osdu)).
 - **A repository whose remote is a folder that is gone fails its sync at once.** On Windows a remote naming a drive path
   to a folder that was moved or removed was read as an ssh address with the host `C`, and the sync waited for good on an
   `ssh` that never returned: it recorded no outcome, held up every other repository's sync on that control plane, and a
