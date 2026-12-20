@@ -39,8 +39,9 @@ any terminal that has it):
 - **The unit tier** (`bash tools/test.sh`) is the build with warnings as errors, every .NET test that needs no SQL
   Server, host or other process, the GUI's build, lint and unit tests, and the VS Code extension's type check and unit
   tests, and, when the branch changes them, the MCP server's crates (clippy and tests; Rust's `cargo` is then needed).
-  It takes a few minutes and needs no database. It is what CI's **Build and test** runs on every pull request, and what the pre-push hook runs before every
-  push that carries commits (`git push --no-verify` skips it once). `dev.bat` and `./dev.sh` install the hook on a
+  A change to a reference page or a key census is one to them, since their tests hold both to their rules; a machine without
+  Rust leaves those tests to CI. The build is made as CI makes it. It takes a few minutes and needs no database. It is what
+  CI's **Build and test** runs on every pull request, and what the pre-push hook runs before every push that carries commits (`git push --no-verify` skips it once). `dev.bat` and `./dev.sh` install the hook on a
   clone's first start, unless a hooks path is set already.
 - **The full tier** (`bash tools/test.sh --full`) is every test: the SQL Server suites, the control plane hosts, the
   MCP server's crates and the GUI end-to-end suite. It takes hours, so a pull request lands once the unit tier and the

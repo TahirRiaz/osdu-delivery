@@ -4,8 +4,8 @@
 #   bash tools/test.sh                  the unit tier: the build with warnings as errors, every .NET test that needs no
 #                                       SQL Server, host or other process, the GUI's build, lint and unit tests, and the
 #                                       GitHub action's tests, and the VS Code extension's, and the MCP server's crates
-#                                       when the branch changes them. It is what CI's Build and test runs on a pull
-#                                       request, and what the pre-push hook runs. It needs no database.
+#                                       when the branch changes them or the pages they carry. It is what CI's Build and
+#                                       test runs on a pull request, and what the pre-push hook runs. It needs no database.
 #   bash tools/test.sh --full           everything: the whole .NET suite against SQL Server (and a test GitHub App when
 #                                       one is configured), the MCP server's crates and the GUI end-to-end suite, on a
 #                                       fresh OsduDeliveryE2E unless SQLFLOW_E2E_CATALOG_DB names its database. Run it
@@ -124,6 +124,17 @@ elif [ "$mode" = unit ]; then
     osdu_mcp_changed=true
   elif changed_on_branch osdu/hosts/osdu-delivery-mcp; then
     osdu_mcp_changed=true
+  fi
+  # The servers carry the reference pages and the key censuses, and their tests hold both to their rules (a page's size, what
+  # it links and names, a census's count of its keys), so a page or a census is a change to them. A machine without Rust can
+  # still push one: CI runs the tests.
+  if command -v cargo > /dev/null 2>&1; then
+    if changed_on_branch sqlflow/docs; then
+      sqlflow_mcp_changed=true
+      osdu_mcp_changed=true
+    elif changed_on_branch osdu/docs; then
+      osdu_mcp_changed=true
+    fi
   fi
 fi
 
@@ -288,8 +299,10 @@ osdu_gui_e2e_fresh_estate() {
 stages_begin
 
 # --- .NET ---
+# Built as CI builds it: there a compiled path of a source file is rewritten (/_/...), so a test that finds the repository by
+# its own source path passes in a plain build and fails in CI.
 build="Build (Release, warnings as errors)"
-stage_run "$build" -- dotnet build OsduDelivery.sln -c Release -nologo -v q -warnaserror -warnnotaserror:NU1903
+stage_run "$build" -- dotnet build OsduDelivery.sln -c Release -nologo -v q -warnaserror -warnnotaserror:NU1903 -p:ContinuousIntegrationBuild=true
 
 case "$mode" in
   unit)
@@ -349,7 +362,7 @@ if [ "$sqlflow_mcp_changed" = true ]; then
   stage_run "MCP server (SQLFlow): clippy" -- \
     cargo clippy --locked --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp --all-targets -- -D warnings
   stage_run "MCP server (SQLFlow): tests" -- \
-    cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp
+    cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-lang -p sqlflow-lsp -p sqlflow-mcp
 elif [ "$mode" = unit ]; then
   stage_skip "MCP server (SQLFlow)" "unchanged on this branch, so not built"
 fi
