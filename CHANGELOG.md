@@ -1793,6 +1793,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A node stops without an error from its compute usage recorder,** whichever order its host stops and disposes its
+  services in: the recorder held a cancellation source that a host could dispose before telling it the services had stopped.
 - **An incremental load that stops part way is finished by the next run.** A landing flow that stopped in the middle of a file,
   and a batched ingestion flow (`load.batchUpsert`), were read past by the next run, so the rows that had not arrived never
   did; the next run now reads from where the stopped one began
