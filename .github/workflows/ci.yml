@@ -201,11 +201,12 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test OsduDelivery.sln --no-build -c Release --filter "Category!=Integration&Suite!=DimensionEdgeCases&Suite!=RunParameters&Suite!=ExternalTriggers&Suite!=Enrichment"
 
-      # The MCP server's crates, as tools/test.sh's unit tier runs them: SQLFlow's server library, and the product's server
-      # that composes it with the delivery tools and their route table. Run when a pull request changes them, and on every
-      # push and run by hand. Here rather than in a job of their own, so the required check holds them: a required job
-      # its condition skips counts as passed. The server's clippy refuses a route its table gives a tool that the tool never
-      # calls, and its tests hold every request a delivery tool sends to the table (osdu/hosts/osdu-delivery-mcp/src/api.rs).
+      # The MCP server's crates, as tools/test.sh's unit tier runs them: SQLFlow's server library, and the product's
+      # server that composes it with the delivery tools and their route table. Run when a pull request changes them, or
+      # a reference page or a key census they carry and their tests hold to its rules, and on every push and run by
+      # hand. Here rather than in a job of their own, so the required check holds them: a required job its condition
+      # skips counts as passed. The server's clippy refuses a route its table gives a tool that the tool never calls,
+      # and its tests hold every request a delivery tool sends to the table (osdu/hosts/osdu-delivery-mcp/src/api.rs).
       - name: Whether the MCP server's crates change
         id: mcp
         if: ${{ !cancelled() }}
@@ -221,10 +222,10 @@ jobs:
           changed="$(git diff --name-only HEAD^1 HEAD)"
           sqlflow=false
           osdu=false
-          if printf '%s\n' "$changed" | grep -qE '^sqlflow/tools/(sqlflow-mcp/|Cargo\.(toml|lock)$)'; then
+          if printf '%s\n' "$changed" | grep -qE '^sqlflow/(docs/|tools/(sqlflow-(lang|lsp|mcp)/|Cargo\.(toml|lock)$))'; then
             sqlflow=true
             osdu=true
-          elif printf '%s\n' "$changed" | grep -qE '^osdu/hosts/osdu-delivery-mcp/'; then
+          elif printf '%s\n' "$changed" | grep -qE '^osdu/(docs|hosts/osdu-delivery-mcp)/'; then
             osdu=true
           fi
           echo "SQLFlow's MCP server: $sqlflow; the OSDU Delivery MCP server: $osdu."
@@ -236,7 +237,7 @@ jobs:
 
       - name: Test SQLFlow's MCP server
         if: ${{ !cancelled() && steps.mcp.outputs.sqlflow == 'true' }}
-        run: cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp
+        run: cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-lang -p sqlflow-lsp -p sqlflow-mcp
 
       - name: Clippy the OSDU Delivery MCP server
         if: ${{ !cancelled() && steps.mcp.outputs.osdu == 'true' }}
@@ -439,7 +440,7 @@ jobs:
 
       - name: Test SQLFlow's MCP server
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-mcp
+        run: cargo test --locked --no-fail-fast --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-lang -p sqlflow-lsp -p sqlflow-mcp
 
       - name: Clippy the OSDU Delivery MCP server
         if: ${{ !cancelled() }}
