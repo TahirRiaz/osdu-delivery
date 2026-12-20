@@ -592,7 +592,7 @@ public sealed class RecordChain
         }
     }
 
-    /// <summary>One cache usage per cached path the record and its steps consumed.</summary>
+    /// <summary>One cache usage per cached value the record and its steps consumed, two values of one path being two.</summary>
     private static IReadOnlyList<CacheUsage> Distinct(List<CacheUsage> usages)
-        => usages.DistinctBy(u => (u.TypeName, u.ItemId, u.Path, u.Kind)).ToList();
+        => usages.DistinctBy(u => (u.TypeName, u.ItemId, u.Path, u.Kind, u.Value)).ToList();
 }

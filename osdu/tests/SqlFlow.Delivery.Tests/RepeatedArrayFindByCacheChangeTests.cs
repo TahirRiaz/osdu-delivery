@@ -47,10 +47,10 @@ public sealed class RepeatedArrayFindByCacheChangeTests : IAsyncLifetime, IDispo
         """;
 
     /// <summary>Renders a curve named <paramref name="mnemonic"/> in <paramref name="set"/> against <paramref name="types"/>, and delivers <paramref name="count"/> records built from what it read.</summary>
-    private async Task<RenderResult> DeliveredAsync(string mnemonic, string set, int count, ReferenceType types, string data = ByAlias)
+    private async Task<RenderResult> DeliveredAsync(string mnemonic, string set, int count, ReferenceType types, string data = ByAlias, string? unit = null)
     {
         var cache = new ReferenceSnapshot("refs-1", DateTimeOffset.UnixEpoch, TestSchema.References().Types.Append(types));
-        var rendered = new MappingRenderer(TestSchema.Mapping(data), TestSchema.Build(), cache, TestSchema.Context()).Render(CompositeFindByTests.Record(set, mnemonic));
+        var rendered = new MappingRenderer(TestSchema.Mapping(data), TestSchema.Build(), cache, TestSchema.Context()).Render(CompositeFindByTests.Record(set, mnemonic, unit));
         var submission = Guid.NewGuid();
         await _ledger.RegisterSubmissionAsync(new SubmissionState
         {
@@ -65,7 +65,7 @@ public sealed class RepeatedArrayFindByCacheChangeTests : IAsyncLifetime, IDispo
         });
 
         var setId = await _ledger.EnsureCacheSetAsync(Scope, rendered.CacheUsages);
-        var source = $"{mnemonic}-{set}";
+        var source = $"{mnemonic}-{unit}-{set}";
         await _ledger.UpsertPendingAsync(_flow, Enumerable.Range(0, count).Select(i => new RecordState
         {
             DeliveryKey = DeliveryKey.Derive("test", [$"{source}-{i}"]),
@@ -110,6 +110,19 @@ public sealed class RepeatedArrayFindByCacheChangeTests : IAsyncLifetime, IDispo
         Assert.Equal(
             "LogCurveType 'dev:reference-data--LogCurveType:Equinor-GR' no longer holds the values of NameAlias.AliasName and NameAlias.AliasNameTypeID together, in one item",
             tag.DescribeWithoutValues());
+    }
+
+    [Fact]
+    public async Task A_version_moving_the_second_of_two_aliases_a_render_found_one_record_by_reaches_it()
+    {
+        // GR and GR_EDTC both found Equinor-GR in one render; the version moves GR_EDTC out of it and keeps GR.
+        await DeliveredAsync("GR", Composite, 2, CurveTypes(), RepeatedArrayFindByTests.ByTwoAliases, unit: "GR_EDTC");
+
+        var impact = await AnalyzeAsync(CurveTypes(), WithGr(("GR", Composite), ("LFP_GR", Lfp)));
+
+        Assert.Equal(2, impact.AffectedRecords);
+        var tag = Assert.Single(await TagsAsync());
+        Assert.Equal(("unmatched", $"[\"GR_EDTC\",\"{Composite}\"]"), (tag.Change, tag.OldValue));
     }
 
     [Fact]

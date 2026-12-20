@@ -294,6 +294,33 @@ public sealed class RepeatedArrayFindByTests
         Assert.EndsWith("make the incoming value exact with a replace modifier, or compare another field that tells them apart", reason, StringComparison.Ordinal);
     }
 
+    /// <summary>Two nodes of one record finding a curve type, one by the row's mnemonic and one by its unit, each in the row's alias set.</summary>
+    internal const string ByTwoAliases = """
+        Symbol:
+          $cache: LogCurveType.Code
+          $findBy: NameAlias.AliasName = mnemonic and NameAlias.AliasNameTypeID = well
+          $required: false
+        Description:
+          $cache: LogCurveType.Code
+          $findBy: NameAlias.AliasName = unit and NameAlias.AliasNameTypeID = well
+          $required: false
+        """;
+
+    [Fact]
+    public void Two_aliases_of_one_record_found_in_one_render_are_both_recorded()
+    {
+        // Two curves of one log, GR and GR_EDTC, both find Equinor-GR: each pair is what the record still has to hold.
+        var found = Renderer(CurveTypes(), ByTwoAliases).Render(CompositeFindByTests.Record(Composite, "GR", "GR_EDTC"));
+
+        Assert.Empty(found.Holds);
+        Assert.Equal(
+            [$"[\"GR\",\"{Composite}\"]", $"[\"GR_EDTC\",\"{Composite}\"]"],
+            found.CacheUsages
+                .Where(u => (u.ItemId, u.Path, u.Kind) == ("dev:reference-data--LogCurveType:Equinor-GR", "NameAlias.AliasName and NameAlias.AliasNameTypeID", CacheUsageKind.Match))
+                .Select(u => u.Value)
+                .Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public void A_line_comparing_the_set_with_quoted_text_finds_the_alias_in_that_set()
     {
