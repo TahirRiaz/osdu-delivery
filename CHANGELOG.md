@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A key that does nothing says so.** `sqlflow validate` and every run of a landing or ingestion flow warn about a key its
+  loader reads past, misspelled or under the wrong section, with its line and what was probably meant, and about the skip
+  flags a history ignores. Such a key did nothing and said nothing; a delivery flow's own documents refuse one already
+  ([loading and error contract](sqlflow/docs/reference/flow/overview.md#loading-and-error-contract)).
+- **A run warns when an incremental source fell below its watermark,** as a source table recreated with its ids counting
+  from the start again does: it read as one with nothing new, on every run
+  ([a source that fell below the watermark](sqlflow/docs/reference/flow/ing-schema-incremental.md#a-source-that-fell-below-the-watermark)).
 - **A redirect can be read from the entry for the alias a record was found by.** `$redirect: { $entry: ..., $to: ... }`
   on a `$cache` node or a lookup reads, among the entries of a list the record found holds (a curve type's
   `NameAliasRedirect`, beside its aliases), the one for the alias the findBy line found it by, all in one entry and
@@ -1045,6 +1052,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   label is found as its row shows it, across its words (`NO 16/2-10 / COMP`), a held or failed record shows its last
   error, and an empty answer says so when more records start with the term than were read. `GET /api/v1/delivery/records`
   and its export take `pipelineId` ([finding records](osdu/docs/reference/concepts/ledger.md#finding-records)).
+- **A key match never acts on an empty source read, whatever its threshold.** An ingestion flow's
+  `matchKeys.thresholdPercent: 100` let a read that landed no key mark every row deleted, for a removal to take out of OSDU;
+  it is withheld now, and `matchKeys.allowEmptySource: true` lets it through. Rows another flow adds while the key match acts
+  are held to the same bounds ([the key match's threshold](sqlflow/docs/reference/flow/ing-match-keys-threshold.md#an-empty-source)).
+- **A target replaced on each run is replaced only by a read that returned rows.** With `target.truncateBeforeLoad`, an
+  empty read keeps the rows and warns, unless `target.allowEmptySource` is on; and the truncate and the load commit together
+  ([replacing the target](sqlflow/docs/reference/flow/ing.md#replacing-the-target-on-each-run)).
+- **Of several source rows with one key, an ingestion flow loads the latest,** by its watermark, then the file and line it was
+  landed from, where SQL Server picked one by chance; a history no longer opens a version over an unchanged source
+  ([several staged rows with one key](sqlflow/docs/reference/concepts/upsert-and-change-detection.md#several-staged-rows-with-one-key)).
+- **A time at another offset stops a file load into a column that keeps none,** where it was moved to the loading machine's
+  time zone ([times with and without an offset](sqlflow/docs/reference/flow/load.md#times-with-and-without-an-offset)).
 - **The Delivery page's cards go by the flows' names, whatever their records do.** A card no longer moves when its
   verdict changes: a run, a failure or a release leaves every card where it was, so a flow is found where it was last
   seen. A flow that needs someone still says so in the line under its name, the header line counts those flows, and
@@ -1753,6 +1772,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **An incremental load that stops part way is finished by the next run.** A landing flow that stopped in the middle of a file,
+  and a batched ingestion flow (`load.batchUpsert`), were read past by the next run, so the rows that had not arrived never
+  did; the next run now reads from where the stopped one began
+  ([a load that stops part way](sqlflow/docs/reference/flow/incremental.md#a-load-that-stops-part-way)).
+- **A first load (`initLoad`) reads every row unless the flow sets a bound.** It left out rows dated more than three years back
+  or ahead of today, and keys below 0 or above 10,000,000, without a word
+  ([initLoad](sqlflow/docs/reference/flow/ing-schema-incremental.md#initload-section)).
+- **A time with no offset loads into a `datetimeoffset` column at `+00:00`,** not at the offset of the machine that ran the load
+  ([times with and without an offset](sqlflow/docs/reference/flow/load.md#times-with-and-without-an-offset)).
 - **A record found by two values of one cached record keeps both.** A log two of whose curves find one curve type by two
   of its aliases recorded only the first alias it was found by, so a refresh moving the second out of the curve type did
   not reach it; each value of one path of one cached record is now kept in the record's set

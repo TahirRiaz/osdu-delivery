@@ -172,7 +172,7 @@ source.
 
 The key match marks nothing when more of the rows it weighs would be marked than its `matchKeys.thresholdPercent` allows
 (20% by default; the rows not marked yet, so earlier marks never dilute the share), since a mass disappearance is more often
-a broken read; its run succeeds with a warning and leaves a note on the table, `SqlFlow_MatchKeysWithheld`, until a key
+a broken read, and never when the source's key read came back empty; its run succeeds with a warning and leaves a note on the table, `SqlFlow_MatchKeysWithheld`, until a key
 match marks again
 ([the key match's threshold](../../../../sqlflow/docs/reference/flow/ing-match-keys-threshold.md)). A removal of the marks
 alone then finds none of those rows removed: they carry no mark. So a removal that reads no `keys` reads the note
