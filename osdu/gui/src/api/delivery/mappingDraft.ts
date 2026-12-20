@@ -104,7 +104,7 @@ export interface MappingDraftEntry {
   where: string | null;
   required: boolean;
   /**
-   * The condition a required entry is required where (`$required: <condition>`), such as `log_source = "STAT_COMP"`: a row
+   * The condition a required entry is required where (`$required: <condition>`), such as `log_source = "COMPOSITE"`: a row
    * it does not hold for goes without the value. Null or absent for an entry required on every row; absent from an older
    * control plane.
    */

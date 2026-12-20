@@ -48,7 +48,7 @@ public sealed class ConditionalRequiredTests
     private const string BySource = """
         Symbol:
           $from: symbol
-          $required: log_source = "STAT_COMP"
+          $required: log_source = "COMPOSITE"
         """;
 
     /// <summary>The nested iif the well log estate writes: required for one source, for two others only in some units, else never.</summary>
@@ -56,8 +56,8 @@ public sealed class ConditionalRequiredTests
         Count:
           $from: count
           $required: >
-            iif(log_source = "STAT_COMP", true,
-              iif(log_source in ["STAT_CPI", "STAT_PRESS"], index_unit in ["M", "FT"],
+            iif(log_source = "COMPOSITE", true,
+              iif(log_source in ["INTERPRETED", "PRESSURE"], index_unit in ["M", "FT"],
                 false))
         """;
 
@@ -68,7 +68,7 @@ public sealed class ConditionalRequiredTests
 
         var symbol = mapping.Entries.Single(e => e.Target.Text == "osdu.data.Symbol");
         Assert.True(symbol.Required);
-        Assert.Equal("log_source = \"STAT_COMP\"", symbol.RequiredWhen!.Text);
+        Assert.Equal("log_source = \"COMPOSITE\"", symbol.RequiredWhen!.Text);
         Assert.Contains(new DatasetColumn(null, "log_source"), symbol.Columns);
         Assert.Contains(new DatasetColumn(null, "log_source"), mapping.Entries.SelectMany(e => e.Columns));
 
@@ -94,15 +94,15 @@ public sealed class ConditionalRequiredTests
     {
         var renderer = Renderer(Mapping(BySource));
 
-        var held = renderer.Render(Row(("log_source", "STAT_COMP"), ("symbol", "")));
+        var held = renderer.Render(Row(("log_source", "COMPOSITE"), ("symbol", "")));
         Assert.True(held.IsHeld);
-        Assert.Equal(["osdu.data.Symbol: dataset.symbol is empty, and the entry is required where log_source = \"STAT_COMP\""], held.Holds);
+        Assert.Equal(["osdu.data.Symbol: dataset.symbol is empty, and the entry is required where log_source = \"COMPOSITE\""], held.Holds);
 
-        var sent = renderer.Render(Row(("log_source", "STAT_COMP"), ("symbol", "GR")));
+        var sent = renderer.Render(Row(("log_source", "COMPOSITE"), ("symbol", "GR")));
         Assert.False(sent.IsHeld, string.Join("; ", sent.Holds));
         Assert.Equal("GR", sent.Document["data"]!["Symbol"]!.GetValue<string>());
 
-        var leftOut = renderer.Render(Row(("log_source", "STAT_CPI"), ("symbol", null)));
+        var leftOut = renderer.Render(Row(("log_source", "INTERPRETED"), ("symbol", null)));
         Assert.False(leftOut.IsHeld, string.Join("; ", leftOut.Holds));
         Assert.Null(leftOut.Document["data"]!["Symbol"]);
 
@@ -116,24 +116,24 @@ public sealed class ConditionalRequiredTests
         var renderer = Renderer(Mapping(Nested));
         bool Held(string source, string? unit) => renderer.Render(Row(("log_source", source), ("index_unit", unit), ("count", null))).IsHeld;
 
-        Assert.True(Held("STAT_COMP", null));
-        Assert.True(Held("STAT_CPI", "M"));
-        Assert.True(Held("STAT_PRESS", "FT"));
-        Assert.False(Held("STAT_PRESS", "S"));
-        Assert.False(Held("STAT_CPI", null));
-        Assert.False(Held("STAT_OTHER", "M"));
+        Assert.True(Held("COMPOSITE", null));
+        Assert.True(Held("INTERPRETED", "M"));
+        Assert.True(Held("PRESSURE", "FT"));
+        Assert.False(Held("PRESSURE", "S"));
+        Assert.False(Held("INTERPRETED", null));
+        Assert.False(Held("OTHER", "M"));
 
-        var reason = Assert.Single(renderer.Render(Row(("log_source", "STAT_CPI"), ("index_unit", "M"))).Holds);
+        var reason = Assert.Single(renderer.Render(Row(("log_source", "INTERPRETED"), ("index_unit", "M"))).Holds);
         Assert.Equal(
-            "osdu.data.Count: dataset.count is empty, and the entry is required where iif(log_source = \"STAT_COMP\", true, iif(log_source in [\"STAT_CPI\", \"STAT_PRESS\"], index_unit in [\"M\", \"FT\"], false))",
+            "osdu.data.Count: dataset.count is empty, and the entry is required where iif(log_source = \"COMPOSITE\", true, iif(log_source in [\"INTERPRETED\", \"PRESSURE\"], index_unit in [\"M\", \"FT\"], false))",
             reason);
-        Assert.Equal(2, renderer.Render(Row(("log_source", "STAT_COMP"), ("count", "2"))).Document["data"]!["Count"]!.GetValue<long>());
+        Assert.Equal(2, renderer.Render(Row(("log_source", "COMPOSITE"), ("count", "2"))).Document["data"]!["Count"]!.GetValue<long>());
     }
 
     [Fact]
     public void A_long_condition_is_shortened_in_the_hold_and_the_preview_lists_it_whole()
     {
-        var sources = string.Join(", ", Enumerable.Range(1, 20).Select(i => $"\"STAT_SOURCE_{i}\""));
+        var sources = string.Join(", ", Enumerable.Range(1, 20).Select(i => $"\"LOG_SOURCE_{i}\""));
         var mapping = Mapping($"""
             Symbol:
               $from: symbol
@@ -142,15 +142,15 @@ public sealed class ConditionalRequiredTests
         var condition = mapping.Entries.Single(e => e.Target.Text == "osdu.data.Symbol").RequiredWhen!;
         Assert.True(EntryValues.IsShortened(condition));
 
-        var reason = Assert.Single(Renderer(mapping).Render(Row(("log_source", "STAT_SOURCE_20"), ("symbol", null))).Holds);
-        Assert.StartsWith("osdu.data.Symbol: dataset.symbol is empty, and the entry is required where log_source in [\"STAT_SOURCE_1\"", reason, StringComparison.Ordinal);
+        var reason = Assert.Single(Renderer(mapping).Render(Row(("log_source", "LOG_SOURCE_20"), ("symbol", null))).Holds);
+        Assert.StartsWith("osdu.data.Symbol: dataset.symbol is empty, and the entry is required where log_source in [\"LOG_SOURCE_1\"", reason, StringComparison.Ordinal);
         Assert.EndsWith("...", reason, StringComparison.Ordinal);
         Assert.InRange(EntryValues.ShownCondition(condition).Length, EntryValues.ShownConditionLength - 3, EntryValues.ShownConditionLength);
-        Assert.DoesNotContain("STAT_SOURCE_20", reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("LOG_SOURCE_20", reason, StringComparison.Ordinal);
 
         // A short one is never shortened, its line breaks made spaces.
         Assert.Equal(
-            "iif(log_source = \"STAT_COMP\", true, iif(log_source in [\"STAT_CPI\", \"STAT_PRESS\"], index_unit in [\"M\", \"FT\"], false))",
+            "iif(log_source = \"COMPOSITE\", true, iif(log_source in [\"INTERPRETED\", \"PRESSURE\"], index_unit in [\"M\", \"FT\"], false))",
             EntryValues.ShownCondition(Mapping(Nested).Entries.Single(e => e.Target.Text == "osdu.data.Count").RequiredWhen!));
     }
 
@@ -197,19 +197,19 @@ public sealed class ConditionalRequiredTests
               $item:
                 CurveID:
                   $from: curve_id
-                  $required: $dataset.log_source = "STAT_COMP" and curve_unit != "UNITLESS"
+                  $required: $dataset.log_source = "COMPOSITE" and curve_unit != "UNITLESS"
                 TopDepth: { $from: top }
             """));
         var curves = new[] { Curve(null, "m"), Curve(null, "UNITLESS"), Curve("GR") };
 
-        var held = renderer.Render(Row(curves, ("log_source", "STAT_COMP")));
+        var held = renderer.Render(Row(curves, ("log_source", "COMPOSITE")));
         Assert.True(held.IsHeld);
         var reason = Assert.Single(held.Holds);
         Assert.Equal(
-            "osdu.data.Curves[].CurveID, in 1 of 3 items: dataset.curves.curve_id is empty, and the entry is required where $dataset.log_source = \"STAT_COMP\" and curve_unit != \"UNITLESS\"",
+            "osdu.data.Curves[].CurveID, in 1 of 3 items: dataset.curves.curve_id is empty, and the entry is required where $dataset.log_source = \"COMPOSITE\" and curve_unit != \"UNITLESS\"",
             reason);
 
-        var sent = renderer.Render(Row(curves, ("log_source", "STAT_CPI")));
+        var sent = renderer.Render(Row(curves, ("log_source", "INTERPRETED")));
         Assert.False(sent.IsHeld, string.Join("; ", sent.Holds));
         Assert.Equal([null, null, "GR"], sent.Document["data"]!["Curves"]!.AsArray().Select(c => c!["CurveID"]?.GetValue<string>()));
     }
@@ -220,21 +220,21 @@ public sealed class ConditionalRequiredTests
         var mapping = Mapping("""
             Curves:
               $forEach: curves
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
               $item:
                 CurveID: { $from: curve_id }
             """);
         var repeater = mapping.Entries.Single(e => e.IsRepeater);
-        Assert.Equal("log_source = \"STAT_COMP\"", repeater.RequiredWhen!.Text);
+        Assert.Equal("log_source = \"COMPOSITE\"", repeater.RequiredWhen!.Text);
         var renderer = Renderer(mapping);
 
-        var held = renderer.Render(Row([], ("log_source", "STAT_COMP")));
+        var held = renderer.Render(Row([], ("log_source", "COMPOSITE")));
         Assert.True(held.IsHeld);
-        Assert.Equal(["osdu.data.Curves: dataset.curves has no rows with values, and the entry is required where log_source = \"STAT_COMP\""], held.Holds);
+        Assert.Equal(["osdu.data.Curves: dataset.curves has no rows with values, and the entry is required where log_source = \"COMPOSITE\""], held.Holds);
 
-        var leftOut = renderer.Render(Row([], ("log_source", "STAT_CPI")));
+        var leftOut = renderer.Render(Row([], ("log_source", "INTERPRETED")));
         Assert.False(leftOut.IsHeld, string.Join("; ", leftOut.Holds));
-        Assert.False(renderer.Render(Row([Curve("GR")], ("log_source", "STAT_COMP"))).IsHeld);
+        Assert.False(renderer.Render(Row([Curve("GR")], ("log_source", "COMPOSITE"))).IsHeld);
 
         // Its condition reads the record's row: a bare name is a column of it, as in its $when.
         var own = Mapping("""
@@ -255,23 +255,23 @@ public sealed class ConditionalRequiredTests
               $coalesce:
                 - $from: symbol
                 - $from: alias
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """));
 
-        var held = renderer.Render(Row(("log_source", "STAT_COMP")));
+        var held = renderer.Render(Row(("log_source", "COMPOSITE")));
         var reason = Assert.Single(held.Holds);
         Assert.Equal(
-            "osdu.data.Symbol: none of the 2 alternatives of $coalesce gives a value, and the entry is required where log_source = \"STAT_COMP\": 1. dataset.symbol is empty; 2. dataset.alias is empty",
+            "osdu.data.Symbol: none of the 2 alternatives of $coalesce gives a value, and the entry is required where log_source = \"COMPOSITE\": 1. dataset.symbol is empty; 2. dataset.alias is empty",
             reason);
-        Assert.False(renderer.Render(Row(("log_source", "STAT_CPI"))).IsHeld);
-        Assert.Equal("A1", renderer.Render(Row(("log_source", "STAT_COMP"), ("alias", "A1"))).Document["data"]!["Symbol"]!.GetValue<string>());
+        Assert.False(renderer.Render(Row(("log_source", "INTERPRETED"))).IsHeld);
+        Assert.Equal("A1", renderer.Render(Row(("log_source", "COMPOSITE"), ("alias", "A1"))).Document["data"]!["Symbol"]!.GetValue<string>());
 
         // The node decides for all of them: an alternative takes no $required of its own.
         Assert.Contains("$required decides for the whole $coalesce node", Refusal("""
             Symbol:
               $coalesce:
                 - $from: symbol
-                  $required: log_source = "STAT_COMP"
+                  $required: log_source = "COMPOSITE"
                 - $from: alias
             """), StringComparison.Ordinal);
     }
@@ -283,14 +283,14 @@ public sealed class ConditionalRequiredTests
             Unit:
               $cache: UnitOfMeasure.id
               $findBy: Code = unit
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """));
 
-        var reason = Assert.Single(renderer.Render(Row(("log_source", "STAT_COMP"), ("unit", "furlong"))).Holds);
+        var reason = Assert.Single(renderer.Render(Row(("log_source", "COMPOSITE"), ("unit", "furlong"))).Holds);
         Assert.StartsWith("osdu.data.Unit: ", reason, StringComparison.Ordinal);
-        Assert.EndsWith(", and the entry is required where log_source = \"STAT_COMP\"", reason, StringComparison.Ordinal);
-        Assert.False(renderer.Render(Row(("log_source", "STAT_CPI"), ("unit", "furlong"))).IsHeld);
-        Assert.False(renderer.Render(Row(("log_source", "STAT_COMP"), ("unit", "m"))).IsHeld);
+        Assert.EndsWith(", and the entry is required where log_source = \"COMPOSITE\"", reason, StringComparison.Ordinal);
+        Assert.False(renderer.Render(Row(("log_source", "INTERPRETED"), ("unit", "furlong"))).IsHeld);
+        Assert.False(renderer.Render(Row(("log_source", "COMPOSITE"), ("unit", "m"))).IsHeld);
     }
 
     [Fact]
@@ -301,10 +301,10 @@ public sealed class ConditionalRequiredTests
             data: """
                 WellboreID:
                   $lookup: wellbore.id
-                  $required: log_source = "STAT_COMP"
+                  $required: log_source = "COMPOSITE"
                 """);
         var node = mapping.Entries.Single(e => e.Target.Text == "osdu.data.WellboreID");
-        Assert.Equal("log_source = \"STAT_COMP\"", node.RequiredWhen!.Text);
+        Assert.Equal("log_source = \"COMPOSITE\"", node.RequiredWhen!.Text);
         var renderer = AccessListTests.Renderer(mapping);
 
         SourceRecord Record(string source) => AccessListTests.Record("NO SUCH WELLBORE") with
@@ -315,9 +315,9 @@ public sealed class ConditionalRequiredTests
             }),
         };
 
-        var reason = Assert.Single(renderer.Render(Record("STAT_COMP")).Holds);
-        Assert.EndsWith(", and the entry is required where log_source = \"STAT_COMP\"", reason, StringComparison.Ordinal);
-        Assert.False(renderer.Render(Record("STAT_CPI")).IsHeld);
+        var reason = Assert.Single(renderer.Render(Record("COMPOSITE")).Holds);
+        Assert.EndsWith(", and the entry is required where log_source = \"COMPOSITE\"", reason, StringComparison.Ordinal);
+        Assert.False(renderer.Render(Record("INTERPRETED")).IsHeld);
     }
 
     [Fact]
@@ -327,19 +327,19 @@ public sealed class ConditionalRequiredTests
             TestSchema.MappingDocument("""
                 Symbol:
                   $from: symbol
-                  $required: log_source = "STAT_COMP"
+                  $required: log_source = "COMPOSITE"
                   $restrictWhenMissing: true
                 """).Replace("\nrecord:\n", "\nrestrictedAccess: unclassified\nrecord:\n", StringComparison.Ordinal),
             "thing.yaml");
         var restriction = new RenderRestriction(3, "unclassified", ["data.restricted.viewers@x"], ["data.restricted.owners@x"]);
         var renderer = new MappingRenderer(mapping, TestSchema.Build(), TestSchema.References(), TestSchema.Context() with { RestrictedAccess = restriction });
 
-        var restricted = renderer.Render(Row(("log_source", "STAT_COMP"), ("symbol", null)));
+        var restricted = renderer.Render(Row(("log_source", "COMPOSITE"), ("symbol", null)));
         Assert.False(restricted.IsHeld, string.Join("; ", restricted.Holds));
         Assert.Equal(restriction, restricted.Restriction);
         Assert.Equal(["osdu.data.Symbol: dataset.symbol is empty"], restricted.Missing);
 
-        var open = renderer.Render(Row(("log_source", "STAT_CPI"), ("symbol", null)));
+        var open = renderer.Render(Row(("log_source", "INTERPRETED"), ("symbol", null)));
         Assert.False(open.IsHeld, string.Join("; ", open.Holds));
         Assert.Null(open.Restriction);
         Assert.Empty(open.Missing);
@@ -361,33 +361,33 @@ public sealed class ConditionalRequiredTests
         Assert.Contains("a literal $value takes only $when and $description beside it", Refusal("""
             Symbol:
               $value: x
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """), StringComparison.Ordinal);
         Assert.Contains("a $child node never holds its record", Refusal($$"""
             Symbol:
               $child: {{LinkedTemplates.CustomKind}}
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """), StringComparison.Ordinal);
         Assert.Contains("a $link node never holds its record", Refusal("""
             Symbol:
               $link: lasfile
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """), StringComparison.Ordinal);
 
         var omit = Refusal("""
             Symbol:
               $from: symbol
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
               $assert:
                 - { stage: incoming, notIn: [NONE], onFail: omit }
             """);
-        Assert.Contains("onFail: omit leaves the value out of the record, and the node is required where log_source = \"STAT_COMP\" ($required)", omit, StringComparison.Ordinal);
+        Assert.Contains("onFail: omit leaves the value out of the record, and the node is required where log_source = \"COMPOSITE\" ($required)", omit, StringComparison.Ordinal);
 
         // Hold and report are taken beside it.
         Assert.NotNull(Mapping("""
             Symbol:
               $from: symbol
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
               $assert:
                 - { stage: incoming, notIn: [NONE], onFail: report }
             """));
@@ -427,10 +427,10 @@ public sealed class ConditionalRequiredTests
         var mapping = TestSchema.Mapping(baseData: "Name: { $from: name }", data: """
             Depth:
               $from: depth
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
             """);
         var issue = Assert.Single(MappingCoverage.RequiredIssues(mapping, TestSchema.Build(), "m.yaml"));
-        Assert.Contains("is required only where log_source = \"STAT_COMP\" ($required), but the template requires osdu.data.Depth", issue.Message, StringComparison.Ordinal);
+        Assert.Contains("is required only where log_source = \"COMPOSITE\" ($required), but the template requires osdu.data.Depth", issue.Message, StringComparison.Ordinal);
         Assert.False(MappingCoverage.FillsEveryRow(mapping.Entries.Single(e => e.Target.Text == "osdu.data.Depth")));
     }
 
@@ -440,7 +440,7 @@ public sealed class ConditionalRequiredTests
         var outline = MappingOutline.Of(Mapping(BySource), TestSchema.Build());
         var symbol = Flatten(outline.Record).Single(n => n.Path == "data.Symbol");
         Assert.True(symbol.Required);
-        Assert.Equal("log_source = \"STAT_COMP\"", symbol.RequiredWhen);
+        Assert.Equal("log_source = \"COMPOSITE\"", symbol.RequiredWhen);
         Assert.Contains(symbol.Flow!.Reads, read => read.Field == "log_source" && read.Role == "condition");
         Assert.Null(Flatten(outline.Record).Single(n => n.Path == "data.Name").RequiredWhen);
 
@@ -451,7 +451,7 @@ public sealed class ConditionalRequiredTests
     public void A_shape_names_the_condition_in_its_placeholder()
     {
         var shape = MappingRenderer.Shape(Mapping(BySource), TestSchema.Build(), new Dictionary<string, string>(StringComparer.Ordinal) { ["dataPartition"] = "dev" });
-        Assert.Equal("<string from dataset.symbol, required where log_source = \"STAT_COMP\">", shape.Document["data"]!["Symbol"]!.GetValue<string>());
+        Assert.Equal("<string from dataset.symbol, required where log_source = \"COMPOSITE\">", shape.Document["data"]!["Symbol"]!.GetValue<string>());
     }
 
     [Fact]
@@ -460,18 +460,18 @@ public sealed class ConditionalRequiredTests
         var mapping = Mapping(Nested + "\n" + BySource + "\n" + """
             Curves:
               $forEach: curves
-              $required: log_source = "STAT_COMP"
+              $required: log_source = "COMPOSITE"
               $item:
                 CurveID:
                   $from: curve_id
-                  $required: $dataset.log_source = "STAT_COMP"
+                  $required: $dataset.log_source = "COMPOSITE"
             """);
         var draft = MappingBuilder.FromDefinition(mapping);
         Assert.Empty(MappingBuilder.Incomplete(draft));
-        Assert.Equal("log_source = \"STAT_COMP\"", draft.Entries.Single(e => e.Target == "osdu.data.Symbol").RequiredWhen);
+        Assert.Equal("log_source = \"COMPOSITE\"", draft.Entries.Single(e => e.Target == "osdu.data.Symbol").RequiredWhen);
 
         var yaml = MappingBuilder.ToYaml(draft).ReplaceLineEndings("\n");
-        Assert.Contains("$required: log_source = \"STAT_COMP\"", yaml, StringComparison.Ordinal);
+        Assert.Contains("$required: log_source = \"COMPOSITE\"", yaml, StringComparison.Ordinal);
         var again = new DeliveryDocumentLoader().ParseMapping(yaml, "again.yaml");
         Assert.Equal(
             mapping.Entries.Select(e => (e.Target.Text, e.Required, e.RequiredWhen?.Text)),
@@ -493,6 +493,6 @@ public sealed class ConditionalRequiredTests
             i => i.Message.Contains("a fixed value always gives its value", StringComparison.Ordinal));
         Assert.Contains(
             MappingBuilder.Incomplete(With(e => e with { Assertions = [new MappingDraftAssertion { Operator = "notIn", Operand = "[NONE]", Stage = "incoming", OnFail = "omit" }] })),
-            i => i.Message.Contains("the property is required where log_source = \"STAT_COMP\"", StringComparison.Ordinal));
+            i => i.Message.Contains("the property is required where log_source = \"COMPOSITE\"", StringComparison.Ordinal));
     }
 }
