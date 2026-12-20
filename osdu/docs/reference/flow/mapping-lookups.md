@@ -80,6 +80,7 @@ render pins; how types get there is the [cache flow](cache.md)'s and the
 | The id, or a field, of the one record a code or name stands for | `$cache: <Type>.id` or `<Type>.<field>` with `$findBy` | The partition's cache |
 | The one record several values stand for together (a well and a mnemonic) | `$findBy: <field> = <column> and <field> = <column>` | The partition's cache ([a line of several comparisons](mapping-lookups-composite.md)) |
 | The record a found record names to be used in its place | `$redirect: <field> = <field>` beside `$findBy` | The partition's cache ([redirecting a record](mapping-lookups-redirect.md)) |
+| The record an entry of a list on the found record names for the alias it was found by | `$redirect: { $entry: ..., $to: ... }` beside `$findBy` | The partition's cache ([redirecting by an entry of a list](mapping-lookups-redirect-entry.md)) |
 | Several values of one record (its id and the groups of its field) | a `lookups:` entry, read with `$lookup: <name>.<field>` | The partition's cache, once per row |
 | One value from every row that matches, as a list (access groups) | `$cache: <Type>.<field>` with `$findAll` | The partition's cache |
 | The id of a business record too large a set to cache (wellbores) | a `searches:` entry, read with `$search: <name>` and `$findBy` | The OSDU search service, during the run |
@@ -264,7 +265,7 @@ record:
 | `lookups.<name>` | The name nodes read the lookup by: letters, digits, underscores and hyphens. |
 | `$cache` | The cached type the record is found in, by name alone (`Wellbore`); the field is chosen where the lookup is read. |
 | `$findBy` | Required. How the row finds its record, as on a `$cache` node. The columns read the dataset's own row, wherever the lookup is read. |
-| `$redirect` | The record to use in place of the one found, which it names in fields of its own ([redirecting a record](mapping-lookups-redirect.md)). Every node reading the lookup reads the record redirected to. |
+| `$redirect` | The record to use in place of the one found, which it names in fields of its own ([redirecting a record](mapping-lookups-redirect.md)), or in the entry for the alias it was found by of a list it holds ([redirecting by an entry of a list](mapping-lookups-redirect-entry.md)). Every node reading the lookup reads the record redirected to. |
 | `$modifiers` | Changes to the incoming value each line compares. `id` and `ref` are refused: the record's id is read with `$lookup: <name>.id`. |
 | `$ignoreSeparators` | The separator fold, as on a `$cache` node. |
 | `$caseSensitive` | `true` matches each value as written alone, as on a `$cache` node ([case-sensitive lookups](mapping-lookups-case.md)). |

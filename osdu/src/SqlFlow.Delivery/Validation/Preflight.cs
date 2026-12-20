@@ -850,6 +850,12 @@ public static partial class Preflight
             return;
         }
 
+        if (entry.Redirect is [{ Entry: { } listed } read])
+        {
+            CheckEntryRedirect(entry, read, listed, cached, references, issues, name);
+            return;
+        }
+
         var cachedFields = string.Join(", ", cached.FieldNames.Prepend("id"));
         var version = $"cache version '{references.Version}'";
         var usable = true;
@@ -883,7 +889,7 @@ public static partial class Preflight
         foreach (var item in cached.Items)
         {
             var holds = new List<string>();
-            _ = EntryValues.Redirected(entry, cached, item, version, holds, []);
+            _ = EntryValues.Redirected(entry, cached, item, [], version, holds, []);
             if (holds.Count > 0)
             {
                 broken++;

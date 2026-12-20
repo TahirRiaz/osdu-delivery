@@ -932,7 +932,14 @@ public sealed record MappingOutline(
                         draft.Field(comparison.From).Reads++;
                     }
 
-                    what += $" A record found that names another to use in its place ({string.Join("; else ", node.Redirect)}) is replaced by it, and so on from that one; one it names that the cache does not hold holds the record.";
+                    foreach (var key in node.Redirect.Where(line => line.Entry is not null).SelectMany(line => line.Entry!.Key))
+                    {
+                        draft.Field(key.Field).Reads++;
+                    }
+
+                    what += node.Redirect is [{ Entry: { } listed } line]
+                        ? $" A record found holding a {listed.List} entry for the alias it was found by ({listed}) is replaced by the record holding the alias the entry names ({string.Join(" and ", line.Comparisons)}), and so on from that one; an alias the cache does not hold holds the record."
+                        : $" A record found that names another to use in its place ({string.Join("; else ", node.Redirect)}) is replaced by it, and so on from that one; one it names that the cache does not hold holds the record.";
                 }
             }
 

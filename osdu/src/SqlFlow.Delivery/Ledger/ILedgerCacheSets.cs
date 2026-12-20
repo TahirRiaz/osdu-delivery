@@ -116,6 +116,7 @@ public sealed record UpdateTag
             ? $"{TypeName} now lists '{OldValue}' as '{ItemId}', which gives no {Path}"
             : $"{TypeName} now lists '{OldValue}' as '{ItemId}', giving {Path} = '{NewValue}'",
         "relisted" => $"{TypeName} rows whose {Path} holds '{ItemId}' are now {Rows(NewValue)}, where they were {Rows(OldValue)}",
+        "changed" when Snapshots.EntryQuestion.Describe(Path, OldValue, NewValue) is { } entries => $"{TypeName} '{ItemId}': {entries}",
         _ when OldValue is null => $"{TypeName} '{ItemId}': {Path} gave no value and now gives '{NewValue}'",
         _ => $"{TypeName} '{ItemId}': {Path} changed from '{OldValue}' to '{NewValue}'",
     };
@@ -134,6 +135,7 @@ public sealed record UpdateTag
         "found" => Describe(),
         "listed" => $"{TypeName} now lists '{ItemId}' by {Path}, which delivered records found no row for",
         "relisted" => $"{TypeName} rows whose {Path} holds '{ItemId}' are now other rows",
+        "changed" when Snapshots.EntryQuestion.DescribeWithoutValues(Path) is { } entries => $"{TypeName} '{ItemId}': {entries}",
         _ when OldValue is null => $"{TypeName} '{ItemId}': {Path} gave no value and now gives one",
         _ => $"{TypeName} '{ItemId}': {Path} changed",
     };

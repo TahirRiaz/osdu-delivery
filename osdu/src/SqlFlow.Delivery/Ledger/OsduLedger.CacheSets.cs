@@ -483,6 +483,7 @@ public sealed partial class OsduLedger
         Snapshots.CacheUsageKind.Listed => "listed",
         Snapshots.CacheUsageKind.Missing => "missing",
         Snapshots.CacheUsageKind.ExactMatch => "exactmatch",
+        Snapshots.CacheUsageKind.Entry => "entry",
         _ => "value",
     };
 
@@ -494,5 +495,6 @@ public sealed partial class OsduLedger
             : kind.Equals("listed", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Listed
             : kind.Equals("missing", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Missing
             : kind.Equals("exactmatch", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.ExactMatch
+            : kind.Equals("entry", StringComparison.OrdinalIgnoreCase) ? Snapshots.CacheUsageKind.Entry
             : Snapshots.CacheUsageKind.Value;
 }

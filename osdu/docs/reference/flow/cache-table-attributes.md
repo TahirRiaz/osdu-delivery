@@ -93,8 +93,9 @@ types:
 | 18 | Acme-IMAGE_GR | GR1 | Image_GR_Interpreted | GR | Composite_Interpreted | `dev:reference-data--LogCurveType:Acme-IMAGE_GR` |
 | 19 | Acme-NEW | NEW | Composite_Interpreted | | | (none: the partition holds no Acme-NEW yet) |
 
-How a mapping finds the row of a curve's alias and follows the redirect is [the redirect page's worked
-example](mapping-lookups-redirect.md#example-one-row-per-alias-with-redirects).
+How a mapping finds the row of a curve's alias and follows the redirect is [a table of alias
+rows](mapping-lookups-redirect.md#a-table-of-alias-rows). Redirects the master data keeps on the curve type itself, beside
+its aliases, need no table of rows: [redirecting by an entry of a list](mapping-lookups-redirect-entry.md).
 
 ## How an attribute is written
 
