@@ -40,7 +40,7 @@ describe("plain", () => {
 
   it("spells a document's keys out, and leaves a quoted value as it is", () => {
     assert.equal(plain("atLeast 5"), "at least 5");
-    assert.equal(plain("includes STAT_COMP atLeast 5; none of UNKNOWN; group count atMost 3"), "includes STAT_COMP at least 5; none of UNKNOWN; group count at most 3");
+    assert.equal(plain("includes COMPOSITE atLeast 5; none of UNKNOWN; group count atMost 3"), "includes COMPOSITE at least 5; none of UNKNOWN; group count at most 3");
     assert.equal(plain("MD strictlyIncreasing"), "MD strictly increasing");
     assert.equal(plain("rowCount between 172 and 458"), "row count between 172 and 458");
     assert.equal(plain('notEquals "atLeast 1 row(s)"'), 'not equal to "atLeast 1 row(s)"');
@@ -296,7 +296,7 @@ describe("a share that holds", () => {
 
 describe("a check that was not judged, and one the dashboard does not know", () => {
   it("says why a check could not be made, and that one is disabled", () => {
-    const errored = briefOf(check({ type: "groupBy", outcome: "errored", expected: "includes STAT_COMP atLeast 5", actual: null, message: "HTTP 400 BadRequest from POST https://osdu.example.com/api/search/v2/query: Aggregations are not supported (Bad Request)" }));
+    const errored = briefOf(check({ type: "groupBy", outcome: "errored", expected: "includes COMPOSITE atLeast 5", actual: null, message: "HTTP 400 BadRequest from POST https://osdu.example.com/api/search/v2/query: Aggregations are not supported (Bad Request)" }));
     assert.deepEqual([errored.result, errored.measure, errored.found, errored.miss], ["errored", null, "-", 1]);
     // A service's answer is said by the service and what it answered, and kept as written for whoever looks into it.
     assert.equal(errored.gist, "The search service answered 400 Bad Request: Aggregations are not supported");
@@ -375,8 +375,8 @@ describe("what a check tests, what it did and the values it read", () => {
     assert.deepEqual(several.values[1], { what: "data.Curves.CurveUnit", holds: true, found: "dev:reference-data--UnitOfMeasure:g%2Fcm3", expected: null, id: "dev:log:1", of: null, count: 1 });
     assert.equal(several.keepsValues, true);
 
-    const name = briefOf(check({ label: "the log is the composite", type: "field", outcome: "passed", expected: "equals \"STAT_COMP\"", actual: "1 of 1 record(s) meet it", checked: 1, failing: 0, criterion: "data.Name equals \"STAT_COMP\"", named: true, readings: [{ what: "data.Name", holds: true, found: "STAT_COMP", id: "dev:log:1" }] }));
-    assert.equal(name.value, "STAT_COMP");
+    const name = briefOf(check({ label: "the log is the composite", type: "field", outcome: "passed", expected: "equals \"COMPOSITE\"", actual: "1 of 1 record(s) meet it", checked: 1, failing: 0, criterion: "data.Name equals \"COMPOSITE\"", named: true, readings: [{ what: "data.Name", holds: true, found: "COMPOSITE", id: "dev:log:1" }] }));
+    assert.equal(name.value, "COMPOSITE");
     assert.equal(briefOf(check({ type: "count", outcome: "passed", expected: "equals 1", actual: "1 record(s)", value: 1, criterion: "record count equals 1", readings: [{ what: "record count", holds: true, found: "1250" }] })).value, "1,250");
 
     // The rows of proof values: how many values were read, each with what it had to be and whether it holds.
@@ -389,15 +389,15 @@ describe("what a check tests, what it did and the values it read", () => {
       failing: 0,
       criterion: "each of 1 row(s) finds one record and holds its 2 proof value(s)",
       readings: [
-        { what: "data.TopMeasuredDepth", holds: true, found: "2741.5", expected: "equals 2741.5 (tolerance 0.01)", id: "dev:log:1", of: "BR 1 / STAT_COMP" },
-        { what: "GR at 2800", holds: true, expected: "equals 61.25 (tolerance 0.0001)", id: "dev:log:1", of: "BR 1 / STAT_COMP" },
+        { what: "data.TopMeasuredDepth", holds: true, found: "2741.5", expected: "equals 2741.5 (tolerance 0.01)", id: "dev:log:1", of: "BR 1 / COMPOSITE" },
+        { what: "GR at 2800", holds: true, expected: "equals 61.25 (tolerance 0.0001)", id: "dev:log:1", of: "BR 1 / COMPOSITE" },
       ],
       readingsTrimmed: true,
     }));
     assert.equal(proofs.value, "2 proof values");
     assert.deepEqual(proofs.values.map((v) => [v.what, v.expected, v.found, v.of]), [
-      ["data.TopMeasuredDepth", "2,741.5 ± 0.01", "2,741.5", "BR 1 / STAT_COMP"],
-      ["GR at 2800", "61.25 ± 0.0001", null, "BR 1 / STAT_COMP"],
+      ["data.TopMeasuredDepth", "2,741.5 ± 0.01", "2,741.5", "BR 1 / COMPOSITE"],
+      ["GR at 2800", "61.25 ± 0.0001", null, "BR 1 / COMPOSITE"],
     ]);
     assert.equal(proofs.valuesTrimmed, true);
   });
@@ -428,7 +428,7 @@ describe("the records that fail a check", () => {
   it("reads a reason that lists differences into them, one a value, with what the engine adds", () => {
     const differs = evidenceOf({
       id: "dev:work-product-component--WellLog:39d2",
-      value: "GB 16/18- 1 / SYSTEM_A / STAT_COMP",
+      value: "GB 16/18- 1 / SYSTEM_A / COMPOSITE",
       reason: "differs in 4 proof value(s): MD step is 0.1524 in every one of its 29052 steps, expected each step equals 0.3048 (tolerance 0.0001); GR at 2000.0976 is 53.1875 (row 12128), expected it equals 60 (tolerance 0.0001); GR at 1000 has no row: the index MD holds no 1000 (nearest: 999.8964 in row 5565 and 1000.0488 in row 5566); expected it equals 25 (tolerance 0.0001); DT first is 441.0456 (row 1898), expected it equals 44",
     });
     assert.equal(differs.reason, "differs in 4 proof values");
@@ -451,9 +451,9 @@ describe("the records that fail a check", () => {
     ]);
 
     // What was expected is said as it is where it is no number, and nothing is set against it.
-    const worded = evidenceOf({ reason: "differs in 2 proof value(s): data.Name is \"STAT\", expected it equals \"STAT_COMP\"; data.LogRun is 3, expected it atLeast 5" });
+    const worded = evidenceOf({ reason: "differs in 2 proof value(s): data.Name is \"STAT\", expected it equals \"COMPOSITE\"; data.LogRun is 3, expected it atLeast 5" });
     assert.deepEqual(worded.differences.map((d) => [d.what, d.found, d.expected, d.off]), [
-      ["data.Name", "\"STAT\"", "equals \"STAT_COMP\"", null],
+      ["data.Name", "\"STAT\"", "equals \"COMPOSITE\"", null],
       ["data.LogRun", "3", "at least 5", "-2"],
     ]);
   });

@@ -139,7 +139,7 @@ export function RequiredSection({
           ? "The template requires this variable, so a record without it cannot be sent on any row: it stays required everywhere."
           : choice === "Repeat"
             ? "$required as a condition on the dataset row: a record it holds for is held when the array has no item, and any other is written with the list empty."
-            : "$required as a condition, such as log_source = \"STAT_COMP\" or a nested iif(...): a record it holds for is held when the value is missing, and any other goes without it. A row it cannot test holds the record."}
+            : "$required as a condition, such as log_source = \"COMPOSITE\" or a nested iif(...): a record it holds for is held when the value is missing, and any other goes without it. A row it cannot test holds the record."}
       >
         <Switch
           checked={required && whereOn}
@@ -153,7 +153,7 @@ export function RequiredSection({
       {required && whereOn && (
         <Input
           className="h-8 font-mono"
-          placeholder={'log_source = "STAT_COMP"'}
+          placeholder={'log_source = "COMPOSITE"'}
           value={where}
           onChange={(event) => onWhere(event.target.value)}
           aria-label="The condition the entry is required where"
