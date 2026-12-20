@@ -25,6 +25,7 @@ keywords:
   - master data decides
   - reference data harmonisation
 related:
+  - delivery-guide-consolidating-aliases-example
   - delivery-flow-mapping-lookups-redirect-entry
   - delivery-flow-mapping-lookups-redirect
   - delivery-flow-mapping-lookups
@@ -89,7 +90,8 @@ flowchart LR
 The decision is data, not code. The reference record of a name says which name it is read as, and a mapping that looks
 the name up follows what the record says. This guide explains why that is worth doing, when to use it, how to set it up
 and what happens when a rule changes. The exact syntax and messages are on
-[redirecting by an entry of a list](../flow/mapping-lookups-redirect-entry.md).
+[redirecting by an entry of a list](../flow/mapping-lookups-redirect-entry.md), and the whole files to copy, with the rows
+they read and the log they deliver, are in [the complete example](consolidating-aliases-example.md).
 
 ## The words used here
 
@@ -475,6 +477,7 @@ look for them before removing it.
 
 ## Related
 
+- [The complete example](consolidating-aliases-example.md): the five YAML files, whole, with their input and output.
 - [Redirecting by an entry of a list](../flow/mapping-lookups-redirect-entry.md): the reference for `$entry` and `$to`,
   with every case, every hold and what is recorded.
 - [Redirecting a record](../flow/mapping-lookups-redirect.md): a whole record replaced by another, and a table of
