@@ -129,6 +129,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   baseline comparison; queries no longer need it. The chat capability `dataOpsRunQuery` is `runQuery`.
 
 ### Added
+- **A run warns when an incremental source fell below its watermark.** A table recreated with its ids or dates counting
+  from the start again read as one with nothing new, on every run
+  ([a source that fell below the watermark](docs/reference/flow/ing-schema-incremental.md#a-source-that-fell-below-the-watermark)).
 - **A host narrows SQLFlow's census to what it offers.** A census file whose top level is `narrow`, registered as a
   module's census is, withholds values of a key, withholds keys with everything below them, and rewords a key's
   description, for a product that has no reader for a source type, say; the editor, the language server and the MCP
