@@ -224,30 +224,30 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         await Ledger.UpsertPendingAsync(otherFlow, [Pending("WELL-A4", submission) with { FlowId = otherFlow }]);
 
         // The recency listing of one flow is that flow's records alone, newest first, however recently another flow wrote.
-        Assert.Equal("WELL-B1", Assert.Single(await Ledger.ListRecentAsync(10, flowId: ours)).SourceKey);
-        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountRecentAsync(10, flowId: ours));
-        var theirs = await Ledger.ListRecentAsync(10, flowId: otherFlow);
+        Assert.Equal("WELL-B1", Assert.Single(await Ledger.ListRecentAsync(10, flowIds: [ours])).SourceKey);
+        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountRecentAsync(10, flowIds: [ours]));
+        var theirs = await Ledger.ListRecentAsync(10, flowIds: [otherFlow]);
         Assert.Equal(4, theirs.Count);
         Assert.Equal("WELL-A4", theirs[0].SourceKey);
         Assert.All(theirs, r => Assert.Equal(otherFlow, r.FlowId));
-        Assert.Equal(new BoundedCount(2, Exact: false), await Ledger.CountRecentAsync(2, flowId: otherFlow));
-        Assert.Empty(await Ledger.ListRecentAsync(10, flowId: FlowId.Of("no-such-flow")));
+        Assert.Equal(new BoundedCount(2, Exact: false), await Ledger.CountRecentAsync(2, flowIds: [otherFlow]));
+        Assert.Empty(await Ledger.ListRecentAsync(10, flowIds: [FlowId.Of("no-such-flow")]));
 
         // A prefix both flows share finds the chosen flow's record only.
-        Assert.Equal(ours, Assert.Single(await Ledger.LookupAsync("WELL-", 10, flowId: ours)).FlowId);
-        Assert.Equal(4, (await Ledger.LookupAsync("WELL-", 10, flowId: otherFlow)).Count);
+        Assert.Equal(ours, Assert.Single(await Ledger.LookupAsync("WELL-", 10, flowIds: [ours])).FlowId);
+        Assert.Equal(4, (await Ledger.LookupAsync("WELL-", 10, flowIds: [otherFlow])).Count);
 
         // The other flow's tokens sort first, so over every flow a bound of two is spent on them. Narrowed to one flow,
         // the candidates are that flow's own tokens: its record is reached, and the count is exact.
         Assert.Equal(new BoundedCount(2, Exact: false), await Ledger.CountLookupAsync("WELL-", 2));
-        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("WELL-", 2, flowId: ours));
+        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("WELL-", 2, flowIds: [ours]));
 
         // The same row read by both flows is one record in each: its delivery key finds both, and the chosen flow's alone.
         await Ledger.UpsertPendingAsync(otherFlow, [Pending("WELL-B1", submission) with { FlowId = otherFlow, TargetId = "dev:y:WELL-B1" }]);
         var shared = DeliveryKey.Derive("test", ["WELL-B1"]);
         Assert.Equal(2, (await Ledger.LookupAsync(shared.Value.ToString(), 10)).Count);
-        Assert.Equal(otherFlow, Assert.Single(await Ledger.LookupAsync(shared.Value.ToString(), 10, flowId: otherFlow)).FlowId);
-        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync(shared.Value.ToString(), 10, flowId: ours));
+        Assert.Equal(otherFlow, Assert.Single(await Ledger.LookupAsync(shared.Value.ToString(), 10, flowIds: [otherFlow])).FlowId);
+        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync(shared.Value.ToString(), 10, flowIds: [ours]));
 
         // A custody state and a flow narrow together.
         _clock.Advance(TimeSpan.FromMinutes(1));
@@ -258,12 +258,12 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
             Error = "held by the test",
             Attempt = new AttemptRecord { DeliveryKey = shared, Worker = "w", StartedUtc = Now, CompletedUtc = Now, Outcome = AttemptOutcome.Held, Phase = "metadata" },
         });
-        Assert.Equal(ours, Assert.Single(await Ledger.ListRecentAsync(10, RecordStatus.Held, ours)).FlowId);
-        Assert.Empty(await Ledger.ListRecentAsync(10, RecordStatus.Held, otherFlow));
-        Assert.Equal(new BoundedCount(0, Exact: true), await Ledger.CountRecentAsync(10, RecordStatus.Held, otherFlow));
-        Assert.Single(await Ledger.LookupAsync("WELL-B", 10, RecordStatus.Held, ours));
-        Assert.Empty(await Ledger.LookupAsync("WELL-B", 10, RecordStatus.Held, otherFlow));
-        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("WELL-B", 10, RecordStatus.Pending, otherFlow));
+        Assert.Equal(ours, Assert.Single(await Ledger.ListRecentAsync(10, RecordStatus.Held, [ours])).FlowId);
+        Assert.Empty(await Ledger.ListRecentAsync(10, RecordStatus.Held, [otherFlow]));
+        Assert.Equal(new BoundedCount(0, Exact: true), await Ledger.CountRecentAsync(10, RecordStatus.Held, [otherFlow]));
+        Assert.Single(await Ledger.LookupAsync("WELL-B", 10, RecordStatus.Held, [ours]));
+        Assert.Empty(await Ledger.LookupAsync("WELL-B", 10, RecordStatus.Held, [otherFlow]));
+        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("WELL-B", 10, RecordStatus.Pending, [otherFlow]));
     }
 
     [Fact]
@@ -333,7 +333,7 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         Assert.Equal(["WELL-1", "WELL-2", "WELL-4"], anywhere.Select(r => r.SourceKey).Order().ToList());
         Assert.Equal(new BoundedCount(3, Exact: true), await Ledger.CountLookupAsync("ore B-1", 10, mode: SearchMode.Contains));
         Assert.Equal(new BoundedCount(2, Exact: false), await Ledger.CountLookupAsync("ore B-1", 2, mode: SearchMode.Contains));
-        Assert.Equal(2, (await Ledger.LookupAsync("ore B-1", 10, flowId: _flow, mode: SearchMode.Contains)).Count);
+        Assert.Equal(2, (await Ledger.LookupAsync("ore B-1", 10, flowIds: [_flow], mode: SearchMode.Contains)).Count);
         Assert.Equal("WELL-1", Assert.Single(await Ledger.LookupAsync("20261027", 10, mode: SearchMode.Contains)).SourceKey);
         Assert.Empty(await Ledger.LookupAsync("ore B-1", 10, RecordStatus.Delivered, mode: SearchMode.Contains));
 
@@ -346,7 +346,7 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         var refused = await Assert.ThrowsAsync<RecordQueryTooBroadException>(() => bounded.LookupAsync("ore B-1", 10, mode: SearchMode.Contains));
         Assert.Contains("narrow by flow or status", refused.Message, StringComparison.Ordinal);
         await Assert.ThrowsAsync<RecordQueryTooBroadException>(() => bounded.CountLookupAsync("ore B-1", 10, mode: SearchMode.Contains));
-        Assert.Equal(2, (await bounded.LookupAsync("ore B-1", 10, flowId: _flow, mode: SearchMode.Contains)).Count);
+        Assert.Equal(2, (await bounded.LookupAsync("ore B-1", 10, flowIds: [_flow], mode: SearchMode.Contains)).Count);
 
         // The records a verify found drifted, and the records an enrichment was set aside on, narrow the lookup and the
         // listing of what came in last alike.
@@ -366,12 +366,106 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountRecentAsync(10, narrowTo: drifted));
         Assert.Equal("WELL-2", Assert.Single(await Ledger.LookupAsync("WELL-", 10, narrowTo: drifted)).SourceKey);
         Assert.Equal("WELL-2", Assert.Single(await Ledger.LookupAsync("ore B-1", 10, mode: SearchMode.Contains, narrowTo: drifted)).SourceKey);
-        Assert.Empty(await Ledger.ListRecentAsync(10, flowId: otherFlow, narrowTo: drifted));
+        Assert.Empty(await Ledger.ListRecentAsync(10, flowIds: [otherFlow], narrowTo: drifted));
 
         var held = new LookupNarrowing(StepHeld: true);
         Assert.Equal("WELL-3", Assert.Single(await Ledger.ListRecentAsync(10, narrowTo: held)).SourceKey);
         Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("WELL-", 10, narrowTo: held));
         Assert.Empty(await Ledger.LookupAsync("WELL-", 10, narrowTo: new LookupNarrowing(Drifted: true, StepHeld: true)));
+    }
+
+    [Fact]
+    public async Task A_lookup_over_a_flows_ledgers_finds_what_each_holds_and_reads_each_to_the_same_bound()
+    {
+        // A source keeps a ledger per interface. Its Records tab searches them together, as the Records page searches every
+        // flow: one interface's many matches never use up what another's one was to give.
+        var submission = Guid.NewGuid();
+        var wells = FlowId.Of("lookup-source/wells");
+        var logs = FlowId.Of("lookup-source/logs");
+        var curves = FlowId.Of("lookup-source/curves");
+        var elsewhere = FlowId.Of("lookup-elsewhere");
+        Guid[] source = [wells, logs, curves];
+        await Ledger.RegisterAsync(wells, logs, elsewhere);
+        await Ledger.UpsertPendingAsync(wells, Enumerable.Range(1, 5).Select(i => Pending($"NO-{i}", submission) with { FlowId = wells, Label = $"NO 16/2-{i} / WELL" }).ToList());
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await Ledger.UpsertPendingAsync(logs, [Pending("NO-9", submission) with { FlowId = logs, TargetId = "dev:log:NO-9", Label = "NO 16/2-9 / LOG 50372/1" }]);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await Ledger.UpsertPendingAsync(elsewhere, [Pending("NO-7", submission) with { FlowId = elsewhere, TargetId = "dev:else:NO-7", Label = "NO 16/2-7 / OTHER" }]);
+
+        // By the start of a value, anywhere in one, by the delivery key, and with nothing typed, newest first: every
+        // interface's records, none of another flow's, and an interface that holds none is no obstacle.
+        Assert.Equal(["NO-1", "NO-2", "NO-3", "NO-4", "NO-5", "NO-9"], (await Ledger.LookupAsync("NO-", 10, flowIds: source)).Select(r => r.SourceKey).Order().ToList());
+        Assert.Equal("NO-9", Assert.Single(await Ledger.LookupAsync("50372", 10, flowIds: source)).SourceKey);
+        Assert.Equal("NO-9", Assert.Single(await Ledger.LookupAsync("0372", 10, flowIds: source, mode: SearchMode.Contains)).SourceKey);
+        Assert.Equal(logs, Assert.Single(await Ledger.LookupAsync(DeliveryKey.Derive("test", ["NO-9"]).Value.ToString("D"), 10, flowIds: source)).FlowId);
+        var recent = await Ledger.ListRecentAsync(3, flowIds: source);
+        Assert.Equal(3, recent.Count);
+        Assert.Equal("NO-9", recent[0].SourceKey);
+        Assert.All(recent.Skip(1), r => Assert.Equal(wells, r.FlowId));
+        Assert.Equal(new BoundedCount(6, Exact: true), await Ledger.CountRecentAsync(100, flowIds: source));
+        Assert.Equal(new BoundedCount(4, Exact: false), await Ledger.CountRecentAsync(4, flowIds: source));
+        Assert.Equal(new BoundedCount(6, Exact: true), await Ledger.CountLookupAsync("NO-", 100, flowIds: source));
+
+        // A flow with no ledger at all finds nothing, which is not the same as narrowing by none.
+        Assert.Empty(await Ledger.LookupAsync("NO-", 10, flowIds: []));
+        Assert.Empty(await Ledger.ListRecentAsync(10, flowIds: []));
+        Assert.Equal(new BoundedCount(0, Exact: true), await Ledger.CountLookupAsync("NO-", 10, flowIds: []));
+        Assert.Equal(new BoundedCount(0, Exact: true), await Ledger.CountRecentAsync(10, flowIds: []));
+        Assert.Equal(7, (await Ledger.LookupAsync("NO-", 10)).Count);
+
+        // A contains term reads the records of the flow's ledgers alone, and says what narrows them when they are too many.
+        var bounded = new OsduLedger(_db.CreateDbContext, _clock) { ContainsScanLimit = 5 };
+        var refused = await Assert.ThrowsAsync<RecordQueryTooBroadException>(() => bounded.LookupAsync("0372", 10, flowIds: source, mode: SearchMode.Contains));
+        Assert.Contains("narrow by interface or status", refused.Message, StringComparison.Ordinal);
+        Assert.Single(await bounded.LookupAsync("0372", 10, flowIds: [logs], mode: SearchMode.Contains));
+
+        // A source of many interfaces is still one read.
+        var many = Enumerable.Range(0, 60).Select(i => FlowId.Of($"lookup-many/{i}")).ToArray();
+        await Ledger.RegisterAsync(many);
+        foreach (var ledger in many)
+        {
+            await Ledger.UpsertPendingAsync(ledger, [Pending("MANY-1", submission) with { FlowId = ledger, TargetId = $"dev:many:{ledger:N}" }]);
+        }
+
+        Assert.Equal(60, (await Ledger.LookupAsync("MANY-", 100, flowIds: many)).Count);
+        Assert.Equal(60, (await Ledger.ListRecentAsync(100, flowIds: many)).Select(r => r.FlowId).Distinct().Count());
+        Assert.Equal(new BoundedCount(60, Exact: true), await Ledger.CountLookupAsync("MANY-", 100, flowIds: many));
+        Assert.Equal(new BoundedCount(60, Exact: true), await Ledger.CountRecentAsync(100, flowIds: many));
+    }
+
+    [Fact]
+    public async Task A_lookup_finds_a_label_as_it_is_written_out_and_never_says_none_when_matches_were_left_out()
+    {
+        var submission = Guid.NewGuid();
+        await Ledger.UpsertPendingAsync(_flow, [
+            Pending("A-1", submission) with { Label = "NO 16/2-10 / STAT_COMP / 50372/1" },
+            Pending("A-2", submission) with { Label = "NO 16/2-11 / STAT_COMP / 50373/1" },
+        ]);
+
+        // The label's words are stored apart, and one of two characters not at all, yet what a row shows is what is typed.
+        foreach (var term in new[] { "NO 16/2-10", "no 16/2-10 / stat", "NO 16/2-10 / STAT_COMP / 50372/1" })
+        {
+            Assert.Equal("A-1", Assert.Single(await Ledger.LookupAsync(term, 10)).SourceKey);
+            Assert.Equal("A-1", Assert.Single(await Ledger.LookupAsync(term, 10, flowIds: [_flow])).SourceKey);
+            Assert.Equal("A-1", Assert.Single(await Ledger.ListAsync(_flow, new RecordQuery { Search = term })).SourceKey);
+            Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync(term, 10));
+        }
+
+        Assert.Equal(2, (await Ledger.LookupAsync("NO", 10)).Count);
+
+        // More values start with the term than the index gives as candidates, and a filter keeps none of those it gave: the
+        // count is a floor, never an exact none.
+        await Ledger.UpsertPendingAsync(_flow, Enumerable.Range(1, 12).Select(i => Pending($"BROAD-{i:D2}", submission)).ToList());
+        var last = DeliveryKey.Derive("test", ["BROAD-12"]);
+        await Ledger.CompleteAsync(_flow, new RecordCompletion
+        {
+            DeliveryKey = last,
+            Status = RecordStatus.Held,
+            Error = "held by the test",
+            Attempt = new AttemptRecord { DeliveryKey = last, Worker = "w", StartedUtc = Now, CompletedUtc = Now, Outcome = AttemptOutcome.Held, Phase = "metadata" },
+        });
+        Assert.Equal(new BoundedCount(0, Exact: false), await Ledger.CountLookupAsync("BROAD-", 5, RecordStatus.Held, [_flow]));
+        Assert.Equal(new BoundedCount(1, Exact: true), await Ledger.CountLookupAsync("BROAD-", 12, RecordStatus.Held, [_flow]));
     }
 
     [Fact]
@@ -570,7 +664,8 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
             await db.DeliveryRecordIdentities.ExecuteDeleteAsync();
         }
 
-        Assert.Empty(await Ledger.LookupAsync("WELL-0003", 10));
+        // By the source key, which only the index holds for this lookup; a label has an index of its own.
+        Assert.Empty(await Ledger.LookupAsync("wells:WB_A_1/L-0003", 10));
 
         // The backfill walks the ledger in key order, a page at a time, and is resumable from the key it last wrote.
         var written = 0;
@@ -589,7 +684,7 @@ public class SqlLedgerTests : IAsyncLifetime, IDisposable
         }
 
         Assert.Equal(5, written);
-        Assert.Single(await Ledger.LookupAsync("WELL-0003", 10));
+        Assert.Single(await Ledger.LookupAsync("wells:WB_A_1/L-0003", 10));
 
         // A pass over records the index already holds writes nothing again, so restarting the control plane is free.
         var again = await Ledger.BackfillIdentitiesAsync(null, 100);

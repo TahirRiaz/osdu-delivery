@@ -204,6 +204,31 @@ public static partial class DeliveryEndpoints
     private static async Task<(DeliveryFlowStatsDto? Stats, ProblemHttpResult? Problem)> CountAsync(
         SourceContext unbound, string? interfaceName, string? partition, RegistryOnce partitions, ILedger ledger, DateTime now, CancellationToken ct)
     {
+        var (flows, problem) = await LedgersOfAsync(unbound, interfaceName, partition, partitions, ledger, ct).ConfigureAwait(false);
+        if (flows is null)
+        {
+            return (null, problem);
+        }
+
+        var stats = new List<(FlowDefinition Flow, FlowStats Stats)>(flows.Count);
+        var attention = new List<RemovalAttention>(flows.Count);
+        foreach (var flow in flows)
+        {
+            stats.Add((flow, await ledger.StatsAsync(flow.Id, now, ct).ConfigureAwait(false)));
+            attention.Add(await ledger.RemovalAttentionAsync(flow.Id, ct).ConfigureAwait(false));
+        }
+
+        return (StatsDto(unbound.Pipeline, stats, await HeaderPartitionAsync(ledger, flows, ct).ConfigureAwait(false), attention), null);
+    }
+
+    /// <summary>
+    /// The ledgers a request about a whole flow reads: the one interface <paramref name="interfaceName"/> names, or every
+    /// interface's; for a flow that works in partitions, in <paramref name="partition"/>, or in every partition it serves
+    /// when that names none. Null, with the problem to answer, when the interface or the partition is not one the flow has.
+    /// </summary>
+    private static async Task<(IReadOnlyList<FlowDefinition>? Ledgers, ProblemHttpResult? Problem)> LedgersOfAsync(
+        SourceContext unbound, string? interfaceName, string? partition, RegistryOnce partitions, ILedgerRegistry ledger, CancellationToken ct)
+    {
         var whole = unbound.Source.Partitioned && string.IsNullOrWhiteSpace(partition);
         var registry = whole && unbound.Source.FollowsRegistry
             ? await partitions.ReadAsync(ct).ConfigureAwait(false)
@@ -218,31 +243,19 @@ public static partial class DeliveryEndpoints
             }
         }
 
-        IReadOnlyList<FlowDefinition> flows;
         if (interfaceName is null)
         {
-            flows = whole ? source.Source.EveryLedger(registry).ToList() : source.Source.Interfaces;
+            return (whole ? source.Source.EveryLedger(registry).ToList() : source.Source.Interfaces, null);
         }
-        else if (Pick(source.Source, interfaceName, out var named) is { } unknown)
+
+        if (Pick(source.Source, interfaceName, out var named) is { } unknown)
         {
             return (null, unknown);
         }
-        else
-        {
-            flows = whole
-                ? source.Source.EveryLedger(registry).Where(f => string.Equals(f.Interface, named!.Interface, StringComparison.Ordinal)).ToList()
-                : [named!];
-        }
 
-        var stats = new List<(FlowDefinition Flow, FlowStats Stats)>(flows.Count);
-        var attention = new List<RemovalAttention>(flows.Count);
-        foreach (var flow in flows)
-        {
-            stats.Add((flow, await ledger.StatsAsync(flow.Id, now, ct).ConfigureAwait(false)));
-            attention.Add(await ledger.RemovalAttentionAsync(flow.Id, ct).ConfigureAwait(false));
-        }
-
-        return (StatsDto(source.Pipeline, stats, await HeaderPartitionAsync(ledger, flows, ct).ConfigureAwait(false), attention), null);
+        return (whole
+            ? source.Source.EveryLedger(registry).Where(f => string.Equals(f.Interface, named!.Interface, StringComparison.Ordinal)).ToList()
+            : [named!], null);
     }
 
     /// <summary>

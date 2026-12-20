@@ -2,6 +2,8 @@
 // and the access it is held under, its row's chain through the ingestion table, its rows and its OSDU document read
 // back, its address, and the links to its page and to the records one run touched.
 
+import type { DeliveryRecordMatch } from "./recordLookup";
+
 /**
  * A record's custody state. `waiting` holds a rendered document that refers to a record another record of the ledger
  * holds and has not delivered; the record goes back to pending when that one lands. `reverted` is a record a reversal put
@@ -140,6 +142,8 @@ export interface DeliveryRecord {
   incompleteMissing?: string[] | null;
   /** What every record restricted for the same missing values shares: the `missing` filter of a listing. */
   incompleteGroup?: string | null;
+  /** In a listing searched for a term, the record's own values the term matched. Absent otherwise. */
+  matched?: DeliveryRecordMatch[] | null;
 }
 
 /**

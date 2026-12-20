@@ -512,6 +512,139 @@ public sealed class DeliveryRecordLookupApiTests
         }
     }
 
+    [Fact]
+    public async Task The_lookup_searches_every_interface_of_one_flow_as_its_records_tab_does()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        // A source of three interfaces, the first holding none of what is looked for, and another flow holding a match.
+        var marker = "SI" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var source = $"{marker}-source";
+        var other = $"{marker}-other";
+        var logsLedger = FlowId.Of($"{source}/welllogs");
+        var boresLedger = FlowId.Of($"{source}/wellbores");
+        var otherLedger = FlowId.Of(other);
+        var repoId = Guid.NewGuid();
+        var sourcePipeline = Guid.NewGuid();
+        var otherPipeline = Guid.NewGuid();
+        var keys = Enumerable.Range(0, 4).Select(_ => new DeliveryKey(Guid.NewGuid())).ToArray();
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        await ledger.RegisterAsync(logsLedger, boresLedger, otherLedger);
+        var yaml = $$"""
+            flowType: delivery
+            name: {{source}}
+            source:
+              connection: ${env:OSDU_DATA_DB}
+              work: ../.work
+            render:
+              parameters:
+                dataPartition: dev
+            target:
+              endpoint: ${env:OSDU_URL}
+              headers: { data-partition-id: dev }
+            interfaces:
+              wells:
+                record: { object: OsduData.silver.Well, key: [well_id] }
+                mapping: Well@1.0.0
+              wellbores:
+                record: { object: OsduData.silver.Wellbore, key: [wellbore_id] }
+                mapping: Wellbore@1.0.0
+              welllogs:
+                record: { object: OsduData.silver.WellLog, key: [log_id] }
+                mapping: WellLog@1.4.0
+            """;
+
+        try
+        {
+            await ledger.UpsertPendingAsync(boresLedger, [Record(boresLedger, keys[0], $"{marker}-B1", $"dev:master-data--Wellbore:{marker}-B1", marker + "_bores.csv", 1) with { Label = $"NO {marker} 16/2-10" }]);
+            await ledger.UpsertPendingAsync(logsLedger,
+            [
+                Record(logsLedger, keys[1], $"{marker}-L1", $"dev:work-product-component--WellLog:{marker}-L1", marker + "_logs.csv", 1) with { Label = $"NO {marker} 16/2-10 / COMP / 50372/1" },
+                Record(logsLedger, keys[2], $"{marker}-L2", $"dev:work-product-component--WellLog:{marker}-L2", marker + "_logs.csv", 2) with { Label = $"NO {marker} 16/2-11 / COMP / 50373/1" },
+            ]);
+            await ledger.UpsertPendingAsync(otherLedger, [Record(otherLedger, keys[3], $"{marker}-X1", $"dev:master-data--Well:{marker}-X1", marker + "_other.csv", 1)]);
+            await using (var osdu = SampleEstate.Context(cs))
+            {
+                osdu.DeliveryInterfaces.AddRange(
+                    Interface(repoId, source, "wells", FlowId.Of($"{source}/wells")),
+                    Interface(repoId, source, "wellbores", boresLedger),
+                    Interface(repoId, source, "welllogs", logsLedger),
+                    Interface(repoId, other, "", otherLedger));
+                await osdu.SaveChangesAsync();
+
+                // One log is held, and says why.
+                var held = keys[2].Value;
+                await osdu.DeliveryRecords
+                    .Where(r => r.FlowId == logsLedger && r.DeliveryKey == held)
+                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.Status, "held").SetProperty(r => r.LastError, "no curve type for GR_X"));
+            }
+
+            await using (var catalog = new CatalogDbContext(CatalogDatabase.BuildOptions(cs)))
+            {
+                var described = Pipeline(sourcePipeline, repoId, source);
+                described.Yaml = yaml;
+                catalog.Pipelines.AddRange(described, Pipeline(otherPipeline, repoId, other));
+                await catalog.SaveChangesAsync();
+            }
+
+            await using var factory = Factory(cs);
+            using var client = factory.CreateClient();
+            var token = await TokenAsync(client);
+            var scope = $"pipelineId={sourcePipeline:D}";
+
+            // With nothing typed, the flow's records of every interface; typed, the ones a value of starts with the term, each
+            // naming its interface and what matched, and none of another flow's.
+            Assert.Equal(3, (await LookupAsync(client, token, scope)).GetProperty("total").GetInt64());
+            Assert.Equal(4, (await LookupAsync(client, token, $"search={marker}-")).GetProperty("total").GetInt64());
+            var found = await LookupAsync(client, token, $"search={marker}-&{scope}");
+            Assert.Equal(3, found.GetProperty("total").GetInt64());
+            Assert.Equal(["wellbores", "welllogs", "welllogs"], found.GetProperty("items").EnumerateArray().Select(h => h.GetProperty("interface").GetString()).Order().ToList());
+            var log = Assert.Single((await LookupAsync(client, token, $"search=50372&{scope}")).GetProperty("items").EnumerateArray().ToList());
+            Assert.Equal((keys[1].Value, "welllogs"), (log.GetProperty("deliveryKey").GetGuid(), log.GetProperty("interface").GetString()));
+            Assert.Equal("50372", Assert.Single(log.GetProperty("matched").EnumerateArray().ToList()).GetProperty("value").GetString());
+
+            // A label typed as its row shows it, across its words, is found and says so.
+            var written = await LookupAsync(client, token, $"search={Uri.EscapeDataString($"no {marker} 16/2-10 / comp")}&{scope}");
+            var match = Assert.Single(Assert.Single(written.GetProperty("items").EnumerateArray().ToList()).GetProperty("matched").EnumerateArray().ToList());
+            Assert.Equal(($"NO {marker} 16/2-10 / COMP / 50372/1", "label"), (match.GetProperty("value").GetString(), match.GetProperty("kind").GetString()));
+
+            // Anywhere in a value, and narrowed by a state, whose record says why it stands there.
+            Assert.Equal(1, (await LookupAsync(client, token, $"search=0372&mode=contains&{scope}")).GetProperty("total").GetInt64());
+            var waiting = Assert.Single((await LookupAsync(client, token, $"search={marker}-&status=held&{scope}")).GetProperty("items").EnumerateArray().ToList());
+            Assert.Equal(("no curve type for GR_X", "welllogs"), (waiting.GetProperty("lastError").GetString(), waiting.GetProperty("interface").GetString()));
+
+            // One ledger beside the flow narrows to it while it is the flow's, and to nothing when it is another's.
+            Assert.Equal(1, (await LookupAsync(client, token, $"{scope}&flowId={boresLedger:D}")).GetProperty("total").GetInt64());
+            Assert.Equal(0, (await LookupAsync(client, token, $"{scope}&flowId={otherLedger:D}")).GetProperty("total").GetInt64());
+
+            // The export writes the same lookup, and a flow the catalog does not hold is refused rather than searched as every flow.
+            using var export = await GetAsync(client, token, $"/api/v1/delivery/records/export?search={marker}-&{scope}");
+            Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+            Assert.Contains(source, export.Content.Headers.ContentDisposition!.FileNameStar ?? export.Content.Headers.ContentDisposition.FileName!, StringComparison.OrdinalIgnoreCase);
+            using var unknown = await GetAsync(client, token, $"/api/v1/delivery/records?pipelineId={Guid.NewGuid():D}");
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+
+            // One interface's listing says which value matched too.
+            using var listed = await GetAsync(client, token, $"/api/v1/delivery/flows/{sourcePipeline:D}/records?interface=welllogs&search=50372");
+            Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+            using var listing = JsonDocument.Parse(await listed.Content.ReadAsStringAsync());
+            var row = Assert.Single(listing.RootElement.GetProperty("items").EnumerateArray().ToList());
+            Assert.Equal("50372", Assert.Single(row.GetProperty("matched").EnumerateArray().ToList()).GetProperty("value").GetString());
+        }
+        finally
+        {
+            await using var osdu = SampleEstate.Context(cs);
+            var ids = keys.Select(k => k.Value).ToArray();
+            await osdu.DeliveryInterfaces.Where(i => i.RepoId == repoId).ExecuteDeleteAsync();
+            await osdu.DeliveryRecordIdentities.Where(i => ids.Contains(i.DeliveryKey)).ExecuteDeleteAsync();
+            await osdu.DeliveryRecords.Where(r => ids.Contains(r.DeliveryKey)).ExecuteDeleteAsync();
+            await using var catalog = new CatalogDbContext(CatalogDatabase.BuildOptions(cs));
+            await catalog.Pipelines.Where(p => p.RepoId == repoId).ExecuteDeleteAsync();
+        }
+    }
+
     private static DeliveryInterface Interface(Guid repoId, string flowName, string name, Guid ledgerFlowId) => new()
     {
         Id = Guid.NewGuid(),

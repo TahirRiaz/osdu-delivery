@@ -23,6 +23,8 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// document were rendered from (osdu/docs/reference/flow/mapping-parent.md). <c>Claimed</c> says whether the record claimed
 /// its OSDU id for its flow (it queued a document once, or took over the record OSDU held there): a record that was only
 /// ever held names the id its key makes, but its flow wrote nothing there, so there is nothing of its flow's to read back.
+/// <c>Matched</c> is set by a listing searched for a term: the record's own values the term matched, as a lookup's hit gives
+/// them (<see cref="DeliveryRecordHitDto"/>).
 /// </summary>
 public sealed record DeliveryRecordDto(
     Guid DeliveryKey, Guid FlowId, string SourceKey, string? Label, string MappingName, string? RenderContext,
@@ -39,7 +41,7 @@ public sealed record DeliveryRecordDto(
     string? OccupiedTargetId = null, long? OccupiedTargetVersion = null, bool Adoptable = false, DateTime? AdoptRequestedUtc = null,
     bool Claimed = false, int? RestrictionId = null, DateTime? RestrictedUtc = null,
     int? IncompleteRestrictionId = null, DateTime? IncompleteSinceUtc = null, IReadOnlyList<string>? IncompleteMissing = null, string? IncompleteGroup = null,
-    string? LastVerifyDetail = null);
+    string? LastVerifyDetail = null, IReadOnlyList<DeliveryRecordMatchDto>? Matched = null);
 
 /// <summary>
 /// The access restriction a record carries (osdu/docs/reference/concepts/access-restriction.md): the registered restriction,
@@ -161,7 +163,7 @@ public static partial class DeliveryEndpoints
 
     private static async Task<Results<Ok<PagedResult<DeliveryRecordDto>>, ProblemHttpResult>> ListRecordsAsync(
         Guid pipelineId, string? search, string? mode, string? status, Guid? submissionId, Guid? runId, bool? drifted, Guid? deliveredBy, string? issue, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, string? trigger, string? finding, int? page, int? pageSize,
-        [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedger ledger, CancellationToken ct)
+        [FromQuery(Name = "interface")] string? interfaceName, [FromQuery] string? partition, CatalogDbContext db, OsduDbContext osdu, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedger ledger, CancellationToken ct)
     {
         var (flow, unresolved) = await ResolveKeptAsync(db, documents, partitions, ledger, pipelineId, interfaceName, partition, ct).ConfigureAwait(false);
         if (flow is null)
@@ -189,8 +191,10 @@ public static partial class DeliveryEndpoints
         {
             var items = await ledger.ListAsync(flow.FlowId, query, ct).ConfigureAwait(false);
             var total = await ledger.CountAsync(flow.FlowId, query, RecordListing.CountLimit + 1, ct).ConfigureAwait(false);
+            var matched = await DeliveryRecordHits.MatchesAsync(osdu, items, search, query.Mode, ct).ConfigureAwait(false);
             return TypedResults.Ok(new PagedResult<DeliveryRecordDto>(
-                items.Select(ToDto).ToList(), p, size, Math.Min(total.Count, RecordListing.CountLimit), TotalCapped: !total.Exact));
+                items.Select(r => ToDto(r) with { Matched = matched.GetValueOrDefault((r.FlowId, r.DeliveryKey.Value)) }).ToList(),
+                p, size, Math.Min(total.Count, RecordListing.CountLimit), TotalCapped: !total.Exact));
         }
         catch (RecordQueryTooBroadException ex)
         {
@@ -199,28 +203,34 @@ public static partial class DeliveryEndpoints
     }
 
     /// <summary>
-    /// A record by what an operator holds, across every flow: the Records page's lookup. A delivery key lands on the
-    /// record of every flow reading that row; anything else is a prefix over the OSDU id, the source key, the label and
-    /// the ingestion file name, or, with <c>mode=contains</c>, the same values matched anywhere. It is narrowed, when
-    /// asked, to one custody state, to one flow's ledger identity (<paramref name="flowId"/>, one of
-    /// <see cref="ListRecordFlowsAsync"/>), to the records a verify found drifted or missing, and to the records an
-    /// enrichment was set aside on: the filters a flow's Records tab has, read across every flow. With no term it is the
+    /// A record by what an operator holds, across every flow: the Records page's lookup, and a flow's Records tab's over
+    /// every interface. A delivery key lands on the record of every flow reading that row; anything else is the start of any
+    /// value a record is known by (its declared identities, key values, label, OSDU id and ingestion file name), or, with
+    /// <c>mode=contains</c>, the source key, label, OSDU id and file name matched anywhere. It is narrowed, when asked, to one
+    /// custody state, to one delivery flow with every interface it delivers (<paramref name="pipelineId"/>), to one ledger
+    /// identity (<paramref name="flowId"/>, one of <see cref="ListRecordFlowsAsync"/>), to the records a verify found
+    /// drifted or missing, and to the records an enrichment was set aside on: the filters a flow's Records tab has, read
+    /// across every flow. With no term it is the
     /// ledger's recency listing instead: the records the delivery system last took in or sent, newest first, which is what
     /// the page shows before anything is typed. A prefix and the listing are indexed reads that reach no further than the
     /// candidate bound, so a page past that bound is empty rather than a scan; a contains term reads every record the
     /// rest of the lookup leaves, and is refused as too broad when they are more than the scan limit.
     /// </summary>
     private static async Task<Results<Ok<PagedResult<DeliveryRecordHitDto>>, ProblemHttpResult>> LookupRecordsAsync(
-        string? search, string? mode, string? status, Guid? flowId, bool? drifted, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, [FromQuery] string? partition, int? page, int? pageSize,
-        CatalogDbContext db, OsduDbContext osdu, ILedgerQueries ledger, HttpRequest request, CancellationToken ct)
+        string? search, string? mode, string? status, Guid? pipelineId, Guid? flowId, bool? drifted, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, [FromQuery] string? partition, int? page, int? pageSize,
+        CatalogDbContext db, OsduDbContext osdu, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedger ledger, HttpRequest request, CancellationToken ct)
     {
-        // The partition the page reads: the one the request names, else the workbench's.
-        partition = WorkbenchPartition.Named(partition, request);
         var term = search?.Trim() is { Length: > 0 } typed ? typed : null;
         var (query, invalid) = BuildQuery(new DeliveryRecordFilterDto(status, term, mode, null, null, drifted == true, StepHeld: stepHeld == true, Restricted: restricted == true, Incomplete: incomplete == true, Missing: missing, AccessRestricted: accessRestricted == true));
         if (query is null)
         {
             return invalid!;
+        }
+
+        var (scope, unscoped) = await LookupScopeAsync(db, documents, partitions, ledger, pipelineId, flowId, partition, request, ct).ConfigureAwait(false);
+        if (scope is null)
+        {
+            return unscoped!;
         }
 
         var narrowing = new LookupNarrowing(query.Drifted, query.StepHeld, query.Restricted, query.Incomplete, query.Missing, query.AccessRestricted);
@@ -233,16 +243,18 @@ public static partial class DeliveryEndpoints
             var found = skip >= RecordListing.LookupCandidateLimit
                 ? []
                 : term is null
-                    ? await ledger.ListRecentAsync(take, query.Status, flowId, partition, narrowing, ct).ConfigureAwait(false)
-                    : await ledger.LookupAsync(term, take, query.Status, flowId, partition, query.Mode, narrowing, ct).ConfigureAwait(false);
+                    ? await ledger.ListRecentAsync(take, query.Status, scope.Ledgers, scope.Partition, narrowing, ct).ConfigureAwait(false)
+                    : await ledger.LookupAsync(term, take, query.Status, scope.Ledgers, scope.Partition, query.Mode, narrowing, ct).ConfigureAwait(false);
             var items = found.Skip(skip).Take(size).ToList();
 
-            // Fewer records than asked for means neither the recency index nor an identity index ran into its bound, so that count is exact.
-            var total = found.Count < take
+            // Fewer records than asked for means the recency listing or a term matched anywhere read them all, so that count is
+            // exact. A prefix is counted by the ledger either way: an index may hold more matches than it gave as candidates, and
+            // a filter that kept few of those says nothing of the ones left out.
+            var total = found.Count < take && (term is null || query.Mode == SearchMode.Contains)
                 ? new BoundedCount(found.Count, Exact: true)
                 : term is null
-                    ? await ledger.CountRecentAsync(RecordListing.LookupCandidateLimit, query.Status, flowId, partition, narrowing, ct).ConfigureAwait(false)
-                    : await ledger.CountLookupAsync(term, RecordListing.LookupCandidateLimit, query.Status, flowId, partition, query.Mode, narrowing, ct).ConfigureAwait(false);
+                    ? await ledger.CountRecentAsync(RecordListing.LookupCandidateLimit, query.Status, scope.Ledgers, scope.Partition, narrowing, ct).ConfigureAwait(false)
+                    : await ledger.CountLookupAsync(term, RecordListing.LookupCandidateLimit, query.Status, scope.Ledgers, scope.Partition, query.Mode, narrowing, ct).ConfigureAwait(false);
 
             var hits = await DeliveryRecordHits.DescribeAsync(db, osdu, items, ct, term, query.Mode).ConfigureAwait(false);
             return TypedResults.Ok(new PagedResult<DeliveryRecordHitDto>(hits, p, size, total.Count, TotalCapped: !total.Exact));
@@ -251,6 +263,46 @@ public static partial class DeliveryEndpoints
         {
             return TooBroad(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// What a lookup reads: the ledgers (null for every flow's), the partition it narrows them to, and what narrows it in words.
+    /// </summary>
+    private sealed record LookupScope(IReadOnlyList<Guid>? Ledgers, string? Partition, string? Named);
+
+    /// <summary>
+    /// The ledgers a lookup reads, or the problem to answer with: every interface of the delivery flow
+    /// <paramref name="pipelineId"/> names, the ledgers its counts add up (<see cref="LedgersOfAsync"/>), the one ledger
+    /// <paramref name="flowId"/> names, or that ledger only if it is the flow's when both are named; every flow's when neither
+    /// is. It reads the partition the request names, else the workbench's. A flow whose partition is its header's keeps its
+    /// ledgers in that one whichever the workbench works in, so for it only a partition the request names narrows them, as a
+    /// flow's own listing reads them.
+    /// </summary>
+    private static async Task<(LookupScope? Scope, ProblemHttpResult? Problem)> LookupScopeAsync(
+        CatalogDbContext db, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedgerRegistry ledger, Guid? pipelineId, Guid? flowId, string? partition,
+        HttpRequest request, CancellationToken ct)
+    {
+        var named = flowId is { } id ? (await ledger.GetLedgerAsync(id, ct).ConfigureAwait(false))?.LedgerName ?? id.ToString("D") : null;
+        var within = WorkbenchPartition.Named(partition, request);
+        if (pipelineId is not { } pipeline)
+        {
+            return (new LookupScope(flowId is { } only ? [only] : null, within, named), null);
+        }
+
+        var (source, unknown) = await ResolveSourceAsync(db, documents, pipeline, ct).ConfigureAwait(false);
+        if (source is null)
+        {
+            return (null, unknown);
+        }
+
+        var (flows, refused) = await LedgersOfAsync(
+            source, interfaceName: null, source.Source.Partitioned ? within : null, new RegistryOnce(partitions), ledger, ct).ConfigureAwait(false);
+        return flows is null
+            ? (null, refused)
+            : (new LookupScope(
+                flows.Select(f => f.Id).Where(f => flowId is null || f == flowId).ToList(),
+                source.Source.Partitioned || !string.IsNullOrWhiteSpace(partition) ? within : null,
+                named ?? source.Pipeline.Name), null);
     }
 
     /// <summary>
@@ -295,15 +347,20 @@ public static partial class DeliveryEndpoints
     /// records than the scan limit is refused as too broad, before any of the file is written.
     /// </summary>
     private static async Task<Results<PushStreamHttpResult, ProblemHttpResult>> ExportRecordLookupAsync(
-        string? search, string? mode, string? status, Guid? flowId, bool? drifted, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, [FromQuery] string? partition, CatalogDbContext db,
-        OsduDbContext osdu, ILedger ledger, TimeProvider clock, HttpRequest request, HttpResponse response, CancellationToken ct)
+        string? search, string? mode, string? status, Guid? pipelineId, Guid? flowId, bool? drifted, bool? stepHeld, bool? restricted, bool? incomplete, string? missing, bool? accessRestricted, [FromQuery] string? partition, CatalogDbContext db,
+        OsduDbContext osdu, DeliveryDocumentLoader documents, IPartitionRegistry partitions, ILedger ledger, TimeProvider clock, HttpRequest request, HttpResponse response, CancellationToken ct)
     {
-        partition = WorkbenchPartition.Named(partition, request);
         var term = search?.Trim() is { Length: > 0 } typed ? typed : null;
         var (query, invalid) = BuildQuery(new DeliveryRecordFilterDto(status, term, mode, null, null, drifted == true, StepHeld: stepHeld == true, Restricted: restricted == true, Incomplete: incomplete == true, Missing: missing, AccessRestricted: accessRestricted == true));
         if (query is null)
         {
             return invalid!;
+        }
+
+        var (scope, unscoped) = await LookupScopeAsync(db, documents, partitions, ledger, pipelineId, flowId, partition, request, ct).ConfigureAwait(false);
+        if (scope is null)
+        {
+            return unscoped!;
         }
 
         var narrowing = new LookupNarrowing(query.Drifted, query.StepHeld, query.Restricted, query.Incomplete, query.Missing, query.AccessRestricted);
@@ -313,15 +370,16 @@ public static partial class DeliveryEndpoints
         try
         {
             found = term is null
-                ? await ledger.ListRecentAsync(reach, query.Status, flowId, partition, narrowing, ct).ConfigureAwait(false)
-                : await ledger.LookupAsync(term, reach, query.Status, flowId, partition, query.Mode, narrowing, ct).ConfigureAwait(false);
+                ? await ledger.ListRecentAsync(reach, query.Status, scope.Ledgers, scope.Partition, narrowing, ct).ConfigureAwait(false)
+                : await ledger.LookupAsync(term, reach, query.Status, scope.Ledgers, scope.Partition, query.Mode, narrowing, ct).ConfigureAwait(false);
 
-            // Fewer records than the lookup reaches means it reached them all; otherwise one more than it reaches is counted.
-            if (found.Count >= reach)
+            // Fewer records than the lookup reaches means the recency listing or a term matched anywhere read them all; otherwise,
+            // and for a prefix, whose indexes may hold more matches than they gave, one more than it reaches is counted.
+            if (found.Count >= reach || (term is not null && query.Mode != SearchMode.Contains))
             {
                 var total = term is null
-                    ? await ledger.CountRecentAsync(reach + 1, query.Status, flowId, partition, narrowing, ct).ConfigureAwait(false)
-                    : await ledger.CountLookupAsync(term, reach + 1, query.Status, flowId, partition, query.Mode, narrowing, ct).ConfigureAwait(false);
+                    ? await ledger.CountRecentAsync(reach + 1, query.Status, scope.Ledgers, scope.Partition, narrowing, ct).ConfigureAwait(false)
+                    : await ledger.CountLookupAsync(term, reach + 1, query.Status, scope.Ledgers, scope.Partition, query.Mode, narrowing, ct).ConfigureAwait(false);
                 more = !total.Exact;
             }
         }
@@ -336,8 +394,7 @@ public static partial class DeliveryEndpoints
             .Select((record, i) => new RecordExportHit(
                 record, described[i].FlowName, described[i].Interface, described[i].Partition, described[i].Matched?.Select(m => m.Value).ToList() ?? []))
             .ToList();
-        var narrowed = flowId is { } id ? (await ledger.GetLedgerAsync(id, ct).ConfigureAwait(false))?.LedgerName ?? id.ToString("D") : null;
-        var lookup = new RecordLookupExport(term, query.Status, narrowed, partition, more, query.Mode, narrowing);
+        var lookup = new RecordLookupExport(term, query.Status, scope.Named, scope.Partition, more, query.Mode, narrowing);
 
         var file = WorkbookBuffer(response);
         RecordExport.WriteLookup(lookup, hits, clock.GetUtcNow().UtcDateTime, file);

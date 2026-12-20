@@ -1037,6 +1037,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A flow's Records tab searches as the Records page does, in every interface of the flow.** The tab of a source with
+  several interfaces searched only the interface picked at its top, so a record the Records page finds was missing from
+  the page its flow's card opens. It now opens on **All interfaces** (the card's counts open every record they count) and
+  narrows to one when it is picked, which is where records are selected and acted on. Each hit says which value matched, and
+  the search and its filters are in the address, so coming back from a record finds them as they were left. On both pages a
+  label is found as its row shows it, across its words (`NO 16/2-10 / COMP`), a held or failed record shows its last
+  error, and an empty answer says so when more records start with the term than were read. `GET /api/v1/delivery/records`
+  and its export take `pipelineId` ([finding records](osdu/docs/reference/concepts/ledger.md#finding-records)).
 - **The Delivery page's cards go by the flows' names, whatever their records do.** A card no longer moves when its
   verdict changes: a run, a failure or a release leaves every card where it was, so a flow is found where it was last
   seen. A flow that needs someone still says so in the line under its name, the header line counts those flows, and

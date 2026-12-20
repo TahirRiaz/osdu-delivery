@@ -22,6 +22,10 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ### Flows
 
+- **A delivery flow's Records tab searches as the Records page does.** It finds a record in any interface of the flow,
+  opening on **All interfaces** until one is picked, says which value of each record matched, finds a label as its row
+  shows it, and keeps the search when a record opened from it is closed
+  ([finding records](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/ledger.md#finding-records)).
 - **The editor offers only the source types the product reads.** Completion, hover and the key checks of the language
   server, and the MCP server's `list_flow_keys`, `describe_flow_key` and docs, no longer offer `duckdb` or `delta`, the
   keys only that reader reads, or its page; a flow naming either type is flagged, as the product refuses to run it

@@ -334,10 +334,11 @@ public interface ILedgerQueries
     Task<BoundedCount> CountAsync(Guid flowId, RecordQuery query, int limit, CancellationToken ct = default);
 
     /// <summary>Records matching a lookup across every flow: an exact delivery key (one record per flow that reads the
-    /// row), or a prefix over the OSDU id, the source key, the label and the origin file name. At most
-    /// <see cref="RecordListing.LookupCandidateLimit"/> candidates are read from each identity index, and the most recently
-    /// updated of them are returned. With <paramref name="status"/>, only the candidates in that state. With
-    /// <paramref name="flowId"/>, the records of that ledger identity alone, its candidates read from its own tokens. With
+    /// row), or the start of any value a record is known by (<see cref="RecordIdentities"/>) or of its label written out. At
+    /// most <see cref="RecordListing.LookupCandidateLimit"/> candidates are read from each index of each partition, and the
+    /// most recently updated of them are returned. With <paramref name="status"/>, only the candidates in that state. With
+    /// <paramref name="flowIds"/>, the records of those ledger identities alone (an interface's, or every interface's of a
+    /// flow), as many candidates read from each ledger's own values; an empty list names none, and finds nothing. With
     /// <paramref name="partition"/>, the records of that partition alone (the workbench reads one partition at a time); a
     /// ledger identity names its own partition. <paramref name="narrowTo"/> keeps the candidates it names. With
     /// <see cref="SearchMode.Contains"/>, a term that is not a delivery key matches anywhere in the source key, the label,
@@ -345,26 +346,30 @@ public interface ILedgerQueries
     /// <see cref="RecordListing.ContainsScanLimit"/> records, and throws <see cref="RecordQueryTooBroadException"/>
     /// otherwise.</summary>
     Task<IReadOnlyList<RecordState>> LookupAsync(
-        string term, int max, RecordStatus? status = null, Guid? flowId = null, string? partition = null, SearchMode mode = SearchMode.Prefix,
+        string term, int max, RecordStatus? status = null, IReadOnlyCollection<Guid>? flowIds = null, string? partition = null, SearchMode mode = SearchMode.Prefix,
         LookupNarrowing narrowTo = default, CancellationToken ct = default);
 
-    /// <summary>How many records a lookup matches, counting no further than <paramref name="limit"/>.</summary>
+    /// <summary>
+    /// How many records a lookup matches, counting no further than <paramref name="limit"/>: exact below it, a floor at it. A
+    /// prefix that more values start with than an index gives as candidates is a floor too, since the rest of the lookup may
+    /// keep a record left out.
+    /// </summary>
     Task<BoundedCount> CountLookupAsync(
-        string term, int limit, RecordStatus? status = null, Guid? flowId = null, string? partition = null, SearchMode mode = SearchMode.Prefix,
+        string term, int limit, RecordStatus? status = null, IReadOnlyCollection<Guid>? flowIds = null, string? partition = null, SearchMode mode = SearchMode.Prefix,
         LookupNarrowing narrowTo = default, CancellationToken ct = default);
 
     /// <summary>The ledger's most recently updated records across every flow, at most <paramref name="max"/> of them,
     /// newest first and ties broken by key: what the delivery system last took in, sent or was answered about, without a
-    /// term to seek. With <paramref name="status"/>, only the records in that state; with <paramref name="flowId"/>, only
-    /// the records of that ledger identity; with <paramref name="narrowTo"/>, only the records it names. It reads the end
+    /// term to seek. With <paramref name="status"/>, only the records in that state; with <paramref name="flowIds"/>, only
+    /// the records of those ledger identities; with <paramref name="narrowTo"/>, only the records it names. It reads the end
     /// of a recency index, and it reaches no further back than <see cref="RecordListing.LookupCandidateLimit"/> records.
     /// With <paramref name="partition"/>, the records of that partition alone.</summary>
     Task<IReadOnlyList<RecordState>> ListRecentAsync(
-        int max, RecordStatus? status = null, Guid? flowId = null, string? partition = null, LookupNarrowing narrowTo = default, CancellationToken ct = default);
+        int max, RecordStatus? status = null, IReadOnlyCollection<Guid>? flowIds = null, string? partition = null, LookupNarrowing narrowTo = default, CancellationToken ct = default);
 
     /// <summary>How many records the recency listing has to show, counting no further than <paramref name="limit"/>.</summary>
     Task<BoundedCount> CountRecentAsync(
-        int limit, RecordStatus? status = null, Guid? flowId = null, string? partition = null, LookupNarrowing narrowTo = default, CancellationToken ct = default);
+        int limit, RecordStatus? status = null, IReadOnlyCollection<Guid>? flowIds = null, string? partition = null, LookupNarrowing narrowTo = default, CancellationToken ct = default);
 
     /// <summary>The ledger identities among <paramref name="flowIds"/> that hold at least one record, in any state. It asks
     /// whether each holds one, never how many, so it costs one index seek per identity however many records the ledger

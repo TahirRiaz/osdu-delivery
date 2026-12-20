@@ -12,13 +12,15 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// its newest version came from (the queued version's while work waits, the delivered one's otherwise), which is how an
 /// operator who holds a file recognises a record. <c>Restricted</c> says an operator restricted its access in OSDU, and
 /// <c>RestrictedUntilComplete</c> that OSDU holds it restricted until complete, with what it goes without
-/// (<c>IncompleteMissing</c>, osdu/docs/reference/flow/mapping-restricted-access.md).
+/// (<c>IncompleteMissing</c>, osdu/docs/reference/flow/mapping-restricted-access.md). <c>LastError</c> is why a record that is held,
+/// failed or left stands where it does, as a flow's listing gives it.
 /// </summary>
 public sealed record DeliveryRecordHitDto(
     Guid DeliveryKey, Guid FlowId, string? FlowName, Guid? PipelineId, string SourceKey, string? Label, string? TargetId,
     string Status, DateTime? LastDeliveredUtc, DateTime UpdatedUtc, string? Interface = null,
     IReadOnlyList<DeliveryRecordMatchDto>? Matched = null, string? SourceFileName = null, long? SourceRowNumber = null,
-    string? Partition = null, bool Restricted = false, bool RestrictedUntilComplete = false, IReadOnlyList<string>? IncompleteMissing = null);
+    string? Partition = null, bool Restricted = false, bool RestrictedUntilComplete = false, IReadOnlyList<string>? IncompleteMissing = null,
+    string? LastError = null);
 
 /// <summary>
 /// One value of a record that the term matched, and what that value is (an identity the mapping declares, a key value,
@@ -38,9 +40,8 @@ internal static class DeliveryRecordHits
 
     /// <summary>
     /// The records as hits, each with the pipeline and interface its ledger belongs to, in the order given. With a
-    /// <paramref name="term"/>, each hit also carries the values of the record that start with it, read from the same
-    /// identity index the lookup seeks, so the page can say which value answered; with <see cref="SearchMode.Contains"/>,
-    /// the values of its own that hold the term anywhere, as the lookup matched them (<see cref="ContainedMatches"/>).
+    /// <paramref name="term"/>, each hit also carries the values of the record it matched, so the page can say which value
+    /// answered (<see cref="MatchesAsync"/>).
     /// </summary>
     public static async Task<IReadOnlyList<DeliveryRecordHitDto>> DescribeAsync(
         CatalogDbContext catalog, OsduDbContext osdu, IReadOnlyList<RecordState> records, CancellationToken ct, string? term = null,
@@ -55,9 +56,7 @@ internal static class DeliveryRecordHits
         }
 
         var pipelines = await DeliveryPipelines.ForLedgersAsync(catalog, osdu, records.Select(r => r.FlowId).Distinct().ToList(), ct).ConfigureAwait(false);
-        var matches = mode == SearchMode.Contains
-            ? ContainedMatches(records, term)
-            : await MatchesAsync(osdu, records, term, ct).ConfigureAwait(false);
+        var matches = await MatchesAsync(osdu, records, term, mode, ct).ConfigureAwait(false);
         return records
             .Select(record => Describe(
                 record,
@@ -67,18 +66,33 @@ internal static class DeliveryRecordHits
     }
 
     /// <summary>
-    /// Which of each record's identity values the term matched, at most <see cref="MaxMatchesShown"/> per record. One
-    /// seek of the same index the lookup used, over the records of the page alone.
+    /// Why each of <paramref name="records"/> is a hit for <paramref name="term"/>: the values of it the term matched, at most
+    /// <see cref="MaxMatchesShown"/> a record, keyed by its flow and delivery key. Empty with no term, and for a delivery key,
+    /// which matched the record itself rather than one of its values.
     /// </summary>
-    private static async Task<Dictionary<(Guid FlowId, Guid DeliveryKey), List<DeliveryRecordMatchDto>>> MatchesAsync(
-        OsduDbContext osdu, IReadOnlyList<RecordState> records, string? term, CancellationToken ct)
+    public static async Task<IReadOnlyDictionary<(Guid FlowId, Guid DeliveryKey), List<DeliveryRecordMatchDto>>> MatchesAsync(
+        OsduDbContext osdu, IReadOnlyList<RecordState> records, string? term, SearchMode mode, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(osdu);
+        ArgumentNullException.ThrowIfNull(records);
+        if (records.Count == 0 || string.IsNullOrWhiteSpace(term) || Guid.TryParse(term.Trim(), out _))
+        {
+            return new Dictionary<(Guid, Guid), List<DeliveryRecordMatchDto>>();
+        }
+
+        return mode == SearchMode.Contains
+            ? ContainedMatches(records, term.Trim())
+            : await PrefixMatchesAsync(osdu, records, term.Trim(), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Which of each record's identity values start with the term: one seek of the same index the lookup used, over the
+    /// records of the page alone, and the label of a record the term matched as it is written out, across its words.
+    /// </summary>
+    private static async Task<Dictionary<(Guid FlowId, Guid DeliveryKey), List<DeliveryRecordMatchDto>>> PrefixMatchesAsync(
+        OsduDbContext osdu, IReadOnlyList<RecordState> records, string term, CancellationToken ct)
     {
         var by = new Dictionary<(Guid, Guid), List<DeliveryRecordMatchDto>>();
-        if (string.IsNullOrWhiteSpace(term) || Guid.TryParse(term.Trim(), out _))
-        {
-            // A delivery key matched the record itself, not one of its values; there is nothing to explain.
-            return by;
-        }
 
         // The records' own tokens, found through the identity index of each record's ledger: the partition and ledger
         // identity lead it, and the directory says which partition each ledger of the page is kept under.
@@ -104,6 +118,14 @@ internal static class DeliveryRecordHits
             }
         }
 
+        foreach (var record in records)
+        {
+            if (record.Label is { } label && label.StartsWith(term, StringComparison.OrdinalIgnoreCase))
+            {
+                by.TryAdd((record.FlowId, record.DeliveryKey.Value), [new DeliveryRecordMatchDto(label, RecordIdentities.Text(RecordIdentityKind.Label))]);
+            }
+        }
+
         return by;
     }
 
@@ -111,16 +133,9 @@ internal static class DeliveryRecordHits
     /// Which of each record's own values hold the term anywhere: the source key, the label, the OSDU id and the ingestion
     /// file names, the values a contains lookup matches. They are on the records already, so nothing more is read.
     /// </summary>
-    private static Dictionary<(Guid FlowId, Guid DeliveryKey), List<DeliveryRecordMatchDto>> ContainedMatches(IReadOnlyList<RecordState> records, string? term)
+    private static Dictionary<(Guid FlowId, Guid DeliveryKey), List<DeliveryRecordMatchDto>> ContainedMatches(IReadOnlyList<RecordState> records, string term)
     {
         var by = new Dictionary<(Guid, Guid), List<DeliveryRecordMatchDto>>();
-        if (string.IsNullOrWhiteSpace(term) || Guid.TryParse(term.Trim(), out _))
-        {
-            // A delivery key matched the record itself, not one of its values; there is nothing to explain.
-            return by;
-        }
-
-        var wanted = term.Trim();
         foreach (var record in records)
         {
             var found = new (string? Value, string Kind)[]
@@ -131,7 +146,7 @@ internal static class DeliveryRecordHits
                     (record.Origin.FileName, "file"),
                     (record.PendingOrigin.FileName, "file"),
                 }
-                .Where(v => v.Value is not null && v.Value.Contains(wanted, StringComparison.OrdinalIgnoreCase))
+                .Where(v => v.Value is not null && v.Value.Contains(term, StringComparison.OrdinalIgnoreCase))
                 .Select(v => new DeliveryRecordMatchDto(v.Value!, v.Kind))
                 .DistinctBy(m => m.Value)
                 .Take(MaxMatchesShown)
@@ -160,7 +175,8 @@ internal static class DeliveryRecordHits
             record.Partition ?? (found is { Partition.Length: > 0 } ? found.Partition : null),
             record.Restricted,
             record.RestrictedUntilComplete,
-            DeliveryEndpoints.MissingLines(record.IncompleteMissing));
+            DeliveryEndpoints.MissingLines(record.IncompleteMissing),
+            record.LastError);
     }
 
     /// <summary>

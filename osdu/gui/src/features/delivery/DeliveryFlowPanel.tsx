@@ -6,14 +6,11 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { useAuth } from "@/auth/AuthContext";
 import { isApiError } from "@/api/client";
 import {
-  DELIVERY_RECORD_STATUSES, deliveryApi, deliveryRecordRoute, flowLedgerRoute, ledgerLabel,
+  deliveryApi, deliveryRecordRoute, flowLedgerRoute, ledgerLabel,
   type DeliveryFlowStats, type DeliveryInterface, type DeliveryRecord, type DeliveryRecordFilter, type DeliveryRecordStatus,
   type DeliverySubmission, type DeliverySyncRequest,
 } from "../../api/delivery";
@@ -26,7 +23,6 @@ import { FilterBar } from "@/components/FilterBar";
 import { PagedTable } from "@/components/PagedTable";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
-import { SearchInput } from "@/components/SearchInput";
 import { TruncatedText } from "@/components/TruncatedText";
 import { downloadFileName } from "@/lib/download";
 import { AccessBadges, BlockedBadge, RecordStatusBadge, SubmissionStatusBadge, VerifyOutcomeBadge } from "./DeliveryBadges";
@@ -53,11 +49,12 @@ import { AdoptDialog, type AdoptSelection } from "./AdoptDialog";
 import { PLANNED_PER_PASS, ReleaseDialog } from "./ReleaseDialog";
 import { failureText } from "./answers";
 import { shortId } from "./idTail";
-import { AccessFilterSelect } from "./AccessFilterSelect";
-import { accessFilterOf, accessQuery, restrictedFigure, type AccessFilter } from "./recordAccess";
+import { restrictedFigure } from "./recordAccess";
+import { MatchedValues, RecordLookupTable, type LookupReach } from "./RecordLookupTable";
+import { isNarrowed, noneFound, recordSearchQuery } from "./recordSearch";
+import { RecordSearchFields } from "./RecordSearchFields";
+import { useRecordSearch } from "./useRecordSearch";
 import { RecordsNarrowing, type NarrowingKey } from "./RecordsNarrowing";
-
-const ALL = "all";
 
 /** The flow id a card that adds several ledgers up carries: no one ledger, so no record of it can be linked to. */
 const EMPTY_ID = "00000000-0000-0000-0000-000000000000";
@@ -99,7 +96,12 @@ const recordColumns: Column<DeliveryRecord>[] = [
     header: "Record",
     fill: true,
     floor: 220,
-    render: (row) => <RecordIdentity label={row.label} sourceKey={row.sourceKey} origin={originOf(row)} error={row.lastError} />,
+    render: (row) => (
+      <div className="flex min-w-0 flex-col gap-0.5 whitespace-normal">
+        <RecordIdentity label={row.label} sourceKey={row.sourceKey} origin={originOf(row)} error={row.lastError} />
+        <MatchedValues matched={row.matched} />
+      </div>
+    ),
   },
   {
     id: "delivered",
@@ -154,23 +156,19 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
     finding: findingFilter ?? undefined,
     missing: missingFilter ?? undefined,
   };
+  // The records of every interface are one list until an interface is picked, searched as the Records page searches every
+  // flow's: what a reader looks for is in the flow, whichever interface delivers it. What a link narrowed the list to (a run,
+  // a submission, an issue, a finding) is read in one interface's ledger, so under one of those an interface is always in view.
+  const inOneLedger = (["run", "submission", "delivered", "issue", "finding"] as const).some((key) => narrowed[key] !== undefined);
   // The chips point at records of the ledger that was showing; another interface's or partition's records are not those.
   const {
-    rows, names, many, interfaceName, partitions, partition, headerPartition, outside, unplaced, active, scope, ready, selectInterface,
-  } = useInterfaceChoice(pipelineId, SCOPED_TO_LEDGER);
-  const [search, setSearch] = useState("");
-  // A link can open the Records tab narrowed as the Delivery page's counts are (`?status=held`, `?drifted=true`): the
-  // filters start there and are the tab's own from then on.
-  const [status, setStatus] = useState<string>(() => {
-    const asked = searchParams.get("status");
-    return asked !== null && (DELIVERY_RECORD_STATUSES as readonly string[]).includes(asked) ? asked : ALL;
-  });
-  // The access OSDU holds the records under, beside their status, as the Access column stands beside the Status column: a
-  // card's Restricted count opens `?accessRestricted=true`, a record's page `?incomplete=true` or `?restricted=true`.
-  const [access, setAccess] = useState<AccessFilter>(() => accessFilterOf((name) => searchParams.get(name)));
-  const [drifted, setDrifted] = useState(() => searchParams.get("drifted") === "true");
-  const [stepHeld, setStepHeld] = useState(() => searchParams.get("stepHeld") === "true");
-  const [contains, setContains] = useState(false);
+    rows, names, many, interfaceName, partitions, partition, headerPartition, outside, unplaced, active, scope, ready, together, selectInterface, selectEvery,
+  } = useInterfaceChoice(pipelineId, SCOPED_TO_LEDGER, section === "records" && !inOneLedger);
+  // The search and the filters are in the address, as the Records page keeps its own: a link opens the tab narrowed as the
+  // Delivery page's counts are (`?status=held`, `?accessRestricted=true`), and coming back from a record finds the search as
+  // it was left.
+  const controls = useRecordSearch();
+  const { search } = controls;
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [deleteLedgerOpen, setDeleteLedgerOpen] = useState(false);
   // Ticked rows survive paging and filter changes because the page owns them, not the table. `allMatching` is the
@@ -189,12 +187,8 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
   const [adoptable, setAdoptable] = useState<ReadonlySet<string>>(new Set());
 
   const filter = useMemo<DeliveryRecordFilter>(() => ({
-    search: search.trim() === "" ? undefined : search.trim(),
-    mode: contains ? "contains" : undefined,
-    status: status === ALL ? undefined : (status as DeliveryRecordStatus),
-    drifted: drifted || undefined,
-    stepHeld: stepHeld || undefined,
-    ...accessQuery(access),
+    ...recordSearchQuery(search),
+    status: (search.status ?? undefined) as DeliveryRecordStatus | undefined,
     missing: missingFilter ?? undefined,
     submissionId: submissionFilter ?? undefined,
     deliveredBy: deliveredFilter ?? undefined,
@@ -202,7 +196,16 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
     trigger: (triggerFilter ?? undefined) as DeliveryRecordFilter["trigger"],
     issue: issueFilter ?? undefined,
     finding: findingFilter ?? undefined,
-  }), [search, contains, status, access, drifted, stepHeld, missingFilter, submissionFilter, deliveredFilter, runFilter, triggerFilter, issueFilter, findingFilter]);
+  }), [search, missingFilter, submissionFilter, deliveredFilter, runFilter, triggerFilter, issueFilter, findingFilter]);
+  // The same search over every interface of the flow: the Records page's lookup, narrowed to this flow.
+  const lookup = useMemo(() => ({
+    ...recordSearchQuery(search),
+    status: (search.status ?? undefined) as DeliveryRecordStatus | undefined,
+    missing: missingFilter ?? undefined,
+    pipelineId,
+    partition: partition ?? undefined,
+  }), [search, missingFilter, pipelineId, partition]);
+  const [reached, setReached] = useState<LookupReach | null>(null);
 
   const clearSelection = useCallback(() => {
     setSelected(new Set());
@@ -210,8 +213,9 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
   }, []);
 
   // A filter change makes the ticked keys mean something different from what the operator sees, and an
-  // all-matching selection would silently re-aim at the new filter. Both are dropped.
-  const filterKey = JSON.stringify(filter);
+  // all-matching selection would silently re-aim at the new filter. Both are dropped, and so they are when another ledger
+  // comes into view, since a key ticked in one names nothing in another.
+  const filterKey = JSON.stringify([interfaceName, partition, filter]);
   const [shownFilter, setShownFilter] = useState(filterKey);
   if (filterKey !== shownFilter) {
     setShownFilter(filterKey);
@@ -248,7 +252,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
   const stats = useQuery({
     queryKey: ["delivery", "stats", pipelineId, statsOf, partition],
     queryFn: () => deliveryApi.stats(pipelineId, { interfaceName: statsOf, partition }),
-    enabled: ready && (section === "overview" || !many || interfaceName !== null),
+    enabled: ready && (section === "overview" || together || !many || interfaceName !== null),
     refetchInterval: 10000,
   });
   const submissions = useQuery({
@@ -335,6 +339,61 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
   // partition is its header, the one its ledger is kept under. None until the flow has run, or while every partition is in view.
   const ledgerPartition = partition ?? headerPartition;
 
+  // What a link narrowed the records to, inside the list it narrows, above the selection that acts on it.
+  const narrowing = (
+    <RecordsNarrowing
+      narrowed={narrowed}
+      view={{ many, interfaceName, partitions, partition }}
+      issueLink={(issue) => {
+        const params = new URLSearchParams(searchParams);
+        params.set("tab", "issues");
+        params.set("issue", issue);
+        return `?${params.toString()}`;
+      }}
+      findingLink={(finding) => {
+        const params = new URLSearchParams(searchParams);
+        params.set("tab", "issues");
+        params.set("view", "findings");
+        params.set("finding", finding);
+        return `?${params.toString()}`;
+      }}
+      onDrop={(keys) => setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        for (const key of keys) {
+          next.delete(key);
+        }
+
+        // A cause narrows what a run or a submission delivered: without either it narrows nothing, so it goes too.
+        if (!next.has("run") && !next.has("delivered")) {
+          next.delete("trigger");
+        }
+
+        return next;
+      })}
+      onRun={(runId) => setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.set("run", runId);
+        return next;
+      })}
+      // One change of the address: the ledger the run ran in, without what named records of the ledger left behind.
+      onShowLedger={(ran) => setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        if (ran.interfaceName !== null) {
+          next.set("interface", ran.interfaceName);
+          for (const scoped of SCOPED_TO_LEDGER) {
+            next.delete(scoped);
+          }
+        }
+
+        if (ran.partition !== null) {
+          next.set("partition", ran.partition);
+        }
+
+        return next;
+      })}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-4" data-testid={`delivery-panel-${section}`}>
       {/* The overview has it in its status card, under the actions that start runs. */}
@@ -355,9 +414,12 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
           names={names}
           interfaceName={interfaceName}
           onSelect={selectInterface}
+          onEvery={section === "records" && !inOneLedger ? selectEvery : undefined}
           caption={section === "overview"
             ? `of ${names.length} interfaces; the counts below are the whole source`
-            : `of ${names.length} interfaces of ${flowName}`}
+            : together
+              ? `${names.length} interfaces of ${flowName}, listed together${canOperate ? "; pick one to select its records and act on them" : ""}`
+              : `of ${names.length} interfaces of ${flowName}`}
         />
       )}
 
@@ -507,59 +569,55 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
       {section === "records" && (
         <>
           <FilterBar>
-            <SearchInput value={search} onChange={setSearch} placeholder="Delivery key, label, source key, OSDU id or file" label="Search records" testId="delivery-records-search" className="sm:w-96" />
-            <Select value={status} onValueChange={setStatus}>
-              <SelectTrigger size="sm" active={status !== ALL} className="h-8 w-52" data-testid="delivery-records-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All statuses</SelectItem>
-                {DELIVERY_RECORD_STATUSES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            {/* Offered while some record of the flow is restricted, or a link asked for it, as Step held is. */}
-            {(restrictedFigure(s ?? {}).total > 0 || access !== "any") && (
-              <AccessFilterSelect
-                value={access}
-                onChange={setAccess}
-                figure={s === undefined ? null : restrictedFigure(s)}
-                testId="delivery-records-access"
+            {/* Access and Step held are offered while some record of the flow is restricted, or was set aside on. */}
+            <RecordSearchFields
+              controls={controls}
+              narrowBy={together ? "an interface or a status" : "a status, submission or run"}
+              accessFigure={s === undefined ? null : restrictedFigure(s)}
+              showAccess={restrictedFigure(s ?? {}).total > 0}
+              showStepHeld={(s?.stepsHeld ?? 0) > 0}
+              testId="delivery-records"
+            />
+            {/* Every record the filter matches, not the page in view: the list to work through where the records come from. */}
+            {together ? (
+              <ExportRecordsButton
+                fetchWorkbook={() => deliveryApi.exportLookup(lookup)}
+                fileName={downloadFileName([flowName, partition, "records", search.status, search.access === "any" ? null : search.access], "xlsx", "records")}
+                unavailable={!ready || reached === null
+                  ? "The records have not been read yet."
+                  : reached.total === 0 ? "No records match the filter, so there is nothing to export." : null}
+                title={reached?.capped
+                  ? `Download the first ${reached.total.toLocaleString()} records of every interface as an Excel workbook; more match, and the workbook says so. Pick an interface to export every record of it the filter matches.`
+                  : `Download the ${(reached?.total ?? 0).toLocaleString()} record${reached?.total === 1 ? "" : "s"} listed as an Excel workbook: a row each with its interface, status, issue, problem, source file and row, and OSDU id`}
+                testId="delivery-records-export"
+              />
+            ) : (
+              <ExportRecordsButton
+                fetchWorkbook={() => deliveryApi.exportRecords(pipelineId, { interface: interfaceName ?? undefined, partition: partition ?? undefined, ...filter })}
+                fileName={downloadFileName([flowName, interfaceName, partition, "records", search.status, search.access === "any" ? null : search.access], "xlsx", "records")}
+                unavailable={!ready
+                  ? "The records are read once the partition in view is known."
+                  : matchedCapped
+                    ? `More than ${matched.toLocaleString()} records match, and an export writes at most ${matched.toLocaleString()} at once. Narrow the filter and export each part.`
+                    : matched === 0 ? "No records match the filter, so there is nothing to export." : null}
+                title={`Download the ${matched.toLocaleString()} record${matched === 1 ? "" : "s"} the filter matches as an Excel workbook: a row each with its status, issue, problem, access and missing values, source file and row, key and OSDU id`}
+                testId="delivery-records-export"
               />
             )}
-            <Label className="flex items-center gap-2 text-[13px] font-normal">
-              <Switch checked={drifted} onCheckedChange={setDrifted} data-testid="delivery-records-drifted" />
-              Drifted only
-            </Label>
-            {((s?.stepsHeld ?? 0) > 0 || stepHeld) && (
-              <Label className="flex items-center gap-2 text-[13px] font-normal" title="Records an enrichment held in and was set aside on: each went ahead with what the enrichment added to its last delivery">
-                <Switch checked={stepHeld} onCheckedChange={setStepHeld} data-testid="delivery-records-step-held" />
-                Step held
-              </Label>
-            )}
-            <Label
-              className="flex items-center gap-2 text-[13px] font-normal"
-              title="Match the term anywhere in the source key, the label, the OSDU id or the ingestion file, not only at the start of a value or of a word in it. It reads every record the other filters leave, so with more than 100,000 of them it asks for a status, submission or run first."
-            >
-              <Switch checked={contains} onCheckedChange={setContains} data-testid="delivery-records-contains" />
-              Match anywhere
-            </Label>
-            {/* Every record the filter matches, not the page in view: the list to work through where the records come from. */}
-            <ExportRecordsButton
-              fetchWorkbook={() => deliveryApi.exportRecords(pipelineId, { interface: interfaceName ?? undefined, partition: partition ?? undefined, ...filter })}
-              fileName={downloadFileName([flowName, interfaceName, partition, "records", status === ALL ? null : status, access === "any" ? null : access], "xlsx", "records")}
-              unavailable={!ready
-                ? "The records are read once the partition in view is known."
-                : matchedCapped
-                  ? `More than ${matched.toLocaleString()} records match, and an export writes at most ${matched.toLocaleString()} at once. Narrow the filter and export each part.`
-                  : matched === 0 ? "No records match the filter, so there is nothing to export." : null}
-              title={`Download the ${matched.toLocaleString()} record${matched === 1 ? "" : "s"} the filter matches as an Excel workbook: a row each with its status, issue, problem, access and missing values, source file and row, key and OSDU id`}
-              testId="delivery-records-export"
-            />
           </FilterBar>
           {/* A flow that works in partitions has no records until the partition in view is known. */}
-          {!ready ? <Skeleton className="h-40 w-full rounded-lg" /> : (
+          {!ready ? <Skeleton className="h-40 w-full rounded-lg" /> : together ? (
+            <RecordLookupTable
+              lookup={lookup}
+              narrowed={isNarrowed(search) || missingFilter !== null}
+              onInterface={selectInterface}
+              toolbar={narrowing}
+              onReach={setReached}
+              testId="delivery-records-table"
+            />
+          ) : (
           <PagedTable
-            queryKey={["delivery", "records", pipelineId, interfaceName, partition, search, status, access, drifted, stepHeld, missingFilter, contains, submissionFilter, deliveredFilter, runFilter, issueFilter, findingFilter]}
+            queryKey={["delivery", "records", pipelineId, interfaceName, partition, filter]}
             fetchPage={(page, pageSize) => deliveryApi.records(pipelineId, {
               page, pageSize, interface: interfaceName ?? undefined, partition: partition ?? undefined, ...filter,
             })}
@@ -571,58 +629,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
             selection={canOperate ? { selected, onChange: (next) => { setSelected(next); setAllMatching(false); } } : undefined}
             toolbar={(
               <>
-              {/* What a link narrowed the list to, inside the list it narrows, above the selection that acts on it. */}
-              <RecordsNarrowing
-                narrowed={narrowed}
-                view={{ many, interfaceName, partitions, partition }}
-                issueLink={(issue) => {
-                  const params = new URLSearchParams(searchParams);
-                  params.set("tab", "issues");
-                  params.set("issue", issue);
-                  return `?${params.toString()}`;
-                }}
-                findingLink={(finding) => {
-                  const params = new URLSearchParams(searchParams);
-                  params.set("tab", "issues");
-                  params.set("view", "findings");
-                  params.set("finding", finding);
-                  return `?${params.toString()}`;
-                }}
-                onDrop={(keys) => setSearchParams((current) => {
-                  const next = new URLSearchParams(current);
-                  for (const key of keys) {
-                    next.delete(key);
-                  }
-
-                  // A cause narrows what a run or a submission delivered: without either it narrows nothing, so it goes too.
-                  if (!next.has("run") && !next.has("delivered")) {
-                    next.delete("trigger");
-                  }
-
-                  return next;
-                })}
-                onRun={(runId) => setSearchParams((current) => {
-                  const next = new URLSearchParams(current);
-                  next.set("run", runId);
-                  return next;
-                })}
-                // One change of the address: the ledger the run ran in, without what named records of the ledger left behind.
-                onShowLedger={(ran) => setSearchParams((current) => {
-                  const next = new URLSearchParams(current);
-                  if (ran.interfaceName !== null) {
-                    next.set("interface", ran.interfaceName);
-                    for (const scoped of SCOPED_TO_LEDGER) {
-                      next.delete(scoped);
-                    }
-                  }
-
-                  if (ran.partition !== null) {
-                    next.set("partition", ran.partition);
-                  }
-
-                  return next;
-                })}
-              />
+              {narrowing}
               {(selected.size > 0 || allMatching) && (
               <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent/40 px-3 py-1.5" data-testid="delivery-selection-bar">
                 <span className="text-[13px] font-medium tabular-nums" data-testid="delivery-selection-count">
@@ -696,8 +703,8 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
               )}
               </>
             )}
-            emptyMessage={filter.search !== undefined && !contains
-              ? "No records match. A search finds the start of a value a record shows, or of a word in it; turn on Match anywhere to find the term inside one."
+            emptyMessage={filter.search !== undefined
+              ? noneFound(search.anywhere, Object.entries(filter).some(([name, value]) => name !== "search" && name !== "mode" && value !== undefined), matchedCapped)
               : runFilter !== null
                 ? `No record of this ledger was touched by run ${shortId(runFilter)}${Object.entries(filter).some(([name, value]) => name !== "runId" && value !== undefined) ? " and matches the other filters" : ""}.${many ? " A run of the source works through each interface's ledger, so another interface may hold its records." : ""}`
                 : Object.values(filter).some((value) => value !== undefined)

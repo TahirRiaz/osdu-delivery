@@ -58,7 +58,7 @@ does not grow with activity.
 | --- | --- | --- | --- | --- | --- |
 | `PK_RecordIdentity` | `PartitionId`, `Token`, `FlowId`, `DeliveryKey` | primary key | none | none | The lookup: any identifier an operator holds, as a prefix, across the flows of a partition; the record it names is read by joining to the record's key. |
 | `IX_RecordIdentity_PartitionId_FlowId_DeliveryKey` | `PartitionId`, `FlowId`, `DeliveryKey` | index | none | none | A record's own values, to rewrite or delete them when its identity changes. |
-| `IX_RecordIdentity_PartitionId_FlowId_Token` | `PartitionId`, `FlowId`, `Token` | index | none | none | The same lookup narrowed to one flow (the Records page's flow filter), so a prefix many other flows share cannot use up the candidate bound before this flow is reached; and a flow's own listing searched by prefix (its Records tab, `sqlflow records list --search`). |
+| `IX_RecordIdentity_PartitionId_FlowId_Token` | `PartitionId`, `FlowId`, `Token` | index | none | none | The same lookup narrowed to one flow (the Records page's flow filter) or to each interface of one (a flow's Records tab over all of them), so a prefix many other flows share cannot use up the candidate bound before this flow is reached; and a flow's own listing searched by prefix (its Records tab, `sqlflow records list --search`). |
 
 ## Written and read by
 

@@ -394,17 +394,17 @@ public sealed class RestrictedUntilCompleteTests : IDisposable
 
         // The newest records across flows, read through the indexes, and a search across flows, over its candidates, narrow alike.
         async Task<DeliveryKey[]> RecentAsync(LookupNarrowing narrowing)
-            => Sorted((await ledger.ListRecentAsync(50, flowId: flowId, narrowTo: narrowing)).Select(r => r.DeliveryKey));
+            => Sorted((await ledger.ListRecentAsync(50, flowIds: [flowId], narrowTo: narrowing)).Select(r => r.DeliveryKey));
         Assert.Equal(Sorted([incomplete, byOperator, both, heldIncomplete]), await RecentAsync(new LookupNarrowing(AccessRestricted: true)));
         Assert.Equal(Sorted([byOperator, both]), await RecentAsync(new LookupNarrowing(Restricted: true)));
         Assert.Equal(Sorted([incomplete, both, heldIncomplete]), await RecentAsync(new LookupNarrowing(Incomplete: true)));
         Assert.Equal([stepHeld], await RecentAsync(new LookupNarrowing(StepHeld: true)));
-        Assert.Equal([heldIncomplete], Sorted((await ledger.ListRecentAsync(50, RecordStatus.Held, flowId, narrowTo: new LookupNarrowing(AccessRestricted: true))).Select(r => r.DeliveryKey)));
-        Assert.Equal(4, (await ledger.CountRecentAsync(100, flowId: flowId, narrowTo: new LookupNarrowing(AccessRestricted: true))).Count);
-        Assert.Equal(6, (await ledger.ListRecentAsync(50, flowId: flowId)).Count);
+        Assert.Equal([heldIncomplete], Sorted((await ledger.ListRecentAsync(50, RecordStatus.Held, [flowId], narrowTo: new LookupNarrowing(AccessRestricted: true))).Select(r => r.DeliveryKey)));
+        Assert.Equal(4, (await ledger.CountRecentAsync(100, flowIds: [flowId], narrowTo: new LookupNarrowing(AccessRestricted: true))).Count);
+        Assert.Equal(6, (await ledger.ListRecentAsync(50, flowIds: [flowId])).Count);
         Assert.Equal(
             Sorted([incomplete, byOperator, both, heldIncomplete]),
-            Sorted((await ledger.LookupAsync("restricted", 50, flowId: flowId, narrowTo: new LookupNarrowing(AccessRestricted: true))).Select(r => r.DeliveryKey)));
+            Sorted((await ledger.LookupAsync("restricted", 50, flowIds: [flowId], narrowTo: new LookupNarrowing(AccessRestricted: true))).Select(r => r.DeliveryKey)));
     }
 
     /// <summary>The access block and the detail of the latest delivered try of the first sample log.</summary>

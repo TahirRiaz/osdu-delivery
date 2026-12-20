@@ -174,7 +174,27 @@ test.describe.serial("record trace", () => {
     await expect(adminPage.getByTestId("page-delivery-submission")).toBeVisible();
     await adminPage.getByTestId("submission-records").click();
     await expect(adminPage.getByTestId("delivery-records-clear-submission")).toBeVisible();
-    await expect(adminPage.getByTestId("delivery-records-table").getByTestId("table-row").first()).toBeVisible({ timeout: 30_000 });
+    const flowRows = adminPage.getByTestId("delivery-records-table").getByTestId("table-row");
+    await expect(flowRows.first()).toBeVisible({ timeout: 30_000 });
+
+    // The flow's own search finds a record by what finds it on the Records page, says what matched in the same words, and is
+    // in the address: a record opened from it comes back to the search as it was left.
+    await adminPage.getByTestId("delivery-records-clear-submission").click();
+    for (const term of ["LOG-0004/1", "Wellbore B-2 B"]) {
+      await adminPage.getByTestId("delivery-records-search").fill(term);
+      await expect(flowRows.first().getByTestId("lookup-matched")).toContainText(term, { timeout: 30_000 });
+    }
+
+    await adminPage.getByTestId("delivery-records-search").fill("OG-0004");
+    await expect(adminPage.getByTestId("delivery-records-table").getByText(/No record starts with that/)).toBeVisible({ timeout: 30_000 });
+    await adminPage.getByTestId("delivery-records-contains").click();
+    await expect(flowRows.first().getByTestId("lookup-matched")).toContainText("LOG-0004", { timeout: 30_000 });
+    await flowRows.first().click();
+    await expect(adminPage.getByTestId("page-delivery-record")).toBeVisible();
+    await adminPage.goBack();
+    await expect(adminPage.getByTestId("delivery-records-search")).toHaveValue("OG-0004", { timeout: 30_000 });
+    await expect(adminPage.getByTestId("delivery-records-contains")).toBeChecked();
+    await expect(flowRows.first()).toContainText("LOG-0004", { timeout: 30_000 });
 
     // Records has a place in the navigation of its own, and opens on what the delivery system last took in rather
     // than on an empty page: the newest records of every flow, each one a click from its own journey.
