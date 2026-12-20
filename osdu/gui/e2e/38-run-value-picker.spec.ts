@@ -8,13 +8,14 @@ import { expect, test } from "./helpers";
 // above it, the field takes the focus back after each pick, which scrolled the form to an input the chips had wrapped below
 // its edge. Either way the list used to move under a still pointer, and the next click dropped a value picked already or
 // closed the list. The estate's record table holds one log source, so the list is answered with ten, as a
-// large estate's would be; nothing is triggered.
+// large estate's would be (their names as long as a real estate's, since the test is about how the chips wrap);
+// nothing is triggered.
 
 const FIELD = "trigger-parameter-logSource";
 
 const LOG_SOURCES: readonly (readonly [string, number])[] = [
-  ["COMPOSITE", 5000], ["INTERPRETED", 4000], ["PRESSURE", 2000], ["WIRELINE", 1500], ["CORE", 200],
-  ["PRODUCTION", 150], ["IMAGE", 70], ["DIP", 50], ["DIP_ROTATED", 9], ["PULSED_NEUTRON", 5],
+  ["WELL_COMP", 5000], ["WELL_CPI", 4000], ["WELL_PRESS", 2000], ["WELL_WI", 1500], ["WELL_CORE", 200],
+  ["WELL_PLT", 150], ["WELL_ILT", 70], ["WELL_DIP", 50], ["WELL_DIP_ROTATED", 9], ["WELL_PN", 5],
 ];
 
 /** Answers the delivery flow's logSource lookup with the ten log sources, as the control plane answers one. */
