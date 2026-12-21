@@ -51,13 +51,13 @@ class YamlPathTests(unittest.TestCase):
                          self.keys("preProcess / postProcess, desiredIndexes"))
 
     def test_a_qualifier_names_the_kinds_of_its_clause_wherever_it_stands(self):
-        expected = [{"path": "source.record.filter", "flowTypes": ["delivery"]},
-                    {"path": "source.datasets.<name>.filter", "flowTypes": ["delivery"]}]
-        self.assertEqual(expected, self.keys("source.record.filter, source.datasets.<name>.filter (flowType: delivery)"))
-        self.assertEqual(expected, self.keys("(flowType: delivery) source.record.filter, source.datasets.<name>.filter"))
+        expected = [{"path": "load", "flowTypes": ["ing"]},
+                    {"path": "matchKeys.thresholdPercent", "flowTypes": ["ing"]}]
+        self.assertEqual(expected, self.keys("load, matchKeys.thresholdPercent (flowType: ing)"))
+        self.assertEqual(expected, self.keys("(flowType: ing) load, matchKeys.thresholdPercent"))
         self.assertEqual([{"path": "source.options", "sourceTypes": ["json", "jsonl", "ndjson"]}],
                          self.keys("source.options (type: json|jsonl|ndjson)"))
-        self.assertEqual([{"path": "enrich", "documentTypes": ["mapping"]}], self.keys("enrich (documentType: mapping)"))
+        self.assertEqual([{"path": "terms", "documentTypes": ["glossary"]}], self.keys("terms (documentType: glossary)"))
 
     def test_root_is_the_document_itself(self):
         self.assertEqual([{"path": "", "flowTypes": ["ing"]}], self.keys("(root, flowType: ing)"))
@@ -66,27 +66,27 @@ class YamlPathTests(unittest.TestCase):
 
     def test_alternatives_replace_the_last_segment(self):
         self.assertEqual(
-            [{"path": "record.<property>.$expr", "documentTypes": ["mapping"]},
-             {"path": "record.<property>.$when", "documentTypes": ["mapping"]},
-             {"path": "record.<property>.$required", "documentTypes": ["mapping"]}],
-            self.keys("record.<property>.$expr | $when | $required (documentType: mapping)"))
+            [{"path": "terms.<term>.$text", "documentTypes": ["glossary"]},
+             {"path": "terms.<term>.$see", "documentTypes": ["glossary"]},
+             {"path": "terms.<term>.$note", "documentTypes": ["glossary"]}],
+            self.keys("terms.<term>.$text | $see | $note (documentType: glossary)"))
 
     def test_a_clause_that_names_no_kind_takes_the_kinds_of_the_one_before(self):
         self.assertEqual(
-            [{"path": "enrich.<name>.bulk", "documentTypes": ["mapping"]},
-             {"path": "source.datasets.<name>.files", "flowTypes": ["delivery"]},
-             {"path": "workflows.<name>", "flowTypes": ["delivery"]}],
-            self.keys("enrich.<name>.bulk (documentType: mapping); source.datasets.<name>.files (flowType: delivery); "
-                      "workflows.<name>"))
+            [{"path": "terms.<term>", "documentTypes": ["glossary"]},
+             {"path": "queries.<query>.show", "flowTypes": ["rpt"]},
+             {"path": "subscribers", "flowTypes": ["rpt"]}],
+            self.keys("terms.<term> (documentType: glossary); queries.<query>.show (flowType: rpt); "
+                      "subscribers"))
 
     def test_prose_is_refused_with_what_does_not_parse(self):
         for text, said in [
-            ("types[].attributes (table)", "the qualifier 'table'"),
-            ("enrich.<name>.mapping and enrich.<name>.key", "'enrich.<name>.mapping and enrich.<name>.key'"),
-            ("(run operation duplicates of a flowType: inventory)", "the qualifier"),
+            ("schema.columns (table)", "the qualifier 'table'"),
+            ("matchKeys and matchKeys.thresholdPercent", "'matchKeys and matchKeys.thresholdPercent'"),
+            ("(the root of a flowType: ing)", "the qualifier"),
             ("source.options (type: json", "does not close"),
             ("load; ", "names no key"),
-            ("record.<property>.$expr | when it applies", "'record.<property>.when it applies'"),
+            ("terms.<term>.$text | when it applies", "'terms.<term>.when it applies'"),
         ]:
             with self.assertRaises(ValueError, msg=text) as raised:
                 self.keys(text)
@@ -126,17 +126,17 @@ class YamlKeyManifestTests(unittest.TestCase):
                          entry["yamlKeys"])
 
     def test_a_key_two_pages_document_for_the_same_kinds_is_refused(self):
-        self.write("a.md", page("product-flow-a", "flow-reference", "removals[] (flowType: removal)"))
-        self.write("b.md", page("product-flow-b", "flow-reference", "removals (flowType: removal)"))
+        self.write("a.md", page("product-flow-a", "flow-reference", "writes[] (flowType: lin)"))
+        self.write("b.md", page("product-flow-b", "flow-reference", "writes (flowType: lin)"))
         status, out = self.build()
         self.assertEqual(1, status)
-        self.assertIn("product-flow-b: 'yamlPath' documents removals (flowType: removal), which the page product-flow-a "
+        self.assertIn("product-flow-b: 'yamlPath' documents writes (flowType: lin), which the page product-flow-a "
                       "documents too", out)
         self.assertFalse(os.path.exists(self.out))
 
     def test_one_key_documented_for_different_kinds_is_two_keys(self):
         self.write("a.md", page("product-flow-a", "flow-reference", "incremental"))
-        self.write("b.md", page("product-flow-b", "flow-reference", "incremental (flowType: dimension)"))
+        self.write("b.md", page("product-flow-b", "flow-reference", "incremental (flowType: ing)"))
         status, out = self.build()
         self.assertIsNone(status, out)
 
@@ -149,7 +149,7 @@ class YamlKeyManifestTests(unittest.TestCase):
         self.assertIn("which the page flow-incremental of another manifest documents too", out)
 
     def test_a_yaml_path_the_grammar_refuses_stops_the_build(self):
-        self.write("a.md", page("product-flow-a", "flow-reference", "types[].attributes (table)"))
+        self.write("a.md", page("product-flow-a", "flow-reference", "schema.columns (table)"))
         status, out = self.build()
         self.assertEqual(1, status)
         self.assertIn("reference:flow/a.md: 'yamlPath' has the qualifier 'table'", out)

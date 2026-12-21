@@ -1,9 +1,9 @@
 //! Reading a YAML document with the place of every node in its text, anchors and aliases included.
 //!
 //! The loaders that run a document read YAML's anchors and aliases: `&name` marks a node, and `*name` further down
-//! stands for a copy of it, so a block written once is used again (the lines that find a record, named once more under
-//! the next property that finds the same record). The engine reads them the same way, so a document is checked as its
-//! loader reads it. A node an alias brings in is the anchored node's content standing where the alias is written: it is
+//! stands for a copy of it, so a block written once is used again (the source columns of one described column, named
+//! once more under the next column drawn from the same ones). The engine reads them the same way, so a document is
+//! checked as its loader reads it. A node an alias brings in is the anchored node's content standing where the alias is written: it is
 //! marked [`YamlNode::aliased`] and placed on the alias (`*name`), where it is in the document, while its text is the
 //! anchor's.
 //!

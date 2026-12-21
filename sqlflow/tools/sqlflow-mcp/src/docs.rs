@@ -636,10 +636,10 @@ mod tests {
 
     #[test]
     fn a_key_path_is_keys_joined_by_dots() {
-        for good in ["", "load", "writes[].columns", "record.<property>.$redirect", "queries.<query>.show", "a_b.c-d"] {
+        for good in ["", "load", "writes[].columns", "terms.<term>.$see", "queries.<query>.show", "a_b.c-d"] {
             assert!(is_key_path(good), "{good}");
         }
-        for bad in ["load and mode", "types[].attributes (table)", "a..b", "<>", "$", "a.<b c>", "9load"] {
+        for bad in ["load and mode", "schema.columns (table)", "a..b", "<>", "$", "a.<b c>", "9load"] {
             assert!(!is_key_path(bad), "{bad}");
         }
     }
