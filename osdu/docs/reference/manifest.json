@@ -9853,7 +9853,8 @@
         "osdu/hosts/osdu-delivery-vscode/package.mjs",
         ".github/workflows/vscode-build.yml",
         ".github/workflows/vscode-publish.yml",
-        "osdu/hosts/osdu-delivery-vscode/notices.mts"
+        "osdu/hosts/osdu-delivery-vscode/notices.mts",
+        "osdu/hosts/osdu-delivery-vscode/signing/windows.mts"
       ]
     },
     {

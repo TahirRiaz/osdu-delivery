@@ -190,6 +190,48 @@ test('the extension is built and published only when a person starts the workflo
     }
 });
 
+// DigiCert KeyLocker counts one signature for every file it signs, against an allowance that is paid for. So the Windows
+// programs are signed in one job that starts once every platform has packaged, signs the programs of the finished package
+// once each, and keeps what it signs for a run's later attempts; and that job is the only one given the KeyLocker secrets.
+test('the Windows programs are signed in a job of their own, once every platform has packaged', () => {
+    const text = readFileSync(join(folder, '..', '..', '..', '.github', 'workflows', 'vscode-build.yml'), 'utf8');
+    const lines = text.split(/\r?\n/);
+    const from = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+    assert.ok(from >= 0, "vscode-build.yml has a top-level 'jobs:'");
+    /** Each job's lines, by its name. */
+    const jobs = new Map<string, string>();
+    let current: string | undefined;
+    for (const line of lines.slice(from + 1)) {
+        if (/^\S/.test(line)) {
+            break;
+        }
+        const job = /^ {2}([a-z][a-z0-9-]*):\s*$/.exec(line);
+        if (job) {
+            current = job[1];
+            jobs.set(current, '');
+        } else if (current !== undefined) {
+            jobs.set(current, `${jobs.get(current)}${line}\n`);
+        }
+    }
+    assert.deepEqual([...jobs.keys()], ['package', 'sign-windows']);
+    const signing = [...jobs].filter(([, body]) => /\bsmctl\b|secrets\.SM_/.test(body)).map(([name]) => name);
+    assert.deepEqual(signing, ['sign-windows'], 'only sign-windows holds the KeyLocker secrets or runs smctl');
+
+    const sign = jobs.get('sign-windows') ?? '';
+    assert.match(sign, /^ {4}needs: package$/m, 'it starts once every platform has packaged');
+    assert.match(sign, /^ {4}if: inputs\.sign$/m);
+    assert.match(sign, /signing\/windows\.mts take /, 'it signs the programs of the finished package');
+    assert.match(sign, /signing\/windows\.mts held win32-x64/, 'it never signs a version the Marketplace holds');
+    assert.match(sign, /signing\/windows\.mts put /, 'it puts the signed programs back into that package');
+    assert.match(sign, /name: signed-win32-x64-\$\{\{ github\.run_attempt \}\}/, 'it keeps what it signs');
+    assert.match(sign, /startswith\("signed-win32-x64-"\)/, 'it takes what an earlier attempt signed');
+    assert.match(sign, /name: vsix-win32-x64$/m, 'it keeps the signed package as the one a publish takes');
+
+    const packaging = jobs.get('package') ?? '';
+    assert.match(packaging, /'unsigned-win32-x64'/, 'the Windows package is kept unsigned under a name a publish never takes');
+    assert.doesNotMatch('unsigned-win32-x64', /^vsix-/);
+});
+
 // OSDU is a registered trademark of The Open Group, which asks for the mark with its symbol at its first use and an
 // attribution naming it. The product is independent of them, so its listing says so: "powered by SQLFlow" says whose it is.
 test('the listing names the product as powered by SQLFlow, and attributes the OSDU trademark to The Open Group', () => {
