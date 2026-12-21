@@ -54,6 +54,7 @@ everything else a run would refuse the document for.
 | A value of the wrong kind: text where a key takes a whole number, a number, or true or false | The value, as an error: the loader cannot read it. A reference the run resolves (`${env:NAME}`, `{$param.name}`) is not judged. |
 | A key written twice in one block | The second one, naming the line of the first: YAML keeps one of the two values and drops the other without a word. |
 | A YAML syntax error | The whole line, saying what to check (the indentation, a colon, a quote left open). The keys above it are still checked and keep their colours; the lines below it wait until it parses. |
+| A key or value an alias brings in | The alias. A block marked with an anchor (`$findBy: &curveType`) and used again with an alias (`$findBy: *curveType`) is read where the alias stands, as the loader reads it, so a key the block may hold at its anchor but not at its alias is marked on the alias. An alias inside the block its own anchor marks, or aliases that repeat more than 100,000 values, are syntax errors. |
 | A required key missing | The `flowType` or `documentType` key, which decides what the document must hold, else its first key. Only once the whole document parses. |
 
 A mapping's `record` is checked against its template as well: see [Writing documents](vscode.md#writing-documents).

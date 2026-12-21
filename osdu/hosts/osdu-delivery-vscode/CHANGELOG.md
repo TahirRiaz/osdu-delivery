@@ -12,6 +12,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   dropping what is checked, and the values checked and the conditions in force are drawn in the accent colour
   ([conditions and properties](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/explorer.md#conditions-and-properties)).
 
+### Writing documents
+
+- **The editor reads YAML anchors and aliases.** A block written once with an anchor and used again with an alias
+  (`$findBy: &curveType`, then `$findBy: *curveType`) was marked `invalid YAML: an anchor (&name) is not read here`,
+  though the flow ran. The language server reads an alias as the loader does: what it brings in is checked under the
+  key it stands at, and a finding about it is marked on the alias
+  ([what the editor marks](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode-problems.md#as-you-type-the-language-engine)).
+
 ## [1.0.14]
 
 ### Dimensions

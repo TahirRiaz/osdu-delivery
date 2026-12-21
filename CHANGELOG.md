@@ -1798,6 +1798,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **The editor reads YAML anchors and aliases.** A mapping that wrote its `$findBy` lines once (`$findBy: &curveType`)
+  and used them again (`$findBy: *curveType`) ran, but the VS Code extension, the GUI's editor and the MCP server's
+  `validate_flow` marked it `invalid YAML: an anchor (&name) is not read here`. They read an alias as the loader does,
+  check what it brings in under the key it stands at, and mark a finding about it on the alias
+  ([what the editor marks](osdu/docs/reference/guides/vscode-problems.md#as-you-type-the-language-engine)).
 - **A node stops without an error from its compute usage recorder,** whichever order its host stops and disposes its
   services in: the recorder held a cancellation source that a host could dispose before telling it the services had stopped.
 - **An incremental load that stops part way is finished by the next run.** A landing flow that stopped in the middle of a file,
