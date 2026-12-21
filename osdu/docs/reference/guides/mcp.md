@@ -271,7 +271,13 @@ SQLFlow's documentation tools (`search_docs`, `get_doc`, `list_docs`, `related_d
 `osdu/docs/reference` (ids starting with `delivery-`) and the wiki under `osdu/docs/wiki` (decisions, patterns,
 narratives, incidents and maps, ids starting with `delivery-wiki-`). A table of the `osdu` schema has a page of type
 `table` (`delivery-table-<table>`, listed by `delivery-concept-database`), which `search_docs` searches when its `type`
-is `table` and leaves out of a search with no type. Their frontmatter is compiled into
+is `table` and leaves out of a search with no type. `search_docs` ranks a page's title, keywords, summary and text, and
+weighs each page by how well its kind (reference, concept, guide or rationale, from its type) answers the kind of
+question asked: the `intent` the assistant passes (`explain`, `reference`, `howto`, `troubleshoot`, `rationale` or
+`general`), or, without one, the one the question's words ask for. Its answer says the intent and the topic it searched
+for, and each hit's kind. `get_doc_by_yaml_path` takes the document's `flowType` or `documentType` (and a file flow's
+`sourceType`), so a key several kinds share opens the page of the document's own kind, as the editor's Open Docs for
+Key asks it. Their frontmatter is compiled into
 `osdu/docs/reference/manifest.json`, which the build embeds with every page it lists, so a page edit reaches the server
 once the manifest is regenerated and the server rebuilt. The instructions a client reads at
 `initialize` introduce the product as an extension of SQLFlow, send a "how do I" question to

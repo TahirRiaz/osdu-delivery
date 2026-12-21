@@ -20,7 +20,6 @@ keywords:
   - date conversion
   - not supported
   - blank value
-yamlPath: "(documentType: mapping) record.<property>"
 related:
   - delivery-flow-mapping
   - delivery-flow-mapping-values

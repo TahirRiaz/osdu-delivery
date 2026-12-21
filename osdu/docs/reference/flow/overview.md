@@ -19,7 +19,7 @@ keywords:
   - operations
   - telemetry
   - repository document
-yamlPath: "(root: flowType, documentType)"
+yamlPath: "flowType, documentType"
 related:
   - flow-overview
   - delivery-flow-delivery

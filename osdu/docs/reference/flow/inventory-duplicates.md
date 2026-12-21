@@ -21,7 +21,6 @@ keywords:
   - duplicates operation
   - duplicateCheck
   - InventoryDuplicateCheck
-yamlPath: "(run operation duplicates of a flowType: inventory)"
 related:
   - delivery-flow-inventory
   - delivery-flow-inventory-selections

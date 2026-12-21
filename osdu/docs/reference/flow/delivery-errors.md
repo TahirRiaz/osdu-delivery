@@ -14,7 +14,6 @@ keywords:
   - "invalid yaml property not found"
   - "cache step entries"
   - "render.cacheVersion pruned"
-yamlPath: "(root, flowType: delivery)"
 related:
   - delivery-flow-delivery
   - delivery-flow-delivery-record-table

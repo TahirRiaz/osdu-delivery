@@ -25,7 +25,7 @@ keywords:
   - read-only query
   - timeoutSeconds
   - maxRows
-yamlPath: "(flowType: assertion) queries, tests[].assert[].<comparison>: { query } or { connection, sql }, tests[].assert[].knownValues.query, knownValues.connection, knownValues.sql, knownValues.maxRows"
+yamlPath: "(flowType: assertion) queries, tests[].assert[].<comparison>.query | connection | sql, tests[].assert[].knownValues.query | connection | sql | maxRows"
 related:
   - delivery-flow-assertion
   - delivery-flow-known-values

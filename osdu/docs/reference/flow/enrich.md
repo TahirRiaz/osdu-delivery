@@ -21,7 +21,7 @@ keywords:
   - multi-step record
   - Enrichments tab
   - records enrichments
-yamlPath: "enrich (documentType: mapping); source.datasets.<name> and workflows.<name> (flowType: delivery)"
+yamlPath: "enrich (documentType: mapping); source.datasets.<name> (flowType: delivery)"
 related:
   - delivery-flow-enrich-records
   - delivery-flow-enrich-holds

@@ -4605,6 +4605,14 @@
         "validity period of a test"
       ],
       "yamlPath": "(root, flowType: assertion)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-assertion-sets",
         "delivery-flow-assertion-errors",
@@ -4675,7 +4683,6 @@
         "bulk block required",
         "assertion flow load errors"
       ],
-      "yamlPath": "(root, flowType: assertion)",
       "related": [
         "delivery-flow-assertion",
         "delivery-flow-known-values",
@@ -4737,7 +4744,39 @@
         "only the latest result is kept",
         "assertion run retention"
       ],
-      "yamlPath": "(root, flowType: assertion) set, title, dimensions; tests[].title, tests[].dimensions",
+      "yamlPath": "set, title, dimensions, tests[].title, tests[].dimensions (flowType: assertion)",
+      "yamlKeys": [
+        {
+          "path": "set",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "title",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "dimensions",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].title",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].dimensions",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-assertion",
         "delivery-guide-data-quality-tests",
@@ -4800,6 +4839,14 @@
         "refresh one type"
       ],
       "yamlPath": "(root, flowType: cache)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "cache"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-cache-records",
         "delivery-flow-cache-attributes",
@@ -4863,6 +4910,11 @@
         "maxReferences"
       ],
       "yamlPath": "types[].attributes",
+      "yamlKeys": [
+        {
+          "path": "types[].attributes"
+        }
+      ],
       "related": [
         "delivery-flow-cache",
         "delivery-flow-dimension-attributes",
@@ -4914,6 +4966,11 @@
         "holds no JSON object"
       ],
       "yamlPath": "types[]",
+      "yamlKeys": [
+        {
+          "path": "types[]"
+        }
+      ],
       "related": [
         "delivery-flow-cache",
         "delivery-flow-cache-records",
@@ -4960,6 +5017,11 @@
         "open object"
       ],
       "yamlPath": "types[].fetchRecords",
+      "yamlKeys": [
+        {
+          "path": "types[].fetchRecords"
+        }
+      ],
       "related": [
         "delivery-flow-cache",
         "delivery-concept-partition-cache",
@@ -5005,7 +5067,21 @@
         "attributes on a table",
         "takes no 'attributes'"
       ],
-      "yamlPath": "types[].attributes (table)",
+      "yamlPath": "types[].attributes.<name>.cache, types[].attributes.<name>.findBy (flowType: cache)",
+      "yamlKeys": [
+        {
+          "path": "types[].attributes.<name>.cache",
+          "flowTypes": [
+            "cache"
+          ]
+        },
+        {
+          "path": "types[].attributes.<name>.findBy",
+          "flowTypes": [
+            "cache"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-cache",
         "delivery-flow-cache-origins",
@@ -5057,6 +5133,26 @@
         "reference curve"
       ],
       "yamlPath": "(flowType: assertion) tests[].assert[].knownValues.curves, knownValues.rows[].curves, knownValues.curveIndex",
+      "yamlKeys": [
+        {
+          "path": "tests[].assert[].knownValues.curves",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "knownValues.rows[].curves",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "knownValues.curveIndex",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-known-values",
         "delivery-flow-assertion",
@@ -5100,6 +5196,11 @@
         "wellboreddmsv3"
       ],
       "yamlPath": "target.ddms",
+      "yamlKeys": [
+        {
+          "path": "target.ddms"
+        }
+      ],
       "related": [
         "delivery-flow-routes",
         "delivery-flow-ddms-services",
@@ -5157,7 +5258,27 @@
         "external data services",
         "target.eds"
       ],
-      "yamlPath": "target.ddms.<name> (shapes other than wellboreDdmsV3), target.etp, target.dspdm, target.eds",
+      "yamlPath": "target.etp, target.dspdm, target.eds (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "target.etp",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "target.dspdm",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "target.eds",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-ddms",
         "delivery-flow-routes",
@@ -5232,6 +5353,14 @@
         "cache steps"
       ],
       "yamlPath": "(root, flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-delivery-record-table",
         "delivery-flow-delivery-filter",
@@ -5305,7 +5434,6 @@
         "cache step entries",
         "render.cacheVersion pruned"
       ],
-      "yamlPath": "(root, flowType: delivery)",
       "related": [
         "delivery-flow-delivery",
         "delivery-flow-delivery-record-table",
@@ -5348,6 +5476,20 @@
         "leading AND"
       ],
       "yamlPath": "source.record.filter, source.datasets.<name>.filter (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "source.record.filter",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>.filter",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-delivery",
         "delivery-flow-delivery-record-table",
@@ -5398,6 +5540,20 @@
         "mapping overview lookup"
       ],
       "yamlPath": "source.record.lookups, source.datasets.<name>.lookups (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "source.record.lookups",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>.lookups",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-delivery",
         "delivery-flow-delivery-filter",
@@ -5449,6 +5605,14 @@
         "ing flow and delivery flow together"
       ],
       "yamlPath": "source.record (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "source.record",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-delivery",
         "delivery-flow-mapping",
@@ -5486,6 +5650,14 @@
         "code list"
       ],
       "yamlPath": "(root, documentType: dictionary)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "documentTypes": [
+            "dictionary"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-cache",
         "delivery-guide-lookup-table-cache",
@@ -5571,6 +5743,14 @@
         "source.recordQueryPath"
       ],
       "yamlPath": "(root, flowType: dimension)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "dimension"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-dimension-views",
         "delivery-flow-dimension-attributes",
@@ -5757,6 +5937,11 @@
         "map dictionary"
       ],
       "yamlPath": "dimensions[].clean",
+      "yamlKeys": [
+        {
+          "path": "dimensions[].clean"
+        }
+      ],
       "related": [
         "delivery-flow-dimension",
         "delivery-flow-dictionary"
@@ -5785,6 +5970,11 @@
         "lookup a field"
       ],
       "yamlPath": "dimensions[].elements",
+      "yamlKeys": [
+        {
+          "path": "dimensions[].elements"
+        }
+      ],
       "related": [
         "delivery-flow-dimension",
         "delivery-flow-dimension-lookups",
@@ -5848,7 +6038,15 @@
         "fullLoadWhenRecordsLeave",
         "backfill window"
       ],
-      "yamlPath": "incremental",
+      "yamlPath": "incremental (flowType: dimension)",
+      "yamlKeys": [
+        {
+          "path": "incremental",
+          "flowTypes": [
+            "dimension"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-dimension",
         "delivery-flow-dimension-build",
@@ -5886,6 +6084,14 @@
         "verify a looked-up value"
       ],
       "yamlPath": "dimensions[].lookups, dimensions[].elements.lookups",
+      "yamlKeys": [
+        {
+          "path": "dimensions[].lookups"
+        },
+        {
+          "path": "dimensions[].elements.lookups"
+        }
+      ],
       "related": [
         "delivery-flow-dimension",
         "delivery-flow-dimension-attributes",
@@ -5932,6 +6138,11 @@
         "scale out"
       ],
       "yamlPath": "parallelism",
+      "yamlKeys": [
+        {
+          "path": "parallelism"
+        }
+      ],
       "related": [
         "delivery-flow-dimension",
         "delivery-flow-dimension-build",
@@ -6135,6 +6346,14 @@
         "gone records"
       ],
       "yamlPath": "(root, flowType: download)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "download"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-inventory",
         "delivery-flow-retrieval",
@@ -6193,7 +6412,21 @@
         "Enrichments tab",
         "records enrichments"
       ],
-      "yamlPath": "enrich (documentType: mapping); source.datasets.<name> and workflows.<name> (flowType: delivery)",
+      "yamlPath": "enrich (documentType: mapping); source.datasets.<name> (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "enrich",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich-records",
         "delivery-flow-enrich-holds",
@@ -6249,7 +6482,27 @@
         "DDMS bulk data of an enrichment",
         "bulk payload from a child table"
       ],
-      "yamlPath": "enrich.<name>.bulk (documentType: mapping); source.datasets.<name>.files (flowType: delivery)",
+      "yamlPath": "enrich.<name>.bulk (documentType: mapping); source.datasets.<name>.files.root | locationColumn (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "enrich.<name>.bulk",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>.files.root",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>.files.locationColumn",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich",
         "delivery-flow-ddms",
@@ -6288,6 +6541,14 @@
         "enrich.step"
       ],
       "yamlPath": "enrich.<name>.onHold (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "enrich.<name>.onHold",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich",
         "delivery-flow-enrich-records",
@@ -6341,7 +6602,27 @@
         "preserved Datasets merge",
         "cache after enrichment records"
       ],
-      "yamlPath": "enrich.<name>.mapping and enrich.<name>.key (documentType: mapping); source.datasets.<name>.files (flowType: delivery)",
+      "yamlPath": "enrich.<name>.mapping, enrich.<name>.key (documentType: mapping); source.datasets.<name>.files (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "enrich.<name>.mapping",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "enrich.<name>.key",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "source.datasets.<name>.files",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich",
         "delivery-flow-mapping-enrichment",
@@ -6391,6 +6672,20 @@
         "workflow over enrichment datasets"
       ],
       "yamlPath": "workflows.<name>, interfaces.<name>.workflows.<name> (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "workflows.<name>",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "interfaces.<name>.workflows.<name>",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich",
         "delivery-flow-enrich-records",
@@ -6440,6 +6735,11 @@
         "pipeline of a ledger"
       ],
       "yamlPath": "interfaces",
+      "yamlKeys": [
+        {
+          "path": "interfaces"
+        }
+      ],
       "related": [
         "delivery-flow-delivery",
         "delivery-guide-multi-kind-source",
@@ -6510,6 +6810,14 @@
         "kind wildcard"
       ],
       "yamlPath": "(root, flowType: inventory)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "inventory"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-inventory-builds",
         "delivery-flow-inventory-selections",
@@ -6611,7 +6919,6 @@
         "duplicateCheck",
         "InventoryDuplicateCheck"
       ],
-      "yamlPath": "(run operation duplicates of a flowType: inventory)",
       "related": [
         "delivery-flow-inventory",
         "delivery-flow-inventory-selections",
@@ -6757,6 +7064,14 @@
         "curveIndex"
       ],
       "yamlPath": "(flowType: assertion) tests[].assert[].knownValues",
+      "yamlKeys": [
+        {
+          "path": "tests[].assert[].knownValues",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-curve-proof-values",
         "delivery-flow-staged-proof-values",
@@ -6810,6 +7125,26 @@
         "uploadServerCopy"
       ],
       "yamlPath": "target.protocolOptions.uploadBlockMiB, target.protocolOptions.uploadConcurrency, target.protocolOptions.uploadServerCopy (flowType: delivery)",
+      "yamlKeys": [
+        {
+          "path": "target.protocolOptions.uploadBlockMiB",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "target.protocolOptions.uploadConcurrency",
+          "flowTypes": [
+            "delivery"
+          ]
+        },
+        {
+          "path": "target.protocolOptions.uploadServerCopy",
+          "flowTypes": [
+            "delivery"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-routes",
         "delivery-flow-enrich-records",
@@ -6852,6 +7187,14 @@
         "acl and legal lists"
       ],
       "yamlPath": "(root, documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-transformations",
         "delivery-flow-mapping-values",
@@ -6924,6 +7267,14 @@
         "held for an assertion"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$assert",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$assert",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-values",
         "delivery-flow-mapping-dataset-assertions",
@@ -6991,6 +7342,14 @@
         "plan again"
       ],
       "yamlPath": "record.<property>.$child (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$child",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-guide-linked-records",
         "delivery-flow-mapping-parent",
@@ -7050,6 +7409,14 @@
         "held for a rule on the rows"
       ],
       "yamlPath": "(documentType: mapping) dataset.assert",
+      "yamlKeys": [
+        {
+          "path": "dataset.assert",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-assertions",
         "delivery-flow-mapping",
@@ -7103,6 +7470,20 @@
         "partial mapping"
       ],
       "yamlPath": "enrichment (documentType: mapping), record.<property>.$base",
+      "yamlKeys": [
+        {
+          "path": "enrichment",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$base",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-enrich",
         "delivery-flow-enrich-records",
@@ -7153,6 +7534,32 @@
         "no value"
       ],
       "yamlPath": "record.<property>.$expr | $when | $where | $required (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$expr",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$when",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$where",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$required",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-transformations",
         "delivery-flow-mapping-values",
@@ -7201,6 +7608,38 @@
         "cache miss held record"
       ],
       "yamlPath": "(documentType: mapping) lookups, searches, record.<property>.$cache | $lookup | $search",
+      "yamlKeys": [
+        {
+          "path": "lookups",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "searches",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$cache",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$lookup",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$search",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping",
         "delivery-flow-mapping-values",
@@ -7258,7 +7697,21 @@
         "replace caseSensitive",
         "exactmatch"
       ],
-      "yamlPath": "(documentType: mapping) record.<property>.$caseSensitive, lookups.<name>.$caseSensitive, $modifiers[].replace + caseSensitive",
+      "yamlPath": "(documentType: mapping) record.<property>.$caseSensitive, lookups.<name>.$caseSensitive",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$caseSensitive",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "lookups.<name>.$caseSensitive",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-lookups",
         "delivery-flow-mapping-lookups-composite",
@@ -7309,6 +7762,20 @@
         "reference code"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$findBy, lookups.<name>.$findBy",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$findBy",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "lookups.<name>.$findBy",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-lookups",
         "delivery-guide-lookup-table-cache",
@@ -7353,6 +7820,14 @@
         "relisted"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$findAll",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$findAll",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-lookups",
         "delivery-flow-mapping-values",
@@ -7407,6 +7882,20 @@
         "RedirectTo"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$redirect, lookups.<name>.$redirect",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$redirect",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "lookups.<name>.$redirect",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-guide-consolidating-aliases",
         "delivery-flow-mapping-lookups-redirect-entry",
@@ -7462,6 +7951,32 @@
         "two entries for one alias"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$redirect.$entry",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$redirect.$to",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "lookups.<name>.$redirect.$entry",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "lookups.<name>.$redirect.$to",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-guide-consolidating-aliases",
         "delivery-flow-mapping-lookups-redirect",
@@ -7509,6 +8024,14 @@
         "percent-encoding"
       ],
       "yamlPath": "(documentType: mapping) record.<property>.$modifiers",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$modifiers",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-transformations",
         "delivery-flow-mapping-values",
@@ -7563,6 +8086,14 @@
         "parent version"
       ],
       "yamlPath": "record.<property>.$parent (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$parent",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-concept-templates",
         "delivery-flow-mapping",
@@ -7625,7 +8156,6 @@
         "nest the properties a path names",
         "is not a property name"
       ],
-      "yamlPath": "record.<property> (documentType: mapping)",
       "related": [
         "delivery-flow-mapping",
         "delivery-flow-mapping-values",
@@ -7676,6 +8206,20 @@
         "unclassified records"
       ],
       "yamlPath": "record.<property>.$restrictWhenMissing, restrictedAccess (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "record.<property>.$restrictWhenMissing",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "restrictedAccess",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping-values",
         "delivery-flow-mapping",
@@ -7743,7 +8287,6 @@
         "not supported",
         "blank value"
       ],
-      "yamlPath": "(documentType: mapping) record.<property>",
       "related": [
         "delivery-flow-mapping",
         "delivery-flow-mapping-values",
@@ -7798,6 +8341,14 @@
         "child dataset"
       ],
       "yamlPath": "record.<property> (documentType: mapping)",
+      "yamlKeys": [
+        {
+          "path": "record.<property>",
+          "documentTypes": [
+            "mapping"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-mapping",
         "delivery-flow-mapping-transformations",
@@ -7857,7 +8408,15 @@
         "telemetry",
         "repository document"
       ],
-      "yamlPath": "(root: flowType, documentType)",
+      "yamlPath": "flowType, documentType",
+      "yamlKeys": [
+        {
+          "path": "flowType"
+        },
+        {
+          "path": "documentType"
+        }
+      ],
       "related": [
         "flow-overview",
         "delivery-flow-delivery",
@@ -7917,6 +8476,11 @@
         "partition run value"
       ],
       "yamlPath": "parameters",
+      "yamlKeys": [
+        {
+          "path": "parameters"
+        }
+      ],
       "related": [
         "delivery-flow-overview",
         "delivery-flow-delivery",
@@ -7973,6 +8537,14 @@
         "removedAt"
       ],
       "yamlPath": "(root, flowType: removal)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "removal"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-removal-marks",
         "delivery-flow-removal-guard",
@@ -8046,6 +8618,14 @@
         "run's own guard"
       ],
       "yamlPath": "guard (flowType: removal)",
+      "yamlKeys": [
+        {
+          "path": "guard",
+          "flowTypes": [
+            "removal"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-removal",
         "delivery-flow-removal-marks",
@@ -8108,6 +8688,14 @@
         "key match approval"
       ],
       "yamlPath": "removals[] (flowType: removal)",
+      "yamlKeys": [
+        {
+          "path": "removals[]",
+          "flowTypes": [
+            "removal"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-removal",
         "delivery-flow-delivery-filter",
@@ -8163,7 +8751,6 @@
         "nothing in OSDU",
         "endless loop"
       ],
-      "yamlPath": "removals (flowType: removal)",
       "related": [
         "delivery-flow-removal",
         "delivery-flow-removal-guard",
@@ -8209,6 +8796,14 @@
         "header policy"
       ],
       "yamlPath": "(root, documentType: repository)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "documentTypes": [
+            "repository"
+          ]
+        }
+      ],
       "related": [
         "delivery-concept-request-correlation",
         "delivery-concept-compute-usage",
@@ -8255,6 +8850,14 @@
         "reference in target.location"
       ],
       "yamlPath": "(root, flowType: retrieval)",
+      "yamlKeys": [
+        {
+          "path": "",
+          "flowTypes": [
+            "retrieval"
+          ]
+        }
+      ],
       "related": [
         "delivery-concept-search-paging",
         "delivery-guide-retrieving-records",
@@ -8316,6 +8919,11 @@
         "removal scope"
       ],
       "yamlPath": "target.protocol",
+      "yamlKeys": [
+        {
+          "path": "target.protocol"
+        }
+      ],
       "related": [
         "delivery-flow-delivery",
         "delivery-flow-ddms",
@@ -8396,7 +9004,45 @@
         "gaps between staged data and osdu",
         "query the missing rows in ssms"
       ],
-      "yamlPath": "(flowType: assertion) tests[].assert[].delivered with staged, explained, values, exact, interface",
+      "yamlPath": "(flowType: assertion) tests[].assert[].delivered | staged | explained | values | exact | interface",
+      "yamlKeys": [
+        {
+          "path": "tests[].assert[].delivered",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].staged",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].explained",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].values",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].exact",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].interface",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-assertion",
         "delivery-flow-staged-proof-values",
@@ -8448,7 +9094,57 @@
         "timeoutSeconds",
         "maxRows"
       ],
-      "yamlPath": "(flowType: assertion) queries, tests[].assert[].<comparison>: { query } or { connection, sql }, tests[].assert[].knownValues.query, knownValues.connection, knownValues.sql, knownValues.maxRows",
+      "yamlPath": "(flowType: assertion) queries, tests[].assert[].<comparison>.query | connection | sql, tests[].assert[].knownValues.query | connection | sql | maxRows",
+      "yamlKeys": [
+        {
+          "path": "queries",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].<comparison>.query",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].<comparison>.connection",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].<comparison>.sql",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].knownValues.query",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].knownValues.connection",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].knownValues.sql",
+          "flowTypes": [
+            "assertion"
+          ]
+        },
+        {
+          "path": "tests[].assert[].knownValues.maxRows",
+          "flowTypes": [
+            "assertion"
+          ]
+        }
+      ],
       "related": [
         "delivery-flow-assertion",
         "delivery-flow-known-values",
@@ -9431,6 +10127,7 @@
         "runbook",
         "held records",
         "failed records",
+        "failed delivery",
         "release records",
         "stuck delivering",
         "stuck submission",

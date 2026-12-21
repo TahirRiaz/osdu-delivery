@@ -12,7 +12,7 @@ keywords:
   - fullloadafterhours
   - fullLoadWhenRecordsLeave
   - backfill window
-yamlPath: "incremental"
+yamlPath: "incremental (flowType: dimension)"
 related:
   - delivery-flow-dimension
   - delivery-flow-dimension-build

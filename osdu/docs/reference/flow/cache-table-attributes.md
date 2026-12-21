@@ -20,7 +20,7 @@ keywords:
   - "findBy: Code = key"
   - attributes on a table
   - takes no 'attributes'
-yamlPath: "types[].attributes (table)"
+yamlPath: "types[].attributes.<name>.cache, types[].attributes.<name>.findBy (flowType: cache)"
 related:
   - delivery-flow-cache
   - delivery-flow-cache-origins

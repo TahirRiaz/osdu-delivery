@@ -7,6 +7,7 @@ keywords:
   - runbook
   - held records
   - failed records
+  - failed delivery
   - release records
   - stuck delivering
   - stuck submission

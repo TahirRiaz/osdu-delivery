@@ -20,7 +20,6 @@ keywords:
   - remove from the ledger only
   - nothing in OSDU
   - endless loop
-yamlPath: "removals (flowType: removal)"
 related:
   - delivery-flow-removal
   - delivery-flow-removal-guard

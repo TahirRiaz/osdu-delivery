@@ -25,7 +25,7 @@ keywords:
   - show the rows in sql
   - gaps between staged data and osdu
   - query the missing rows in ssms
-yamlPath: "(flowType: assertion) tests[].assert[].delivered with staged, explained, values, exact, interface"
+yamlPath: "(flowType: assertion) tests[].assert[].delivered | staged | explained | values | exact | interface"
 related:
   - delivery-flow-assertion
   - delivery-flow-staged-proof-values
