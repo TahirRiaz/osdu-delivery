@@ -88,6 +88,7 @@ sourceRefs:
   - .github/workflows/vscode-build.yml
   - .github/workflows/vscode-publish.yml
   - osdu/hosts/osdu-delivery-vscode/notices.mts
+  - osdu/hosts/osdu-delivery-vscode/signing/windows.mts
 ---
 
 # The VS Code extension
@@ -347,10 +348,18 @@ person runs them (`workflow_dispatch`): no push, merge, tag, release or schedule
 no other workflow starts either of them. The extension's own tests hold the workflows to that (`test/manifest.test.ts`).
 
 1. **VS Code extension · build** (`.github/workflows/vscode-build.yml`) builds the three programs on a GitHub runner of
-   each platform, signs them, and packages one `.vsix` per platform, kept as artifacts for 30 days. The Windows programs
-   are signed with DigiCert KeyLocker; the macOS ones with a Developer ID certificate under the hardened runtime and are
-   notarized, the command line with the entitlements its .NET runtime needs (`signing/sqlflow.entitlements.plist`); the
-   Linux ones are not signed. Signing is on unless unticked.
+   each platform, signs them, and packages one `.vsix` per platform, kept as artifacts for 30 days. The macOS programs
+   are signed with a Developer ID certificate under the hardened runtime and notarized, the command line with the
+   entitlements its .NET runtime needs (`signing/sqlflow.entitlements.plist`); the Linux ones are not signed. Signing is
+   on unless unticked.
+
+   The Windows programs are signed with DigiCert KeyLocker, which counts one signature for every file it signs against
+   an allowance that is paid for, so they are signed in a job of their own, **Sign the Windows programs**, that starts
+   only when every platform has built, tested and packaged. It takes the programs out of the finished Windows package,
+   signs each once and puts them back (`signing/windows.mts`), so a build spends exactly three signatures. It stops
+   before signing anything when the package holds any other Windows program, or when the Marketplace already holds the
+   version for Windows. It keeps each program the moment it is signed, so when a build fails, **Re-run failed jobs**
+   finishes it without signing again; a new build signs again.
 2. **VS Code extension · publish** (`.github/workflows/vscode-publish.yml`) publishes the packages of a build, the latest
    successful one unless a run is named. It refuses an unsigned build. A platform the Marketplace already holds at that
    version counts as published, so running it again retries only what failed.
