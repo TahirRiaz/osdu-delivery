@@ -163,6 +163,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   baseline comparison; queries no longer need it. The chat capability `dataOpsRunQuery` is `runQuery`.
 
 ### Added
+- **The VS Code extension on the Marketplace.** It is published as `delta-forge.sqlflow`, one package per platform
+  (Windows, Linux, macOS on Apple silicon and Intel), each carrying the language server, the MCP server and the `sqlflow`
+  command line built for it, signed, with the notices of every third-party component they ship and SQLFlow's wiki
+  beside its reference pages. Two workflows build and publish it, and only when a person runs them
+  ([Publishing it](tools/README.md#publishing-it)).
 - **A key that does nothing says so.** `sqlflow validate` and every run of a flow warn about a key its loader reads past,
   misspelled or under the wrong section, with its line and what was probably meant, about an option under a file source's
   `source.options` its reader does not read or whose value it cannot (`maxRows: ten`, `header: yes`), and about `load.skipUpdateExisting` and `load.skipInsertNew` under a history,
