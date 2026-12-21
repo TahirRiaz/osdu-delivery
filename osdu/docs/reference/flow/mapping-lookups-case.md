@@ -16,7 +16,7 @@ keywords:
   - ignore case
   - replace caseSensitive
   - exactmatch
-yamlPath: "(documentType: mapping) record.<property>.$caseSensitive, lookups.<name>.$caseSensitive, $modifiers[].replace + caseSensitive"
+yamlPath: "(documentType: mapping) record.<property>.$caseSensitive, lookups.<name>.$caseSensitive"
 related:
   - delivery-flow-mapping-lookups
   - delivery-flow-mapping-lookups-composite

@@ -10,7 +10,7 @@ keywords:
   - well log curves arrive later
   - DDMS bulk data of an enrichment
   - bulk payload from a child table
-yamlPath: "enrich.<name>.bulk (documentType: mapping); source.datasets.<name>.files (flowType: delivery)"
+yamlPath: "enrich.<name>.bulk (documentType: mapping); source.datasets.<name>.files.root | locationColumn (flowType: delivery)"
 related:
   - delivery-flow-enrich
   - delivery-flow-ddms

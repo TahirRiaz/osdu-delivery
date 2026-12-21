@@ -22,7 +22,7 @@ keywords:
   - preserveDataKeys
   - preserved Datasets merge
   - cache after enrichment records
-yamlPath: "enrich.<name>.mapping and enrich.<name>.key (documentType: mapping); source.datasets.<name>.files (flowType: delivery)"
+yamlPath: "enrich.<name>.mapping, enrich.<name>.key (documentType: mapping); source.datasets.<name>.files (flowType: delivery)"
 related:
   - delivery-flow-enrich
   - delivery-flow-mapping-enrichment

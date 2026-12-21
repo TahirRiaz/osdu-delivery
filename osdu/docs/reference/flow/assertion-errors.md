@@ -11,7 +11,6 @@ keywords:
   - undeclared token
   - bulk block required
   - assertion flow load errors
-yamlPath: "(root, flowType: assertion)"
 related:
   - delivery-flow-assertion
   - delivery-flow-known-values

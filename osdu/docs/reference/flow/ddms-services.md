@@ -19,7 +19,7 @@ keywords:
   - dspdm business objects
   - external data services
   - target.eds
-yamlPath: "target.ddms.<name> (shapes other than wellboreDdmsV3), target.etp, target.dspdm, target.eds"
+yamlPath: "target.etp, target.dspdm, target.eds (flowType: delivery)"
 related:
   - delivery-flow-ddms
   - delivery-flow-routes

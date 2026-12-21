@@ -42,7 +42,7 @@ keywords:
   - assertion-results route
   - only the latest result is kept
   - assertion run retention
-yamlPath: "(root, flowType: assertion) set, title, dimensions; tests[].title, tests[].dimensions"
+yamlPath: "set, title, dimensions, tests[].title, tests[].dimensions (flowType: assertion)"
 related:
   - delivery-flow-assertion
   - delivery-guide-data-quality-tests

@@ -1052,6 +1052,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **The documentation search answers the kind of question asked.** `search_docs` ranks a page's text as well as its
+  title, keywords and summary, matches word forms ("deliveries" finds "delivery"), and weighs each page by whether it
+  explains, gives the reference of a key or verb, walks through a task or says why, for the `intent` an assistant passes
+  or, without one, the kind of answer the question's words ask for. A question that names a page (`sqlflow records`,
+  `flowType delivery`, a key path) finds it first, a keyword phrase a page's author wrote for the question counts, and a
+  misspelt question is searched once as corrected. The answer says the intent and topic searched for and each page's
+  kind, and Search Docs in VS Code ranks the same way
+  ([documentation and flow language](osdu/docs/reference/guides/mcp.md#documentation-and-flow-language)).
 - **A flow's Records tab searches as the Records page does, in every interface of the flow.** The tab of a source with
   several interfaces searched only the interface picked at its top, so a record the Records page finds was missing from
   the page its flow's card opens. It now opens on **All interfaces** (the card's counts open every record they count) and
@@ -1798,6 +1806,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says ([Upgrading an estate](osdu/docs/reference/concepts/templates.md#upgrading-an-estate-that-saved-templates-in-the-database)).
 
 ### Fixed
+- **A key opens the page that documents it for its document's kind.** Most pages named the keys they document in prose,
+  so Open Docs for Key Under Cursor and `get_doc_by_yaml_path` reached no mapping key's page
+  (`record.WellID.$redirect`), sent `target.protocolOptions.uploadBlockMiB` to the general target page, and gave a key
+  two pages shared to the first one loaded. A page's `yamlPath` is now read in a grammar the manifest build checks, `get_doc_by_yaml_path` takes the
+  document's `flowType` or `documentType` and a file flow's `sourceType`, and the editor passes them
+  ([documentation and flow language](osdu/docs/reference/guides/mcp.md#documentation-and-flow-language)).
 - **The editor reads YAML anchors and aliases.** A mapping that wrote its `$findBy` lines once (`$findBy: &curveType`)
   and used them again (`$findBy: *curveType`) ran, but the VS Code extension, the GUI's editor and the MCP server's
   `validate_flow` marked it `invalid YAML: an anchor (&name) is not read here`. They read an alias as the loader does,

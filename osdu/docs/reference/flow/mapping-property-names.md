@@ -25,7 +25,6 @@ related:
   - delivery-concept-templates
   - delivery-concept-preflight
   - delivery-cli-validate
-yamlPath: "record.<property> (documentType: mapping)"
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Json/RecordPathNotation.cs
   - osdu/src/SqlFlow.Delivery/Json/JsonPathReader.cs

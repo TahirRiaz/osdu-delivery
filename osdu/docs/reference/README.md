@@ -58,9 +58,13 @@ sourceRefs:
 ---
 ```
 
-The search ranks pages on their title, keywords and summary, so those are written for the reader's question: a title
-that says what the page is and what it is for, keywords that include the words a user would type (synonyms included),
-and a one-sentence summary.
+The search ranks pages on their title, keywords, summary and text, and weighs each by how well its kind (from its
+`type`) answers the kind of question asked, so the frontmatter is written for the reader's question: a title that says
+what the page is and what it is for, keywords that include the words and phrases a user would type (synonyms included;
+a keyword of several words is matched as a phrase, so `failed delivery` brings a page up for "why did my delivery
+fail"), and a one-sentence summary. `yamlPath` names the keys the page documents in the grammar SQLFlow's reference
+README gives (`sqlflow/docs/reference/README.md`), with a qualifier such as `(flowType: cache)` where a key is the
+page's only for some kinds; the manifest build refuses prose and a key another page documents for the same kinds.
 
 Writing rules: one topic per page; never repeat what a SQLFlow page says, link it; examples use one generic estate (a
 well database called `welldb`, the `dev` and `test` partitions) and are validated with `sqlflow validate`; secrets are
