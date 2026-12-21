@@ -1,0 +1,11 @@
+<Project>
+
+  <!-- OSDU Delivery's version, kept apart from SQLFlow's. SQLFlow's Directory.Build.props reads this file for every
+       project it builds, so SQLFlow's assemblies in OSDU Delivery carry OSDU Delivery's version and not SQLFlow's, and
+       osdu/Directory.Build.props imports SQLFlow's, so the OSDU module's do too. The extension's packager names it to
+       SQLFlow's Rust build (osdu/hosts/osdu-delivery-vscode/package.mjs), so the language server reports it as well. -->
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+</Project>

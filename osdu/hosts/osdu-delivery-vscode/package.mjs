@@ -53,13 +53,24 @@ if (!changelog.split(/\r?\n/).some((line) => line.startsWith(`## [${manifest.ver
     throw new Error(`[package] CHANGELOG.md has no '## [${manifest.version}]' entry. The Marketplace shows it as the release notes, and a published version cannot be given notes afterwards: add them first.`);
 }
 
-const run = (command, cwd = here) => {
+// OSDU Delivery's version, kept apart from SQLFlow's: stated once in SqlFlow.Product.props, which SQLFlow's .NET build
+// reads for every assembly, and named here to SQLFlow's Rust build, so the language server reports it too.
+const productProps = readFileSync(join(repository, 'SqlFlow.Product.props'), 'utf8');
+const productVersion = /<Version>\s*([^<\s]+)\s*<\/Version>/.exec(productProps)?.[1];
+if (productVersion === undefined) {
+    throw new Error("[package] SqlFlow.Product.props states no <Version>, so the language server would report SQLFlow's version as OSDU Delivery's.");
+}
+
+const run = (command, cwd = here, env = process.env) => {
     console.log(`[package] ${command}`);
-    execSync(command, { cwd, stdio: 'inherit' });
+    execSync(command, { cwd, stdio: 'inherit', env });
 };
 
 if (!skipPrograms) {
-    run('cargo build --release --locked --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-lsp', repository);
+    run('cargo build --release --locked --manifest-path sqlflow/tools/Cargo.toml -p sqlflow-lsp', repository, {
+        ...process.env,
+        SQLFLOW_PRODUCT_VERSION: productVersion,
+    });
     run('cargo build --release --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml', repository);
     // A file of the last platform's command line would be staged as this one's: the folder holds one platform at a time.
     rmSync(join(here, 'publish', 'cli'), { recursive: true, force: true });
