@@ -32,17 +32,18 @@ Every page carries YAML frontmatter: `id`, `title`, `type`, `summary`, `keywords
 (cli-command pages: the verb alone, such as `run` or `template register`).
 
 `keywords` are how a page is found: the words and phrases a person asks with, not only the page's own terms. A
-keyword of several words is also matched as a phrase, so a page whose keyword is `failed delivery` comes first for "why
-did my delivery fail". `type` decides the page's kind (reference, concept, guide or rationale), which the search weighs
+keyword of several words is also matched as a phrase, so a page whose keyword is `why a report cannot be scheduled`
+comes first for "why can a report not be scheduled". `type` decides the page's kind (reference, concept, guide or rationale), which the search weighs
 by the kind of answer a question asks for; `build_manifest.py` refuses a type the MCP server has no kind for.
 
 `yamlPath` names the keys a page documents, in a grammar `build_manifest.py` reads into the manifest's `yamlKeys`:
 paths joined by `,` or ` / `, clauses by `;`, `a.b.$x | $y` for alternatives of the last segment, `<name>` for a key a
 document names itself and `[]` after a list, and a qualifier in parentheses naming the kinds the keys are documented
-for: `(flowType: ing)`, `(documentType: mapping)`, `(type: json|jsonl)` for a file source, and `root` for the document
-itself. For example `load / matchKeys (flowType: ing)` or `(root, flowType: rpt)`. A clause with no qualifier takes the
-one before it. A value the grammar cannot read, or a key two pages document for the same kinds, stops the build: one
-page documents a key, and a page that documents a shared key for one kind says which.
+for: `(flowType: ing)`, `(documentType: glossary)` for a kind a host registers, `(type: json|jsonl)` for a file
+source, and `root` for the document itself. For example `load / matchKeys (flowType: ing)` or `(root, flowType: rpt)`.
+A clause with no qualifier takes the one before it. A value the grammar cannot read, or a key two pages document for
+the same kinds, stops the build: one page documents a key, and a page that documents a shared key for one kind says
+which.
 
 ## manifest.json (MCP server surface)
 
@@ -63,7 +64,7 @@ Shape:
 The MCP server's documentation tools, built directly from this file:
 
 - `search_docs(query, intent?, type?)`: ranks the pages for a question with a stemmed BM25 over each page's title,
-  keywords, summary and text (so "deliveries" finds "delivery", and a key named only in a page's text finds the page). A
+  keywords, summary and text (so "upserts" finds "upsert", and a key named only in a page's text finds the page). A
   question that is a page's address (`sqlflow run`, `flowType ing`, a key path) or its name lifts that page, and a
   keyword phrase the question holds counts. The score is weighed by how well the page's kind answers the kind of
   question asked, its `intent`: `explain`, `reference`, `howto`, `troubleshoot`, `rationale` or `general`. An assistant

@@ -46,17 +46,17 @@ its manifest section; this page records why.
 Measured on a product's composed corpus of about 500 pages (SQLFlow's beside the product's own) with a replica of the old
 scorer that passed every question its tests asked:
 
-- A short word is a substring of nearly every title: "a" and "i" scored on 422 of the 497 pages, "the" on 373. A
-  question's wording outweighed its subject, so "what is the ledger" put the ledger's page fifth.
+- A short word is a substring of nearly every title: "a" and "i" scored on 422 of the 497 pages, "the" on 373, so a
+  question's wording outweighed its subject.
 - Every word counted the same, however many pages held it, and ties, which an integer score makes common, went to the
   page whose id sorts first.
 - A page's text was never read: a key documented only in a page's text found nothing.
-- A substring finds "deliver" in "delivery" but never "deliveries" in "delivery".
+- A substring finds "upsert" in "upserts" but never "upserts" in "upsert".
 - The exact-id bonus could not fire: every id holds a hyphen and the tokenizer split on hyphens. Nothing matched a CLI
   verb either, so "sqlflow run" did not put `cli-run` in its first six.
-- The kind of answer was ignored. "Show me an example of a mapping" ranked the guide 33rd; wiki decisions competed with
-  reference pages on every question.
-- 73 of the 99 `yamlPath` values were prose (`source.record.filter, source.datasets.<name>.filter (flowType: delivery)`),
+- The kind of answer was ignored: for "show me an example of a report" a guide counted for no more than any page that
+  held the words, and wiki decisions competed with reference pages on every question.
+- 73 of the 99 `yamlPath` values were not one plain path (`load / matchKeys / change / systemColumns (flowType: ing)`),
   so `get_doc_by_yaml_path` and the editor's Open Docs for Key, which matched the value exactly or as a dotted prefix,
   reached a quarter of the pages that document a key; where two pages claimed a key, the first loaded won.
 
@@ -81,9 +81,10 @@ scorer that passed every question its tests asked:
   key path) or its name lifts that page.
 - **The vocabulary lives on the pages.** A keyword of several words is matched as a phrase, so the phrase a person asks
   with, written by the page's author, brings the page up. A synonym table in code would serve one surface and drift from
-  the pages; keywords serve every surface and grow with the content. Snowball stems "delivery" and "delivering"
-  differently, which is why a page about failed records carries the keyword "failed delivery".
-- **A bare "why" asks for the reasons** unless it names a failure ("why did my delivery fail" is troubleshooting). On a
+  the pages; keywords serve every surface and grow with the content. Stemming joins most forms of a word, not
+  all of them (Snowball stems "failure" to "failur" and "failed" to "fail"), so a page carries the phrases its readers
+  ask with as keywords.
+- **A bare "why" asks for the reasons** unless it names a failure ("why did my run fail" is troubleshooting). On a
   prototype of this ranking, reading it as "explain" put two decisions that answer "why" questions 6th and 8th, behind
   concept pages; read as "rationale" they come first. "Why can a report not be scheduled" finds the decision that gives
   the reason, with the concept that explains reports next. A negation is read as its words on both sides ("cannot" and

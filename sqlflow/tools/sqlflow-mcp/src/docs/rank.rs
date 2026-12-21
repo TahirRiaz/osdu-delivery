@@ -25,7 +25,8 @@ const B: f64 = 0.75;
 /// Added when the topic is a page's address: its id, `sqlflow <verb>` for a CLI page, `flowtype <kind>` for the page of
 /// a document kind's root, or a key path the page documents.
 const ADDRESS_BONUS: f64 = 30.0;
-/// Added when the topic is a page's name: its id without the corpus and type prefixes (`ledger` for a ledger concept).
+/// Added when the topic is a page's name: its id without the corpus and type prefixes (`shadow catalog` for
+/// `concept-shadow-catalog`).
 const NAME_BONUS: f64 = 10.0;
 /// Added for each keyword of two or more words whose every word the question holds, for at most [`MAX_PHRASES`] of a
 /// page's keywords: the phrases a page's author wrote for the questions it answers.
@@ -459,12 +460,12 @@ mod tests {
 
     #[test]
     fn a_word_is_one_edit_from_its_typos() {
-        assert!(one_edit_apart("ledgr", "ledger"));
-        assert!(one_edit_apart("ledger", "ledgr"));
+        assert!(one_edit_apart("catlog", "catalog"));
+        assert!(one_edit_apart("catalog", "catlog"));
         assert!(one_edit_apart("vacum", "vacuum"));
-        assert!(one_edit_apart("ledgar", "ledger"));
-        assert!(!one_edit_apart("ledger", "ledger"));
-        assert!(!one_edit_apart("lgr", "ledger"));
+        assert!(one_edit_apart("catalug", "catalog"));
+        assert!(!one_edit_apart("catalog", "catalog"));
+        assert!(!one_edit_apart("ctlg", "catalog"));
         assert!(one_edit_apart("søknad", "søknád"));
     }
 
@@ -473,8 +474,8 @@ mod tests {
         assert_eq!(page_name("concept-lineage-tiers").as_deref(), Some("lineage tiers"));
         assert_eq!(page_name("source-type-csv").as_deref(), Some("csv"));
         assert_eq!(page_name("wiki-sql-modules-kept-in-the-repository").as_deref(), Some("sql modules kept repository"));
-        assert_eq!(page_name("product-wiki-0026-one-database-connection").as_deref(), Some("one database connection"));
-        assert_eq!(page_name("product-concept-ledger").as_deref(), Some("ledger"));
+        assert_eq!(page_name("product-wiki-0012-shared-target-watermarks").as_deref(), Some("shared target watermarks"));
+        assert_eq!(page_name("product-concept-shadow-catalog").as_deref(), Some("shadow catalog"));
         assert_eq!(page_name("cli-run").as_deref(), Some("run"));
         assert_eq!(page_name("readme"), None);
         assert_eq!(page_name("concept"), None);
@@ -499,7 +500,7 @@ mod tests {
 
     #[test]
     fn words_are_split_at_anything_but_letters_digits_and_underscores() {
-        assert_eq!(term_words("renderParallelism, load.mode $redirect"), ["renderparallelism", "load", "mode", "redirect"]);
+        assert_eq!(term_words("systemColumns, load.mode $see"), ["systemcolumns", "load", "mode", "see"]);
         assert_eq!(term_words("a_b-c"), ["a_b", "c"]);
         assert!(term_words("").is_empty());
     }

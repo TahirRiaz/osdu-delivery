@@ -15,7 +15,7 @@ const pages = [
     { id: 'flow-load', yamlKeys: [{ path: 'load' }] },
     { id: 'flow-ing-load', yamlKeys: [{ path: '', flowTypes: ['ing'] }, { path: 'load', flowTypes: ['ing'] }] },
     { id: 'flow-lin-columns', yamlKeys: [{ path: 'writes[].columns' }] },
-    { id: 'mapping-redirect', yamlKeys: [{ path: 'record.<property>.$redirect', documentTypes: ['mapping'] }] },
+    { id: 'glossary-see', yamlKeys: [{ path: 'terms.<term>.$see', documentTypes: ['glossary'] }] },
     { id: 'no-keys' },
 ];
 
@@ -24,7 +24,7 @@ test('without the server a key opens the page whose key is it, or its longest do
     assert.equal(pageForKeyOffline(pages, 'source.type'), 'flow-source');
     assert.equal(pageForKeyOffline(pages, 'writes.columns'), 'flow-lin-columns');
     assert.equal(pageForKeyOffline(pages, 'writes[0].columns'), 'flow-lin-columns');
-    assert.equal(pageForKeyOffline(pages, 'record.WellID.$redirect'), 'mapping-redirect');
+    assert.equal(pageForKeyOffline(pages, 'terms.Revenue.$see'), 'glossary-see');
     assert.equal(pageForKeyOffline(pages, 'LOAD.mode'), 'flow-load', 'a key documented for every kind comes first');
     assert.equal(pageForKeyOffline(pages, 'nothing.documents.this'), undefined, 'a root key answers no path');
     assert.equal(pageForKeyOffline(pages, ''), undefined);

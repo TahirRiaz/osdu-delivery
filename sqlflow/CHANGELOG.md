@@ -370,8 +370,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer text it fails and says why it was not retried. A streamed error shows its message instead of the whole event
   ([When the provider fails](docs/reference/guides/chat-assistant.md#when-the-provider-fails)).
 - The language engine refused every YAML anchor and alias as a syntax error (`an anchor (&name) is not read here`),
-  though the loaders read them, so a document that wrote a block once (`$findBy: &lines`) and used it again
-  (`$findBy: *lines`) was marked broken in the editor, in the GUI and by the MCP server's `validate_flow` while it ran.
+  though the loaders read them, so a document that wrote a block once (`from: &amount`) and used it again
+  (`from: *amount`) was marked broken in the editor, in the GUI and by the MCP server's `validate_flow` while it ran.
   An alias now reads as a copy of the block its anchor marks, as the loaders read it: what it brings in is checked under
   the key it stands at, and a finding about it is marked on the alias. An alias inside the block its own anchor marks,
   and aliases that repeat more than 100,000 values, are syntax errors. Each check reads the document once, where it read

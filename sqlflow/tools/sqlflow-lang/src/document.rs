@@ -489,29 +489,30 @@ mod tests {
 
     #[test]
     fn an_aliased_block_is_indexed_where_its_alias_stands() {
-        let src = "documentType: mapping\nrecord:\n  Type:\n    $findBy: &curveType\n      - Name = curve_id and Set = $dataset.set\n      - Name = curve_id\n  Family:\n    $findBy: *curveType\n";
+        let src = "flowType: lin\nwrites:\n  - name: curated.orders\n    columns:\n      amount_eur:\n        from: &amount\n          - src.amount\n          - fx.rate\n      amount_usd:\n        from: *amount\n";
         let doc = FlowDocument::parse(src);
         assert!(doc.parse_error.is_none(), "{:?}", doc.parse_error);
-        let alias = doc.line_index.range_of(src.find("*curveType").unwrap(), src.find("*curveType").unwrap() + 10);
+        let alias = doc.line_index.range_of(src.find("*amount").unwrap(), src.find("*amount").unwrap() + 7);
         let at = |steps: &[Step]| doc.locations.iter().find(|l| l.steps == steps).expect("indexed");
         let key = |k: &str| Step::Key(k.to_string());
+        let column = |name: &str| vec![key("writes"), Step::Index(0), key("columns"), key(name), key("from")];
 
-        let anchored = at(&[key("record"), key("Type"), key("$findBy"), Step::Index(0)]);
+        let anchored = at(&[column("amount_eur"), vec![Step::Index(0)]].concat());
         assert!(!anchored.aliased);
-        assert_eq!(anchored.value.as_deref(), Some("Name = curve_id and Set = $dataset.set"));
-        assert_eq!(anchored.value_range.start.line, 4, "written at the anchor");
+        assert_eq!(anchored.value.as_deref(), Some("src.amount"));
+        assert_eq!(anchored.value_range.start.line, 6, "written at the anchor");
 
-        let holding = at(&[key("record"), key("Family"), key("$findBy")]);
+        let holding = at(&column("amount_usd"));
         assert!(!holding.aliased, "the key is written where it is");
         assert_eq!(holding.value_range, alias);
         for position in 0..2 {
-            let copied = at(&[key("record"), key("Family"), key("$findBy"), Step::Index(position)]);
+            let copied = at(&[column("amount_usd"), vec![Step::Index(position)]].concat());
             assert!(copied.aliased);
             assert_eq!(copied.value_range, alias, "stands on the alias");
         }
 
         // Under the alias is the key it is written under, not what it brings in.
-        let located = doc.locate(src.find("*curveType").unwrap() + 2).expect("a node");
+        let located = doc.locate(src.find("*amount").unwrap() + 2).expect("a node");
         assert_eq!(located.steps, holding.steps);
     }
 

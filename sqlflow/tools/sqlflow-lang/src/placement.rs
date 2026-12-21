@@ -420,18 +420,18 @@ partitions:
 
     #[test]
     fn a_node_an_alias_brings_in_is_placed_on_the_alias() {
-        let src = "rows:\n  Total:\n    $findBy: &lines\n      - Name = code\n      - Code = code\n  Count:\n    $findBy: *lines\n";
+        let src = "writes:\n  - name: curated.orders\n    columns:\n      amount_eur:\n        from: &amount\n          - src.amount\n          - fx.rate\n      amount_usd:\n        from: *amount\n";
         let doc = FlowDocument::parse(src);
         let line_of = |steps: &[Step]| range_of(&doc, steps).map(|r| (r.start.line, r.start.character));
-        let steps = path_in_message(&doc, "rows.Count.$findBy[1] compares a field the cache does not hold").expect("a place");
+        let steps = path_in_message(&doc, "writes[0].columns.amount_usd.from[1] names a column no source holds").expect("a place");
         assert_eq!(steps.last(), Some(&Step::Index(1)));
-        assert_eq!(line_of(&steps), Some((6, 13)), "on *lines");
+        assert_eq!(line_of(&steps), Some((8, 14)), "on *amount");
         // A position on the alias's line is the key the alias is written under, and a quoted value is held at its anchor.
-        let at_alias = path_at(&doc, Position { line: 6, character: 16 }).expect("a node");
-        assert_eq!(at_alias.last(), Some(&Step::Key("$findBy".into())));
-        assert_eq!(at_alias[1], Step::Key("Count".into()));
-        let quoted = path_in_message(&doc, "a line 'Code = code' finds two records").expect("a place");
-        assert_eq!(line_of(&quoted), Some((4, 8)));
+        let at_alias = path_at(&doc, Position { line: 8, character: 17 }).expect("a node");
+        assert_eq!(at_alias.last(), Some(&Step::Key("from".into())));
+        assert_eq!(at_alias[3], Step::Key("amount_usd".into()));
+        let quoted = path_in_message(&doc, "the column 'fx.rate' is read twice").expect("a place");
+        assert_eq!(line_of(&quoted), Some((6, 12)));
     }
 
     #[test]

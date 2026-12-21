@@ -197,7 +197,7 @@ fn topic(words: &[String]) -> String {
     if kept.is_empty() { words.join(" ") } else { kept.join(" ") }
 }
 
-/// Whether a question names a key as a document writes it: a `$` key of a mapping, or a dotted path such as
+/// Whether a question names a key as a document writes it: a `$` key, or a dotted path such as
 /// `load.mode`, whose every part is two characters or more so that "e.g." is not one.
 fn names_a_key(question: &str) -> bool {
     question.split_whitespace().any(|token| {
@@ -223,31 +223,31 @@ mod tests {
     #[test]
     fn each_rule_reads_the_intent_its_words_ask_for() {
         let cases: &[(&str, QueryIntent)] = &[
-            ("show me an example of a mapping", QueryIntent::Howto),
+            ("show me an example of a report", QueryIntent::Howto),
             ("how do I load a table incrementally", QueryIntent::Howto),
             ("first flow tutorial", QueryIntent::Howto),
-            ("why did my delivery fail", QueryIntent::Troubleshoot),
-            ("record stuck in waiting", QueryIntent::Troubleshoot),
+            ("why did my run fail", QueryIntent::Troubleshoot),
+            ("run stuck in the queue", QueryIntent::Troubleshoot),
             ("the run doesn't work", QueryIntent::Troubleshoot),
-            ("held records will not deliver", QueryIntent::Troubleshoot),
-            ("held records won't deliver", QueryIntent::Troubleshoot),
+            ("withheld rows will not land", QueryIntent::Troubleshoot),
+            ("withheld rows won't land", QueryIntent::Troubleshoot),
             ("I can't connect to the control plane", QueryIntent::Troubleshoot),
             ("why a report cannot be scheduled", QueryIntent::Rationale),
             ("why can a report not be scheduled", QueryIntent::Rationale),
-            ("flowType delivery keys", QueryIntent::Reference),
+            ("flowType ing keys", QueryIntent::Reference),
             ("csv source options", QueryIntent::Reference),
             ("sqlflow run", QueryIntent::Reference),
-            ("$redirect", QueryIntent::Reference),
+            ("$see", QueryIntent::Reference),
             ("what does load.mode take", QueryIntent::Reference),
             ("why are sql modules kept in the repository", QueryIntent::Rationale),
             ("decision to land every column as a string", QueryIntent::Rationale),
             ("why is a filter applied instead of a view", QueryIntent::Rationale),
-            ("what is the ledger", QueryIntent::Explain),
+            ("what is the shadow catalog", QueryIntent::Explain),
             ("how does change detection work", QueryIntent::Explain),
             ("how do lookups work", QueryIntent::Explain),
             ("lineage", QueryIntent::General),
-            ("renderParallelism", QueryIntent::General),
-            ("the ledger, e.g. its rows", QueryIntent::General),
+            ("systemColumns", QueryIntent::General),
+            ("the catalog, e.g. its tables", QueryIntent::General),
         ];
         let wrong: Vec<String> = cases
             .iter()
@@ -260,11 +260,11 @@ mod tests {
     #[test]
     fn the_topic_keeps_what_the_question_is_about() {
         let cases: &[(&str, &str)] = &[
-            ("what is the ledger", "ledger"),
-            ("show me an example of a mapping", "mapping"),
-            ("flowType delivery keys", "flowtype delivery"),
-            ("why did my delivery fail", "delivery fail"),
-            ("held records will not deliver", "held records will not deliver"),
+            ("what is the shadow catalog", "shadow catalog"),
+            ("show me an example of a report", "report"),
+            ("flowType ing keys", "flowtype ing"),
+            ("why did my run fail", "run fail"),
+            ("withheld rows will not land", "withheld rows will not land"),
             ("sqlflow run", "sqlflow run"),
             ("What is it?", "what is it"),
             ("show me an example", "show me an example"),
