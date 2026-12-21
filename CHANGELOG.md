@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **The explorer's filter checks several values in a list.** Each value the editor lists under a property has a box to
+  check, and a second value checked makes the condition **is one of** (**is none of** from **is not**), with no change of
+  condition first; typing narrows the list without dropping what is checked, so values found by several searches are
+  checked together. The values checked and the conditions over the grid are drawn in the accent colour, so a filter in
+  force is hard to miss ([conditions and properties](osdu/docs/reference/concepts/explorer.md#conditions-and-properties)).
 - **A key that does nothing says so.** `sqlflow validate` and every run of a landing or ingestion flow warn about a key its
   loader reads past, misspelled or under the wrong section, with its line and what was probably meant, about an option under
   a landing flow's `source.options` its reader does not read or whose value it cannot (`maxRows: ten`, `header: yes`), and
