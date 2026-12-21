@@ -20,6 +20,17 @@ product's own changes are in the [repository's change log](https://github.com/Ta
   key it stands at, and a finding about it is marked on the alias
   ([what the editor marks](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/vscode-problems.md#as-you-type-the-language-engine)).
 
+### Documentation
+
+- **Search Docs puts the page that answers first.** The MCP server ranks a page's text as well as its title, keywords
+  and summary, matches word forms, and weighs a page by the kind of answer the words ask for: "what is the ledger" opens
+  the ledger's concept, "how do I write a cache flow file" its guide, "sqlflow records" the verb's page, and a misspelt
+  word is corrected
+  ([documentation and flow language](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/guides/mcp.md#documentation-and-flow-language)).
+- **Open Docs for Key Under Cursor opens the page for the document's own kind.** A mapping key (`$redirect`, `$when`)
+  opens its page, which it did not before, and a key several kinds share (`incremental`, `source.options`) opens the
+  page of the flow's own kind or source type.
+
 ## [1.0.14]
 
 ### Dimensions

@@ -34,7 +34,8 @@ Documentation: search_docs covers both corpora. The extension's pages have ids s
 them with type table, and delivery-concept-database lists them all), delivery-wiki-* (why, and which shape solves
 which problem: decisions, patterns, narratives, incidents, maps). For a 'how do I' question, read
 delivery-wiki-pattern-catalog, which maps each problem to the shape that solves it and the page that documents it;
-then search with the question's own words and get_doc the page. Answer from the pages and cite their ids. The CLI is
+then search_docs with the question's own words and intent howto, and get_doc the page. Answer from the pages and cite
+their ids. The CLI is
 `sqlflow`: check, preview, values, records, config, partition, cache, template, assertions, dimensions, inventory and
 removal are the extension's verbs
 (delivery-cli-<verb>); run, trigger, validate, db, worker and the rest are SQLFlow's (cli-<verb>).
