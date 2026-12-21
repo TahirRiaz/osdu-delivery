@@ -810,7 +810,9 @@ test.describe.serial("templates and the mapping builder", () => {
     await expect(adminPage.getByTestId("mapping-builder-use-cache-osdu.data.TechnicalAssurances[].TechnicalAssuranceTypeID")).toHaveCount(0);
     await rowWith(adminPage, "mapping-builder-variables", "mapping-builder-variable-osdu.data.TechnicalAssurances[].TechnicalAssuranceTypeID").click();
     await expect(adminPage.getByTestId("mapping-builder-entry-target")).toHaveText("osdu.data.TechnicalAssurances");
+    // A row clicked while the sheet is still sliding out is lost with it, so the next one waits until it is gone.
     await adminPage.getByTestId("mapping-builder-entry-cancel").click();
+    await expect(adminPage.getByTestId("mapping-builder-entry-editor")).toHaveCount(0);
     await adminPage.getByTestId("mapping-builder-variables-filter").fill("");
 
     // A curve's unit is a coalesce: it opens as the first value of its alternatives, listed in the order they are tried.
