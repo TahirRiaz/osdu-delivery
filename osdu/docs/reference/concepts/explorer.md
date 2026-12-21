@@ -290,7 +290,10 @@ picked at the field's start (**In** a property; **Every property** goes back), a
 of its own with **Filter**. Every condition holds together with the text, and each is a chip over the grid that reads as
 a sentence (`FacilityName starts with Wellbore A`); a click opens it again, its cross drops it, **Clear all** drops every one. A
 page takes at most 12 conditions. The editor lists the values the records in view hold at the property, the commonest
-first with their counts; picked under **contains** or **starts with**, a listed value becomes **is**.
+first with their counts, narrowed as text is typed, each with a box to check; picked under **contains** or **starts
+with**, a listed value becomes **is**. A second value checked turns **is** into **is one of** (**is not** into **is none
+of**), so values found by several searches of the list are checked together, and a condition left with one value is
+applied as **is**. A boolean takes one value.
 
 Every condition is written the way the platform indexes the property:
 

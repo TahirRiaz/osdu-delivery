@@ -96,12 +96,12 @@ export function ExplorerFilterChips({ partition, request, onFilters, trailing }:
         const name = named?.name;
         const said = filterSentence(filter, name);
         return (
-          <span key={`${index}:${filter.path}`} className="inline-flex max-w-full items-center rounded-md border bg-muted/60 text-[12px]" data-testid="explorer-filter">
+          <span key={`${index}:${filter.path}`} className="inline-flex max-w-full items-center rounded-md border border-primary/70 bg-primary/10 text-[12px] dark:bg-primary/20" data-testid="explorer-filter">
             <Popover open={editing === index} onOpenChange={(open) => setEditing(open ? index : null)}>
               <PopoverTrigger asChild>
                 <button
                   type="button"
-                  className="inline-flex min-w-0 items-center gap-1 rounded-l-md py-0.5 pl-2 pr-1 text-left hover:bg-accent/60"
+                  className="inline-flex min-w-0 items-center gap-1 rounded-l-md py-0.5 pl-2 pr-1 text-left hover:bg-primary/15"
                   title={[
                     said,
                     offered === null ? null : termTitle(offered),
@@ -122,7 +122,7 @@ export function ExplorerFilterChips({ partition, request, onFilters, trailing }:
                   <span className="shrink-0 text-muted-foreground">{condition === "range" ? "is" : CONDITION_LABELS[condition]}</span>
                   {value !== "" && " "}
                   {value !== "" && (
-                    <span className="min-w-0 max-w-[320px] truncate" data-testid="explorer-filter-value-text">
+                    <span className="min-w-0 max-w-[320px] truncate font-medium text-primary" data-testid="explorer-filter-value-text">
                       {condition !== "anyOf" && condition !== "noneOf" && condition !== "range" && isRecordReference(value) ? <RecordName id={value} /> : value}
                     </span>
                   )}
@@ -146,7 +146,7 @@ export function ExplorerFilterChips({ partition, request, onFilters, trailing }:
             </Popover>
             <button
               type="button"
-              className="mr-0.5 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="mr-0.5 rounded-sm p-0.5 text-muted-foreground hover:bg-primary/20 hover:text-foreground"
               onClick={() => onFilters(others)}
               aria-label={`Drop the condition ${said}`}
               data-testid="explorer-filter-drop"

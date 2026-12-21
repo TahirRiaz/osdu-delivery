@@ -12,6 +12,7 @@ import { ExplorerErrorText } from "./ExplorerProblem";
 import { nestedLabel, useExplorerFields } from "./explorerFields";
 import { heldFor, useHeldValues } from "./explorerHeld";
 import { CONDITION_HINTS, CONDITION_LABELS, conditionsFor, fieldLabel, filterProblem } from "./explorerModel";
+import { askedAs, checksSeveral, comparesSeveral, pickValue } from "./explorerPicks";
 import { offeredTerm, offeredTerms, termsEntityType, termTitle, termValueIndex, useSearchTerms, type OfferedTerm } from "./explorerTerms";
 
 /** The values listed under the field at most. */
@@ -35,8 +36,9 @@ function inputType(index: ExplorerFieldInfo["index"], condition: ExplorerConditi
  * A condition on one property of the records in view, made or changed: the property (picked from the record's own, the
  * content its schema declares, and what the records hold beyond it), what it must hold (the conditions its index allows,
  * each said in a line), and the value, with the values the records in view hold there and how many hold each, narrowed as
- * the value is typed. A value listed is picked with a click; for `is one of` each click adds or drops one. Enter in the
- * value applies the condition.
+ * text is typed. A value listed is checked with a click, and where the property allows several, a second checked turns the
+ * condition into `is one of` (`is none of` from `is not`), so values are checked across several searches of the list; a
+ * condition left with one value is applied as `is` (`explorerPicks`). Enter in the value applies the condition.
  *
  * For a type in view, a column of a source system its delivery flows read (a search term,
  * osdu/docs/reference/concepts/search-terms.md) is picked the same way, listed before the properties: its values are
@@ -67,6 +69,9 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
   const [value, setValue] = useState(initial?.value ?? "");
   const [values, setValues] = useState<string[]>(initial?.values ?? []);
   const [to, setTo] = useState(initial?.to ?? "");
+  // What narrows the values listed: the text typed, never a value checked, so the others stay in view to check beside it.
+  // A condition on words or a start, changed, narrows them by its text.
+  const [search, setSearch] = useState(initial?.condition === "contains" || initial?.condition === "startsWith" ? initial.value ?? "" : "");
   // The term named, once the terms are read; one deleted or no longer searchable since is not, and is picked again.
   const named = termId === null ? undefined : termsRead.data?.terms.find((candidate) => candidate.id === termId);
   const term: OfferedTerm | null = named === undefined ? null : offeredTerm(named);
@@ -77,7 +82,8 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
   const condition = term !== null && !term.route.conditions.includes(chosen) ? term.route.conditions[0] : chosen;
   // What the catalog says of the property picked: its title, description and where it was found.
   const described = field === null ? undefined : known?.find((candidate) => candidate.path === field.path);
-  const many = condition === "anyOf" || condition === "noneOf";
+  const many = comparesSeveral(condition);
+  const allowed = target === null ? [] : term === null ? conditionsFor(target) : term.route.conditions;
 
   // A property picked starts with the condition it is likeliest asked: text by its words, a number or a date by a range.
   const pick = (picked: ExplorerFieldInfo) => {
@@ -93,14 +99,16 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
     setCondition(picked.route.conditions[0]);
   };
 
+  const asked = askedAs({ condition, value, values }, allowed);
+  const several = comparesSeveral(asked.condition);
   const drafted: ExplorerFilter | null = target === null ? null : {
     path: target.path,
     index: target.index,
     ...(target.nested ? { nested: target.nested } : {}),
-    ...(condition !== "is" ? { condition } : {}),
-    ...(many ? { values } : {}),
-    ...(!many && condition !== "exists" && condition !== "missing" && value !== "" ? { value } : {}),
-    ...(condition === "range" && to !== "" ? { to } : {}),
+    ...(asked.condition !== "is" ? { condition: asked.condition } : {}),
+    ...(several ? { values: asked.values } : {}),
+    ...(!several && asked.condition !== "exists" && asked.condition !== "missing" && asked.value !== "" ? { value: asked.value } : {}),
+    ...(asked.condition === "range" && to !== "" ? { to } : {}),
     ...(termId !== null ? { term: termId } : {}),
   };
   const problem = drafted === null ? null : filterProblem(drafted);
@@ -144,7 +152,6 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
     );
   }
 
-  const allowed = term === null ? conditionsFor(target) : term.route.conditions;
   const back = () => {
     setField(null);
     setTermId(null);
@@ -203,27 +210,25 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
           value={value}
           values={values}
           to={to}
+          search={search}
           onValue={setValue}
           onValues={setValues}
           onTo={setTo}
+          onSearch={setSearch}
         />
       </div>
       {suggests(condition) && (term === null || term.term.suggest !== null) && (
         <HeldValues
           partition={partition}
           {...heldFor(base, target, term)}
-          typed={many ? "" : value}
+          typed={search}
           picked={many ? values : value === "" ? [] : [value]}
-          onPick={(picked) => {
-            if (many) {
-              setValues((was) => (was.includes(picked) ? was.filter((other) => other !== picked) : [...was, picked]));
-            } else {
-              setValue(picked);
-              // A value listed is a whole value: picked under its words or its start, it is asked as it is.
-              if (condition === "contains" || condition === "startsWith") {
-                setCondition("is");
-              }
-            }
+          several={checksSeveral(condition, allowed)}
+          onPick={(picked, listed) => {
+            const next = pickValue({ condition, value, values }, picked, listed, allowed);
+            setCondition(next.condition);
+            setValue(next.value);
+            setValues(next.values);
           }}
         />
       )}
@@ -239,17 +244,19 @@ export function ExplorerFilterEditor({ partition, base, initial, applyLabel, onA
 }
 
 /** The value, the values or the bounds a condition compares, typed in fields fit for the property's index. */
-function ValueFields({ field, condition, value, values, to, onValue, onValues, onTo }: {
+function ValueFields({ field, condition, value, values, to, search, onValue, onValues, onTo, onSearch }: {
   field: ExplorerFieldInfo;
   condition: ExplorerCondition;
   value: string;
   values: string[];
   to: string;
+  /** The text the values listed are narrowed to: what is typed in the value, or in the field that adds one of several. */
+  search: string;
   onValue: (value: string) => void;
   onValues: (values: string[]) => void;
   onTo: (to: string) => void;
+  onSearch: (search: string) => void;
 }) {
-  const [adding, setAdding] = useState("");
   const type = inputType(field.index, condition);
 
   if (condition === "exists" || condition === "missing") {
@@ -295,14 +302,15 @@ function ValueFields({ field, condition, value, values, to, onValue, onValues, o
 
   if (condition === "anyOf" || condition === "noneOf") {
     const add = (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === "Enter" && adding.trim() !== "") {
+      const typed = search.trim();
+      if (event.key === "Enter" && typed !== "") {
         // Enter adds the value typed; with nothing typed it applies the condition, as the form does.
         event.preventDefault();
-        if (!values.includes(adding.trim())) {
-          onValues([...values, adding.trim()]);
+        if (!values.includes(typed)) {
+          onValues([...values, typed]);
         }
 
-        setAdding("");
+        onSearch("");
       }
     };
 
@@ -311,9 +319,9 @@ function ValueFields({ field, condition, value, values, to, onValue, onValues, o
         {values.length > 0 && (
           <div className="flex flex-wrap gap-1" data-testid="explorer-filter-values">
             {values.map((picked) => (
-              <span key={picked} className="inline-flex max-w-full items-center gap-1 rounded-md border bg-muted/60 py-0.5 pr-1 pl-1.5 text-[12px]">
-                <span className="min-w-0 truncate" title={picked}>{picked}</span>
-                <button type="button" className="rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => onValues(values.filter((other) => other !== picked))} aria-label={`Drop ${picked}`}>
+              <span key={picked} className="inline-flex max-w-full items-center gap-1 rounded-md border border-primary/70 bg-primary/10 py-0.5 pr-1 pl-1.5 text-[12px] dark:bg-primary/20">
+                <span className="min-w-0 truncate font-medium text-primary" title={picked}>{picked}</span>
+                <button type="button" className="rounded-sm p-0.5 text-muted-foreground hover:bg-primary/20 hover:text-foreground" onClick={() => onValues(values.filter((other) => other !== picked))} aria-label={`Drop ${picked}`}>
                   <X className="size-3" />
                 </button>
               </span>
@@ -322,10 +330,10 @@ function ValueFields({ field, condition, value, values, to, onValue, onValues, o
         )}
         <Input
           type={type}
-          value={adding}
-          onChange={(event) => setAdding(event.target.value)}
+          value={search}
+          onChange={(event) => onSearch(event.target.value)}
           onKeyDown={add}
-          placeholder="Type a value and press Enter, or pick values below"
+          placeholder="Find values below, or type one and press Enter"
           className="h-8 text-[13px]"
           autoFocus
           data-testid="explorer-filter-add-value"
@@ -338,7 +346,10 @@ function ValueFields({ field, condition, value, values, to, onValue, onValues, o
     <Input
       type={type}
       value={value}
-      onChange={(event) => onValue(event.target.value)}
+      onChange={(event) => {
+        onValue(event.target.value);
+        onSearch(event.target.value);
+      }}
       placeholder={condition === "contains" ? "Words, such as Wellbore A" : condition === "startsWith" ? "The start, in the same case" : "The whole value"}
       className="h-8 text-[13px]"
       autoFocus
@@ -347,8 +358,12 @@ function ValueFields({ field, condition, value, values, to, onValue, onValues, o
   );
 }
 
-/** The values the records in view hold at the property, the commonest first, each with how many records hold it (`useHeldValues`). */
-function HeldValues({ partition, base, field, heading = "Values held here", typed, picked, onPick }: {
+/**
+ * The values the records in view hold at the property, the commonest first, each with how many records hold it
+ * (`useHeldValues`), those `picked` checked. Where several can be checked each has a box to tick; else the one picked has
+ * a mark.
+ */
+function HeldValues({ partition, base, field, heading = "Values held here", typed, picked, several, onPick }: {
   partition: string | null;
   base: ExplorerSearchRequest;
   field: ExplorerFieldInfo;
@@ -356,7 +371,10 @@ function HeldValues({ partition, base, field, heading = "Values held here", type
   heading?: string;
   typed: string;
   picked: string[];
-  onPick: (value: string) => void;
+  /** Whether a value is checked beside others, rather than in place of the one picked. */
+  several: boolean;
+  /** A value clicked, with the values listed when it was. */
+  onPick: (value: string, listed: string[]) => void;
 }) {
   const { settled, listed, reading, error, refusal } = useHeldValues({ partition, base, field, typed, limit: SUGGESTED });
   return (
@@ -377,13 +395,25 @@ function HeldValues({ partition, base, field, heading = "Values held here", type
             <button
               key={held}
               type="button"
-              onClick={() => onPick(held)}
-              className={cn("flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-[12px] hover:bg-accent/60", on && "bg-accent/40")}
+              onClick={() => onPick(held, listed.map(([shown]) => shown))}
+              className={cn("flex h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 text-left text-[12px] hover:bg-accent/60", on && "bg-primary/15 font-medium hover:bg-primary/20 dark:bg-primary/25")}
               title={held}
-              aria-pressed={on}
+              {...(several ? { role: "checkbox", "aria-checked": on } : { "aria-pressed": on })}
               data-testid="explorer-filter-held-value"
             >
-              <Check className={cn("size-3.5 shrink-0", on ? "text-primary" : "invisible")} aria-hidden />
+              {several ? (
+                <span
+                  className={cn(
+                    "grid size-3.5 shrink-0 place-content-center rounded-[4px] border border-input shadow-xs dark:bg-input/30",
+                    on && "border-primary bg-primary text-primary-foreground dark:bg-primary",
+                  )}
+                  aria-hidden
+                >
+                  {on && <Check className="size-3" strokeWidth={3} />}
+                </span>
+              ) : (
+                <Check className={cn("size-3.5 shrink-0", on ? "text-primary" : "invisible")} aria-hidden />
+              )}
               <span className="min-w-0 flex-1 truncate">{isRecordReference(held) ? <RecordName id={held} /> : held}</span>
               <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{count.toLocaleString("en-US")}</span>
             </button>

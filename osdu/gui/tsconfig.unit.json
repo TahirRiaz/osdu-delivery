@@ -70,6 +70,7 @@
     "src/features/delivery/dimensions/yamlTokens.ts",
     "src/features/delivery/explorer/dimension/dimensionStory.ts",
     "src/features/delivery/explorer/explorerKinds.ts",
+    "src/features/delivery/explorer/explorerPicks.ts",
     "src/features/delivery/explorer/dimension/flowFileQuestion.ts",
     "src/features/delivery/explorer/cache/cacheStory.ts",
     "src/features/delivery/compute/computeUsageModel.ts",
