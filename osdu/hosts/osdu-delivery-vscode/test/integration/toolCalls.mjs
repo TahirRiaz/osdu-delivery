@@ -27,6 +27,7 @@ const CALLS = {
     list_flow_kinds: [],
     validate_flow: ['yaml'],
     search_docs: ['query'],
+    get_doc_by_yaml_path: ['yamlPath', 'flowType', 'documentType', 'sourceType'],
     login: [],
     check_auth_status: [],
     set_access_token: ['token'],

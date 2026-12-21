@@ -736,7 +736,7 @@ tests:
 }
 
 /// Questions people ask, in their own words, and the pages that answer each. The documentation is written so that the
-/// search, which ranks on a page's title, keywords and summary, puts the answer near the top
+/// search, which ranks on a page's title, keywords, summary and text, puts the answer near the top
 /// (osdu/docs/reference/README.md, Page format); a page whose frontmatter drifts away from how it is asked about fails
 /// here. The first is the question this corpus was rebuilt for.
 const QUESTIONS: &[(&str, &[&str])] = &[
@@ -884,6 +884,177 @@ async fn a_question_finds_the_page_that_answers_it() {
         }
     }
     assert!(missed.is_empty(), "questions whose answer is not in the top five:\n{}", missed.join("\n"));
+}
+
+/// Questions as people ask them, each with the intent an assistant passes (none: the question's own words decide), the
+/// pages that answer it and the highest rank one of them may take. Where `QUESTIONS` holds the answer to the top five,
+/// these hold the search to the kind of answer asked for: an explanation, a key, a task, a fix or a reason. The corpus
+/// is the one this server composes, SQLFlow's pages beside the extension's.
+const RANKED_QUESTIONS: &[(&str, Option<&str>, &[&str], usize)] = &[
+    ("what is the ledger", None, &["delivery-concept-ledger"], 1),
+    ("what is a submission", None, &["delivery-concept-submissions"], 1),
+    ("how does change detection work", None, &["delivery-concept-change-detection"], 1),
+    ("explain the partition cache", None, &["delivery-concept-partition-cache"], 1),
+    ("what is the osdu order", None, &["delivery-concept-osdu-order"], 1),
+    ("how does the two-step upsert work", None, &["concept-upsert-and-change-detection"], 1),
+    ("what are lineage tiers", None, &["concept-lineage-tiers"], 1),
+    ("what is a dry run", None, &["delivery-concept-dry-run"], 1),
+    ("why is the osdu schema in the catalog's database", None, &["delivery-wiki-0026-one-database-connection"], 3),
+    ("why does a large file go to azure in blocks", None, &["delivery-wiki-0042-large-files-go-in-blocks"], 3),
+    ("decision on how many cache versions are kept", None, &["delivery-wiki-0056-cache-keeps-its-newest-versions"], 3),
+    ("sqlflow records", None, &["delivery-cli-records"], 1),
+    ("sqlflow run", None, &["cli-run", "delivery-cli-run"], 1),
+    ("flowType delivery keys", None, &["delivery-flow-delivery"], 1),
+    ("flowType ing", None, &["flow-ing"], 1),
+    ("$redirect syntax", None, &["delivery-flow-mapping-lookups-redirect"], 1),
+    ("csv source options", None, &["source-type-csv"], 1),
+    ("removal guard", None, &["delivery-flow-removal-guard"], 1),
+    (
+        "show me an example of a mapping",
+        None,
+        &["delivery-guide-writing-a-mapping", "delivery-guide-consolidating-aliases-example", "delivery-guide-welldb-sample"],
+        3,
+    ),
+    ("how do I write a cache flow file", None, &["delivery-guide-cache-flow-file"], 1),
+    ("deliver well logs with their curves", None, &["delivery-guide-bulk-data"], 1),
+    ("how do I run it locally", None, &["delivery-guide-run-locally"], 3),
+    ("how do I load a table incrementally", None, &["guide-incremental-and-backfill"], 3),
+    ("first delivery tutorial", None, &["delivery-guide-getting-started"], 3),
+    ("record stuck in waiting", None, &["delivery-guide-operations-runbook"], 1),
+    ("why did my delivery fail", None, &["delivery-guide-operations-runbook", "delivery-concept-record-lifecycle"], 3),
+    ("held records will not deliver", None, &["delivery-guide-operations-runbook", "delivery-concept-record-lifecycle"], 3),
+    ("ManagedIdentityCredential authentication failed", None, &["cli-auth"], 3),
+    ("failed deliveries", None, &["delivery-guide-operations-runbook", "delivery-concept-record-lifecycle"], 3),
+    ("ledger", None, &["delivery-concept-ledger"], 1),
+    ("lineage", None, &["concept-lineage-graph-and-plan", "delivery-concept-lineage", "guide-lineage-graph"], 3),
+    ("ledgr", None, &["delivery-concept-ledger"], 1),
+    ("renderParallelism", None, &["delivery-flow-delivery-errors"], 1),
+    ("mapping", Some("howto"), &["delivery-guide-writing-a-mapping"], 1),
+    ("mapping", Some("reference"), &["delivery-flow-mapping"], 1),
+    ("cache versions", Some("rationale"), &["delivery-wiki-0056-cache-keeps-its-newest-versions"], 1),
+];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_finds_its_page_within_its_rank() {
+    let estate = Estate::start(vec![]).await;
+    let mut session = Session::open(&estate).await;
+    let withheld = osdu_delivery_mcp::withheld_docs();
+    let corpus: BTreeSet<String> = sqlflow_pages()
+        .into_iter()
+        .map(|meta| meta.id)
+        .filter(|id| !withheld.contains(id))
+        .chain(docs::pages().into_iter().map(|page| page.meta.id))
+        .collect();
+
+    let mut ranks = Vec::new();
+    let mut missed = Vec::new();
+    for (question, intent, answers, within) in RANKED_QUESTIONS {
+        let mut arguments = json!({ "query": question, "limit": 50 });
+        if let Some(intent) = intent {
+            arguments["intent"] = json!(intent);
+        }
+        let found = session.json("search_docs", arguments).await;
+        let ids: Vec<String> = found["results"]
+            .as_array()
+            .unwrap_or_else(|| panic!("'{question}' found nothing: {found}"))
+            .iter()
+            .filter_map(|hit| hit["id"].as_str().map(str::to_string))
+            .collect();
+        for answer in *answers {
+            assert!(corpus.contains(*answer), "{answer} is not a page of the composed corpus");
+        }
+        let rank = ids.iter().position(|id| answers.contains(&id.as_str())).map(|at| at + 1);
+        println!(
+            "{:>4}  {:<12} {:<70} {}",
+            rank.map_or("-".to_string(), |r| r.to_string()),
+            found["intent"].as_str().unwrap_or("?"),
+            question,
+            ids.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
+        );
+        if rank.is_none_or(|r| r > *within) {
+            missed.push(format!(
+                "'{question}' ranked {answers:?} at {}, not within {within}: {:?}",
+                rank.map_or("none".to_string(), |r| r.to_string()),
+                &ids[..ids.len().min(5)]
+            ));
+        }
+        ranks.push(rank);
+    }
+    let count = ranks.len() as f64;
+    let first = ranks.iter().filter(|r| **r == Some(1)).count();
+    let third = ranks.iter().filter(|r| r.is_some_and(|r| r <= 3)).count();
+    let reciprocal: f64 = ranks.iter().flatten().map(|r| 1.0 / *r as f64).sum::<f64>() / count;
+    println!("{} questions: hit@1 {first}, hit@3 {third}, MRR {reciprocal:.3}", ranks.len());
+    assert!(missed.is_empty(), "questions past their rank:\n{}", missed.join("\n"));
+}
+
+/// The keys of the extension's documents lead to the page that documents them for the document's own kind, as the
+/// editor's Open Docs for Key asks (it passes the document's flowType or documentType, and a file flow's source type).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_opens_the_page_of_its_documents_kind() {
+    let estate = Estate::start(vec![]).await;
+    let mut session = Session::open(&estate).await;
+    let cases: &[(&str, Option<&str>, Option<&str>, &str)] = &[
+        ("target.protocolOptions.uploadBlockMiB", Some("delivery"), None, "delivery-flow-large-files"),
+        ("source.record.filter", Some("delivery"), None, "delivery-flow-delivery-filter"),
+        ("source.datasets.logs.filter", Some("delivery"), None, "delivery-flow-delivery-filter"),
+        ("record.WellID.$redirect", None, Some("mapping"), "delivery-flow-mapping-lookups-redirect"),
+        ("record.WellID.$redirect.$entry", None, Some("mapping"), "delivery-flow-mapping-lookups-redirect-entry"),
+        ("record.WellID.$from", None, Some("mapping"), "delivery-flow-mapping-values"),
+        ("incremental", Some("dimension"), None, "delivery-flow-dimension-incremental"),
+        ("incremental", Some("ing"), None, "flow-ing-schema-incremental"),
+        ("incremental", None, None, "flow-incremental"),
+        ("removals", Some("removal"), None, "delivery-flow-removal-marks"),
+        ("tests.assert.staged", Some("assertion"), None, "delivery-flow-staged-accounting"),
+        ("a.key.no.page.documents", Some("delivery"), None, "delivery-flow-delivery"),
+    ];
+    let mut wrong = Vec::new();
+    for (path, flow_type, document_type, page) in cases {
+        let mut arguments = json!({ "yamlPath": path });
+        if let Some(kind) = flow_type {
+            arguments["flowType"] = json!(kind);
+        }
+        if let Some(kind) = document_type {
+            arguments["documentType"] = json!(kind);
+        }
+        let answer = session.call("get_doc_by_yaml_path", arguments).await;
+        if !answer.contains(&format!("_id: {page} ·")) {
+            wrong.push(format!("{path} ({flow_type:?}, {document_type:?}) opened {}", answer.lines().take(3).collect::<Vec<_>>().join(" ")));
+        }
+    }
+    assert!(wrong.is_empty(), "keys that opened another page:\n{}", wrong.join("\n"));
+
+    // Every key either corpus documents leads back to its page, in the index the two make together.
+    let ours = docs::pages().into_iter().map(|page| page.meta);
+    let withheld = osdu_delivery_mcp::withheld_docs();
+    let mut lost = Vec::new();
+    for meta in sqlflow_pages().into_iter().filter(|meta| !withheld.contains(&meta.id)).chain(ours) {
+        for key in &meta.yaml_keys {
+            let path: Vec<&str> = key.path.split('.').map(|s| if s.starts_with('<') { "someName" } else { s }).collect();
+            let mut arguments = json!({ "yamlPath": path.join(".") });
+            if let Some(kind) = key.flow_types.first() {
+                arguments["flowType"] = json!(kind);
+            }
+            if let Some(kind) = key.document_types.first() {
+                arguments["documentType"] = json!(kind);
+            }
+            if let Some(source) = key.source_types.first() {
+                arguments["sourceType"] = json!(source);
+            }
+            let answer = session.call("get_doc_by_yaml_path", arguments).await;
+            if !answer.contains(&format!("_id: {} ·", meta.id)) {
+                lost.push(format!("{} documents {key:?}, which opens {}", meta.id, answer.lines().nth(2).unwrap_or("nothing")));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
+/// SQLFlow's pages, as the composed server embeds them.
+fn sqlflow_pages() -> Vec<sqlflow_mcp::DocMeta> {
+    let manifest: Value = serde_json::from_str(include_str!("../../../../sqlflow/docs/reference/manifest.json"))
+        .expect("SQLFlow's manifest is JSON");
+    serde_json::from_value(manifest["docs"].clone()).expect("SQLFlow's manifest holds its pages")
 }
 
 // ---- Records ---------------------------------------------------------------------------------------------------------
