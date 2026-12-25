@@ -73,6 +73,10 @@ public sealed class BrokenFlowDocumentTests : IDisposable
     [InlineData("flows/glossary.flow.yaml", "documentType: glossary\nname: x\n", false)]
     [InlineData("flows/glossary.yaml", "documentType: glossary\nsource: a\ntarget: b\n", false)]
     [InlineData("docker-compose.yaml", "version: 3\nservices:\n  web: {}\n", false)]
+    // A sequence that holds itself, written as a mapping's key: hashing the key once never ended, and the stack it
+    // overflowed took the whole process down (CVE-2026-142212).
+    [InlineData("flows/itself.yaml", "? &a [*a]\n: 1\n", false)]
+    [InlineData("flows/itself.yaml", "flowType: ing\nname: x\n? &a [*a]\n: 1\n", true)]
     [InlineData("config/settings.yaml", "", false)]
     [InlineData("config/broken.yaml", "key: [unclosed\n", false)]
     [InlineData("config/list.yaml", "- a\n- b\n", false)]
