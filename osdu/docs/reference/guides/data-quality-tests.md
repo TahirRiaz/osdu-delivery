@@ -180,7 +180,8 @@ result the moment it is known. The run log names the partition and the report,
 test: `test logs-delivered: passed in 840 ms (1250 matched, 1250 read)`.
 
 The run fails when a test failed or errored (`failRunOn: error`, the default), so `sqlflow run` exits 1, and a run on
-the control plane fires the failure notifications. Its error names the tests:
+the control plane fires the failure notifications when the flow says
+[`lifecycle: production`](notifications.md#only-a-production-flow-alerts). Its error names the tests:
 `assertion flow 'welldb-welllog-04-assertion' in partition 'dev': 1 of 1 test(s) evaluated, 0 passed; 1 failed on an assertion of severity error (logs-delivered).`
 Set `failRunOn: warning` to fail on warnings too, or `never` to only report.
 

@@ -231,7 +231,7 @@ schedule:
 | `batch` | string | no | The platform batch the flow belongs to, read by SQLFlow ([flow overview](../../../../sqlflow/docs/reference/flow/overview.md)). |
 | `description` | string | no | Free text. |
 | `telemetry.operation` | string | no | The flow's operation code in the correlation id every OSDU request of its runs carries, `osdu-delivery-<repository>-<operation>-<run id>`: a lower-case letter, then lower-case letters and digits, at most 16, no hyphen; `dlv` when left out. See [request correlation](../concepts/request-correlation.md). |
-| `schedule`, `mode`, `lifecycle` | | no | SQLFlow's envelope keys, read by the platform ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [flow overview](../../../../sqlflow/docs/reference/flow/overview.md)). See [Schedules](#schedules) for what a delivery flow adds. |
+| `schedule`, `mode`, `lifecycle` | | no | SQLFlow's envelope keys, read by the platform ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [flow overview](../../../../sqlflow/docs/reference/flow/overview.md)). See [Schedules](#schedules) for what a delivery flow adds. `lifecycle` also decides which environments take the flow ([the platform envelope](overview.md#the-platform-envelope)). |
 | `parameters` | map | no | The flow's own run parameters. See [Parameters](#parameters). |
 | `partitions` | list | no | The OSDU data partitions the flow may deliver to. See [Partitions](#partitions). |
 | `keepLedger` | string | no | For a flow that serves every registered partition: the partition that keeps the ledger the flow kept before. See [Partitions](#partitions). |

@@ -8406,7 +8406,9 @@
         "strict keys",
         "operations",
         "telemetry",
-        "repository document"
+        "repository document",
+        "lifecycle",
+        "ignored delivery flow"
       ],
       "yamlPath": "flowType, documentType",
       "yamlKeys": [
@@ -8419,6 +8421,7 @@
       ],
       "related": [
         "flow-overview",
+        "concept-environments",
         "delivery-flow-delivery",
         "delivery-flow-mapping",
         "delivery-flow-cache",
@@ -15038,7 +15041,8 @@
       ],
       "related": [
         "delivery-wiki-0020-explorer-partition-connection",
-        "delivery-wiki-0026-one-database-connection"
+        "delivery-wiki-0026-one-database-connection",
+        "delivery-wiki-0070-a-flows-lifecycle-decides-which-environments-take-it"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery.ControlPlane/Api/WorkbenchPartition.cs",
@@ -15314,6 +15318,36 @@
       ]
     },
     {
+      "id": "delivery-wiki-0070-a-flows-lifecycle-decides-which-environments-take-it",
+      "corpus": "wiki",
+      "path": "decisions/0070-a-flows-lifecycle-decides-which-environments-take-it.md",
+      "title": "Decision 0070: a flow's lifecycle decides which environments take it, and the sync is where it is decided",
+      "type": "decision",
+      "summary": "Why the lifecycle a flow declares, not a branch or a list per environment, keeps it out of test and prod, and why the repository sync applies it.",
+      "keywords": [
+        "lifecycle",
+        "keep a flow out of production",
+        "ignored pipelines",
+        "promote a flow",
+        "one repository for dev test prod",
+        "environment gate",
+        "branches per environment",
+        "ControlPlane:Environments:Lifecycle"
+      ],
+      "related": [
+        "delivery-wiki-0061-environments-are-deployments"
+      ],
+      "sourceRefs": [
+        "sqlflow/src/SqlFlow.Core/Runs/FlowLifecycle.cs",
+        "sqlflow/src/SqlFlow.ControlPlane/Configuration/EnvironmentsOptions.cs",
+        "sqlflow/src/SqlFlow.Lineage/Collection/FlowSetCollector.cs",
+        "sqlflow/src/SqlFlow.Catalog/LifecycleGate.cs",
+        "sqlflow/src/SqlFlow.Catalog/CatalogSync.cs",
+        "sqlflow/gui/src/features/repos/IgnoredPipelines.tsx",
+        "osdu/src/SqlFlow.Delivery/Catalog/DeliveryCatalogSync.cs"
+      ]
+    },
+    {
       "id": "delivery-wiki-linked-canonical-and-custom-records",
       "corpus": "wiki",
       "path": "patterns/linked-canonical-and-custom-records.md",
@@ -15385,7 +15419,8 @@
         "delivery-wiki-0037-request-correlation",
         "delivery-wiki-0051-lookups-match-several-fields-on-one-line",
         "delivery-wiki-0061-environments-are-deployments",
-        "delivery-wiki-0062-restricted-until-complete-is-access-not-status"
+        "delivery-wiki-0062-restricted-until-complete-is-access-not-status",
+        "delivery-wiki-0070-a-flows-lifecycle-decides-which-environments-take-it"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Documents/CacheDocumentMapper.cs",

@@ -24,6 +24,7 @@ public sealed class EnvironmentTemplateTests
         foreach (var setting in new[]
         {
             "ControlPlane__Environments__Current",
+            "ControlPlane__Environments__Lifecycle",
             "ControlPlane__Environments__Links__{0}__Name",
             "ControlPlane__Environments__Links__{0}__Url",
             "ControlPlane__Environments__Links__{0}__Description",

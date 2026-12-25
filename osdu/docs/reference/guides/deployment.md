@@ -370,10 +370,28 @@ environments = {
 }
 ```
 
+**Which flows each takes.** The three environments read one repository, and each takes the flows that have reached its own
+lifecycle, which its name says: `dev` takes every flow, `test` those of `lifecycle: test` and `production`, `prod` only
+those of `production` (a flow without a `lifecycle` is `development`). The rest are ignored there, and the repository's
+page lists them ([which flows an environment takes](../../../../sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+An environment of another name says which lifecycle it asks for:
+
+```hcl
+environments = {
+  current   = "staging"
+  lifecycle = "test"
+}
+```
+
+Setting `environments` on a deployment that had none therefore also starts to ignore flows: a `prod` deactivates, at its
+next sync, every pipeline whose file does not say `lifecycle: production`, and keeps their history and ledgers. Write the
+line in the flows that run there first.
+
 The Bicep template takes the same as its `environments` parameter, the Radix configuration carries its three environments
-as a comment to uncomment, and any other deployment sets `ControlPlane__Environments__Current` and
+as a comment to uncomment, and any other deployment sets `ControlPlane__Environments__Current`,
+`ControlPlane__Environments__Lifecycle` where the name does not say it, and
 `ControlPlane__Environments__Links__<n>__Name`, `__Url` and `__Description` on the control plane. Left out, nothing
-changes; a mistake in it is left out of the title bar and logged when the control plane starts, never a reason for it not
+changes and every flow is taken; a mistake in it is left out of the title bar and logged when the control plane starts, never a reason for it not
 to start, and Terraform refuses one at plan, before anything changes
 ([a mistake in the setting](../../../../sqlflow/docs/reference/concepts/environments.md#a-mistake-in-the-setting)).
 Partitions are not environments: dev, test and prod are deployments of their own, each with its own sign-in, catalog,

@@ -294,6 +294,9 @@ type environmentsOptions = {
   @description('This deployment\'s environment: one of the names links lists, when it lists any.')
   current: string
 
+  @description('The lifecycle a flow has to have reached for this environment to take it: development, test or production. Needed only where current is not itself dev, test or prod.')
+  lifecycle: ('development' | 'test' | 'production')?
+
   @description('Every environment of the estate, this one among them, in the order the title bar\'s menu shows them.')
   links: environmentLink[]?
 }
@@ -513,7 +516,7 @@ param githubApp gitHubAppOptions?
 @description('The external triggers the control plane trusts, by name (ControlPlane:Bootstrap:ExternalTriggers, sqlflow/docs/reference/concepts/external-triggers.md): each syncs one of repositories and may fire the schedules it names, for a GitHub Actions workflow after a merge ({ repository, schedules, gitHub: { repository: owner/name, workflow, ref, environment, repositoryId } }), which proves who it is with the token GitHub mints for its job so nothing secret is stored, or for a system holding a key ({ repository, schedules, keySecretName: the vault secret a person puts the key in }). The control plane writes them at start and disables one this configuration no longer names; a workflow asks GitHub\'s token for the audience the controlPlaneBaseUrl output names. Triggers an administrator creates on the External triggers page stay beside them.')
 param externalTriggers { *: externalTrigger } = {}
 
-@description('The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI\'s title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): { current: this deployment\'s environment, links: [ { name, url: the address of its GUI, description } ] in the order the menu shows them }. Every environment\'s parameters can carry the same links, differing only in current. Left out, the title bar names no environment.')
+@description('The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI\'s title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): { current: this deployment\'s environment, links: [ { name, url: the address of its GUI, description } ] in the order the menu shows them }. Every environment\'s parameters can carry the same links, differing only in current. The environment takes the flows that have reached its lifecycle, which current says when it is dev, test or prod, and lifecycle (development, test or production) says for any other name. Left out, the title bar names no environment and every flow is taken.')
 param environments environmentsOptions?
 
 @description('The storage account the estate\'s flows read their source files from: created here ({ accountName }, derived from the resource group when left out) or adopted ({ existingAccountId }), with a container (landing). The worker\'s identity may read and write it and the control plane\'s read it, and every run is given its location as referenceName (LANDING_URL: abfss://<container>@<account>.dfs.<storage suffix>), which a flow names in its source location (\${env:LANDING_URL}/<folder>). Left out, the estate has none.')
@@ -1791,14 +1794,17 @@ var externalTriggerSettings = reduce(map(items(externalTriggersChecked), t => un
 )), { ControlPlane__ExternalTriggers__GitHub__Audience: controlPlaneUrl }, (settings, trigger) => union(settings, trigger))
 
 // The estate's environments, which the title bar names and opens: this deployment's, and every one in order with the
-// address of its GUI.
+// address of its GUI. The deployment's own also says which flows it takes, by their lifecycle.
 var environmentSettings = environmentsChecked == null ? {} : reduce(map(range(0, length(environmentLinks)), i => union(
   {
     'ControlPlane__Environments__Links__${i}__Name': environmentLinks[i].name
     'ControlPlane__Environments__Links__${i}__Url': environmentLinks[i].url
   },
   empty(environmentLinks[i].?description ?? '') ? {} : { 'ControlPlane__Environments__Links__${i}__Description': environmentLinks[i].?description ?? '' }
-)), { ControlPlane__Environments__Current: environmentsChecked!.current }, (settings, link) => union(settings, link))
+)), union(
+  { ControlPlane__Environments__Current: environmentsChecked!.current },
+  empty(environmentsChecked!.?lifecycle ?? '') ? {} : { ControlPlane__Environments__Lifecycle: environmentsChecked!.?lifecycle ?? '' }
+), (settings, link) => union(settings, link))
 
 var controlPlaneSettings = union(
   osduPartitionSettings,

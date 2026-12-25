@@ -6,7 +6,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.44.1.10279",
-      "templateHash": "14640416786807271341"
+      "templateHash": "3308818956355223383"
     }
   },
   "definitions": {
@@ -536,6 +536,18 @@
           "type": "string",
           "metadata": {
             "description": "This deployment's environment: one of the names links lists, when it lists any."
+          }
+        },
+        "lifecycle": {
+          "type": "string",
+          "allowedValues": [
+            "development",
+            "production",
+            "test"
+          ],
+          "nullable": true,
+          "metadata": {
+            "description": "The lifecycle a flow has to have reached for this environment to take it: development, test or production. Needed only where current is not itself dev, test or prod."
           }
         },
         "links": {
@@ -1146,7 +1158,7 @@
       "$ref": "#/definitions/environmentsOptions",
       "nullable": true,
       "metadata": {
-        "description": "The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI's title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): { current: this deployment's environment, links: [ { name, url: the address of its GUI, description } ] in the order the menu shows them }. Every environment's parameters can carry the same links, differing only in current. Left out, the title bar names no environment."
+        "description": "The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI's title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): { current: this deployment's environment, links: [ { name, url: the address of its GUI, description } ] in the order the menu shows them }. Every environment's parameters can carry the same links, differing only in current. The environment takes the flows that have reached its lifecycle, which current says when it is dev, test or prod, and lifecycle (development, test or production) says for any other name. Left out, the title bar names no environment and every flow is taken."
       }
     },
     "landingStorage": {
@@ -1541,7 +1553,7 @@
     "repositoryCredentials": "[toObject(items(variables('repositoriesChecked')), lambda('r', lambdaVariables('r').key), lambda('r', if(not(empty(coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), ''))), __bicep.vaultReference(parameters('keyVaultName'), coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), '')), if(and(and(not(empty(variables('githubAppReference'))), coalesce(tryGet(lambdaVariables('r').value, 'useGitHubApp'), true())), or(equals(__bicep.remoteHost(lambdaVariables('r').value.remoteUrl), variables('githubAppWebHost')), equals(__bicep.remoteHost(lambdaVariables('r').value.remoteUrl), format('www.{0}', variables('githubAppWebHost'))))), variables('githubAppReference'), ''))))]",
     "gitCredentialHosts": "[join(sort(filter(union(map(filter(items(variables('repositoriesChecked')), lambda('r', not(empty(variables('repositoryCredentials')[lambdaVariables('r').key])))), lambda('r', __bicep.remoteHost(lambdaVariables('r').value.remoteUrl))), if(or(empty(variables('githubAppReference')), empty(variables('githubAppApiUrl'))), createArray(), createArray(variables('githubAppWebHost')))), lambda('host', and(not(equals(lambdaVariables('host'), 'github.com')), not(equals(lambdaVariables('host'), 'www.github.com'))))), lambda('a', 'b', less(lambdaVariables('a'), lambdaVariables('b')))), ',')]",
     "repositorySettings": "[reduce(map(items(variables('repositoriesChecked')), lambda('r', union(createObject(format('ControlPlane__Bootstrap__Repositories__{0}__RemoteUrl', lambdaVariables('r').key), lambdaVariables('r').value.remoteUrl, format('ControlPlane__Bootstrap__Repositories__{0}__Branch', lambdaVariables('r').key), coalesce(tryGet(lambdaVariables('r').value, 'branch'), 'main'), format('ControlPlane__Bootstrap__Repositories__{0}__SyncIntervalSeconds', lambdaVariables('r').key), string(coalesce(tryGet(lambdaVariables('r').value, 'syncIntervalSeconds'), 300))), if(equals(tryGet(lambdaVariables('r').value, 'autoSync'), null()), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__AutoSync', lambdaVariables('r').key), if(coalesce(tryGet(lambdaVariables('r').value, 'autoSync'), true()), 'true', 'false'))), if(empty(variables('repositoryCredentials')[lambdaVariables('r').key]), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__CredentialReference', lambdaVariables('r').key), variables('repositoryCredentials')[lambdaVariables('r').key])), if(empty(coalesce(tryGet(lambdaVariables('r').value, 'credentialUsername'), '')), createObject(), createObject(format('ControlPlane__Bootstrap__Repositories__{0}__CredentialUsername', lambdaVariables('r').key), coalesce(tryGet(lambdaVariables('r').value, 'credentialUsername'), ''))), toObject(range(0, length(coalesce(tryGet(lambdaVariables('r').value, 'excludedFlowPaths'), createArray()))), lambda('i', format('ControlPlane__Bootstrap__Repositories__{0}__ExcludedFlowPaths__{1}', lambdaVariables('r').key, lambdaVariables('i'))), lambda('i', coalesce(tryGet(lambdaVariables('r').value, 'excludedFlowPaths'), createArray())[lambdaVariables('i')]))))), createObject(), lambda('settings', 'repository', union(lambdaVariables('settings'), lambdaVariables('repository'))))]",
-    "environmentSettings": "[if(equals(variables('environmentsChecked'), null()), createObject(), reduce(map(range(0, length(variables('environmentLinks'))), lambda('i', union(createObject(format('ControlPlane__Environments__Links__{0}__Name', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].name, format('ControlPlane__Environments__Links__{0}__Url', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].url), if(empty(coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')), createObject(), createObject(format('ControlPlane__Environments__Links__{0}__Description', lambdaVariables('i')), coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')))))), createObject('ControlPlane__Environments__Current', variables('environmentsChecked').current), lambda('settings', 'link', union(lambdaVariables('settings'), lambdaVariables('link')))))]",
+    "environmentSettings": "[if(equals(variables('environmentsChecked'), null()), createObject(), reduce(map(range(0, length(variables('environmentLinks'))), lambda('i', union(createObject(format('ControlPlane__Environments__Links__{0}__Name', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].name, format('ControlPlane__Environments__Links__{0}__Url', lambdaVariables('i')), variables('environmentLinks')[lambdaVariables('i')].url), if(empty(coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')), createObject(), createObject(format('ControlPlane__Environments__Links__{0}__Description', lambdaVariables('i')), coalesce(tryGet(variables('environmentLinks')[lambdaVariables('i')], 'description'), '')))))), union(createObject('ControlPlane__Environments__Current', variables('environmentsChecked').current), if(empty(coalesce(tryGet(variables('environmentsChecked'), 'lifecycle'), '')), createObject(), createObject('ControlPlane__Environments__Lifecycle', coalesce(tryGet(variables('environmentsChecked'), 'lifecycle'), '')))), lambda('settings', 'link', union(lambdaVariables('settings'), lambdaVariables('link')))))]",
     "propertyVaultSecrets": "[filter(map(concat(map(items(variables('propertiesChecked')), lambda('property', lambdaVariables('property').value)), flatten(map(variables('osduPartitionsChecked'), lambda('p', map(items(coalesce(tryGet(lambdaVariables('p'), 'properties'), createObject())), lambda('property', lambdaVariables('property').value)))))), lambda('value', __bicep.vaultSecretOf(lambdaVariables('value'), parameters('keyVaultName')))), lambda('name', not(empty(lambdaVariables('name')))))]",
     "sharedVaultSecrets": "[concat(createArray(variables('catalogConnectionSecretName'), variables('nodeTokenSecretName')), map(variables('sqlConnectionList'), lambda('c', lambdaVariables('c').secretName)), map(variables('osduPartitionsChecked'), lambda('p', variables('osduPartitionSecretNames')[lambdaVariables('p').id])), map(filter(items(variables('repositoriesChecked')), lambda('r', not(empty(coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), ''))))), lambda('r', coalesce(tryGet(lambdaVariables('r').value, 'credentialSecretName'), ''))), if(equals(variables('githubAppChecked'), null()), createArray(), createArray(coalesce(tryGet(variables('githubAppChecked'), 'privateKeySecretName'), ''))), variables('propertyVaultSecrets'), variables('flowVaultSecretsChecked'))]",
     "vaultWideAccess": "[contains(variables('flowVaultSecretsChecked'), '*')]",

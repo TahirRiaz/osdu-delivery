@@ -25,8 +25,8 @@ public static class LedgerFlowCatalog
     /// <summary>
     /// Makes the repository's rows describe <paramref name="flows"/>: one row per flow, added or updated, and the rows of
     /// flows the repository no longer declares kept but made inactive, with the hash they last had, except those of a file
-    /// <paramref name="moves"/> says did not read or parse, which stay as they were. When <paramref name="moves"/> asks, the
-    /// ledgers of a flow's other names move to the name that owns its document.
+    /// <paramref name="moves"/> says was not read, which stay as they were. When <paramref name="moves"/> asks, the ledgers of
+    /// a flow's other names move to the name that owns its document.
     /// </summary>
     public static async Task<CatalogSyncCounts> ReconcileAsync(
         OsduDbContext context, Guid repoId, IReadOnlyList<RepositoryFlow> flows, DateTime nowUtc, ICollection<string> warnings, LedgerMoveGuard moves, CancellationToken ct)

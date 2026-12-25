@@ -1313,6 +1313,34 @@ run "an_environment_named_alone_is_named_to_the_control_plane" {
   }
 }
 
+run "an_environments_lifecycle_is_told_to_the_control_plane" {
+  command = plan
+
+  variables {
+    environments = { current = "staging", lifecycle = "test" }
+  }
+
+  assert {
+    condition = (
+      { for name, value in local.control_plane_settings : name => value if startswith(name, "ControlPlane__Environments__") } == {
+        "ControlPlane__Environments__Current"   = "staging"
+        "ControlPlane__Environments__Lifecycle" = "test"
+      }
+    )
+    error_message = "The control plane is told the lifecycle a flow has to have reached for the environment to take it."
+  }
+}
+
+run "an_environments_lifecycle_that_is_none_is_refused" {
+  command = plan
+
+  variables {
+    environments = { current = "staging", lifecycle = "staging" }
+  }
+
+  expect_failures = [var.environments]
+}
+
 run "an_environment_the_links_do_not_list_is_refused" {
   command = plan
 

@@ -241,7 +241,7 @@ The document is read strictly: an unknown key fails validation naming it.
 | `tests` | list | yes | none | The tests, 1 to 500. |
 | `reliability` | map | no | defaults | The HTTP settings, as on a [delivery flow](delivery.md): timeout, retry, rate limit, TLS, URL allowlist and response size. |
 | `parallelism` | map | no | defaults | `recordsAtOnce`: how many tests run at once, and how many requests one test has in flight (default 8, at least 1). It is written as on a [delivery flow](delivery.md#parallelism), so a flow's settings read alike whatever its kind. An assertion flow fans nothing out across the fleet, so it takes no other parallelism key. It was `parallelism.concurrency`, and `reliability.concurrency` before that: a document that still writes either is refused, naming `parallelism.recordsAtOnce`, and a delivery flow's setting written under `reliability` (`fanOut`, `batchRecords`) is refused as one to remove. |
-| `schedule`, `mode`, `lifecycle` | | no | none | SQLFlow's envelope keys: see [schedule](../../../../sqlflow/docs/reference/flow/schedule.md). |
+| `schedule`, `mode`, `lifecycle` | | no | none | SQLFlow's envelope keys: see [schedule](../../../../sqlflow/docs/reference/flow/schedule.md). `lifecycle` also decides which environments take the flow ([the platform envelope](overview.md#the-platform-envelope)). |
 
 ### source
 
@@ -686,7 +686,8 @@ it does not mark the test as changed.
 `failRunOn` decides whether the platform run fails: `error` (the default) on a failed or errored test, `warning` on a
 warned one as well, `never` not at all. A run failed by its tests still carries its outcome, and its error names them:
 `assertion flow '<name>' in partition '<p>': <n> of <m> test(s) evaluated, <k> passed; 1 failed on an assertion of severity error (log-headers).`
-Notifications fire on it as on any failed run.
+Notifications fire on it as on any failed run of a flow that says
+[`lifecycle: production`](../guides/notifications.md#only-a-production-flow-alerts).
 
 ## Operations and the run payload
 

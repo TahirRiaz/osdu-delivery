@@ -23,11 +23,12 @@ public sealed record InterfaceLocation(Guid RepoId, string FlowName, string Inte
 
 /// <summary>
 /// Whether a reconciliation of the read model asks for the ledger moves of renamed pipelines (<see cref="LedgerMoves"/>),
-/// and the documents the sync could not read, whose pipelines only look gone: their rows stay as they were, and no move
+/// and the documents the sync did not read, whose pipelines only look gone: their rows stay as they were, and no move
 /// takes their ledgers. A repository sync asks; a pass that describes pipelines from their catalog copies does not.
 /// </summary>
 /// <param name="Asks">True for the repository sync.</param>
-/// <param name="UnreadFiles">The flow documents of the repository, by relative path, that did not read or parse.</param>
+/// <param name="UnreadFiles">The flow documents of the repository, by relative path, that did not read or parse, or whose
+/// flow this environment does not take yet for its lifecycle.</param>
 public sealed record LedgerMoveGuard(bool Asks, IReadOnlySet<string> UnreadFiles)
 {
     /// <summary>Asks for no move.</summary>
@@ -47,8 +48,7 @@ public static class DeliveryInterfaceCatalog
     /// <summary>
     /// Makes the repository's rows describe <paramref name="sources"/>: one row per interface (per interface and partition
     /// for a source that names its partitions), added or updated, and the rows of interfaces the sources no longer declare
-    /// kept but made inactive, except those of a file <paramref name="moves"/> says did not read or parse, which stay as they
-    /// were.
+    /// kept but made inactive, except those of a file <paramref name="moves"/> says was not read, which stay as they were.
     /// <paramref name="kinds"/> gives the OSDU kind of each mapping reference the repository holds valid, and
     /// <paramref name="mappings"/> the content hash of each mapping document it holds, which the document hash of an interface
     /// takes in (<see cref="DeliveryDocumentHash"/>). A ledger identity

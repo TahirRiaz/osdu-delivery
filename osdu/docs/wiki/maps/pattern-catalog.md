@@ -79,7 +79,8 @@ related:
   - delivery-wiki-0051-lookups-match-several-fields-on-one-line
   - delivery-wiki-0061-environments-are-deployments
   - delivery-wiki-0062-restricted-until-complete-is-access-not-status
-updated: 2026-12-20
+  - delivery-wiki-0070-a-flows-lifecycle-decides-which-environments-take-it
+updated: 2026-12-25
 ---
 
 # Pattern catalog: which delivery problem maps to which OSDU Delivery shape
@@ -191,6 +192,7 @@ The route is `target.protocol` (or, in a source with interfaces, follows from wh
 | The legal tag or groups differ per partition | Leave them to the kind's defaults (`${env:OSDU_LEGAL_TAG}`, `${env:OSDU_ACL_OWNER}`, `${env:OSDU_ACL_VIEWER}`) and give each partition its values in the control plane's configuration (`Osdu:Partitions:<partition>:Properties:<NAME>`) | [partitions](../../reference/concepts/partitions.md#configured-partitions), [config](../../reference/cli/config.md), [environment variables](../../reference/concepts/environment-variables.md) |
 | Values must come from one place, not every node's environment | `sqlflow config set <NAME> --value ... [--partition ...]`: the control plane supplies them to every delivery, retrieval, cache, assertion, dimension, inventory, removal and download run it queues | [config](../../reference/cli/config.md), [control plane](../../reference/concepts/control-plane.md) |
 | Production kept apart from development and testing (people, agents, untested mappings) | Not partitions of one deployment: dev, test and prod as deployments of their own, each naming itself and listing the others (`ControlPlane:Environments`), switched from the title bar's **Environment** menu | [partitions or environments](../../reference/concepts/partitions.md#partitions-or-environments), [decision 0061](../decisions/0061-environments-are-deployments.md) |
+| A flow is merged before it is finished, and must not reach test or prod | Nothing: a document that names no `lifecycle` is `development`. It is raised to `test` and `production` as it gets there; each environment ignores what has not reached it, and its repository page lists them | [SQLFlow: which flows an environment takes](../../../../sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes), [the platform envelope](../../reference/flow/overview.md#the-platform-envelope), [decision 0070](../decisions/0070-a-flows-lifecycle-decides-which-environments-take-it.md) |
 
 ## Change, redelivery and repair
 
@@ -231,7 +233,7 @@ The route is `target.protocol` (or, in a source with interfaces, follows from wh
 | Problem | Shape | Page |
 | --- | --- | --- |
 | Run the chain on a schedule | Join the pre, ing and OSDU flows to one schedule; a fire runs them in lineage order, and the schedule's `values` supply a flow's parameters | [SQLFlow: schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [delivery flow](../../reference/flow/delivery.md) |
-| Be told when a delivery fails | SQLFlow's notifications, for every OSDU kind; `lifecycle: development` while building | [notifications](../../reference/guides/notifications.md) |
+| Be told when a delivery fails | SQLFlow's notifications, for every OSDU kind whose flow says `lifecycle: production` | [notifications](../../reference/guides/notifications.md) |
 | Nodes inside a customer network | A worker with `SQLFLOW_CATALOG_DB` (a login on the `osdu` schema alone) and the flows' references in its own environment | [worker](../../reference/cli/worker.md), [deployment](../../reference/guides/deployment.md) |
 | Ask an assistant about the estate, or a `!` question about the data an approved AI context opens | `osdu-delivery-mcp`: metadata, and a `!` question's read-only query | [MCP server](../../reference/guides/mcp.md) |
 | See why a flow runs after another | `sqlflow lineage <folder> --explain <flow>`, or the lineage graph | [lineage](../../reference/concepts/lineage.md) |

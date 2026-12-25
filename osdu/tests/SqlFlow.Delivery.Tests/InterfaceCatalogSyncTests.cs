@@ -63,12 +63,13 @@ public sealed class InterfaceCatalogSyncTests : IDisposable
         File.WriteAllText(path, content);
     }
 
-    private async Task<(IReadOnlyList<string> Warnings, SqlFlow.Catalog.CatalogSyncExtensionResult Result)> SyncAsync(DateTime? now = null)
+    private async Task<(IReadOnlyList<string> Warnings, SqlFlow.Catalog.CatalogSyncExtensionResult Result)> SyncAsync(DateTime? now = null, params string[] ignored)
     {
         var warnings = new List<string>();
         await using var db = _module.CreateDbContext();
         var result = await new DeliveryCatalogSync(new DeliveryDocumentLoader()).ReconcileAsync(
-            db, _repo, _root, now ?? new DateTime(2026, 9, 16, 12, 0, 0, DateTimeKind.Utc), warnings, CancellationToken.None);
+            db, _repo, _root, new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase), now ?? new DateTime(2026, 9, 16, 12, 0, 0, DateTimeKind.Utc),
+            warnings, CancellationToken.None);
         return (warnings, result);
     }
 
@@ -299,6 +300,47 @@ public sealed class InterfaceCatalogSyncTests : IDisposable
         Assert.Equal(("completed", 1L, FlowId.Of(OldName)), (back.Outcome, back.Records, back.To));
         Assert.Equal("dev:work-product-component--WellLog:a", Assert.Single(await ledger.ListAsync(FlowId.Of(OldName), new RecordQuery())).ClaimedTargetId);
         Assert.Equal(2, (await MovesAsync()).Count);
+    }
+
+    [Fact]
+    public async Task A_flow_this_environment_does_not_take_is_not_described_and_one_described_before_stays_as_it_was()
+    {
+        const string Early = "flows/petrel.yaml";
+        Write(Early, Source);
+        Write("flows/wells-wellbore-03-header-delivery.yaml", File.ReadAllText(Samples.WellboreFlowFile));
+
+        // Ignored from the start (its lifecycle has not reached this environment's): nothing of it is brought in.
+        await SyncAsync(null, Early);
+        Assert.Equal("wells-wellbore-03-header-delivery", Assert.Single(await RowsAsync()).FlowName);
+
+        var taken = new DateTime(2026, 9, 16, 13, 0, 0, DateTimeKind.Utc);
+        await SyncAsync(taken);
+        Assert.Equal(3, (await RowsAsync()).Count);
+
+        // Ignored again, in another folder by then: it has not left the repository, so its rows and ledgers are left alone.
+        Delete(Early);
+        Write("lab/petrel.yaml", Source);
+        var (_, result) = await SyncAsync(taken.AddHours(1), "lab/petrel.yaml");
+
+        Assert.Equal(0, result.Removed);
+        var petrel = (await RowsAsync()).Where(r => r.FlowName == "petrel").ToList();
+        Assert.Equal(["wellbores", "logs"], petrel.Select(r => r.Interface));
+        Assert.All(petrel, r => Assert.Equal((true, Early, taken), (r.Active, r.RelativePath, r.LastSeenUtc)));
+    }
+
+    [Fact]
+    public async Task A_copy_being_developed_takes_no_ledger_where_it_is_ignored()
+    {
+        var ledger = await DeliveredAsync();
+
+        // The next version of a delivered pipeline, under development beside it: where it is ignored, it does not count as
+        // the same document under a newer name, which would hand it the ledger of the one production runs.
+        Write(NewFile, Flow(NewName));
+        Assert.Empty((await SyncAsync(null, NewFile)).Warnings);
+
+        Assert.Empty(await MovesAsync());
+        Assert.Empty(await ledger.CompleteLedgerMovesAsync(null));
+        Assert.Single(await ledger.ListAsync(FlowId.Of(OldName), new RecordQuery()));
     }
 
     [Fact]

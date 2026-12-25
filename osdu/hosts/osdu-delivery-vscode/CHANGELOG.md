@@ -3,6 +3,20 @@
 What changed in the OSDU Delivery extension for VS Code, newest first. The extension has a version of its own; the
 product's own changes are in the [repository's change log](https://github.com/TahirRiaz/osdu-delivery/blob/main/CHANGELOG.md).
 
+## [Unreleased]
+
+### Environments
+
+- **The repository's page lists the pipelines its environment ignores.** A flow of `lifecycle: development`, or of none,
+  is ignored in test and prod, and one of `test` in prod; the page names each with its lifecycle, says why, and a click opens its file
+  ([which flows an environment takes](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+
+### Writing documents
+
+- **`lifecycle` takes `test`, and the short words `dev` and `prod`.** The editor offers them, marks another value, and says
+  on hover which environments take the flow. A flow without the key is development, not production. It knows the key on `api`, `cpy` and `sftp` flows too
+  ([the lifecycle declaration](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/overview.md#the-lifecycle-declaration)).
+
 ## [1.0.15]
 
 ### The explorer

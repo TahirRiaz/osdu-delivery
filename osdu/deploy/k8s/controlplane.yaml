@@ -101,8 +101,12 @@ spec:
             #   value: "true"
             # When this deployment is one environment of several (dev, test, prod), the GUI's title bar names it and
             # opens the others: name this one and list every one with the address of its GUI, the same list in each
-            # environment (sqlflow/docs/reference/concepts/environments.md).
+            # environment (sqlflow/docs/reference/concepts/environments.md). The environment takes the flows that have
+            # reached its lifecycle: a name of dev, test or prod says which, and Lifecycle (development, test or
+            # production) says it for any other name.
             # - name: ControlPlane__Environments__Current
+            #   value: test
+            # - name: ControlPlane__Environments__Lifecycle
             #   value: test
             # - name: ControlPlane__Environments__Links__0__Name
             #   value: dev

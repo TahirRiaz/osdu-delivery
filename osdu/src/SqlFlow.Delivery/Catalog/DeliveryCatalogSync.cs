@@ -89,10 +89,12 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
     }
 
     public async Task<CatalogSyncExtensionResult> SyncAsync(
-        CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+        CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc,
+        ICollection<string> warnings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(ignoredFlowPaths);
         ArgumentNullException.ThrowIfNull(warnings);
         if (context.Database.CurrentTransaction is null)
         {
@@ -101,7 +103,7 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
         }
 
         await using var osdu = await OpenAsync(context, ct).ConfigureAwait(false);
-        var result = await ReconcileAsync(osdu, repoId, root, nowUtc, warnings, ct).ConfigureAwait(false);
+        var result = await ReconcileAsync(osdu, repoId, root, ignoredFlowPaths, nowUtc, warnings, ct).ConfigureAwait(false);
         await CheckOrderAsync(context, osdu, repoId, root, warnings, ct).ConfigureAwait(false);
         return result;
     }
@@ -357,13 +359,26 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
     /// <summary>
     /// Reconciles the repository's mapping documents, cache declarations, interfaces and search terms into
     /// <paramref name="context"/>: the one write the sync extension makes, on whatever connection and transaction the context
-    /// was opened with.
+    /// was opened with. Every flow document of the repository is taken.
+    /// </summary>
+    public Task<CatalogSyncExtensionResult> ReconcileAsync(
+        OsduDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+        => ReconcileAsync(context, repoId, root, new HashSet<string>(), nowUtc, warnings, ct);
+
+    /// <summary>
+    /// The same for an environment that does not take every flow: the flow documents of <paramref name="ignoredFlowPaths"/>
+    /// have not reached the lifecycle it asks for (sqlflow/docs/reference/concepts/environments.md, Which flows an environment
+    /// takes), so nothing of theirs is brought in. What an earlier sync recorded of one stays as it is, its ledger and what
+    /// it cached included: the flow has not left the repository, and is taken up again where it was once it is promoted.
+    /// Mappings, templates and teams are no flows, and are reconciled whatever the flows using them have reached.
     /// </summary>
     public async Task<CatalogSyncExtensionResult> ReconcileAsync(
-        OsduDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+        OsduDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc,
+        ICollection<string> warnings, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        ArgumentNullException.ThrowIfNull(ignoredFlowPaths);
         ArgumentNullException.ThrowIfNull(warnings);
 
         // The team each folder belongs to, which the work the nodes do for its flows is charged to. It is settled from the
@@ -373,8 +388,8 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
         // The template folders first: the mappings are settled from what they hold.
         var folders = await SyncTemplateFoldersAsync(context, repoId, root, nowUtc, warnings, ct).ConfigureAwait(false);
         var mappings = await SyncMappingsAsync(context, repoId, root, folders, nowUtc, warnings, ct).ConfigureAwait(false);
-        var caches = await SyncCacheDefinitionsAsync(context, repoId, root, nowUtc, warnings, ct).ConfigureAwait(false);
-        var (interfaces, sources) = await SyncInterfacesAsync(context, repoId, root, nowUtc, warnings, ct).ConfigureAwait(false);
+        var caches = await SyncCacheDefinitionsAsync(context, repoId, root, ignoredFlowPaths, nowUtc, warnings, ct).ConfigureAwait(false);
+        var (interfaces, sources) = await SyncInterfacesAsync(context, repoId, root, ignoredFlowPaths, nowUtc, warnings, ct).ConfigureAwait(false);
         // The search terms are read from the delivery flows parsed above and the rows the passes above wrote: the mappings
         // and the cached types. They are derived from the documents counted above, so the sync's counts stay the documents';
         // their warnings are reported.
@@ -590,15 +605,19 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
     /// of its partition, and which paths of them it keeps. A refresh reads every declaration of its partition, so it fetches
     /// every path the partition keeps for a type, and the GUI shows which files fill a partition's cache. A declaration that
     /// disagrees with another flow's declaration of the same type for the partition, another entity type or a name cached
-    /// from another path, is left out with a warning, because merged, one name would hold two meanings.
+    /// from another path, is left out with a warning, because merged, one name would hold two meanings. A flow of
+    /// <paramref name="ignoredFlowPaths"/> declares nothing new, and what it declared before is kept, so the records it
+    /// cached are not let go of while flows this environment takes render with them.
     /// </summary>
     private async Task<CatalogSyncExtensionResult> SyncCacheDefinitionsAsync(
-        OsduDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+        OsduDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc,
+        ICollection<string> warnings, CancellationToken ct)
     {
         var existing = await context.DeliveryCacheDefinitions.Where(c => c.RepoId == repoId).AsTracking().ToDictionaryAsync(c => c.Id, ct).ConfigureAwait(false);
         var seen = new HashSet<Guid>();
         var flows = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsed = new List<(CacheDefinition Cache, string Relative)>();
+        var ignored = new HashSet<string>(StringComparer.Ordinal);
         int added = 0, updated = 0, unchanged = 0, invalid = 0;
 
         foreach (var file in EnumerateYaml(root))
@@ -630,6 +649,12 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
             {
                 invalid++;
                 warnings.Add($"{relative}: {ex.Message}");
+                continue;
+            }
+
+            if (ignoredFlowPaths.Contains(relative))
+            {
+                ignored.Add(cache.Name);
                 continue;
             }
 
@@ -677,6 +702,18 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
             .Where(c => c.RepoId != repoId && scopes.Contains(c.Scope) && !names.Contains(c.FlowName))
             .Select(c => new { c.Scope, c.FlowName, c.Name, c.EntityType, c.Kind, c.Query, c.FieldsJson, c.Endpoint, c.Origin, c.FetchRecords })
             .ToListAsync(ct).ConfigureAwait(false);
+
+        // What the ignored flows of this repository declared before stands beside it: kept, and agreed with. The path finds a
+        // flow renamed since, whose document no longer says the name its rows are under.
+        foreach (var row in existing.Values.Where(r => !flows.ContainsKey(r.FlowName) && (ignored.Contains(r.FlowName) || ignoredFlowPaths.Contains(r.RelativePath))))
+        {
+            seen.Add(row.Id);
+            if (scopes.Contains(row.Scope, StringComparer.Ordinal))
+            {
+                elsewhere.Add(new { row.Scope, row.FlowName, row.Name, row.EntityType, row.Kind, row.Query, row.FieldsJson, row.Endpoint, row.Origin, row.FetchRecords });
+            }
+        }
+
         var declared = scopes.ToDictionary(
             scope => scope,
             scope => elsewhere
@@ -823,14 +860,17 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
     /// The interfaces of the repository's delivery flows (osdu/docs/reference/flow/interfaces.md, The interface read
     /// model), each with the ledger identity it keeps and the kind its mapping fills, as the mapping rows this sync just
     /// wrote name it; with the flows as parsed, which the search terms are read from. A flow document that does not parse
-    /// describes no interface; the platform's own sync reports it.
+    /// describes no interface; the platform's own sync reports it. One of <paramref name="ignoredFlowPaths"/> is left aside
+    /// too: its rows stay as they were and no move takes its ledger, for it has not left the repository.
     /// </summary>
     private async Task<(CatalogSyncExtensionResult Counts, IReadOnlyList<RepositorySource> Sources)> SyncInterfacesAsync(
-        OsduDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+        OsduDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc,
+        ICollection<string> warnings, CancellationToken ct)
     {
         var sources = new List<RepositorySource>();
         var flows = new List<RepositoryFlow>();
         var unread = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var invalid = 0;
         foreach (var file in EnumerateYaml(root))
         {
@@ -854,7 +894,15 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
                 var flowPath = Relative(root, file);
                 try
                 {
-                    flows.Add(DescribeFlow(_documents, kind, yaml, flowPath));
+                    var flow = DescribeFlow(_documents, kind, yaml, flowPath);
+                    if (ignoredFlowPaths.Contains(flowPath))
+                    {
+                        unread.Add(flowPath);
+                        ignored.Add(flow.Name);
+                        continue;
+                    }
+
+                    flows.Add(flow);
                 }
                 catch (FlowValidationException)
                 {
@@ -872,13 +920,32 @@ public sealed class DeliveryCatalogSync : ICatalogSyncExtension
             var relative = Relative(root, file);
             try
             {
-                sources.Add(new RepositorySource(relative, _documents.ParseSource(yaml, relative)));
+                var source = _documents.ParseSource(yaml, relative);
+                if (ignoredFlowPaths.Contains(relative))
+                {
+                    unread.Add(relative);
+                    ignored.Add(source.Name);
+                    continue;
+                }
+
+                sources.Add(new RepositorySource(relative, source));
             }
             catch (FlowValidationException)
             {
                 unread.Add(relative);
                 invalid++;
             }
+        }
+
+        // An ignored flow's rows are found by the file they were read from, which may have moved since.
+        if (ignored.Count > 0)
+        {
+            var names = ignored.ToList();
+            unread.UnionWith(await context.DeliveryInterfaces.AsNoTracking()
+                .Where(i => i.RepoId == repoId && names.Contains(i.FlowName)).Select(i => i.RelativePath)
+                .Union(context.DeliveryLedgerFlows.AsNoTracking()
+                    .Where(f => f.RepoId == repoId && names.Contains(f.FlowName)).Select(f => f.RelativePath))
+                .ToListAsync(ct).ConfigureAwait(false));
         }
 
         var kinds = await MappingKindsAsync(context, repoId, ct).ConfigureAwait(false);

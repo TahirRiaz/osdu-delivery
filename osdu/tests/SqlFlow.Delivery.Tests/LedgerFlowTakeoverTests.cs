@@ -53,11 +53,12 @@ public sealed class LedgerFlowTakeoverTests : IDisposable
 
     private void Delete(string relative) => File.Delete(Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar)));
 
-    private async Task<IReadOnlyList<string>> SyncAsync(DateTime now)
+    private async Task<IReadOnlyList<string>> SyncAsync(DateTime now, params string[] ignored)
     {
         var warnings = new List<string>();
         await using var db = _module.CreateDbContext();
-        await new DeliveryCatalogSync(new DeliveryDocumentLoader()).ReconcileAsync(db, _repo, _root, now, warnings, CancellationToken.None);
+        await new DeliveryCatalogSync(new DeliveryDocumentLoader()).ReconcileAsync(
+            db, _repo, _root, new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase), now, warnings, CancellationToken.None);
         return warnings;
     }
 
@@ -124,6 +125,27 @@ public sealed class LedgerFlowTakeoverTests : IDisposable
         Assert.All(flows, f => Assert.True(f.Partitioned));
         Assert.Single(flows.Select(f => f.DocumentHash).Distinct());
         Assert.Empty(await ledger.ListOrphanedDocumentsAsync(null));
+    }
+
+    [Fact]
+    public async Task A_flow_this_environment_does_not_take_keeps_the_row_and_the_ledger_it_had()
+    {
+        const string File = $"flows/{Assertion}.yaml";
+        Write(File, Sample($"{Assertion}.yaml", Assertion));
+        await SyncAsync(First, File);
+        await using (var before = _module.CreateDbContext())
+        {
+            Assert.Empty(await before.DeliveryLedgerFlows.AsNoTracking().Where(f => f.RepoId == _repo).ToListAsync());
+        }
+
+        await SyncAsync(First);
+        Delete(File);
+        Write($"lab/{Assertion}.yaml", Sample($"{Assertion}.yaml", Assertion));
+        await SyncAsync(Later, $"lab/{Assertion}.yaml");
+
+        await using var db = _module.CreateDbContext();
+        var row = Assert.Single(await db.DeliveryLedgerFlows.AsNoTracking().Where(f => f.RepoId == _repo).ToListAsync());
+        Assert.Equal((Assertion, true, File, First), (row.FlowName, row.Active, row.RelativePath, row.LastSeenUtc));
     }
 
     [Fact]

@@ -185,7 +185,7 @@ Unknown keys are refused: the document is read strictly, so a misspelled key fai
 | `target` | map | yes | none | The lake side: where a run's files and manifest go and how the files are cut. |
 | `reliability` | map | no | defaults | The HTTP settings, written as on a [delivery flow](delivery.md): `timeoutSeconds`, `retry`, `rateLimitRps`, `verifyTls`, `urlAllowlist`, `maxResponseBytes`. |
 | `parallelism` | map | no | defaults | `recordsAtOnce`: how many kinds are retrieved at once (default 8, at least 1, at most 64 run at once). It is written as on a [delivery flow](delivery.md#parallelism), so a flow's settings read alike whatever its kind. A retrieval flow takes no other parallelism key. It was `parallelism.concurrency`, and `reliability.concurrency` before that: a document that still writes either is refused, naming `parallelism.recordsAtOnce`, and a delivery flow's setting written under `reliability` (`fanOut`, `batchRecords`) is refused as one to remove. |
-| `schedule`, `mode`, `lifecycle` | | no | none | SQLFlow's envelope keys, as on every flow: see [schedule](../../../../sqlflow/docs/reference/flow/schedule.md) and [the flow overview](../../../../sqlflow/docs/reference/flow/overview.md). |
+| `schedule`, `mode`, `lifecycle` | | no | none | SQLFlow's envelope keys, as on every flow: see [schedule](../../../../sqlflow/docs/reference/flow/schedule.md) and [the flow overview](../../../../sqlflow/docs/reference/flow/overview.md). `lifecycle` also decides which environments take the flow ([the platform envelope](overview.md#the-platform-envelope)). |
 
 There is no `partitions` key: a retrieval reads the one partition its `source.headers` name.
 
