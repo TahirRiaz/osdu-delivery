@@ -59,6 +59,24 @@ test.describe.serial("pipelines", () => {
     await adminPage.getByTestId("filter-name").fill("");
   });
 
+  test("the lifecycle filter lists the flows that have come exactly that far", async ({ adminPage }) => {
+    // The fixture flow names no lifecycle, so it is development, and a link to production lists nothing.
+    await adminPage.goto("/pipelines?lifecycle=production");
+    await expect(adminPage.getByTestId("filter-lifecycle")).toHaveText("production");
+    await expect(adminPage.getByTestId("pipelines-empty")).toBeVisible({ timeout: 15_000 });
+
+    // Picking one here drops the link's, and opens the tree onto the flows of that lifecycle.
+    await adminPage.getByTestId("filter-lifecycle").click();
+    await adminPage.getByRole("option", { name: "development", exact: true }).click();
+    await expect(adminPage).not.toHaveURL(/[?&]lifecycle=/);
+    await expect(adminPage.getByTestId("repo-pipeline").filter({ hasText: "Csv_Basic" }).first())
+      .toBeVisible({ timeout: 15_000 });
+
+    await adminPage.getByTestId("filter-lifecycle").click();
+    await adminPage.getByRole("option", { name: "all lifecycles" }).click();
+    await expect(adminPage.getByTestId("filter-lifecycle")).toHaveText("all lifecycles");
+  });
+
   test("a kind filter opens the tree onto its matches, whatever was folded before", async ({ adminPage }) => {
     await adminPage.getByTestId("nav-pipelines").click();
     await expect(adminPage.getByTestId("page-pipelines")).toBeVisible();

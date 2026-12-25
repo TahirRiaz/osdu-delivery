@@ -58,7 +58,7 @@ public sealed class CatalogReadApiIntegrationTests
                 // flowA declares a batch while flowB declares none, so the batches endpoint and the batch
                 // filter below have both a named batch and the default-batch coalescing to exercise.
                 db.Pipelines.Add(SeedPipeline(pipelineAId, repoId, flowA, "ing", "sales/orders.flow.yaml", now, batchName));
-                db.Pipelines.Add(SeedPipeline(pipelineBId, repoId, flowB, "file", "customers.flow.yaml", now));
+                db.Pipelines.Add(SeedPipeline(pipelineBId, repoId, flowB, "file", "customers.flow.yaml", now, lifecycle: PipelineLifecycles.Development));
 
                 // flowA joins a schedule and flowB does not, so the schedule filter below is proven to narrow the
                 // list to the schedule's members rather than to its repo.
@@ -110,6 +110,23 @@ public sealed class CatalogReadApiIntegrationTests
                 client, token, $"/api/v1/pipelines?repoId={repoId}&kind=ing");
             Assert.Equal(1, ingOnly.Total);
             Assert.Equal(flowA, Assert.Single(ingOnly.Items).Name);
+
+            // A lifecycle filter lists exactly the flows of that lifecycle, by its long word or its short one; none has the
+            // one in between, and a word that is no lifecycle is refused rather than answered with an empty list.
+            var production = await GetJsonAsync<PagedResult<PipelineSummaryDto>>(
+                client, token, $"/api/v1/pipelines?repoId={repoId}&lifecycle=production");
+            Assert.Equal(flowA, Assert.Single(production.Items).Name);
+            var development = await GetJsonAsync<PagedResult<PipelineSummaryDto>>(
+                client, token, $"/api/v1/pipelines?repoId={repoId}&lifecycle=Dev");
+            Assert.Equal(flowB, Assert.Single(development.Items).Name);
+            var test = await GetJsonAsync<PagedResult<PipelineSummaryDto>>(
+                client, token, $"/api/v1/pipelines?repoId={repoId}&lifecycle=test");
+            Assert.Equal(0, test.Total);
+            using (var refused = await SendAsync(client, HttpMethod.Get, "/api/v1/pipelines?lifecycle=live", token))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains("'live' is not a lifecycle", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
 
             // The projects endpoint lists the repo's distinct root folders: the named project and "(root)".
             var projects = await GetJsonAsync<List<string>>(client, token, $"/api/v1/pipelines/projects?repoId={repoId}");
@@ -202,13 +219,15 @@ public sealed class CatalogReadApiIntegrationTests
     }
 
     private static CatalogPipeline SeedPipeline(
-        Guid id, Guid repoId, string name, string kind, string relativePath, DateTime now, string? batch = null)
+        Guid id, Guid repoId, string name, string kind, string relativePath, DateTime now, string? batch = null,
+        string lifecycle = PipelineLifecycles.Production)
         => new()
         {
             Id = id,
             RepoId = repoId,
             Name = name,
             Kind = kind,
+            Lifecycle = lifecycle,
             Batch = batch,
             RelativePath = relativePath,
             ContentHash = "0000000000000000000000000000000000000000000000000000000000000000",

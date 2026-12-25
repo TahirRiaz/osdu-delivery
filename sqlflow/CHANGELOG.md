@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lifecycle's ([which flows an environment takes](docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
 - **The repository's page lists the pipelines its environment ignores**, each with its lifecycle, its file and since when,
   and says why. The API lists them at `GET /api/v1/repos/{id}/ignored-pipelines`.
+- **The Pipelines page filters by lifecycle.** The list shows the flows of one lifecycle, which a link can set
+  (`/pipelines?lifecycle=development`); `GET /api/v1/pipelines` and the MCP server's `list_pipelines` take `lifecycle` too
+  ([seeing what is ignored](docs/reference/concepts/environments.md#seeing-what-is-ignored)).
 - **`sqlflow db sync --lifecycle dev|test|prod`** says which flows a sync from the command line takes. Without it, a sync
   and a run's write-back keep to what the repository's last sync asked for
   ([sqlflow db](docs/reference/cli/db.md#options)).

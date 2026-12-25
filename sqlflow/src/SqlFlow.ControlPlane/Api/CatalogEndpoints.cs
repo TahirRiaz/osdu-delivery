@@ -225,8 +225,8 @@ public static class CatalogEndpoints
         return TypedResults.Ok(new PagedResult<IgnoredPipelineDto>(items, p, size, total));
     }
 
-    private static async Task<Ok<PagedResult<PipelineSummaryDto>>> ListPipelinesAsync(
-        CatalogDbContext db, Guid? repoId, string? kind, bool? active, string? name, string? project,
+    private static async Task<Results<Ok<PagedResult<PipelineSummaryDto>>, ProblemHttpResult>> ListPipelinesAsync(
+        CatalogDbContext db, Guid? repoId, string? kind, string? lifecycle, bool? active, string? name, string? project,
         string? batch, Guid? scheduleId, int? page, int? pageSize, CancellationToken ct)
     {
         var (p, size) = PageRequest.Normalize(page, pageSize);
@@ -250,6 +250,19 @@ public static class CatalogEndpoints
         query = string.IsNullOrWhiteSpace(kind)
             ? query.ThatAreFlows()
             : query.Where(x => x.Kind == kind);
+
+        // Exactly the flows of that lifecycle, in any of the words a document may write it with. A word that is none of
+        // them is refused: an empty list would read as "no flow has come that far".
+        if (!string.IsNullOrWhiteSpace(lifecycle))
+        {
+            if (!FlowLifecycles.TryParse(lifecycle, out var asked))
+            {
+                return BadRequest("Invalid request", $"lifecycle '{lifecycle.Trim()}' is not a lifecycle: ask for {FlowLifecycles.Allowed}.");
+            }
+
+            var stored = PipelineLifecycles.From(asked);
+            query = query.Where(x => x.Lifecycle == stored);
+        }
 
         if (active is { } a)
         {

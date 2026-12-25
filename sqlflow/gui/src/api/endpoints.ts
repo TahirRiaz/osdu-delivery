@@ -173,6 +173,8 @@ export const repoApi = {
 export interface PipelineListQuery extends PageQuery {
   repoId?: string;
   kind?: string;
+  /** "development", "test" or "production": the flows of exactly that lifecycle. */
+  lifecycle?: string;
   active?: boolean;
   name?: string;
   /** Root folder within the repo (the first path segment, or "(root)"); narrows the list to one source. */

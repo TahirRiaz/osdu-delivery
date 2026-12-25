@@ -584,6 +584,8 @@ pub struct ListPipelinesInput {
     /// that never run as a flow and are listed only when this names them; list_lineage_descriptions is the tool for
     /// lineage descriptions.
     pub kind: Option<String>,
+    /// Lifecycle filter: development (also what a flow that names none is), test or production.
+    pub lifecycle: Option<String>,
     /// Filter by active state.
     pub active: Option<bool>,
     /// Substring name filter.
@@ -2460,11 +2462,12 @@ not a flow (a mapping, a schedule library): {path, type, required}. list_flow_ki
         self.get(&format!("/api/v1/repos/{}", input.id), &[]).await
     }
 
-    #[tool(description = "List pipelines (flows), filterable by repo, kind, active state, name, and batch.")]
+    #[tool(description = "List pipelines (flows), filterable by repo, kind, lifecycle, active state, name, and batch.")]
     async fn list_pipelines(&self, Parameters(i): Parameters<ListPipelinesInput>) -> String {
         let q = vec![
             ("repoId", i.repo_id.unwrap_or_default()),
             ("kind", i.kind.unwrap_or_default()),
+            ("lifecycle", i.lifecycle.unwrap_or_default()),
             ("active", i.active.map(|b| b.to_string()).unwrap_or_default()),
             ("name", i.name.unwrap_or_default()),
             ("batch", i.batch.unwrap_or_default()),
