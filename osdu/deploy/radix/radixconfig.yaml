@@ -125,6 +125,8 @@ spec:
         # The estate's environments, which the GUI's title bar names and opens: every one in the menu's order with the
         # address of its GUI, each environment naming itself in its own variables (ControlPlane__Environments__Current;
         # sqlflow/docs/reference/concepts/environments.md). Uncomment these and each environment's Current to show them.
+        # An environment's Current also says which flows it takes: every flow in dev, those of lifecycle test and
+        # production in test, and only production flows in prod.
         # ControlPlane__Environments__Links__0__Name: dev
         # ControlPlane__Environments__Links__0__Url: https://gui-osdu-delivery-dev.<radix cluster domain>
         # ControlPlane__Environments__Links__0__Description: Development

@@ -101,7 +101,7 @@ flows and mappings the deployment synced, the source data and the flows that lan
 partition's work, and the notifications. A read across flows that names no partition, from the API or an assistant's
 tool, reads every partition, and a run that names none runs in the default. So an estate that keeps its production
 apart from development and testing runs dev, test and prod as deployments of their own, each with the partitions it
-delivers to, and the title bar's **Environment** menu moves a person between them
+delivers to and the flows that are ready for it, and the title bar's **Environment** menu moves a person between them
 ([Environments](../../../../sqlflow/docs/reference/concepts/environments.md); the reasons are in
 [decision 0061](../../wiki/decisions/0061-environments-are-deployments.md)).
 

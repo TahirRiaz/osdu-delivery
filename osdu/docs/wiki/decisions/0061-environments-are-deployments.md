@@ -13,7 +13,7 @@ keywords:
   - title bar
   - data isolation
   - ControlPlane:Environments
-updated: 2026-11-18
+updated: 2026-12-25
 sourceRefs:
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/WorkbenchPartition.cs
   - osdu/src/SqlFlow.Delivery.ControlPlane/Background/ConfiguredRunDispatcher.cs
@@ -36,6 +36,7 @@ referenceRefs:
 related:
   - delivery-wiki-0020-explorer-partition-connection
   - delivery-wiki-0026-one-database-connection
+  - delivery-wiki-0070-a-flows-lifecycle-decides-which-environments-take-it
 ---
 # 0061: Dev, test and prod are deployments of their own, and the title bar links them
 
@@ -86,6 +87,8 @@ Each deployment's configuration names the environment it is and lists every envi
 estate and the Bicep template take the list as a variable, the Radix configuration carries its three environments as a
 comment to uncomment, and the setting is SQLFlow's, since any SQLFlow estate runs environments the same way.
 
+- **Which flows of the commit an environment takes** is each flow's own `lifecycle:` to say, since
+  [decision 0070](0070-a-flows-lifecycle-decides-which-environments-take-it.md).
 - **The menu is a link.** Opening another environment opens its GUI's start page, which signs the person in itself. It
   carries nothing over: no page, no partition, no token.
 - **The list is the control plane's configuration**, as the rest of a deployment's description is, so the deployment

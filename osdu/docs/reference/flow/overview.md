@@ -19,9 +19,12 @@ keywords:
   - operations
   - telemetry
   - repository document
+  - lifecycle
+  - ignored delivery flow
 yamlPath: "flowType, documentType"
 related:
   - flow-overview
+  - concept-environments
   - delivery-flow-delivery
   - delivery-flow-mapping
   - delivery-flow-cache
@@ -152,6 +155,23 @@ for every kind, built in or registered, and the OSDU loaders let them pass. A sc
 `schedule: welldb-hourly`, `mode: manual` and `lifecycle: development` behave exactly as SQLFlow documents them
 ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [flow overview](../../../../sqlflow/docs/reference/flow/overview.md)).
 `name` is required on every flow kind, and the flow's identity derives from it as for any SQLFlow flow.
+
+`lifecycle` says how far a flow has come (`development`, which a flow that does not say is, `test` or `production`), and
+decides which of the estate's environments take it: with dev, test and prod reading one repository, a flow of lifecycle
+`development` is ignored in test and prod, and the repository's page there lists it under **Ignored pipelines**
+([which flows an environment takes](../../../../sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+For the OSDU flows that means:
+
+- **A chain is promoted together.** The pre-ingestion, ingestion and OSDU flow each say `lifecycle` for themselves. A delivery
+  flow taken without the ingestion flow in front of it finds no table to read, or one nothing refreshes.
+- **A cache flow is promoted no later than the flows that render with it.** One that was never taken caches nothing in that
+  environment, and one ignored later keeps the records it cached and is not refreshed.
+- **A mapping has no lifecycle.** Mappings, dictionaries and templates reach every environment with the commit, whichever
+  flows use them. While a mapping's next version is built, give it a file of its own (`WellLog@1.1.0`) and pin that
+  version in the `development` flow; the production flow keeps the one it pins.
+- **The ledger stays.** A delivery flow lowered from `production` stops delivering in prod and keeps its ledger there: its
+  records and their history are shown as before, and can still be verified or removed. Raised again, it goes on from
+  that ledger, so nothing is sent twice.
 
 A schedule fire of an OSDU flow can name the operation and the values it runs with (`schedule.operation`,
 `schedule.values`), since a fire supplies nothing else.

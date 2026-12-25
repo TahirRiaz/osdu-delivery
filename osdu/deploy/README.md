@@ -399,7 +399,10 @@ the Bicep. `landing_storage`, `repositories`, `external_triggers`, `properties` 
 `landingStorage`, `repositories`, `externalTriggers`, `properties` and `environments`. `environments` names the
 environment a deployment is and lists every one with the address of its GUI, the same list in each environment's file,
 so the GUI's title bar says which one a person is in and opens the others
-([Environments](../../sqlflow/docs/reference/concepts/environments.md)).
+([Environments](../../sqlflow/docs/reference/concepts/environments.md)). Its `current` also decides which flows the
+environment takes: `prod` takes only flows of lifecycle `production`, `test` those of `test` too, and `dev` every one; an
+environment of another name says which with `lifecycle`
+([which flows an environment takes](../../sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
 
 Each environment (dev, test, prod) is two committed files in `terraform/environments/`, and is planned and applied
 with its script, which runs `terraform init` against its state, `plan` with its variables and the commit's

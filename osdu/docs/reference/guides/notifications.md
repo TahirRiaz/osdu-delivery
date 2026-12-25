@@ -76,19 +76,19 @@ A subscription's flow-name filter is the useful narrowing: give each delivery ch
 (`welldb-wellbore-01-pre`, `welldb-wellbore-02-ing`, `welldb-wellbore-03-delivery`), and a subscription follows the chain
 someone owns, pre and ingestion flows included.
 
-## Keep a flow quiet while it is built
+## Only a production flow alerts
 
 Every flow document, an OSDU flow included, can declare `lifecycle:` in its envelope beside `flowType` and `name`:
-`production` (the default) alerts on failure, and `development` runs, schedules and records history identically but
-raises no notification at all. Bringing up a delivery chain means iterating on a mapping against a real OSDU, and a
-half-built mapping fails often, so a new flow starts as `development`:
+`production` alerts on failure, and `development` (the default) and `test` run, schedule and record history identically
+but raise no notification at all. Bringing up a delivery chain means iterating on a mapping against a real OSDU, and a
+half-built mapping fails often, so a new flow alerts nobody until it says it is live:
 
 ```yaml
-# flows/welldb-wellbore-03-delivery.yaml while it is built: the lifecycle line added to its top
+# flows/welldb-wellbore-03-delivery.yaml once it is live: the lifecycle line added to its top
 flowType: delivery
 name: welldb-wellbore-03-delivery
 batch: welldb
-lifecycle: development   # remove, or set to production, when the flow goes live
+lifecycle: production   # development, or no line, while it is built; test when it is ready to be tested
 
 partitions: [dev]
 
@@ -96,7 +96,12 @@ partitions: [dev]
 ```
 
 The gate is applied when failures are detected, against the synced pipeline, so it takes effect on the repository's next
-sync. Another value is refused by `sqlflow validate`: `'lifecycle' has unknown value 'staging'. Allowed: production, development.`
+sync. Another value is refused by `sqlflow validate`:
+`'lifecycle' has unknown value 'staging'. Allowed: development (or dev), test, production (or prod).`
+
+The same line keeps the flow out of the environments it is not ready for: where dev, test and prod read one repository,
+test ignores a `development` flow and prod ignores a `test` flow too, so it can be merged long before it is finished
+([which flows an environment takes](../../../../sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
 
 ## What a message carries
 

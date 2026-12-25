@@ -56,14 +56,16 @@ public sealed class CacheCatalogSyncTests : IDisposable
 
     private async Task<IReadOnlyList<string>> SyncAsync(Guid repoId, string? root = null) => (await SyncWithResultAsync(repoId, root)).Warnings;
 
-    private async Task<(IReadOnlyList<string> Warnings, CatalogSyncExtensionResult Result)> SyncWithResultAsync(Guid repoId, string? root = null)
+    private async Task<(IReadOnlyList<string> Warnings, CatalogSyncExtensionResult Result)> SyncWithResultAsync(Guid repoId, string? root = null, params string[] ignored)
     {
         var warnings = new List<string>();
         var sync = new DeliveryCatalogSync(new DeliveryDocumentLoader());
         await using var db = _catalog.CreateDbContext();
         // The one write the extension makes, on the context it is given: the control plane hands it the module's
         // database enlisted in the catalog's own sync transaction, and a test hands it the module's database directly.
-        var result = await sync.ReconcileAsync(db, repoId, root ?? _root, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), warnings, CancellationToken.None);
+        var result = await sync.ReconcileAsync(
+            db, repoId, root ?? _root, new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            warnings, CancellationToken.None);
         return (warnings, result);
     }
 
@@ -188,6 +190,44 @@ public sealed class CacheCatalogSyncTests : IDisposable
         Assert.Equal(0, result.Invalid);
         await using var db = _catalog.CreateDbContext();
         Assert.Equal(4, await db.DeliveryCacheDefinitions.CountAsync(c => c.RepoId == repoId));
+    }
+
+    [Fact]
+    public async Task A_cache_flow_this_environment_does_not_take_declares_nothing_new_and_keeps_what_it_held()
+    {
+        Write("cache/a.yaml", Flow("project-a-cache", FacilityWellbore));
+        Write("cache/b.yaml", Flow("project-b-cache", """
+              - kind: osdu:wks:reference-data--UnitOfMeasure:1.0.0
+                fields: [data.Code]
+            """));
+        var repoId = Guid.NewGuid();
+
+        // Ignored from the start (its lifecycle has not reached this environment's), it declares nothing.
+        var (warnings, first) = await SyncWithResultAsync(repoId, null, "cache/b.yaml");
+        Assert.Empty(warnings);
+        Assert.Equal(1, first.Added);
+
+        Assert.Empty(await SyncAsync(repoId));
+        var units = new ReferenceType(
+            "UnitOfMeasure", "reference-data--UnitOfMeasure",
+            [ReferenceItem.FromText("dev:reference-data--UnitOfMeasure:m", new Dictionary<string, string> { ["Code"] = "m" })]);
+        await _catalog.Caches().MergeAsync("dev", "project-b-cache", [units], new CacheCapture(null, "tests", "seeded"), new DateTimeOffset(2026, 1, 2, 0, 0, 0, TimeSpan.Zero));
+
+        // Ignored again: the flows this environment takes may render with what it cached, so nothing of it is let go, and a
+        // declaration that disagrees with it is still left out.
+        Write("cache/c.yaml", Flow("project-c-cache", """
+              - kind: osdu:wks:reference-data--UnitOfMeasure:1.0.0
+                fields:
+                  - path: data.Name
+                    as: Code
+            """));
+        var (said, again) = await SyncWithResultAsync(repoId, null, "cache/b.yaml");
+
+        Assert.StartsWith("cache/c.yaml: UnitOfMeasure is left out of the cache of partition 'dev', because ", Assert.Single(said), StringComparison.Ordinal);
+        Assert.Equal((0, 1), (again.Removed, again.Invalid));
+        await using var db = _catalog.CreateDbContext();
+        Assert.Equal(["project-a-cache", "project-b-cache"], await db.DeliveryCacheDefinitions.Where(c => c.RepoId == repoId).Select(c => c.FlowName).OrderBy(n => n).ToListAsync());
+        Assert.Equal(1, await db.DeliveryCacheMembers.CountAsync(m => m.FlowName == "project-b-cache" && m.TypeName == "UnitOfMeasure"));
     }
 
     [Fact]

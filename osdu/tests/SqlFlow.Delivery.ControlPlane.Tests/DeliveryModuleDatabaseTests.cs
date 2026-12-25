@@ -115,7 +115,7 @@ public sealed class DeliveryModuleDatabaseTests
     {
         await using var catalog = CatalogDatabase.Create(estate.ConnectionString);
         await using var transaction = await catalog.Database.BeginTransactionAsync();
-        var result = await Sync().SyncAsync(catalog, Repo, root, Now, warnings, CancellationToken.None);
+        var result = await Sync().SyncAsync(catalog, Repo, root, new HashSet<string>(), Now, warnings, CancellationToken.None);
         if (commit)
         {
             await transaction.CommitAsync();

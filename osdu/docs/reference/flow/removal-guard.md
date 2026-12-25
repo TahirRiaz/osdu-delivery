@@ -75,9 +75,10 @@ The guard holds what a run finds when:
 - `keys` was read and held no key at all, while the comparison found keys removed. No guard lets this through.
 
 Held deletions are written `awaiting-approval`: nothing is done with them, and no row of them is kept out, until they are
-approved. The run is closed `guarded` and ends failed, naming the removal, so the run-failed notification goes out; the
-deletions already pending, found within the guard or approved earlier, it takes out as any run does. Its result, the
-removal run's page and `sqlflow removal runs` say why:
+approved. The run is closed `guarded` and ends failed, naming the removal, so the run-failed notification goes out when the
+flow says [`lifecycle: production`](../guides/notifications.md#only-a-production-flow-alerts); the deletions already
+pending, found within the guard or approved earlier, it takes out as any run does. Its result, the removal run's page and
+`sqlflow removal runs` say why:
 
 ```text
 640 key(s) found removed wait for an operator's approval, since the guard allows at most 20% of the 2450 compared; nothing of them was taken out or kept out. Approve them on the removal flow's page, run the removal with a guard of its own that allows them (the run form's Run settings), or correct the source.

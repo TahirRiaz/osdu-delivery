@@ -114,7 +114,7 @@ Unknown keys are refused when the document is read.
 | `downloads` | list | required | The downloads, at least 1 and at most 100, names unique ignoring case. |
 | `reliability` | map | delivery defaults | The HTTP settings a [delivery flow](delivery.md) takes: timeout, retry, rate limit, TLS, URL allowlist and response size. |
 | `parallelism` | map | defaults | `recordsAtOnce` (default 8, at least 1): how many storage reads, each of up to a hundred records, a run has in flight at once. |
-| `schedule`, `mode`, `lifecycle` | | none | SQLFlow's envelope keys ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [flow overview](../../../../sqlflow/docs/reference/flow/overview.md)). |
+| `schedule`, `mode`, `lifecycle` | | none | SQLFlow's envelope keys ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md), [flow overview](../../../../sqlflow/docs/reference/flow/overview.md)). `lifecycle` also decides which environments take the flow ([the platform envelope](overview.md#the-platform-envelope)). |
 
 ### source
 

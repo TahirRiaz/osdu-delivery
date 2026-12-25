@@ -326,6 +326,10 @@ other packages adopt the same contract.
 - [0069: any record, and a whole ledger, can be left in OSDU, and nothing then sends it again](decisions/0069-any-record-can-be-left-in-osdu.md):
   why Remove offers Leave in OSDU for any record on the one ledger path the refused removals take, why a record left there
   never asks for its row again and is not blocked, and why Delete ledger can leave OSDU as it is. Builds on 0068.
+- [0070: a flow's lifecycle decides which environments take it, and the sync is where it is decided](decisions/0070-a-flows-lifecycle-decides-which-environments-take-it.md):
+  why the lifecycle a flow declares keeps an unfinished one out of test and prod while they read one repository, why the
+  environment's name says what it asks for, why the sync ignores the flow rather than the runs refusing it, why a
+  flow that names none is development, and why branches and exclusions per environment were rejected. Builds on 0061.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

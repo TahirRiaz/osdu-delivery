@@ -478,9 +478,10 @@ variable "external_triggers" {
 }
 
 variable "environments" {
-  description = "The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI's title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): current names this deployment's, and links lists every environment, this one among them, in the order the title bar's menu shows them, each with the address of its GUI and an optional one-line description. Every environment's variables can carry the same links, differing only in current. Null (the default) names no environment, and the title bar shows none."
+  description = "The environments of the estate this deployment is one of (dev, test and prod, each a deployment of its own), which the GUI's title bar names and opens (ControlPlane:Environments, sqlflow/docs/reference/concepts/environments.md): current names this deployment's, and links lists every environment, this one among them, in the order the title bar's menu shows them, each with the address of its GUI and an optional one-line description. Every environment's variables can carry the same links, differing only in current. The environment takes the flows that have reached its lifecycle (their lifecycle: development, test or production), which current says when it is dev, test or prod, and lifecycle says for any other name. Null (the default) names no environment: the title bar shows none, and every flow is taken."
   type = object({
-    current = string
+    current   = string
+    lifecycle = optional(string)
     links = optional(list(object({
       name        = string
       url         = string
@@ -492,6 +493,11 @@ variable "environments" {
   validation {
     condition     = var.environments == null ? true : alltrue([for name in concat([var.environments.current], [for l in var.environments.links : l.name]) : can(regex("^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$", name))])
     error_message = "An environment is named with letters, digits, underscore, hyphen and dot, starting with a letter or digit, at most 64 characters."
+  }
+
+  validation {
+    condition     = try(var.environments.lifecycle, null) == null ? true : contains(["development", "dev", "test", "production", "prod"], lower(var.environments.lifecycle))
+    error_message = "environments.lifecycle is the lifecycle a flow has to have reached for this environment to take it: development (or dev), test, production (or prod)."
   }
 
   validation {

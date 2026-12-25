@@ -1067,9 +1067,10 @@ locals {
   )
 
   # The estate's environments, which the title bar names and opens: this deployment's, and every one in order with the
-  # address of its GUI.
+  # address of its GUI. The deployment's own also says which flows it takes, by their lifecycle.
   environment_settings = var.environments == null ? tomap({}) : merge(
     { "ControlPlane__Environments__Current" = var.environments.current },
+    var.environments.lifecycle == null ? tomap({}) : tomap({ "ControlPlane__Environments__Lifecycle" = var.environments.lifecycle }),
     [for i, l in var.environments.links : merge(
       {
         "ControlPlane__Environments__Links__${i}__Name" = l.name

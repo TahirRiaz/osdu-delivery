@@ -981,3 +981,13 @@ that landed no key mark or delete every row, and the human's word to look at it;
 
 Amended decision 0066, which had rejected refusing that read. What the key match does now is documented in SQLFlow's
 `flow-ing-match-keys-threshold`.
+
+## [2026-12-25] ingest | A flow's lifecycle decides which environments take it, decision 0070
+
+Source: the human's word that dev, test and prod work from one code base, that a flow in development must be ignored in
+prod, that a flow which names no lifecycle is development, and that the GUI lists the ignored ones under the repository;
+the lifecycle key and the repository sync as they were.
+
+Added decision 0070 and a row to [the pattern catalog](maps/pattern-catalog.md); amended decision 0061; updated
+`delivery-flow-overview`, `delivery-guide-notifications`, `delivery-guide-deployment` and `delivery-concept-partitions`. What
+an environment takes is documented in SQLFlow's `concept-environments`.

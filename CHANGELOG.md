@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A flow's `lifecycle:` decides which environments take it.** Dev, test and prod read one repository, and each now takes
+  the flows that have reached its own lifecycle: `development` (or `dev`) only in dev, the new `test` in dev and test,
+  `production` (or `prod`) in all of them. The rest are ignored there, with what they delivered and their ledgers kept.
+  The environment's name says its lifecycle, and `ControlPlane:Environments:Lifecycle` (`lifecycle` in the Terraform and
+  Bicep `environments`) says it for any other name
+  ([which flows an environment takes](sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes),
+  [for the OSDU flows](osdu/docs/reference/flow/overview.md#the-platform-envelope)).
+- **The repository's page lists the pipelines its environment ignores,** each with its lifecycle, its file and since when,
+  and says why; `sqlflow db sync --lifecycle` says which flows a sync from the command line takes
+  ([seeing what is ignored](sqlflow/docs/reference/concepts/environments.md#seeing-what-is-ignored),
+  [sqlflow db](sqlflow/docs/reference/cli/db.md#options)).
 - **The explorer's filter checks several values in a list.** Each value the editor lists under a property has a box to
   check, and a second value checked makes the condition **is one of** (**is none of** from **is not**), with no change of
   condition first; typing narrows the list without dropping what is checked, so values found by several searches are
@@ -1052,6 +1063,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([zoom and pan](sqlflow/docs/reference/guides/mcp-diagrams.md#zoom-and-pan)).
 
 ### Changed
+- **A flow that names no `lifecycle:` is development, not production.** It alerts nobody, in any estate, and an environment
+  named `test`, `prod` or `production` stops taking it: the first sync after the upgrade deactivates every pipeline there
+  whose file does not say it has come that far, so its schedules stop and nothing more is delivered by it. Before
+  upgrading, write `lifecycle: production` in the flows that run in production or have to alert, the pre-ingestion and
+  ingestion flows in front of a delivery included; until that is done, set `ControlPlane:Environments:Lifecycle` to
+  `development` to keep taking every flow. What was deactivated goes on from its ledger at the first sync after the line
+  is added ([which flows an environment takes](sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+- **`lifecycle:` is read on `api`, `cpy` and `sftp` flows,** where it was dropped without a word; an unknown value fails the
+  load there too ([the lifecycle declaration](sqlflow/docs/reference/flow/overview.md#the-lifecycle-declaration)).
 - **The documentation search answers the kind of question asked.** `search_docs` ranks a page's text as well as its
   title, keywords and summary, matches word forms ("deliveries" finds "delivery"), and weighs each page by whether it
   explains, gives the reference of a key or verb, walks through a task or says why, for the `intent` an assistant passes

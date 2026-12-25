@@ -153,7 +153,7 @@ removals:
 | `partitions` | no | The partitions the flow removes in, each a literal `data-partition-id`, unique ignoring case. Left out, every partition registered with the catalog. A run removes in one partition, since the ledgers it writes to are a partition's; `*` is refused. |
 | `guard` | no | When a removal waits for an approval ([The guard](removal-guard.md)): `maxPercent` (0 to 100, default 20) and `maxRecords` (0 or more, no bound by default). A run may give itself another ([A run's own guard](removal-guard.md#a-runs-own-guard)). |
 | `removals` | yes | The removals, at least one and at most 50, names unique ignoring case. |
-| `schedule`, `mode`, `lifecycle` | no | The platform envelope, as SQLFlow's flows take it ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md)). |
+| `schedule`, `mode`, `lifecycle` | no | The platform envelope, as SQLFlow's flows take it ([schedule](../../../../sqlflow/docs/reference/flow/schedule.md)). `lifecycle` also decides which environments take the flow ([the platform envelope](overview.md#the-platform-envelope)). |
 
 Each removal:
 
@@ -255,9 +255,10 @@ For each removal, in document order, the run:
 8. closes the run `completed`, or `guarded` when its guard held what it found, and deletes what it staged.
 
 A removal that fails is closed `failed` with why, and the next removal runs. A run in which a removal failed or was held
-ends `failed`, so the run-failed notification goes out, and its result still says how every removal came out. A run that is
-cancelled closes its removal `failed`; what it recorded stands and the next run takes the rest. The run's log names each
-step with its counts, and its result lists every removal with its tally.
+ends `failed`, so the run-failed notification goes out when the flow says
+[`lifecycle: production`](../guides/notifications.md#only-a-production-flow-alerts), and its result still says how every
+removal came out. A run that is cancelled closes its removal `failed`; what it recorded stands and the next run takes the
+rest. The run's log names each step with its counts, and its result lists every removal with its tally.
 
 ## What a run finds
 
