@@ -456,6 +456,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   durations too ([How long a run took](docs/reference/concepts/shadow-catalog.md#how-long-a-run-took)).
 
 ### Security
+- **A YAML file can no longer stop the control plane.** A document whose mapping key is a list that holds itself
+  overflowed the stack as it was read, which ends the process, so one such file in a repository took down the sync that
+  read it. YamlDotNet is 18.1.2, past CVE-2026-142212. Nesting past 100 levels is refused as invalid YAML, and a number
+  written as a block (`|`) is the text it is written as. An unquoted value that holds an underscore, such as `25_10_1`,
+  stays text as before ([the shadow catalog](docs/reference/concepts/shadow-catalog.md)).
 - **A browser's Entra session ends one token lifetime after Entra last confirmed the account.** The session token
   carries that moment (`idp_time`), a roll with a fresh ID token sets it again, and a roll without one keeps it, so an
   account blocked or removed in Entra keeps its browser session at most `AccessTokenMinutes` rather than to

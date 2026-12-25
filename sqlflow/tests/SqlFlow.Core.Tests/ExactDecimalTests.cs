@@ -41,6 +41,14 @@ public sealed class ExactDecimalTests
     public void WhatIsNotAnUnquotedDecimal_StaysText(string scalar, string expected)
         => Assert.Equal(expected, Read(scalar));
 
+    [Theory]
+    [InlineData("25_10_1")]
+    [InlineData("1_000")]
+    [InlineData("1_000.5")]
+    [InlineData("1_")]
+    public void AnUnquotedValueWithAnUnderscore_StaysTheTextItIs(string scalar)
+        => Assert.Equal(scalar, Assert.IsType<string>(Read(scalar)));
+
     [Fact]
     public void AnIntegerAndABoolean_KeepTheirTypes()
     {
