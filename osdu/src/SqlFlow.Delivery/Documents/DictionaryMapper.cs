@@ -79,6 +79,11 @@ internal static partial class DictionaryMapper
             // A key written twice is refused here too, with its position: which of the two was meant is not the reader's to say.
             throw new FlowValidationException($"{source}: line {ex.Start.Line}: {ex.Message}", ex);
         }
+        catch (InvalidOperationException ex)
+        {
+            // YamlDotNet reports a list left open at the end of the text, and nesting past its limit, this way.
+            throw new FlowValidationException($"{source}: invalid YAML: {ex.Message}", ex);
+        }
 
         if (stream.Documents.Count != 1)
         {

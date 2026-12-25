@@ -138,6 +138,7 @@ public sealed class DictionaryTests : IDisposable
         Assert.Contains("an entry has no key", Refused("documentType: dictionary\nname: Nulls\nentries:\n  ~: m\n"), StringComparison.Ordinal);
         Assert.Contains("has spaces around it", Refused("documentType: dictionary\nname: Spaced\nentries:\n  \" M\": m\n"), StringComparison.Ordinal);
         Assert.Contains("holds exactly one document", Refused(Pairs + "\n---\n" + Pairs), StringComparison.Ordinal);
+        Assert.Contains("invalid YAML", Refused($"documentType: dictionary\nname: Deep\nentries:\n  M: {new string('[', 150)}{new string(']', 150)}\n"), StringComparison.Ordinal);
 
         var many = "documentType: dictionary\nname: Huge\nentries:\n" + string.Concat(Enumerable.Range(0, DictionaryDefinition.MaxEntries + 1).Select(i => $"  k{i}: v\n"));
         Assert.Contains($"and a dictionary holds at most {DictionaryDefinition.MaxEntries}", Refused(many), StringComparison.Ordinal);
