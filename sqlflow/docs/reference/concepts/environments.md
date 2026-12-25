@@ -156,6 +156,11 @@ page's search finds them too. The sync's trace says how many there were, and the
 `GET /api/v1/repos/{id}/ignored-pipelines` (policy `read`), with the lifecycle asked for and the count on
 `GET /api/v1/repos/{id}` (`requiredLifecycle`, null when every flow is taken, and `ignoredPipelines`).
 
+The Pipelines page lists the pipelines the environment has taken: an ignored one is there only when it was taken before,
+as inactive. Its lifecycle filter, which a link sets with `?lifecycle=`, shows the flows of exactly one lifecycle, so in dev
+it answers which ones have not been promoted yet. The API filters the same way:
+`GET /api/v1/pipelines?lifecycle=development|test|production`, where another word answers 400.
+
 ### The command line
 
 `sqlflow db sync` writes a catalog directly and knows no environment. It keeps to the lifecycle the repository's last sync

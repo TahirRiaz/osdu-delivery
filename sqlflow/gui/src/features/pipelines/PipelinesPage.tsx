@@ -33,6 +33,9 @@ function filterKinds(): readonly string[] {
   return [...builtIn, ...contributedKinds().filter((kind) => !builtIn.includes(kind))];
 }
 
+/** The lifecycles a flow can have, in the order it goes through them. */
+const LIFECYCLES: readonly string[] = ["development", "test", "production"];
+
 /** The radix Select cannot carry an empty-string item value, so "all" stands in for the unfiltered choice. */
 const ALL = "all";
 
@@ -87,9 +90,9 @@ function RepoGroup({
 }
 
 /** All pipelines across repos, grouped as a repo -> project folder tree. Server-side filters (repo, schedule, kind,
- * active) shape the fetched set; a free-text box narrows it in the browser by name, path, kind, or project, and with a
- * schedule picked a wave of its fire narrows it too. A link can set the repo, the schedule, the wave and the kind
- * (?repo=, ?schedule=, ?wave=, ?kind=), which wins over the filters remembered from an earlier visit; picking a filter
+ * lifecycle, active) shape the fetched set; a free-text box narrows it in the browser by name, path, kind, or project, and with a
+ * schedule picked a wave of its fire narrows it too. A link can set the repo, the schedule, the wave, the kind and the
+ * lifecycle (?repo=, ?schedule=, ?wave=, ?kind=, ?lifecycle=), which wins over the filters remembered from an earlier visit; picking a filter
  * here replaces what the link set, so the address never disagrees with the dropdown. */
 export default function PipelinesPage() {
   const navigate = useNavigate();
@@ -97,9 +100,11 @@ export default function PipelinesPage() {
   const [storedRepo, setStoredRepo] = useLocalStorageState("sqlflow.filters.pipelines.repo", "");
   const [storedSchedule, setStoredSchedule] = useLocalStorageState("sqlflow.filters.pipelines.schedule", "");
   const [storedKind, setStoredKind] = useLocalStorageState("sqlflow.filters.pipelines.kind", "");
+  const [storedLifecycle, setStoredLifecycle] = useLocalStorageState("sqlflow.filters.pipelines.lifecycle", "");
   const repoFilter = searchParams.get("repo") ?? storedRepo;
   const scheduleFilter = searchParams.get("schedule") ?? storedSchedule;
   const kindFilter = searchParams.get("kind") ?? storedKind;
+  const lifecycleFilter = searchParams.get("lifecycle") ?? storedLifecycle;
   // The wave of the schedule's fire to show, numbered as its run board numbers them. It means nothing without its
   // schedule, so it is held in the address alone, never remembered, and goes when the schedule does.
   const waveParam = searchParams.get("wave");
@@ -119,6 +124,7 @@ export default function PipelinesPage() {
   const setRepoFilter = choose(["repo"], setStoredRepo);
   const setScheduleFilter = choose(["schedule", "wave"], setStoredSchedule);
   const setKindFilter = choose(["kind"], setStoredKind);
+  const setLifecycleFilter = choose(["lifecycle"], setStoredLifecycle);
   const setWaveFilter = (wave: number | null) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
@@ -135,12 +141,13 @@ export default function PipelinesPage() {
   const [runBatch, setRunBatch] = useState<{ repoId: string; flowName: string } | null>(null);
 
   // A link naming a schedule (a schedule's flows on the Schedules page) asks for exactly the flows that joined it, so on
-  // arrival it lifts what an earlier visit left narrowing the tree: the search, the active state and a remembered kind.
-  // The link's own repo and schedule win over the remembered ones already, and every filter it leaves reads in the bar.
+  // arrival it lifts what an earlier visit left narrowing the tree: the search, the active state, and a remembered kind
+  // and lifecycle. The link's own repo and schedule win over the remembered ones already, and every filter it leaves reads in the bar.
   useUrlSeed(searchParams.get("schedule"), () => {
     setSearch("");
     setActiveFilter("");
     setStoredKind("");
+    setStoredLifecycle("");
   });
 
   const repos = useQuery({
@@ -154,11 +161,12 @@ export default function PipelinesPage() {
   const scheduleOptions = useMemo(() => scheduleFilterOptions(schedules.data?.items ?? []), [schedules.data]);
 
   const query = useQuery({
-    queryKey: ["pipelines", "grouped", repoFilter, scheduleFilter, kindFilter, activeFilter],
+    queryKey: ["pipelines", "grouped", repoFilter, scheduleFilter, kindFilter, lifecycleFilter, activeFilter],
     queryFn: () => fetchAllPipelines({
       repoId: repoFilter === "" ? undefined : repoFilter,
       scheduleId: scheduleFilter === "" ? undefined : scheduleFilter,
       kind: kindFilter === "" ? undefined : kindFilter,
+      lifecycle: lifecycleFilter === "" ? undefined : lifecycleFilter,
       active: activeFilter === "" ? undefined : activeFilter === "active",
     }),
   });
@@ -192,14 +200,19 @@ export default function PipelinesPage() {
   }, [scheduleFilter, fire]);
 
   const needle = search.trim().toLowerCase();
-  // A schedule, a wave, a kind, an active state or a search picks pipelines out of the tree, so it opens onto them: the
+  // A schedule, a wave, a kind, a lifecycle, an active state or a search picks pipelines out of the tree, so it opens onto them: the
   // reader asked for those flows, not for an outline to dig them out of. The repo alone only scopes the tree to one
   // repo's project outline.
-  const narrowed = needle !== "" || scheduleFilter !== "" || waveFilter !== null || kindFilter !== "" || activeFilter !== "";
+  const narrowed = needle !== "" || scheduleFilter !== "" || waveFilter !== null || kindFilter !== ""
+    || lifecycleFilter !== "" || activeFilter !== "";
   // What the tree's expansion is derived from. Each change remounts the groups, so a folder opened or closed under the
   // previous filters never hides a match of the new ones. The search text itself is left out, so typing does not undo
   // a fold made while the search runs.
-  const view = JSON.stringify([repoFilter, scheduleFilter, waveFilter, kindFilter, activeFilter, needle !== ""]);
+  const view = JSON.stringify([repoFilter, scheduleFilter, waveFilter, kindFilter, lifecycleFilter, activeFilter, needle !== ""]);
+  // A lifecycle this environment ignores has no pipelines here, which the tree says rather than leaving the reader to
+  // think the flows are missing.
+  const ignoresSome = lifecycleFilter !== ""
+    && repoOptions.some((r) => (repoFilter === "" || r.id === repoFilter) && (r.ignoredPipelines ?? 0) > 0);
 
   return (
     <Page data-testid="page-pipelines">
@@ -276,6 +289,20 @@ export default function PipelinesPage() {
           </SelectContent>
         </Select>
         <Select
+          value={lifecycleFilter === "" ? ALL : lifecycleFilter}
+          onValueChange={(value) => setLifecycleFilter(value === ALL ? "" : value)}
+        >
+          <SelectTrigger size="sm" active={lifecycleFilter !== ""} className="h-8 w-36" aria-label="Lifecycle" data-testid="filter-lifecycle">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>all lifecycles</SelectItem>
+            {LIFECYCLES.map((lifecycle) => (
+              <SelectItem key={lifecycle} value={lifecycle}>{lifecycle}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
           value={activeFilter === "" ? ALL : activeFilter}
           onValueChange={(value) => setActiveFilter(value === ALL ? "" : value)}
         >
@@ -299,6 +326,7 @@ export default function PipelinesPage() {
         waveLabel={waveLabel}
         narrowed={narrowed}
         view={view}
+        ignoresSome={ignoresSome}
         singleRepo={repoFilter !== ""}
         repoNameById={repoNameById}
         onOpen={(id) => navigate(`/pipelines/${id}`)}
@@ -320,9 +348,10 @@ export default function PipelinesPage() {
 /** Renders the fetched pipelines as the grouped tree, plus the load/error/empty/no-match states and the fetch-cap
  * note. Split out so the page component stays about filters and wiring. `wave` keeps the flows that run in that wave
  * of the schedule's fire, which `fire` reads from the schedule's `plan`; `narrowed` opens every group and folder onto
- * the matches; `view` keys the groups so each filter change starts their expansion afresh. */
+ * the matches; `view` keys the groups so each filter change starts their expansion afresh; `ignoresSome` says a
+ * lifecycle is asked for where some pipelines are ignored for theirs. */
 function PipelinesTree({
-  query, needle, wave, plan, fire, waveLabel, narrowed, view, singleRepo, repoNameById, onOpen, onRunBatch,
+  query, needle, wave, plan, fire, waveLabel, narrowed, view, ignoresSome, singleRepo, repoNameById, onOpen, onRunBatch,
 }: {
   query: UseQueryResult<FetchResult>;
   needle: string;
@@ -332,6 +361,7 @@ function PipelinesTree({
   waveLabel: (pipeline: PipelineSummary) => string | null;
   narrowed: boolean;
   view: string;
+  ignoresSome: boolean;
   singleRepo: boolean;
   repoNameById: Map<string, string>;
   onOpen: (pipelineId: string) => void;
@@ -354,7 +384,9 @@ function PipelinesTree({
     return (
       <EmptyState
         title="No pipelines"
-        description="No pipeline matches the current filters. Clear a filter, or sync a repo to import its flows."
+        description={ignoresSome
+          ? "No pipeline here matches the current filters. The pipelines this environment ignores for their lifecycle are listed on their repo's page."
+          : "No pipeline matches the current filters. Clear a filter, or sync a repo to import its flows."}
         data-testid="pipelines-empty"
       />
     );
