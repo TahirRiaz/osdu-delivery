@@ -7,6 +7,25 @@ import { expect, expectRecordsWorkbook, test } from "./helpers";
 // flow it is reads everywhere the flow is shown: its row in the tree, its page's header, and its workbench tab.
 
 test.describe.serial("pipelines", () => {
+  test("the lifecycle filter lists the flows that have come exactly that far", async ({ adminPage }) => {
+    // The fixture's delivery flow names no lifecycle, so it is development, and a link to production leaves it out.
+    const row = adminPage.getByTestId("repo-pipeline").filter({ hasText: DELIVERY_FLOW }).first();
+    await adminPage.goto("/pipelines?lifecycle=development");
+    await expect(adminPage.getByTestId("filter-lifecycle")).toHaveText("development");
+    await expect(row).toBeVisible({ timeout: 30_000 });
+
+    await adminPage.goto("/pipelines?lifecycle=production");
+    await expect(adminPage.getByTestId("filter-lifecycle")).toHaveText("production");
+    await expect(adminPage.getByTestId("pipelines-empty").or(adminPage.getByTestId("pipelines-repos"))).toBeVisible({ timeout: 30_000 });
+    await expect(row).toHaveCount(0);
+
+    // Picking one here drops the link's, so the address and the dropdown agree.
+    await adminPage.getByTestId("filter-lifecycle").click();
+    await adminPage.getByRole("option", { name: "all lifecycles" }).click();
+    await expect(adminPage).not.toHaveURL(/[?&]lifecycle=/);
+    await expect(adminPage.getByTestId("filter-lifecycle")).toHaveText("all lifecycles");
+  });
+
   test("pipeline detail names its kind and shows the delivery, records, YAML, runs and schedules tabs", async ({ adminPage }) => {
     await adminPage.getByTestId("nav-pipelines").click();
     // The folder tree starts collapsed; a search expands it and surfaces the flow row.

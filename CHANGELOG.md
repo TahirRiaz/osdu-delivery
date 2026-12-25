@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and says why; `sqlflow db sync --lifecycle` says which flows a sync from the command line takes
   ([seeing what is ignored](sqlflow/docs/reference/concepts/environments.md#seeing-what-is-ignored),
   [sqlflow db](sqlflow/docs/reference/cli/db.md#options)).
+- **The Pipelines page filters by lifecycle,** so the flows still in development, in test or in production are one pick
+  away, or one link (`/pipelines?lifecycle=development`); `GET /api/v1/pipelines` and the MCP server's `list_pipelines`
+  take `lifecycle` too
+  ([seeing what is ignored](sqlflow/docs/reference/concepts/environments.md#seeing-what-is-ignored)).
 - **The explorer's filter checks several values in a list.** Each value the editor lists under a property has a box to
   check, and a second value checked makes the condition **is one of** (**is none of** from **is not**), with no change of
   condition first; typing narrows the list without dropping what is checked, so values found by several searches are
