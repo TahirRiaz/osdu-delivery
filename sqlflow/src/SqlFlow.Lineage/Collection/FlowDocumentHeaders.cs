@@ -17,7 +17,7 @@ namespace SqlFlow.Lineage.Collection;
 /// <param name="TargetServerRef">The server identity statements run against by default (the target side).</param>
 /// <param name="Schedule">The document's <c>schedule:</c> declaration, carried by the primary header only.</param>
 /// <param name="Mode">The flow's execution mode.</param>
-/// <param name="Lifecycle">The flow's declared lifecycle (production unless the document says otherwise).</param>
+/// <param name="Lifecycle">The flow's declared lifecycle (development unless the document says otherwise).</param>
 /// <param name="ParticipatesInLineage">
 /// Whether this flow belongs in the lineage graph. True for every flow that moves catalog data. False for a
 /// maintenance flow that runs on the estate rather than through it (<c>scm</c>): it reads a database's
@@ -33,7 +33,7 @@ public sealed record DocumentFlowHeader(
     string TargetServerRef,
     ScheduleSpec? Schedule,
     ExecutionMode Mode = ExecutionMode.Auto,
-    FlowLifecycle Lifecycle = FlowLifecycle.Production,
+    FlowLifecycle Lifecycle = FlowLifecycle.Development,
     bool ParticipatesInLineage = true);
 
 /// <summary>
@@ -145,7 +145,7 @@ public static class FlowDocumentHeaders
                 // target is its declared output.
                 return
                 [
-                    new DocumentFlowHeader(doc.Flow.Name, "api", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode),
+                    new DocumentFlowHeader(doc.Flow.Name, "api", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode, doc.Lifecycle),
                 ];
 
             case CopyFlowDocument doc:
@@ -153,14 +153,14 @@ public static class FlowDocumentHeaders
                 // and writes its target, so it is a filesystem flow.
                 return
                 [
-                    new DocumentFlowHeader(doc.Flow.Name, "cpy", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode),
+                    new DocumentFlowHeader(doc.Flow.Name, "cpy", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode, doc.Lifecycle),
                 ];
 
             case SftpFlowDocument doc:
                 // An SFTP flow transfers files between a server and the lake/local; both sides are file locations.
                 return
                 [
-                    new DocumentFlowHeader(doc.Flow.Name, "sftp", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode),
+                    new DocumentFlowHeader(doc.Flow.Name, "sftp", doc.Flow.Batch, null, ServerIdentity.FileSystem, document.Schedule, document.Mode, doc.Lifecycle),
                 ];
 
             case SourceControlFlowDocument doc:

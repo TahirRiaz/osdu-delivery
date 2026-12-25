@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using SqlFlow.Core.Identity;
 using SqlFlow.Core.Lineage;
+using SqlFlow.Core.Runs;
 using SqlFlow.Core.Secrets;
 using SqlFlow.Lineage;
 using SqlFlow.Lineage.Collection;
@@ -20,6 +21,15 @@ public sealed record CatalogSyncResult
     public int PipelinesDeactivated { get; init; }
 
     public int PipelinesDeleted { get; init; }
+
+    /// <summary>The flows of the repository this sync ignored, because they have not reached <see cref="RequiredLifecycle"/>.
+    /// The repository's page lists them.</summary>
+    public int PipelinesIgnored { get; init; }
+
+    /// <summary>The lifecycle a flow had to have reached for this sync to take it (<see cref="PipelineLifecycles"/>);
+    /// development takes every flow.</summary>
+    public string RequiredLifecycle { get; init; } = PipelineLifecycles.Development;
+
     public int RunsAdded { get; init; }
     public int RunsSkipped { get; init; }
     public int RunsFailed { get; init; }
@@ -229,10 +239,27 @@ public sealed class CatalogSync
         public void Dispose() => Document.Dispose();
     }
 
+    /// <summary>
+    /// Synchronizes the repository at <paramref name="estateDirectory"/> into <paramref name="context"/>'s catalog.
+    /// </summary>
+    /// <param name="context">The catalog.</param>
+    /// <param name="estateDirectory">The repository's checked-out root.</param>
+    /// <param name="repoName">The repository's name, which its identity is derived from.</param>
+    /// <param name="repoRemoteUrl">The repository's remote, when known.</param>
+    /// <param name="nowUtc">The sync's time.</param>
+    /// <param name="includeDerived">Whether to read the live databases for the derived lineage tier.</param>
+    /// <param name="secrets">Resolves the references of the servers the derived tier opens.</param>
+    /// <param name="excludedFlowPaths">The flow documents the repository's source leaves out by hand.</param>
+    /// <param name="forceLineage">Whether to compute lineage again when nothing changed.</param>
+    /// <param name="lineageProgress">Told what the lineage computation does as it runs.</param>
+    /// <param name="gate">Which flows the environment takes by their lifecycle; null keeps to what the last sync that knew
+    /// its environment recorded on the repository.</param>
+    /// <param name="ct">Cancellation.</param>
     public async Task<CatalogSyncResult> SyncAsync(
         CatalogDbContext context, string estateDirectory, string repoName, string? repoRemoteUrl, DateTime nowUtc,
         bool includeDerived = false, ISecretResolver? secrets = null, IReadOnlySet<string>? excludedFlowPaths = null,
-        bool forceLineage = false, Func<string, CancellationToken, Task>? lineageProgress = null, CancellationToken ct = default)
+        bool forceLineage = false, Func<string, CancellationToken, Task>? lineageProgress = null, LifecycleGate? gate = null,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(estateDirectory);
@@ -250,8 +277,25 @@ public sealed class CatalogSync
             .Where(s => s.RepoId == repoId)
             .Select(s => new StoredReportSpec(s.SubscriberKey, s.ReportFile, s.Origin, s.Spec))
             .ToListAsync(ct).ConfigureAwait(false);
-        var collected = _estate.Collect(root, storedSpecs);
+        gate ??= LifecycleGate.FromRecorded(await context.Repos.AsNoTracking()
+            .Where(r => r.Id == repoId)
+            .Select(r => r.RequiredLifecycle)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false));
+        var collected = _estate.Collect(root, storedSpecs, gate.Required);
         warnings.AddRange(collected.Warnings);
+        if (gate.Doubt is { } doubt
+            && collected.Flows.Count(f => f.Node.Lifecycle != FlowLifecycle.Production) is > 0 and var early)
+        {
+            warnings.Add($"{early} flow(s) this sync takes have not reached production: {doubt}");
+        }
+
+        // The flows the environment does not take yet are no part of anything below but the list the repository's page
+        // shows. One the source leaves out by hand is left out for that reason, and is not listed as waiting to be promoted.
+        var ignored = collected.IgnoredFlows
+            .Where(f => excludedFlowPaths is null || !excludedFlowPaths.Contains(Normalize(f.Node.File)))
+            .DistinctBy(f => f.Node.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var ignoredPaths = collected.IgnoredFlows.Select(f => Normalize(f.Node.File)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Preview-first selection: flows the source deliberately excludes are not projected as pipelines (and, being
         // absent from the present set, are deactivated below if a previous sync had imported them, keeping their
@@ -383,7 +427,9 @@ public sealed class CatalogSync
                 var stageable = await DropSchedulesNamedByApiAsync(context, repoId, schedules, scheduleWarnings, ct).ConfigureAwait(false);
 
                 var repoSyncedBefore = await UpsertRepoAsync(context, repoId, repoName, repoRemoteUrl, root, nowUtc, ct).ConfigureAwait(false);
-                var pipelineTally = await ApplyPipelinesAsync(context, repoId, nowUtc, pipelines, presentIds, stageable, excludedFlowPaths, brokenPaths, ct).ConfigureAwait(false);
+                RecordRequiredLifecycle(context, repoId, gate);
+                var ignoredIds = await ApplyIgnoredPipelinesAsync(context, repoId, ignored, nowUtc, ct).ConfigureAwait(false);
+                var pipelineTally = await ApplyPipelinesAsync(context, repoId, nowUtc, pipelines, presentIds, stageable, excludedFlowPaths, ignoredIds, brokenPaths, ct).ConfigureAwait(false);
                 var runTally = await ApplyRunsAsync(context, repoId, runs, runsSkipped, runsFailed, report, nowUtc, ct).ConfigureAwait(false);
 
                 (int Objects, int Columns, int Edges, int FlowDeps, int Waves, bool Connected, int PreservedDerived, EstateFollowUp? FollowUp) lineage;
@@ -429,7 +475,7 @@ public sealed class CatalogSync
                 var extensionWarnings = new List<string>();
                 foreach (var extension in _extensions)
                 {
-                    var tally = await extension.SyncAsync(context, repoId, root, nowUtc, extensionWarnings, ct).ConfigureAwait(false)
+                    var tally = await extension.SyncAsync(context, repoId, root, ignoredPaths, nowUtc, extensionWarnings, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException($"The catalog sync extension {extension.GetType().Name} returned no result.");
                     documentTally = documentTally.Add(tally);
                 }
@@ -446,6 +492,8 @@ public sealed class CatalogSync
                     PipelinesUnchanged = pipelineTally.Unchanged,
                     PipelinesDeactivated = pipelineTally.Deactivated,
                     PipelinesDeleted = pipelineTally.Deleted,
+                    PipelinesIgnored = ignored.Count,
+                    RequiredLifecycle = PipelineLifecycles.From(gate.Required),
                     RunsAdded = runTally.Added,
                     RunsSkipped = runTally.Skipped,
                     RunsFailed = runTally.Failed,
@@ -561,6 +609,42 @@ public sealed class CatalogSync
     {
         var repo = context.Repos.Local.First(r => r.Id == repoId);
         repo.SubscriberInputHash = fingerprint;
+    }
+
+    /// <summary>Records the lifecycle this sync asked its flows to have reached on the repo row
+    /// <see cref="UpsertRepoAsync"/> already staged in this transaction.</summary>
+    private static void RecordRequiredLifecycle(CatalogDbContext context, Guid repoId, LifecycleGate gate)
+        => context.Repos.Local.First(r => r.Id == repoId).RequiredLifecycle = gate.Recorded;
+
+    /// <summary>
+    /// Makes the repository's ignored pipelines the ones of <paramref name="ignored"/>, each keeping the time a sync first
+    /// ignored it, and returns the pipeline id each would have. The rows are read by a seek as committed: this repository's
+    /// syncs already take turns on its repo row, and holding the range would hold another repository's inserts beside it.
+    /// </summary>
+    private static async Task<IReadOnlySet<Guid>> ApplyIgnoredPipelinesAsync(
+        CatalogDbContext context, Guid repoId, IReadOnlyList<CollectedFlow> ignored, DateTime nowUtc, CancellationToken ct)
+    {
+        var existing = (await context.IgnoredPipelines
+                .FromSql($"SELECT * FROM [catalog].[IgnoredPipeline] WITH (READCOMMITTEDLOCK, FORCESEEK) WHERE [RepoId] = {repoId}")
+                .AsTracking().ToListAsync(ct).ConfigureAwait(false))
+            .ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var flow in ignored)
+        {
+            if (!existing.Remove(flow.Node.Name, out var row))
+            {
+                row = new CatalogIgnoredPipeline { RepoId = repoId, SinceUtc = nowUtc };
+                context.IgnoredPipelines.Add(row);
+            }
+
+            row.Name = flow.Node.Name;
+            row.Kind = flow.Node.Kind;
+            row.Batch = flow.Node.Batch;
+            row.RelativePath = Normalize(flow.Node.File);
+            row.Lifecycle = PipelineLifecycles.From(flow.Node.Lifecycle);
+        }
+
+        context.IgnoredPipelines.RemoveRange(existing.Values);
+        return ignored.Select(f => CatalogIdentity.Pipeline(repoId, f.Node.Name)).ToHashSet();
     }
 
     /// <summary>
@@ -846,8 +930,8 @@ public sealed class CatalogSync
     private static async Task<(int Added, int Updated, int Unchanged, int Deactivated, int Deleted)> ApplyPipelinesAsync(
         CatalogDbContext context, Guid repoId, DateTime nowUtc,
         IReadOnlyList<PreparedPipeline> pipelines, IReadOnlySet<Guid> presentIds,
-        IReadOnlyList<PreparedSchedule> schedules, IReadOnlySet<string>? excludedFlowPaths, IReadOnlySet<string> brokenPaths,
-        CancellationToken ct)
+        IReadOnlyList<PreparedSchedule> schedules, IReadOnlySet<string>? excludedFlowPaths, IReadOnlySet<Guid> ignoredIds,
+        IReadOnlySet<string> brokenPaths, CancellationToken ct)
     {
         // Only this repo's pipelines: another repo's flows in the same catalog must not be touched by this sync.
         // AsTracking so the update/deactivate mutations below persist even when the host's context defaults to
@@ -866,9 +950,12 @@ public sealed class CatalogSync
             ct.ThrowIfCancellationRequested();
             if (existing.TryGetValue(prepared.Id, out var row) && string.Equals(row.ContentHash, prepared.ContentHash, StringComparison.Ordinal))
             {
-                // Unchanged content (derived fields cannot have changed either): re-affirm presence only.
+                // Unchanged content: re-affirm presence. The lifecycle is written all the same, because what a document that
+                // names none is was read as production once, and a kind's loader may not have read the key at all: the row of
+                // a file nobody has touched since would keep the old answer, and go on alerting by it.
                 row.Active = true;
                 row.LastSeenUtc = nowUtc;
+                row.Lifecycle = PipelineLifecycles.From(prepared.Flow.Node.Lifecycle);
                 row.RelativePath = Normalize(prepared.Flow.Node.File);
                 unchanged++;
                 continue;
@@ -913,7 +1000,8 @@ public sealed class CatalogSync
         }
 
         // A flow excluded from a selection-scoped sync is still in the repo, so it is deactivated and reactivates
-        // when it is re-included. A flow that has genuinely left the repo is deleted, so it stops appearing in the
+        // when it is re-included; so is one that has not reached the lifecycle this environment asks for, which comes back
+        // when it is promoted. A flow that has genuinely left the repo is deleted, so it stops appearing in the
         // catalog instead of piling up as an inactive tombstone across renames. Its run history is KEPT (each run
         // carries the flow name, so the traces stand on their own), but its schedule is removed so nothing fires for
         // a flow that is gone. Lineage edges/objects/dependencies are repo-scoped and rebuilt later in this pass.
@@ -929,7 +1017,7 @@ public sealed class CatalogSync
                 continue;
             }
 
-            if (excludedFlowPaths is { Count: > 0 } && excludedFlowPaths.Contains(row.RelativePath))
+            if (ignoredIds.Contains(id) || (excludedFlowPaths is { Count: > 0 } && excludedFlowPaths.Contains(row.RelativePath)))
             {
                 if (row.Active)
                 {
@@ -1713,6 +1801,17 @@ public sealed class CatalogSync
         if (headers.Count == 0)
         {
             warnings.Add($"'{fullFlowPath}' is an orchestration document, not a runnable flow; its run is recorded without a pipeline row.");
+            return PipelineChange.None;
+        }
+
+        // A flow this environment does not take is run by hand here, not brought in by it: the run is recorded, and the
+        // pipeline stays as the last sync left it.
+        var gate = LifecycleGate.FromRecorded(context.Repos.Local.First(r => r.Id == repoId).RequiredLifecycle);
+        if (!headers[0].Lifecycle.HasReached(gate.Required))
+        {
+            warnings.Add(
+                $"'{headers[0].Name}' ({relativePath}) is lifecycle: {PipelineLifecycles.From(headers[0].Lifecycle)}, and this catalog takes the repository's flows from "
+                + $"{PipelineLifecycles.From(gate.Required)} on; its run is recorded and its pipeline is not brought in.");
             return PipelineChange.None;
         }
 

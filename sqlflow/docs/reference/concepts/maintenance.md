@@ -178,7 +178,7 @@ limit.
 | SQL statements | `RunStatement` | Safe to remove | The limit an admin sets (above) |
 | Run events | `RunEvent` | Optional | The limit an admin sets (above) |
 | Flow versions | `FlowVersion` | Keep | One row per distinct flow document, never removed |
-| Repositories and flows | `Repo`, `RepoSource`, `Pipeline`, `PipelineColumn`, `FlowDependency` | Keep | Rewritten by each sync; deleted with the repository |
+| Repositories and flows | `Repo`, `RepoSource`, `Pipeline`, `IgnoredPipeline`, `PipelineColumn`, `FlowDependency` | Keep | Rewritten by each sync; deleted with the repository |
 | Objects and lineage | `Object`, `ObjectColumn`, `ObjectRelationship`, `LineageEdge`, `LineageColumnMapping` | Keep | Rewritten by each sync, which forgets objects nothing knows |
 | Schema changes | `SchemaChange`, `SchemaChangeColumn`, `ColumnTypeChange` | Keep, grows | Deleted with its repository ([schema history](schema-history.md)) |
 | Schedules | `Schedule`, `ScheduleMember`, `ScheduleParent` | Keep | Rewritten by each sync |

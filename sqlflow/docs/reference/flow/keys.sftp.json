@@ -4,7 +4,7 @@
   "flowType": "sftp",
   "generatedFrom": "source code: src/SqlFlow.Core/Sftp, src/SqlFlow.Sftp, src/SqlFlow.Yaml/YamlSftpFlowLoader.cs",
   "naming": "The loader builds its YamlDotNet IDeserializer with CamelCaseNamingConvention + IgnoreUnmatchedProperties. A C# PascalCase property binds to the camelCase YAML key. The 'direction' enum is parsed case-insensitively.",
-  "keyCount": 33,
+  "keyCount": 34,
   "sharedBlocks": [],
   "keys": [
     { "path": "name", "type": "string", "required": true, "default": "none", "description": "The flow's unique identifier; seeds the stable FlowId. A blank value fails: \"'name' is required for an sftp flow.\"", "definedIn": "src/SqlFlow.Core/Sftp/SftpFlow.cs" },
@@ -17,6 +17,16 @@
       "description": "The flow's execution mode, read at the document envelope (YamlDocumentLoader's probe, FlowDocument.Mode) and projected to the catalog pipeline row. 'auto' (the default) runs on schedule fires and in batch/node group runs; 'manual' reserves a working flow for direct triggers; 'disabled' deactivates a retired one (a retired source, a run-once replay) with the same exclusions and a visible 'disabled' badge. A node-scoped run can opt into includeAll ('find all') to replay non-auto descendants deliberately, and naming a flow directly always runs it.",
       "definedIn": "src/SqlFlow.Yaml/YamlDocumentLoader.cs (FlowDocument.Mode, parsed by YamlDocumentParts.ParseExecutionMode)",
       "validation": "Unknown value fails to load: \"<source>: 'mode' has unknown value '<value>'. Allowed: auto, manual, disabled.\""
+    },
+    {
+      "path": "lifecycle",
+      "type": "enum(development|test|production)",
+      "required": false,
+      "default": "development",
+      "enumValues": ["development", "test", "production", "dev", "prod"],
+      "description": "Which environments take the flow, and whether it notifies. 'production' ('prod' for short) is taken by every environment, and only its failures generate notification events. 'test' is taken by development and test environments, 'development' (the default when absent; 'dev' for short) by development environments only. An environment's repository sync ignores a flow that has not reached the lifecycle it asks for (ControlPlane:Environments, docs/reference/concepts/environments.md): the flow gets no pipeline, schedule or lineage there, and the repository's page lists it. Where it is taken, a flow runs, schedules and records its history the same whatever its lifecycle. Parsed case-insensitively by YamlDocumentParts.ParseLifecycle (src/SqlFlow.Yaml/YamlDocumentParts.cs) and projected to CatalogPipeline.Lifecycle on every catalog sync.",
+      "definedIn": "src/SqlFlow.Yaml/YamlDocumentLoader.cs (parsed by YamlDocumentParts.ParseLifecycle)",
+      "validation": "Unknown value fails to load: \"<source>: 'lifecycle' has unknown value '<value>'. Allowed: development (or dev), test, production (or prod).\" (YamlDocumentParts.ParseLifecycle, src/SqlFlow.Yaml/YamlDocumentParts.cs)"
     },
     { "path": "batch", "type": "string", "required": false, "default": "null", "description": "Optional grouping label recorded with the run.", "definedIn": "src/SqlFlow.Core/Sftp/SftpFlow.cs" },
     { "path": "direction", "type": "enum(download|upload)", "required": false, "default": "download", "enumValues": ["download", "upload"], "description": "Which way files move: down from the server into local (default), or up to the server from local.", "definedIn": "src/SqlFlow.Core/Sftp/SftpFlow.cs" },

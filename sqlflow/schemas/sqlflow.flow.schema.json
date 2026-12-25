@@ -43,6 +43,10 @@
       "enum": ["auto", "manual", "disabled"],
       "description": "Execution mode. auto (default): runs on schedule fires and in batch/node group runs. manual: reserved for direct triggers. disabled: deactivated (a retired source or run-once replay); excluded from automatic execution and from descendant selection unless the run opts into find-all, still runnable directly."
     },
+    "lifecycle": {
+      "enum": ["development", "test", "production", "dev", "prod"],
+      "description": "Which environments take the flow, and whether it notifies. production (prod for short): every environment takes it and its failures notify. test: development and test environments take it. development (default, dev for short): only development environments take it. The last two never notify. An environment's repository sync ignores a flow that has not reached the lifecycle it asks for, and the repository's page lists it."
+    },
     "schedule": {
       "description": "The named schedules this flow belongs to: a schedule name (schedule: nightly), a list of names (schedule: [nightly, hourly]), or an inline block declaring a cadence on the flow itself (named after the flow unless it carries name). Every fire of a schedule runs all the flows that joined it, in wave order. Recorded in the catalog on sync; the engine itself never schedules anything. An inline block with neither cron nor intervalSeconds is treated as absent.",
       "oneOf": [

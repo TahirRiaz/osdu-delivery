@@ -16,8 +16,8 @@ public sealed record SchemaRegistrationFlow
     /// <summary>The flow name; the registration's identity and run-history folder.</summary>
     public required string SysAlias { get; init; }
 
-    /// <summary>The flow's declared lifecycle (the YAML <c>lifecycle:</c>, production by default).</summary>
-    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Production;
+    /// <summary>The flow's declared lifecycle (the YAML <c>lifecycle:</c>, development by default).</summary>
+    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Development;
 
     public string? Description { get; init; }
 

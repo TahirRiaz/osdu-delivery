@@ -11,11 +11,13 @@ keywords:
   - sqlflow_catalog_db
   - repo
   - write-back
+  - lifecycle
   - ef migrations
 cliCommand: db
 related:
   - concept-shadow-catalog
   - concept-control-plane
+  - concept-environments
   - cli-lineage
   - cli-run
   - concept-cli-conventions
@@ -23,6 +25,7 @@ sourceRefs:
   - src/SqlFlow.Cli/Program.cs
   - src/SqlFlow.Catalog/CatalogDatabase.cs
   - src/SqlFlow.Catalog/CatalogSync.cs
+  - src/SqlFlow.Catalog/LifecycleGate.cs
   - src/SqlFlow.Catalog/CatalogTransaction.cs
   - src/SqlFlow.Catalog/CatalogDbContext.cs
   - src/SqlFlow.Core/Secrets/SecretHygiene.cs
@@ -36,6 +39,7 @@ sourceRefs:
 sqlflow db migrate [--db <conn-ref>] [--create]
 sqlflow db status  [--db <conn-ref>]
 sqlflow db sync    [path] [--db <conn-ref>] [--repo <name>] [--repo-url <url>] [--connect]
+                   [--lifecycle <dev|test|prod>]
 ```
 
 ## Description
@@ -68,6 +72,7 @@ All flags take their value as the next argument (`--db "$REF"`, not `--db=REF`).
 | `--repo` | string | folder name of `[path]`, fallback `default` | `sync` only: the repo name the synced estate is attributed to. Pipelines, runs, and lineage edges are scoped to this repo inside the catalog. |
 | `--repo-url` | string | (none) | `sync` only: records the git remote URL on the repo row. A later sync without it preserves the previously recorded URL. |
 | `--connect` | switch | off | `sync` only: adds the derived lineage tier. Object metadata and module bodies are fetched from the live SQL Servers (`sys.objects`, `sys.sql_modules`), which links flows across repos through shared objects. The summary line ends with `(connected)`. |
+| `--lifecycle` | `dev`, `test` or `prod` (or the words in full) | what the repository's last sync asked for; every flow on a first sync | `sync` only: the lifecycle a flow has to have reached to be taken ([which flows an environment takes](../concepts/environments.md#which-flows-an-environment-takes)). The rest are ignored: listed on the repository's page, and no pipelines. It is recorded on the repository, so the next sync without the flag asks for the same; `--lifecycle dev` takes every flow again. |
 
 If the `--db` value looks like a literal connection string carrying a credential keyword (`password=`, `pwd=`, `secret=`, and similar), the command still runs but warns on stderr:
 
@@ -106,7 +111,7 @@ with one `pending:` line (indented two spaces) per pending migration. It exits 0
 
 The pass projects three tiers:
 
-1. **Pipelines.** Every flow document under `[path]` is upserted by its stable identity (repo + flow name). Unchanged content (detected by hash) only re-affirms presence. A flow that has left the estate is removed from the catalog with its schedule memberships, while its run history is kept; a flow a selection-scoped sync excludes is deactivated instead and reactivates when included again. A flow document still in the estate that does not load is held: its pipeline, the schedules it declares and its memberships stay as the last sync recorded them, and the sync warns naming the file and the loader's error, until the file loads again. YAML-declared schedules are mirrored into the schedule table (a git schedule whose name an API-created schedule already holds is left out with a warning naming both), and authored per-column transforms are projected into declared pipeline-column rows.
+1. **Pipelines.** Every flow document under `[path]` is upserted by its stable identity (repo + flow name). Unchanged content (detected by hash) only re-affirms presence. A flow that has left the estate is removed from the catalog with its schedule memberships, while its run history is kept; a flow a selection-scoped sync excludes is deactivated instead and reactivates when included again, and so is one whose `lifecycle:` has not reached the one asked for, until it does. A flow document still in the estate that does not load is held: its pipeline, the schedules it declares and its memberships stay as the last sync recorded them, and the sync warns naming the file and the loader's error, until the file loads again. YAML-declared schedules are mirrored into the schedule table (a git schedule whose name an API-created schedule already holds is left out with a warning naming both), and authored per-column transforms are projected into declared pipeline-column rows.
 2. **Runs.** Every `run.json` under a `.sqlflow/runs/` directory below `[path]` is read; runs are inserted once by their run id, so re-syncing the same folders (or aggregating many nodes' folders) is idempotent. Each new run also lands its drill-down detail: processed files, assertions, generated statements, surrogate keys, and health-check metrics. A `run.json` over 64 MiB, or one missing required fields, is skipped with a warning and counted as unreadable; a flow document over 16 MiB is likewise skipped.
 3. **Lineage.** Declared (YAML) plus observed (run artifacts) lineage is computed offline; `--connect` adds the derived tier from the live databases.
 
@@ -115,14 +120,14 @@ Secrets never rest in the catalog: a flow document that appears to embed a crede
 On success `sync` prints one summary line:
 
 ```text
-OK   synced '<dir>': pipelines +A added, U updated, N unchanged, D deactivated; runs +R added (F files, X assertions, S statements, K surrogate-keys, H hc-metrics), Sk known, Fd unreadable; lineage O objects, C columns, E edges, W waves, Dep dependencies[, Z superseded keys healed][ (connected)].
+OK   synced '<dir>': pipelines +A added, U updated, N unchanged, D deactivated, M removed[, I ignored (not yet <lifecycle>)]; runs +R added (F files, X assertions, S statements, K surrogate-keys, H hc-metrics), Sk known, Fd unreadable; lineage O objects, C columns, E edges, W waves, Dep dependencies[, Z superseded keys healed][ (connected)].
 ```
 
-The `superseded keys healed` fragment appears only when weaker-keyed twin object rows (the same object recorded without its database or schema qualifier) were removed because no lineage edge references them anymore (identity healing); `(connected)` appears only with `--connect`. At most the first 20 warnings are printed to stderr as `WARN  <text>`; warnings do not change the exit code.
+The `superseded keys healed` fragment appears only when weaker-keyed twin object rows (the same object recorded without its database or schema qualifier) were removed because no lineage edge references them anymore (identity healing); `ignored` only when flows have not reached the lifecycle asked for; `(connected)` appears only with `--connect`. At most the first 20 warnings are printed to stderr as `WARN  <text>`; warnings do not change the exit code.
 
 ### Run write-back (keeping the catalog current without manual syncs)
 
-After any `sqlflow run`, when `--db` is passed or `SQLFLOW_CATALOG_DB` is set, the produced run(s) are automatically recorded into the catalog (the pipeline row plus the run and its drill-down detail); a batch records the batch document plus each member. Opt out with `--no-db-sync` on the run. Repo attribution follows `--repo`, then `SQLFLOW_REPO`, then the primary flow's folder name. Lineage and execution waves are NOT recomputed by write-back; that remains `db sync`'s job. Write-back is best-effort: a failure prints
+After any `sqlflow run`, when `--db` is passed or `SQLFLOW_CATALOG_DB` is set, the produced run(s) are automatically recorded into the catalog (the pipeline row plus the run and its drill-down detail); a batch records the batch document plus each member. Opt out with `--no-db-sync` on the run. Repo attribution follows `--repo`, then `SQLFLOW_REPO`, then the primary flow's folder name. Lineage and execution waves are NOT recomputed by write-back; that remains `db sync`'s job. A flow the catalog ignores by its lifecycle runs and has its run recorded like any other, with a warning that its pipeline is not brought in. Write-back is best-effort: a failure prints
 
 ```text
 WARN  catalog write-back skipped (<redacted message>); the run itself is unaffected. Run 'sqlflow db sync' to backfill.

@@ -46,11 +46,16 @@ public interface ICatalogSyncExtension
     /// context of its own enlists that context in this one's connection and transaction.</param>
     /// <param name="repoId">The repository being synced.</param>
     /// <param name="root">The repository's materialized root directory.</param>
+    /// <param name="ignoredFlowPaths">The flow documents, relative to <paramref name="root"/> and forward-slashed, this sync
+    /// ignores because they have not reached the lifecycle the environment asks for (<see cref="LifecycleGate"/>). They are
+    /// in the tree the extension reads and are no flows of this environment: an extension brings in nothing from one, and
+    /// keeps what an earlier sync recorded of it, since the flow has not left the repository.</param>
     /// <param name="nowUtc">The sync's timestamp.</param>
     /// <param name="warnings">Where a document-level problem is reported without failing the sync.</param>
     /// <param name="ct">Cancellation.</param>
     Task<CatalogSyncExtensionResult> SyncAsync(
-        CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct);
+        CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc,
+        ICollection<string> warnings, CancellationToken ct);
 
     /// <summary>
     /// Whether a document this extension owns changed, since its rows were last reconciled, in a way the lineage of the

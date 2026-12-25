@@ -44,6 +44,10 @@ public sealed class KeyCensusModelTests
     /// no kind's model needs to bind it. The engine merges it from keys.json into every kind that runs.</summary>
     private static readonly string[] Envelope = ["flowType", "documentType", "schedule", "mode"];
 
+    /// <summary>The kinds whose document takes <c>lifecycle</c> from the envelope too, their own models having no place for
+    /// it (<see cref="FlowLifecycleTests"/> holds that they read it). Every other kind's model binds it.</summary>
+    private static readonly string[] LifecycleFromTheEnvelope = ["api", "cpy", "sftp"];
+
     private static readonly string[] SharedBlocks = ["connections", "invokes", "servicePrincipals", "preProcess", "postProcess", "preInvoke", "postInvoke", "sqlModules"];
 
     public static TheoryData<string> KindNames => new(Kinds.Keys);
@@ -70,7 +74,7 @@ public sealed class KeyCensusModelTests
         var bound = model.Paths.Keys.Select(Segments).ToList();
         var freeForm = model.FreeForm.Select(Segments).ToList();
         var unbound = Own(kind)
-            .Where(e => !IsEnvelope(e.Path))
+            .Where(e => !IsEnvelope(e.Path) && !(e.Path == "lifecycle" && LifecycleFromTheEnvelope.Contains(kind, StringComparer.Ordinal)))
             .Where(e => !bound.Any(b => Matches(b, e.Segments))
                 && !freeForm.Any(f => e.Segments.Length > f.Length && Matches(f, e.Segments[..f.Length])))
             .Select(e => e.Path)

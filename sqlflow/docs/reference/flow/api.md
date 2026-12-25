@@ -130,6 +130,7 @@ run, so multi-item flows express incrementality through each item's date-window 
 | `name` | string | yes | | Flow identity; seeds the stable flow id and names the run-history folder. Renaming yields a new identity by design. |
 | `batch` | string | no | | Grouping label (the source system). |
 | `mode` | enum | no | `auto` | `auto` runs on schedule fires and group runs; `manual` reserves it for direct triggers; `disabled` deactivates a retired flow. |
+| `lifecycle` | enum | no | `development` | `development` (or `dev`), `test` or `production` (or `prod`): which environments take the flow, and whether it notifies ([the lifecycle declaration](./overview.md#the-lifecycle-declaration)). |
 | `params` | map | no | | Declared runtime parameters, name to default. Each becomes a template variable `{name}`. An empty or null default makes the parameter **required**. Supplying an undeclared name fails the run before the first request. |
 | `source` | object | yes | | The source side: transport, endpoint, auth, request, pagination, fan-out, reliability. |
 | `items` | list | one of | | The multi-endpoint form (see above). |

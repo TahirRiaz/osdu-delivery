@@ -1327,6 +1327,20 @@ internal static class Program
                     // --connect adds the derived lineage tier: object metadata is fetched from the live database
                     // (catalog + sys.sql_modules), which links flows across repos through the shared objects.
                     var connect = args.Contains("--connect");
+                    // The command line knows no environment, so by default the sync keeps to the lifecycle the control
+                    // plane's own syncs of this repository ask for; --lifecycle says it, and is recorded for the next one.
+                    LifecycleGate? gate = null;
+                    if (GetOption(args, "--lifecycle") is { } asked)
+                    {
+                        if (!FlowLifecycles.TryParse(asked, out var required))
+                        {
+                            Console.Error.WriteLine($"ERROR  --lifecycle '{asked}' is not a lifecycle. Allowed: {FlowLifecycles.Allowed}.");
+                            return 1;
+                        }
+
+                        gate = new LifecycleGate(required);
+                    }
+
                     // Upgrade an existing catalog's schema first, so a sync just works. Never creates: point at an
                     // existing catalog, or provision one with 'sqlflow db migrate --create'.
                     await CatalogDatabase.MigrateExistingAsync(connectionString).ConfigureAwait(false);
@@ -1351,10 +1365,11 @@ internal static class Program
                     var result = await catalogSync.SyncAsync(
                         context, directory, repoName, repoUrl, DateTime.UtcNow,
                         includeDerived: connect, secrets: provider.GetRequiredService<ISecretResolver>(),
-                        lineageProgress: PrintProgress).ConfigureAwait(false);
+                        lineageProgress: PrintProgress, gate: gate).ConfigureAwait(false);
                     Console.WriteLine(
                         $"OK   synced '{directory}': pipelines +{result.PipelinesAdded} added, {result.PipelinesUpdated} updated, " +
-                        $"{result.PipelinesUnchanged} unchanged, {result.PipelinesDeactivated} deactivated, {result.PipelinesDeleted} removed; runs +{result.RunsAdded} added " +
+                        $"{result.PipelinesUnchanged} unchanged, {result.PipelinesDeactivated} deactivated, {result.PipelinesDeleted} removed" +
+                        $"{(result.PipelinesIgnored > 0 ? $", {result.PipelinesIgnored} ignored (not yet {result.RequiredLifecycle})" : "")}; runs +{result.RunsAdded} added " +
                         $"({result.RunFilesAdded} files, {result.RunAssertionsAdded} assertions, {result.RunStatementsAdded} statements, " +
                         $"{result.RunEventsAdded} events, {result.RunSurrogateKeysAdded} surrogate-keys, {result.RunHealthCheckMetricsAdded} hc-metrics), " +
                         $"{result.RunsSkipped} known, {result.RunsFailed} unreadable; " +
@@ -2673,7 +2688,7 @@ internal static class Program
                                                  acquires a token for the scope (default storage), through the one
                                                  credential factory Key Vault, invoke, and DuckDB cloud reads all
                                                  use. Exit 0 on a token, 1 on failure.
-              sqlflow db <migrate|sync|status> [path] [--db <conn-ref>] [--create] [--repo name] [--repo-url url] [--connect] [--module <name>]
+              sqlflow db <migrate|sync|status> [path] [--db <conn-ref>] [--create] [--repo name] [--repo-url url] [--connect] [--lifecycle <l>] [--module <name>]
                                                  Database mode: the EF-managed shadow catalog (a read-model of the
                                                  git/YAML estate + on-disk run history + lineage, for the GUI).
                                                  Each YAML flow is mapped into a row (kind, source/target, the full
@@ -2688,6 +2703,8 @@ internal static class Program
                                                  attributed to --repo (default: the folder name); --connect adds the
                                                  derived lineage tier (fetches object metadata from the live
                                                  database, linking flows across repos through shared objects);
+                                                 --lifecycle dev|test|prod ignores the flows that have not reached
+                                                 it (default: what the repository's last sync asked for);
                                                  'status' lists applied vs pending migrations. 'migrate' and 'status'
                                                  also cover every module database the host registers (a module's own
                                                  schema, on the catalog connection or one of its own): 'status' names

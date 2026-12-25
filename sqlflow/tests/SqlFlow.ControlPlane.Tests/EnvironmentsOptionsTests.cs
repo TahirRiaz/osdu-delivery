@@ -1,4 +1,6 @@
 using SqlFlow.ControlPlane.Configuration;
+using SqlFlow.Core;
+using SqlFlow.Core.Runs;
 using Xunit;
 
 namespace SqlFlow.ControlPlane.Tests;
@@ -311,13 +313,67 @@ public sealed class EnvironmentsOptionsTests
         Assert.Contains("(no environment it could read)", read.Problems[1], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("dev", FlowLifecycle.Development)]
+    [InlineData("Development", FlowLifecycle.Development)]
+    [InlineData(" TEST ", FlowLifecycle.Test)]
+    [InlineData("prod", FlowLifecycle.Production)]
+    [InlineData("production", FlowLifecycle.Production)]
+    public void AnEnvironmentNamedAfterALifecycle_AsksForIt(string current, FlowLifecycle expected)
+    {
+        var read = new EnvironmentsOptions { Current = current }.ReadLifecycle();
+
+        Assert.Null(read.Problem);
+        Assert.Equal((expected, null), (read.Gate.Required, read.Gate.Doubt));
+    }
+
+    [Fact]
+    public void TheLifecycleSetting_SaysIt_WhateverTheEnvironmentIsCalled()
+    {
+        Assert.Equal(FlowLifecycle.Test, new EnvironmentsOptions { Current = "acceptance", Lifecycle = " Test " }.ReadLifecycle().Gate.Required);
+        Assert.Equal(FlowLifecycle.Development, new EnvironmentsOptions { Current = "prod", Lifecycle = "dev" }.ReadLifecycle().Gate.Required);
+        Assert.Equal(FlowLifecycle.Production, new EnvironmentsOptions { Lifecycle = "prod" }.ReadLifecycle().Gate.Required);
+    }
+
+    [Fact]
+    public void NoEnvironment_TakesEveryFlow_AndSaysNothing()
+    {
+        var gate = new EnvironmentsOptions().ReadLifecycle().Gate;
+
+        Assert.Equal((FlowLifecycle.Development, null), (gate.Required, gate.Doubt));
+    }
+
+    [Theory]
+    [InlineData("acceptance", "this environment's name, 'acceptance', is not a lifecycle's")]
+    [InlineData(null, "ControlPlane:Environments:Current does not say which environment this is")]
+    public void AnEnvironmentThatNamesNoLifecycle_TakesEveryFlow_AndSaysWhichSettingWouldTell(string? current, string reason)
+    {
+        var gate = Estate(current).ReadLifecycle().Gate;
+
+        Assert.Equal(FlowLifecycle.Development, gate.Required);
+        Assert.StartsWith(reason, gate.Doubt, StringComparison.Ordinal);
+        Assert.Contains("set ControlPlane:Environments:Lifecycle", gate.Doubt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALifecycleSettingThatIsNone_RefusesTheSyncs_AndGuessesNothing()
+    {
+        var read = new EnvironmentsOptions { Current = "prod", Lifecycle = "staging" }.ReadLifecycle();
+
+        Assert.Null(read.Read);
+        var refused = Assert.Throws<SqlFlowException>(() => read.Gate);
+        Assert.Equal(read.Problem, refused.Message);
+        Assert.Contains("ControlPlane:Environments:Lifecycle 'staging' is not a lifecycle", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("development (or dev), test, production (or prod)", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheControlPlanesOwnValidation_NeverRefusesTheEnvironments()
     {
         var options = new ControlPlaneOptions
         {
             Jwt = new JwtOptions { SigningKey = new string('k', 64) },
-            Environments = new EnvironmentsOptions { Current = "stage", Links = [null, Link("pre prod", "javascript:alert(1)")] },
+            Environments = new EnvironmentsOptions { Current = "stage", Lifecycle = "stage", Links = [null, Link("pre prod", "javascript:alert(1)")] },
         };
 
         options.Validate();

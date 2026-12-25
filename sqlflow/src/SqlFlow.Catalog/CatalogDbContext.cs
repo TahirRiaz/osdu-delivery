@@ -20,6 +20,9 @@ public sealed class CatalogDbContext : DbContext
 
     public DbSet<CatalogPipeline> Pipelines => Set<CatalogPipeline>();
 
+    /// <summary>The flows each repository's last sync ignored, because they have not reached the lifecycle it asks for.</summary>
+    public DbSet<CatalogIgnoredPipeline> IgnoredPipelines => Set<CatalogIgnoredPipeline>();
+
     public DbSet<CatalogRun> Runs => Set<CatalogRun>();
 
     public DbSet<CatalogRunGroup> RunGroups => Set<CatalogRunGroup>();
@@ -172,7 +175,21 @@ public sealed class CatalogDbContext : DbContext
             entity.Property(r => r.RemoteUrl).HasMaxLength(1024);
             entity.Property(r => r.RootPath).HasMaxLength(1024);
             entity.Property(r => r.SubscriberInputHash).HasMaxLength(64);
+            entity.Property(r => r.RequiredLifecycle).HasMaxLength(16);
             entity.HasIndex(r => r.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<CatalogIgnoredPipeline>(entity =>
+        {
+            entity.ToTable("IgnoredPipeline");
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Name).HasMaxLength(400).IsRequired();
+            entity.Property(p => p.Kind).HasMaxLength(16).IsRequired();
+            entity.Property(p => p.Batch).HasMaxLength(250);
+            entity.Property(p => p.RelativePath).HasMaxLength(1024).IsRequired();
+            entity.Property(p => p.Lifecycle).HasMaxLength(16).IsRequired();
+            // A repository's list, in name order: the read behind its page, and the seek each sync rewrites it by.
+            entity.HasIndex(p => new { p.RepoId, p.Name }).IsUnique();
         });
 
         modelBuilder.Entity<CatalogPipeline>(entity =>

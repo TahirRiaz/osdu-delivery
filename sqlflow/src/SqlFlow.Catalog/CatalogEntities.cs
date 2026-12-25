@@ -60,6 +60,41 @@ public class CatalogRepo
     /// when no flow changed, which is what applies an edited <c>subscribers.yaml</c>, a newly committed report
     /// specification, or a report uploaded to the semantic layer.</summary>
     public string? SubscriberInputHash { get; set; }
+
+    /// <summary>The lifecycle a flow has to have reached for this repository's syncs to take it (see
+    /// <see cref="PipelineLifecycles"/>), as the last sync that knew its environment asked for it; null when they take every
+    /// flow. A sync or a run write-back that does not know its environment (the command line's) keeps to it, so it does not
+    /// bring back what the environment's own sync ignores.</summary>
+    public string? RequiredLifecycle { get; set; }
+}
+
+/// <summary>
+/// One flow of a repository its last sync ignored, because it has not reached the lifecycle the environment asks for
+/// (<see cref="CatalogRepo.RequiredLifecycle"/>): what the repository page lists, so a flow missing from an environment
+/// is explained by its own <c>lifecycle:</c> rather than looked for. The flow is no pipeline here: it has no
+/// <see cref="CatalogPipeline"/> row, or an inactive one when an earlier sync took it. Rewritten by every sync.
+/// </summary>
+public class CatalogIgnoredPipeline
+{
+    public long Id { get; set; }
+
+    public Guid RepoId { get; set; }
+
+    /// <summary>The flow's name: the pipeline it becomes once it is taken.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    public string Kind { get; set; } = string.Empty;
+
+    public string? Batch { get; set; }
+
+    /// <summary>The flow document's path relative to the repo root (forward-slashed).</summary>
+    public string RelativePath { get; set; } = string.Empty;
+
+    /// <summary>The lifecycle the flow declares (see <see cref="PipelineLifecycles"/>), which is short of the one asked for.</summary>
+    public string Lifecycle { get; set; } = string.Empty;
+
+    /// <summary>When a sync first ignored the flow, and every one since has.</summary>
+    public DateTime SinceUtc { get; set; }
 }
 
 /// <summary>
@@ -98,11 +133,12 @@ public static class PipelineLifecycles
 {
     public const string Production = "production";
 
+    public const string Test = "test";
+
     public const string Development = "development";
 
     /// <summary>The stored spelling of a core lifecycle.</summary>
-    public static string From(Core.Runs.FlowLifecycle lifecycle)
-        => lifecycle == Core.Runs.FlowLifecycle.Development ? Development : Production;
+    public static string From(Core.Runs.FlowLifecycle lifecycle) => Core.Runs.FlowLifecycles.Name(lifecycle);
 }
 
 public class CatalogPipeline
@@ -134,10 +170,11 @@ public class CatalogPipeline
     /// <c>mode: manual</c>) is excluded from every automatic dispatch and runs only when triggered directly.</summary>
     public string ExecutionMode { get; set; } = PipelineExecutionModes.Auto;
 
-    /// <summary>The flow's declared lifecycle (see <see cref="PipelineLifecycles"/>): <c>production</c> (the
-    /// default) generates notification events on failure; <c>development</c> runs identically but never alerts,
-    /// so a pipeline being built cannot page its subscribers.</summary>
-    public string Lifecycle { get; set; } = PipelineLifecycles.Production;
+    /// <summary>The flow's declared lifecycle (see <see cref="PipelineLifecycles"/>): <c>production</c>
+    /// generates notification events on failure; <c>development</c> (the default) and <c>test</c> run identically but never
+    /// alert, so a pipeline being built cannot page its subscribers. An environment that asks for a later lifecycle does
+    /// not take the flow at all (<see cref="CatalogRepo.RequiredLifecycle"/>).</summary>
+    public string Lifecycle { get; set; } = PipelineLifecycles.Development;
 
     /// <summary>The source connection/server reference, for display and grouping; null when not applicable.</summary>
     public string? SourceServer { get; set; }

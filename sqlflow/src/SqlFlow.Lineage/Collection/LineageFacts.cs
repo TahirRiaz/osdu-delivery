@@ -442,6 +442,12 @@ public sealed class CollectionResult
     /// </summary>
     public string SubscriberInputHash { get; set; } = string.Empty;
 
+    /// <summary>The flows that have not reached the lifecycle the scan asked for, in path order: left out of
+    /// <see cref="Flows"/> and of every fact, and listed here so a consumer persisting the estate can say which flows it
+    /// ignored rather than read their absence as the flows having left the repository. Empty when the scan takes every
+    /// lifecycle.</summary>
+    public List<CollectedFlow> IgnoredFlows { get; } = [];
+
     /// <summary>The documents that are recognisably flows (<see cref="Yaml.FlowDocumentRecognition"/>) but do not load,
     /// each with the loader's error, in path order. They are left out of <see cref="Flows"/>, and every one is also a
     /// warning; a consumer persisting the estate (the catalog sync) holds what it last recorded for such a file rather
@@ -459,6 +465,7 @@ public sealed class CollectionResult
     {
         ArgumentNullException.ThrowIfNull(other);
         Flows.AddRange(other.Flows);
+        IgnoredFlows.AddRange(other.IgnoredFlows);
         Descriptions.AddRange(other.Descriptions);
         Subscribers.AddRange(other.Subscribers);
         Facts.AddRange(other.Facts);

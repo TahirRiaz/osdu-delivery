@@ -74,13 +74,13 @@ public sealed class FlowKindRegistryTests : IDisposable
     }
 
     [Fact]
-    public void Parse_RegisteredFlowType_StampsTheDeclaredLifecycle_AndDefaultsToProduction()
+    public void Parse_RegisteredFlowType_StampsTheDeclaredLifecycle_AndDefaultsToDevelopment()
     {
-        var development = Loader().Parse(ProbeFlow + "\nlifecycle: development\n", "flows/wells.yaml");
-        Assert.Equal(FlowLifecycle.Development, Assert.IsType<ProbeFlowDocument>(development).Lifecycle);
-        Assert.Equal(FlowLifecycle.Development, Assert.Single(FlowDocumentHeaders.Project(development)).Lifecycle);
+        var production = Loader().Parse(ProbeFlow + "\nlifecycle: production\n", "flows/wells.yaml");
+        Assert.Equal(FlowLifecycle.Production, Assert.IsType<ProbeFlowDocument>(production).Lifecycle);
+        Assert.Equal(FlowLifecycle.Production, Assert.Single(FlowDocumentHeaders.Project(production)).Lifecycle);
 
-        Assert.Equal(FlowLifecycle.Production, Loader().Parse(ProbeFlow, "flows/wells.yaml") is RegisteredFlowDocument d ? d.Lifecycle : default);
+        Assert.Equal(FlowLifecycle.Development, Assert.IsType<ProbeFlowDocument>(Loader().Parse(ProbeFlow, "flows/wells.yaml")).Lifecycle);
     }
 
     [Fact]

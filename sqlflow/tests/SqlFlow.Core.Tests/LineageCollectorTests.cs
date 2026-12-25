@@ -1,4 +1,5 @@
 using SqlFlow.Core.Lineage;
+using SqlFlow.Core.Runs;
 using SqlFlow.Lineage.Collection;
 using Xunit;
 
@@ -298,6 +299,137 @@ public sealed class LineageCollectorTests : IDisposable
         Assert.Contains(collected.Warnings, w =>
             w.Contains("'stray'", StringComparison.Ordinal)
             && w.Contains("attached to no schedule", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Lifecycle_WithoutOneAskedFor_CollectsEveryFlow()
+    {
+        Write("live.flow.yaml", IngestionFlow("live", "mode: manual\nlifecycle: prod"));
+        Write("early.flow.yaml", IngestionFlow("early", "mode: manual\nlifecycle: dev"));
+
+        var collected = new FlowSetCollector().Collect(_root);
+
+        Assert.Equal(["early", "live"], collected.Flows.Select(f => f.Node.Name).Order(StringComparer.Ordinal));
+        Assert.Empty(collected.IgnoredFlows);
+    }
+
+    [Theory]
+    [InlineData(FlowLifecycle.Test, "early,unsaid")]
+    [InlineData(FlowLifecycle.Production, "early,tried,unsaid")]
+    public void Lifecycle_IgnoresTheFlowsThatHaveNotReachedIt_AndTheServersOnlyTheyName(FlowLifecycle required, string ignored)
+    {
+        // The same folder serves every environment. What is ignored declares no lineage, and above all no server: a
+        // production control plane is not to open a connection only a flow being built refers to.
+        Write("live.flow.yaml", IngestionFlow("live", "mode: manual\nlifecycle: prod"));
+        Write("tried.flow.yaml", IngestionFlow("tried", "mode: manual\nlifecycle: test"));
+        Write("early.flow.yaml", IngestionFlow("early", "mode: manual\nlifecycle: development")
+            .Replace("SQLFLOW_CONN_SRC", "SQLFLOW_CONN_LAB", StringComparison.Ordinal));
+        Write("unsaid.flow.yaml", IngestionFlow("unsaid", "mode: manual"));
+
+        var collected = new FlowSetCollector().Collect(_root, [], required);
+
+        var expected = ignored.Split(',');
+        Assert.Equal(expected, collected.IgnoredFlows.Select(f => f.Node.Name).Order(StringComparer.Ordinal));
+        Assert.All(collected.IgnoredFlows, f => Assert.Equal(f.Node.Name + ".flow.yaml", f.Node.File));
+        Assert.DoesNotContain(collected.Flows, f => expected.Contains(f.Node.Name));
+        Assert.DoesNotContain(collected.Facts, f => expected.Contains(f.Flow));
+        Assert.Contains("${env:SQLFLOW_CONN_SRC}", collected.Servers.Keys);
+        Assert.DoesNotContain("${env:SQLFLOW_CONN_LAB}", collected.Servers.Keys);
+        Assert.Empty(collected.Warnings);
+    }
+
+    [Fact]
+    public void Lifecycle_OfAnIgnoredFlow_TakesItsOwnScheduleWithIt()
+    {
+        Write("live.flow.yaml", IngestionFlow("live", "mode: manual\nlifecycle: prod"));
+        Write("early.flow.yaml", IngestionFlow("early", """
+            lifecycle: development
+            schedule:
+              cron: "0 6 * * *"
+            """));
+
+        var collected = new FlowSetCollector().Collect(_root, [], FlowLifecycle.Production);
+
+        Assert.Empty(collected.Schedules);
+        Assert.Empty(collected.Warnings);
+    }
+
+    [Fact]
+    public void Lifecycle_KeepsAScheduleAnIgnoredFlowDeclares_ForTheFlowsThatStandOnIt()
+    {
+        // The cadence is the joining flow's too: ignoring the document that happens to spell it must not stop a flow in
+        // production, nor a schedule chained behind it. Only the ignored flow itself is no member.
+        Write("early.flow.yaml", IngestionFlow("early", """
+            lifecycle: development
+            schedule:
+              name: nightly
+              cron: "0 6 * * *"
+            """));
+        Write("first.flow.yaml", IngestionFlow("first", """
+            lifecycle: development
+            schedule:
+              cron: "0 4 * * *"
+            """));
+        Write("schedules.yaml", """
+            schedules:
+              reports: { after: first }
+            """);
+        Write("live.flow.yaml", IngestionFlow("live", "lifecycle: production\nschedule: [nightly, reports]"));
+
+        var collected = new FlowSetCollector().Collect(_root, [], FlowLifecycle.Production);
+
+        Assert.Equal(["first", "nightly", "reports"], collected.Schedules.Select(s => s.Name));
+        Assert.Equal([0, 1, 1], collected.Schedules.Select(s => s.Members.Count));
+        Assert.All(collected.Schedules.Skip(1), s => Assert.Equal("live", Assert.Single(s.Members)));
+        Assert.Empty(collected.Warnings);
+    }
+
+    [Fact]
+    public void Lifecycle_ASharedScheduleOnlyIgnoredFlowsJoin_IsNoMistake()
+    {
+        Write("schedules.yaml", """
+            schedules:
+              nightly: { cron: "0 6 * * *" }
+            """);
+        Write("early.flow.yaml", IngestionFlow("early", "lifecycle: development\nschedule: nightly"));
+
+        var collected = new FlowSetCollector().Collect(_root, [], FlowLifecycle.Production);
+
+        Assert.Empty(Assert.Single(collected.Schedules).Members);
+        Assert.Empty(collected.Warnings);
+    }
+
+    [Fact]
+    public void Lifecycle_ABatchDocument_IsNeverIgnored()
+    {
+        // An orchestration document is no pipeline: there is nothing for an environment to take or leave.
+        Write("live.flow.yaml", IngestionFlow("live", "mode: manual\nlifecycle: prod"));
+        Write("nightly.flow.yaml", """
+            flowType: batch
+            name: nightly
+            lifecycle: development
+            members:
+              include:
+                - "*.flow.yaml"
+            """);
+
+        var collected = new FlowSetCollector().Collect(_root, [], FlowLifecycle.Production);
+
+        Assert.Empty(collected.IgnoredFlows);
+        Assert.Empty(collected.Warnings);
+    }
+
+    [Fact]
+    public void RunArtifacts_OfAnIgnoredFlow_AreLeftUnread_WithoutBeingCalledRenamed()
+    {
+        Write("early.flow.yaml", IngestionFlow("early", "mode: manual\nlifecycle: development"));
+        WriteRunArtifact("early", """{ "sqlTrace": [] }""", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var declared = new FlowSetCollector().Collect(_root, [], FlowLifecycle.Production);
+
+        var observed = RunArtifactCollector.Collect(_root, declared.Flows, declared.IgnoredFlows);
+
+        Assert.Empty(observed.Facts);
+        Assert.Empty(observed.Warnings);
     }
 
     private void WriteRunArtifact(string flowName, string resultJson, DateTime writtenUtc)

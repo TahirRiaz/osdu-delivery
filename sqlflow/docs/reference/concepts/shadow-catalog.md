@@ -39,7 +39,7 @@ sourceRefs:
 
 The shadow catalog is a SQL Server read-model of the SQLFlow estate. Git/YAML flow documents plus the on-disk `run.json` history are the source of truth; the catalog database mirrors them in ONE direction (files to database, never back), so it can always be rebuilt from scratch by re-syncing. Several git repos sync into a single catalog for cross-repo queries; every pipeline and run row is attributed to its repo. The whole schema lives under the `catalog` schema and is owned by EF Core migrations (`CatalogDbContext`, `src/SqlFlow.Catalog/CatalogDbContext.cs`); it is the only place in the product that uses Entity Framework.
 
-Tables in the `catalog` schema: `Repo`, `Pipeline`, `Run`, `Object`, `LineageEdge`, `FlowDependency`, `RunFile`, `RunAssertion`, `RunStatement`, `RunEvent`, `RunSurrogateKey`, `RunHealthCheckMetric`, `SchemaChange`, `SchemaChangeColumn`, `ColumnTypeChange`, `ObjectColumn`, `ColumnPolicy`, `PipelineColumn`, `Schedule`, `Node`, `RepoSource`, `User`, `Role`.
+Tables in the `catalog` schema: `Repo`, `Pipeline`, `IgnoredPipeline`, `Run`, `Object`, `LineageEdge`, `FlowDependency`, `RunFile`, `RunAssertion`, `RunStatement`, `RunEvent`, `RunSurrogateKey`, `RunHealthCheckMetric`, `SchemaChange`, `SchemaChangeColumn`, `ColumnTypeChange`, `ObjectColumn`, `ColumnPolicy`, `PipelineColumn`, `Schedule`, `Node`, `RepoSource`, `User`, `Role`.
 
 A full sync pass (`CatalogSync.SyncAsync`, `src/SqlFlow.Catalog/CatalogSync.cs`) runs in one serializable transaction wrapped in the context's execution strategy, so two concurrent syncs of the same repo serialize instead of racing, and a connection-resiliency retry re-collects the estate from disk safely.
 
@@ -128,9 +128,10 @@ Edge handling during a pass:
 - A duplicate flow name within a repo keeps the first document (the estate scan already warned about the duplicate).
 - A file that vanished or became unreadable between scan and read leaves the existing row untouched (it stays "present" and is not deactivated) instead of overwriting it with empty content.
 - Flow YAML over 16 MiB (`MaxYamlBytes = 16 * 1024 * 1024`) is skipped with a warning; `run.json` over 64 MiB (`MaxRunJsonBytes = 64 * 1024 * 1024`) likewise.
-- A flow that left git is soft-deactivated (`Active = false`, counted as `PipelinesDeactivated`) so its run history stays attributable.
+- A flow that left git is removed (counted as `PipelinesDeleted`); its run history stays. One the source excludes by hand is soft-deactivated instead (`Active = false`, counted as `PipelinesDeactivated`) and comes back when it is included again.
+- A flow whose `lifecycle:` has not reached the one this environment asks for is ignored ([which flows an environment takes](environments.md#which-flows-an-environment-takes)): it gets no `Pipeline` row, and one it already had is soft-deactivated. `IgnoredPipeline` holds the ignored flows of each repository, one row per flow (`RepoId`, `Name`, `Kind`, `Batch`, `RelativePath`, `Lifecycle`, `SinceUtc`), rewritten by every sync, and `Repo.RequiredLifecycle` the lifecycle that was asked for (null when every flow is taken). A sync or a run write-back that knows no environment, such as the CLI's, keeps to the recorded one.
 
-The pass returns a `CatalogSyncResult` tally: `PipelinesAdded` / `Updated` / `Unchanged` / `Deactivated`, `RunsAdded` / `Skipped` / `Failed`, `ObjectsUpserted`, `ObjectsSuperseded`, `ObjectColumns`, `LineageEdges`, `FlowDependencies`, `Waves`, `RunFilesAdded`, `RunAssertionsAdded`, `RunStatementsAdded`, `RunEventsAdded`, `RunSurrogateKeysAdded`, `RunHealthCheckMetricsAdded`, `LineageConnected`, `Warnings`.
+The pass returns a `CatalogSyncResult` tally: `PipelinesAdded` / `Updated` / `Unchanged` / `Deactivated` / `Deleted` / `Ignored`, `RunsAdded` / `Skipped` / `Failed`, `ObjectsUpserted`, `ObjectsSuperseded`, `ObjectColumns`, `LineageEdges`, `FlowDependencies`, `Waves`, `RunFilesAdded`, `RunAssertionsAdded`, `RunStatementsAdded`, `RunEventsAdded`, `RunSurrogateKeysAdded`, `RunHealthCheckMetricsAdded`, `LineageConnected`, `Warnings`.
 
 ## Run history projection
 
@@ -217,7 +218,7 @@ WHERE CONTAINS(o.[Definition], '"dbo.Orders"');
 The catalog is operated through the `db` command family and the run write-back (`src/SqlFlow.Cli/Program.cs`):
 
 - `sqlflow db migrate [--db <conn-ref>]` creates or upgrades the schema and prints the applied migration level.
-- `sqlflow db sync [path] [--db <conn-ref>] [--repo <name>] [--repo-url <url>] [--connect]` projects the estate and run artifacts into the catalog (migrating first). `path` defaults to the current directory; the repo name defaults to the synced folder's name. `--connect` adds the derived lineage tier (live database metadata and `sys.sql_modules`), which is what populates `ObjectColumn` and module bodies.
+- `sqlflow db sync [path] [--db <conn-ref>] [--repo <name>] [--repo-url <url>] [--connect] [--lifecycle <l>]` projects the estate and run artifacts into the catalog (migrating first). `path` defaults to the current directory; the repo name defaults to the synced folder's name. `--connect` adds the derived lineage tier (live database metadata and `sys.sql_modules`), which is what populates `ObjectColumn` and module bodies.
 - `sqlflow db status [--db <conn-ref>]` reports applied vs pending migrations (exit code 2 when migrations are pending).
 - The connection is a reference, defaulting to `${env:SQLFLOW_CATALOG_DB}`. Passing a literal connection string with an embedded credential to `--db` triggers a warning because it lands in shell history.
 - After a flow run, when `--db` is passed or `SQLFLOW_CATALOG_DB` is set, the CLI automatically records the produced run(s) and their pipeline row(s) into the catalog (the self-maintaining write-back, `CatalogSync.RecordRunAsync`). Opt out with `--no-db-sync`. The write-back is best-effort (a failure warns and never changes the run's exit code) and deliberately does not recompute lineage or waves; those remain `db sync`'s job. The repo name comes from `--repo`, then `SQLFLOW_REPO`, then the flow's folder name.

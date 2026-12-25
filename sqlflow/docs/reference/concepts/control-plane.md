@@ -122,7 +122,8 @@ Read surface (policy `read`):
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /repos`, `GET /repos/{id}` | Repository registry |
+| `GET /repos`, `GET /repos/{id}` | Repository registry, each with the lifecycle this environment asks its flows to have reached (`requiredLifecycle`) and how many it ignores (`ignoredPipelines`) |
+| `GET /repos/{id}/ignored-pipelines` | The flows of a repository this environment ignores because they have not reached its lifecycle, paged by name: `name`, `kind`, `batch`, `relativePath`, `lifecycle`, `sinceUtc` ([Environments](environments.md#seeing-what-is-ignored)) |
 | `GET /pipelines`, `GET /pipelines/{id}` | Pipeline registry (filters: `repoId`, `kind`, `active`, `name`, `project`, `batch`, and `scheduleId`, the flows that joined that schedule, which are what one fire of it runs) |
 | `GET /pipelines/{id}/definition` | The pipeline's parsed definition as JSON |
 | `GET /pipelines/{id}/parameters` | The run controls that apply to the flow and, for a registered kind's flow, what its document declares a run may be given: its parameters, their defaults, choices and lookups, and its run settings ([Run inputs](run-inputs.md)) |
@@ -294,6 +295,7 @@ All settings bind from the `ControlPlane` configuration section (environment var
 | `Dispatch:MaxExecutionAttempts` | `3` | Hand-outs a run may consume before an interrupted attempt is failed |
 | `Dispatch:OwnershipTtlSeconds` / `Dispatch:OwnershipRenewSeconds` | `30` / `10` | The dispatch ownership lease; the TTL is at least twice the renew interval |
 | `Proxy:Enabled` | `false` | See proxy section above; `ForwardLimit` default `1` |
+| `Environments:Lifecycle` | unset | The lifecycle a flow has to have reached for this environment to take it (`development`, `test`, `production`), where `Environments:Current` is not itself a lifecycle's name; a value that is not one refuses the repository syncs ([which flows an environment takes](environments.md#which-flows-an-environment-takes)) |
 | `Environments:Current`, `Environments:Links:<n>:Name` / `Url` / `Description` | unset | The environment this control plane is, and every environment of the estate with the address of its GUI, which the title bar names and opens; `Current` is one of the list's names when it lists any. Not checked with the rest: a mistake in it is left out of the title bar and logged, never a reason not to start ([Environments](environments.md#a-mistake-in-the-setting)) |
 | `AiContext:Enabled` | `false` | AI context: a question's query (prepare/run), saved answers, and running a trusted saved answer straight away, all behind this one switch; refused with a 403 or 501 naming it while it is off. Its tuning (`ExpandSynonyms`, `SavedAnswers:*`, `AutoRun:*`, `ReportExtraction:*`) is in concept-semantic-layer |
 | `DataOps:Enabled` | `false` | The engineer's data checks: the duplicate-key check and the old-versus-new baseline comparison. Both are read-only, and refused with a 403 naming this setting while it is off. Queries are AI context's, and the four warehouse-health DMV probes are a separate, older feature; neither is gated by it (concept-data-operations) |
@@ -361,6 +363,8 @@ Only the reference is stored; the secret value is created and maintained in the 
 ### Preview-first selective scan
 
 A source imports every flow document by default: every `*.yaml` file that parses as a flow, schedule and subscriber libraries aside (the same estate scan `sqlflow lineage` runs, src/SqlFlow.Lineage/Collection/FlowSetCollector.cs). To onboard a subset, `POST /repos/discover` clones the remote and lists its flows (relative path, parsed name and kind, or the error that kept the file from being read or a recognisable flow from loading, size, and redacted content for preview) WITHOUT touching the catalog. The chosen exclusions are stored on the source as `ExcludedFlowPaths` (a JSON array of repo-relative paths); the sync then projects only the included flows as pipelines. Because the sync is the single activation point, an excluded flow never becomes a catalog pipeline (so the scheduler never runs it), a previously-imported flow that becomes excluded is deactivated on the next sync (its run history is kept), and a re-included flow is imported again.
+
+An exclusion is this source's own choice, whatever the flow says. A flow that is not ready for an environment says so itself, with `lifecycle:` in its document, and every environment that asks for a later one ignores it ([which flows an environment takes](environments.md#which-flows-an-environment-takes)).
 
 API:
 

@@ -180,9 +180,18 @@ public sealed record SchemaChangeDatabaseDto(
     int Deleted,
     DateTime LastChangeUtc);
 
-/// <summary>A synced source repository.</summary>
+/// <summary>A synced source repository. <c>RequiredLifecycle</c> is the lifecycle a flow has to have reached for this
+/// environment to take it (<c>test</c> or <c>production</c>; null when every flow is taken), and <c>IgnoredPipelines</c>
+/// how many of the repository's flows the last sync ignored because they have not.</summary>
 public sealed record RepoDto(
-    Guid Id, string Name, string? RemoteUrl, string? RootPath, DateTime FirstSeenUtc, DateTime LastSyncUtc);
+    Guid Id, string Name, string? RemoteUrl, string? RootPath, DateTime FirstSeenUtc, DateTime LastSyncUtc,
+    string? RequiredLifecycle, int IgnoredPipelines);
+
+/// <summary>A flow of a repository its last sync ignored, because its <c>Lifecycle</c> has not reached the one this
+/// environment asks for (<see cref="RepoDto.RequiredLifecycle"/>): what it would be called, its document, and since when
+/// the syncs have ignored it.</summary>
+public sealed record IgnoredPipelineDto(
+    string Name, string Kind, string? Batch, string RelativePath, string Lifecycle, DateTime SinceUtc);
 
 /// <summary>The outcome of a manual local-path repo sync: the pipeline reconciliation counts and the lineage tallies
 /// (objects, columns, edges, waves, dependencies), whether the derived tier connected to the live database, and any
@@ -190,7 +199,7 @@ public sealed record RepoDto(
 public sealed record RepoSyncResultDto(
     int PipelinesAdded, int PipelinesUpdated, int PipelinesUnchanged, int PipelinesDeactivated, int PipelinesDeleted,
     int Objects, int Columns, int Edges, int Waves, int Dependencies,
-    bool Connected, IReadOnlyList<string> Warnings);
+    bool Connected, IReadOnlyList<string> Warnings, int PipelinesIgnored);
 
 /// <summary>One entry in a repository's content listing: a repo-relative, forward-slashed path, whether it is a
 /// folder, and the file's size in bytes (0 for a folder, and for a file the host could not stat).</summary>
@@ -209,8 +218,8 @@ public sealed record RepoFileDto(
 
 /// <summary>A pipeline (flow) as it appears in lists: the hot dimensions, without the heavy YAML/definition body.
 /// <c>ExecutionMode</c> is <c>auto</c> or <c>manual</c> (the flow's YAML <c>mode:</c>); manual flows are excluded
-/// from schedules and group runs and execute only when triggered directly. <c>Lifecycle</c> is <c>production</c>
-/// or <c>development</c> (the YAML <c>lifecycle:</c>); development flows run normally but never generate
+/// from schedules and group runs and execute only when triggered directly. <c>Lifecycle</c> is <c>production</c>,
+/// <c>test</c> or <c>development</c> (the YAML <c>lifecycle:</c>); the last two run normally but never generate
 /// notification events.</summary>
 public sealed record PipelineSummaryDto(
     Guid Id, Guid RepoId, string Name, string Kind, string? Batch, int Wave, bool Active, string ExecutionMode,

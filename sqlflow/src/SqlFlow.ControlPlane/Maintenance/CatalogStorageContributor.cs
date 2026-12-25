@@ -216,11 +216,11 @@ public sealed class CatalogStorageContributor : IStorageContributor
                 Group = FlowsAndLineage,
                 Title = "Repositories and flows",
                 Verdict = StorageVerdict.Keep,
-                Holds = "The repositories and their sources, the flows each declares, their columns and the dependencies between them.",
+                Holds = "The repositories and their sources, the flows each declares and the ones this environment ignores, their columns and the dependencies between them.",
                 Reason = "This is the catalog's copy of what the repositories hold, which every page and every run starts from.",
                 Brief = "Rewritten by each sync",
                 Lifecycle = "Rewritten by each repository sync; deleted with its repository.",
-                Tables = [T("Repo"), T("RepoSource"), T("Pipeline"), T("PipelineColumn"), T("FlowDependency")],
+                Tables = [T("Repo"), T("RepoSource"), T("Pipeline"), T("IgnoredPipeline"), T("PipelineColumn"), T("FlowDependency")],
                 ManagedAt = "/repos",
             },
             new()

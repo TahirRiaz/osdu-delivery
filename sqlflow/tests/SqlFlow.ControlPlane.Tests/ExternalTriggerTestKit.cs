@@ -344,6 +344,7 @@ internal sealed class TriggerEstate : IAsyncDisposable
             await db.FlowDependencies.Where(d => d.RepoId == RepoId).ExecuteDeleteAsync();
             await db.LineageEdges.Where(e => e.RepoId == RepoId).ExecuteDeleteAsync();
             await db.Pipelines.Where(p => p.RepoId == RepoId).ExecuteDeleteAsync();
+            await db.IgnoredPipelines.Where(p => p.RepoId == RepoId).ExecuteDeleteAsync();
             await db.Repos.Where(r => r.Id == RepoId).ExecuteDeleteAsync();
             await db.RepoSources.Where(s => s.Id == SourceId).ExecuteDeleteAsync();
             await db.ActivityEvents.Where(e => e.SubjectKey == SourceId.ToString()).ExecuteDeleteAsync();

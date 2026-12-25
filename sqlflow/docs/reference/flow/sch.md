@@ -69,7 +69,7 @@ This registers every table and view in the connection's default database.
 | `name` | string | yes | | The flow name: the pipeline's identity, its run-history folder, and the flow every `Registers` edge is attributed to. By convention `<source>_00_sch`. |
 | `description` | string | no | null | Free-text description. |
 | `batch` | string | no | null | Grouping label; by convention `sch`. No effect on scheduling. |
-| `lifecycle` | string | no | production | `production` or `development`. |
+| `lifecycle` | string | no | development | `development` (or `dev`), `test` or `production` (or `prod`): which environments take the flow, and whether it notifies ([the lifecycle declaration](./overview.md#the-lifecycle-declaration)). |
 | `mode` | string | no | auto | `auto`, `manual`, or `disabled`, as on every flow. |
 | `schedule` | map/string/list | no | none | The document-envelope schedule. A scheduled registration keeps the catalog current as the database changes. |
 | `connections` | map | no | | Document-local named connections. |

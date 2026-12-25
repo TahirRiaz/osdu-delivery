@@ -114,6 +114,10 @@ public sealed record BatchFlowDocument : FlowDocument
 public sealed record AcquireFlowDocument : FlowDocument
 {
     public required SqlFlow.Core.Acquire.AcquireFlow Flow { get; init; }
+
+    /// <summary>The flow's declared lifecycle (the envelope's <c>lifecycle:</c> key, stamped by the loader): development
+    /// unless the document says otherwise.</summary>
+    public Core.Runs.FlowLifecycle Lifecycle { get; init; }
 }
 
 /// <summary>A file-copy flow document (<c>flowType: cpy</c>): copy files byte-for-byte between storage endpoints
@@ -121,6 +125,10 @@ public sealed record AcquireFlowDocument : FlowDocument
 public sealed record CopyFlowDocument : FlowDocument
 {
     public required SqlFlow.Core.Copy.CopyFlow Flow { get; init; }
+
+    /// <summary>The flow's declared lifecycle (the envelope's <c>lifecycle:</c> key, stamped by the loader): development
+    /// unless the document says otherwise.</summary>
+    public Core.Runs.FlowLifecycle Lifecycle { get; init; }
 }
 
 /// <summary>An SFTP transfer flow document (<c>flowType: sftp</c>): download files from an SFTP server into the
@@ -128,6 +136,10 @@ public sealed record CopyFlowDocument : FlowDocument
 public sealed record SftpFlowDocument : FlowDocument
 {
     public required SqlFlow.Core.Sftp.SftpFlow Flow { get; init; }
+
+    /// <summary>The flow's declared lifecycle (the envelope's <c>lifecycle:</c> key, stamped by the loader): development
+    /// unless the document says otherwise.</summary>
+    public Core.Runs.FlowLifecycle Lifecycle { get; init; }
 }
 
 /// <summary>A calendar-dimension flow document (<c>flowType: cal</c>): generate a date dimension for a declared
@@ -654,6 +666,7 @@ public sealed class YamlDocumentLoader
 
         var schedule = MapSchedule(probe?.Schedule, source, FireDefaults);
         var mode = YamlDocumentParts.ParseExecutionMode(probe?.Mode, "mode", source);
+        var lifecycle = YamlDocumentParts.ParseLifecycle(probe?.Lifecycle, source);
 
         // A schedule's operation and values are run arguments like a trigger's, so the document's kind must accept them:
         // refusing here keeps a schedule no fire could honor out of the catalog.
@@ -730,17 +743,17 @@ public sealed class YamlDocumentLoader
 
         if (string.Equals(flowType, "api", StringComparison.OrdinalIgnoreCase))
         {
-            return new AcquireFlowDocument { Flow = _acquireFlows.Parse(yaml, source), Schedule = schedule, Mode = mode };
+            return new AcquireFlowDocument { Flow = _acquireFlows.Parse(yaml, source), Schedule = schedule, Mode = mode, Lifecycle = lifecycle };
         }
 
         if (string.Equals(flowType, "cpy", StringComparison.OrdinalIgnoreCase))
         {
-            return new CopyFlowDocument { Flow = _copyFlows.Parse(yaml, source), Schedule = schedule, Mode = mode };
+            return new CopyFlowDocument { Flow = _copyFlows.Parse(yaml, source), Schedule = schedule, Mode = mode, Lifecycle = lifecycle };
         }
 
         if (string.Equals(flowType, "sftp", StringComparison.OrdinalIgnoreCase))
         {
-            return new SftpFlowDocument { Flow = _sftpFlows.Parse(yaml, source), Schedule = schedule, Mode = mode };
+            return new SftpFlowDocument { Flow = _sftpFlows.Parse(yaml, source), Schedule = schedule, Mode = mode, Lifecycle = lifecycle };
         }
 
         if (string.Equals(flowType, "cal", StringComparison.OrdinalIgnoreCase))
@@ -755,7 +768,6 @@ public sealed class YamlDocumentLoader
 
         if (_kinds.TryGetValue(flowType, out var registered))
         {
-            var lifecycle = YamlDocumentParts.ParseLifecycle(probe?.Lifecycle, source);
             return ParseRegistered(registered, yaml, source, schedule, mode, lifecycle);
         }
 

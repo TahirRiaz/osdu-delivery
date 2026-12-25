@@ -30,6 +30,8 @@ import { projectOf } from "./project";
 import { TriggerRunDialog } from "../runs/TriggerRunDialog";
 import { useFollowSyncTrace, useSyncTracePanel } from "./useSyncTracePanel";
 import { GitCredentialChip } from "./GitCredentialChip";
+import { IgnoredPipelines } from "./IgnoredPipelines";
+import { lifecycleText } from "./pipelineMaturity";
 import { useRepoAccessCheck } from "./useRepoAccessCheck";
 import { useRepoFileWindow } from "./RepoFileWindow";
 import { announceSyncOutcome, repoSourcesRefetchInterval } from "./syncOutcome";
@@ -260,7 +262,7 @@ function RepoProjects({
         {treeCappedNote}
         <EmptyState
           title="No matches"
-          description={`Nothing matches "${filter.trim()}". Search by name, path, kind, or project.`}
+          description={`Nothing in the projects matches "${filter.trim()}". Search by name, path, kind, or project.`}
           data-testid="repo-no-matches"
         />
         {goneNote}
@@ -318,6 +320,7 @@ export default function RepoDetailPage() {
   });
 
   const repo = repoQuery.data;
+  const lifecycle = repo === undefined ? null : lifecycleText(repo);
 
   // The workbench tab reads the repo's name once it is known, instead of the generic route title.
   useTabTitle(repo?.name);
@@ -356,6 +359,7 @@ export default function RepoDetailPage() {
     mutationFn: (id: string) => repoApi.syncLocal(id),
     onSuccess: (result) => {
       const message = `Synced: ${result.pipelinesAdded} added, ${result.pipelinesUpdated} updated, `
+        + `${result.pipelinesIgnored ? `${result.pipelinesIgnored} ignored, ` : ""}`
         + `${result.objects} objects, ${result.edges} edges, ${result.waves} waves`
         + `${result.connected ? " (connected)" : ""}`
         + `${result.warnings.length > 0 ? `; ${result.warnings.length} warning(s)` : ""}`;
@@ -522,6 +526,11 @@ export default function RepoDetailPage() {
               </RichTooltip>
             )}
           </DetailPair>
+          {lifecycle !== null && (
+            <DetailPair label="Takes">
+              <span data-testid="repo-takes">{lifecycle}</span>
+            </DetailPair>
+          )}
           <DetailPair label="Synced commit">
             <Mono>{source?.lastSyncedSha?.slice(0, 10) ?? "-"}</Mono>
           </DetailPair>
@@ -561,6 +570,9 @@ export default function RepoDetailPage() {
           onRunBatch={(_repoId, flowName) => setRunBatchFlow(flowName)}
         />
       </div>
+      {repo?.requiredLifecycle && (repo.ignoredPipelines ?? 0) > 0 && (
+        <IgnoredPipelines repoId={repoId} required={repo.requiredLifecycle} filter={pipelineFilter} />
+      )}
 
       {triggerOpen && <TriggerRunDialog open onClose={() => setTriggerOpen(false)} repoId={repoId} />}
       {runBatchFlow !== null && (
