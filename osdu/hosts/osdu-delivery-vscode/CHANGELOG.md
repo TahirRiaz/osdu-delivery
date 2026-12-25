@@ -10,6 +10,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **The repository's page lists the pipelines its environment ignores.** A flow of `lifecycle: development`, or of none,
   is ignored in test and prod, and one of `test` in prod; the page names each with its lifecycle, says why, and a click opens its file
   ([which flows an environment takes](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+- **The Pipelines page filters by lifecycle,** and the MCP server's `list_pipelines` takes `lifecycle`: which flows are
+  still in development, in test or in production
+  ([seeing what is ignored](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/concepts/environments.md#seeing-what-is-ignored)).
 
 ### Writing documents
 
