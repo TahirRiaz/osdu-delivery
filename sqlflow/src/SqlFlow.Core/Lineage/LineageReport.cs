@@ -100,9 +100,9 @@ public sealed record LineageFlowNode
     /// expansion, the scheduler); a direct single-flow trigger runs them regardless.</summary>
     public Runs.ExecutionMode Mode { get; init; } = Runs.ExecutionMode.Auto;
 
-    /// <summary>The flow's declared lifecycle (the YAML <c>lifecycle:</c>): only production pipelines generate
-    /// notification events. Execution is unaffected either way.</summary>
-    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Production;
+    /// <summary>The flow's declared lifecycle (the YAML <c>lifecycle:</c>): which environments take it, and whether it
+    /// generates notification events (production pipelines only). Execution is unaffected either way.</summary>
+    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Development;
 }
 
 /// <summary>

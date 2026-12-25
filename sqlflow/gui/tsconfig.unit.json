@@ -59,6 +59,7 @@
     "src/features/pipelines/scheduleWaves.ts",
     "src/features/repos/autoSync.ts",
     "src/features/repos/gitCredential.ts",
+    "src/features/repos/pipelineMaturity.ts",
     "src/features/repos/project.ts",
     "src/api/followStream.ts",
     "src/api/pollingGate.ts",

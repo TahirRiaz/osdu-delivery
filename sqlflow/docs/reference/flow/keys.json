@@ -18,14 +18,17 @@
       "path": "lifecycle",
       "type": "string",
       "required": false,
-      "default": "production",
+      "default": "development",
       "enumValues": [
+        "development",
+        "test",
         "production",
-        "development"
+        "dev",
+        "prod"
       ],
-      "description": "Deployment lifecycle of the flow: 'production' (the default when absent) or 'development'. A development flow executes, schedules, and records run history exactly like a production one, but it never generates notification events, so a pipeline under active development cannot alert email/Slack subscribers. Parsed case-insensitively by YamlDocumentParts.ParseLifecycle (src/SqlFlow.Yaml/YamlDocumentParts.cs) and projected to CatalogPipeline.Lifecycle on every catalog sync.",
+      "description": "Which environments take the flow, and whether it notifies. 'production' ('prod' for short) is taken by every environment, and only its failures generate notification events. 'test' is taken by development and test environments, 'development' (the default when absent; 'dev' for short) by development environments only. An environment's repository sync ignores a flow that has not reached the lifecycle it asks for (ControlPlane:Environments, docs/reference/concepts/environments.md): the flow gets no pipeline, schedule or lineage there, and the repository's page lists it. Where it is taken, a flow runs, schedules and records its history the same whatever its lifecycle. Parsed case-insensitively by YamlDocumentParts.ParseLifecycle (src/SqlFlow.Yaml/YamlDocumentParts.cs) and projected to CatalogPipeline.Lifecycle on every catalog sync.",
       "definedIn": "src/SqlFlow.Yaml/FlowYaml.cs:10 (mapped by YamlFlowLoader.Map, src/SqlFlow.Yaml/YamlFlowLoader.cs)",
-      "validation": "Unknown value fails to load: \"<source>: 'lifecycle' has unknown value '<value>'. Allowed: production, development.\" (YamlDocumentParts.ParseLifecycle, src/SqlFlow.Yaml/YamlDocumentParts.cs)"
+      "validation": "Unknown value fails to load: \"<source>: 'lifecycle' has unknown value '<value>'. Allowed: development (or dev), test, production (or prod).\" (YamlDocumentParts.ParseLifecycle, src/SqlFlow.Yaml/YamlDocumentParts.cs)"
     },
     {
       "path": "mode",

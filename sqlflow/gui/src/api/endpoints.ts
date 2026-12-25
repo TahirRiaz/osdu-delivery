@@ -13,7 +13,7 @@ import type {
   CheckRepoAccessRequest, CreateUserRequest, Dashboard, Datasource, DefinitionHit, DiscoveredFlow,
   GitCredentialsStatus, GitHubAppCheck,
   FlowInsights, Recommendations, StepInsights,
-  DiscoverRepoRequest, FileHit, FlowDependency, FlowColumnHit, FlowHit, StatementHit,
+  DiscoverRepoRequest, FileHit, FlowDependency, FlowColumnHit, FlowHit, IgnoredPipeline, StatementHit,
   FilePipelineMatch, FlowKindDescriptor, ProposalCreated, ProposeFilesRequest,
   LineageEdge, LineageObject, LineageObjectColumn, LineageObjectDetail, LineageProject, LineageSchema, ManagedWorkers, MyNotificationOptions, Node, NodePurgeResult, NodeScript,
   ObjectDossier, PipelineBatch, SchemaKindCount, FileNode, FileFlows, DatasetNode,
@@ -153,6 +153,9 @@ export const dataStreamApi = {
 export const repoApi = {
   list: (query: PageQuery = {}) => get<PagedResult<Repo>>("/api/v1/repos", query as QueryParams),
   getById: (id: string) => get<Repo>(`/api/v1/repos/${id}`),
+  // The flows the last sync ignored, because their lifecycle has not reached the one this environment asks for.
+  ignoredPipelines: (id: string, query: PageQuery = {}) =>
+    get<PagedResult<IgnoredPipeline>>(`/api/v1/repos/${id}/ignored-pipelines`, query as QueryParams),
   // Everything the repository holds on its synced branch, not only the flows the catalog imported: the folder outline
   // the repo view lists its projects from. 400s for a repo with no git source and no reachable root path.
   tree: (id: string) => get<RepoTree>(`/api/v1/repos/${id}/tree`),

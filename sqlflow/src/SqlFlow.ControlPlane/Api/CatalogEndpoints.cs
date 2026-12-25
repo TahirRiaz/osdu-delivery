@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿using System.Linq.Expressions;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
@@ -24,6 +25,7 @@ public static class CatalogEndpoints
         var repos = group.MapGroup("/repos").WithTags("Repositories");
         repos.MapGet("/", ListReposAsync).WithName("ListRepositories");
         repos.MapGet("/{id:guid}", GetRepoAsync).WithName("GetRepository");
+        repos.MapGet("/{id:guid}/ignored-pipelines", ListIgnoredPipelinesAsync).WithName("ListIgnoredPipelines");
 
         var pipelines = group.MapGroup("/pipelines").WithTags("Pipelines");
         pipelines.MapGet("/", ListPipelinesAsync).WithName("ListPipelines");
@@ -148,7 +150,8 @@ public static class CatalogEndpoints
 
             var result = await new CatalogSync(documents, syncExtensions, services.GetServices<SqlFlow.Catalog.Modules.ModuleDatabase>()).SyncAsync(
                 db, repo.RootPath, repo.Name, repo.RemoteUrl, clock.GetUtcNow().UtcDateTime,
-                includeDerived: true, secrets: secrets, ct: ct).ConfigureAwait(false);
+                includeDerived: true, secrets: secrets,
+                gate: services.GetRequiredService<Configuration.EnvironmentLifecycle>().Gate, ct: ct).ConfigureAwait(false);
 
             // Report questions and AI contexts: control-plane-only, after the sync's own transaction has committed, so a
             // slow model call or a context that does not resolve never blocks or rolls back the structural sync above.
@@ -160,7 +163,8 @@ public static class CatalogEndpoints
                 result.PipelinesAdded, result.PipelinesUpdated, result.PipelinesUnchanged, result.PipelinesDeactivated, result.PipelinesDeleted,
                 result.ObjectsUpserted, result.ObjectColumns, result.LineageEdges, result.Waves, result.FlowDependencies,
                 result.LineageConnected,
-                result.Warnings.Concat(followUp.Questions).Concat(followUp.AiContexts).Take(20).ToArray()));
+                result.Warnings.Concat(followUp.Questions).Concat(followUp.AiContexts).Take(20).ToArray(),
+                result.PipelinesIgnored));
         }
         catch (SqlFlowException ex)
         {
@@ -179,7 +183,7 @@ public static class CatalogEndpoints
         var total = await query.LongCountAsync(ct).ConfigureAwait(false);
         var items = await query
             .Skip((p - 1) * size).Take(size)
-            .Select(r => new RepoDto(r.Id, r.Name, r.RemoteUrl, r.RootPath, r.FirstSeenUtc, r.LastSyncUtc))
+            .Select(RepoRow(db))
             .ToListAsync(ct).ConfigureAwait(false);
         return TypedResults.Ok(new PagedResult<RepoDto>(items, p, size, total));
     }
@@ -188,9 +192,37 @@ public static class CatalogEndpoints
         Guid id, CatalogDbContext db, CancellationToken ct)
     {
         var dto = await db.Repos.AsNoTracking().Where(r => r.Id == id)
-            .Select(r => new RepoDto(r.Id, r.Name, r.RemoteUrl, r.RootPath, r.FirstSeenUtc, r.LastSyncUtc))
+            .Select(RepoRow(db))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return dto is null ? NotFound("repository", id) : TypedResults.Ok(dto);
+    }
+
+    /// <summary>A repository as the list and its own page answer it, with how many pipelines its last sync ignored.</summary>
+    private static Expression<Func<CatalogRepo, RepoDto>> RepoRow(CatalogDbContext db)
+        => r => new RepoDto(
+            r.Id, r.Name, r.RemoteUrl, r.RootPath, r.FirstSeenUtc, r.LastSyncUtc, r.RequiredLifecycle,
+            db.IgnoredPipelines.Count(p => p.RepoId == r.Id));
+
+    /// <summary>
+    /// The pipelines the repository's last sync ignored, in name order: the flows whose <c>lifecycle:</c> has not reached the
+    /// one this environment asks for (the repository's <see cref="RepoDto.RequiredLifecycle"/>).
+    /// </summary>
+    private static async Task<Results<Ok<PagedResult<IgnoredPipelineDto>>, ProblemHttpResult>> ListIgnoredPipelinesAsync(
+        Guid id, CatalogDbContext db, int? page, int? pageSize, CancellationToken ct)
+    {
+        if (!await db.Repos.AsNoTracking().AnyAsync(r => r.Id == id, ct).ConfigureAwait(false))
+        {
+            return NotFound("repository", id);
+        }
+
+        var (p, size) = PageRequest.Normalize(page, pageSize);
+        var query = db.IgnoredPipelines.AsNoTracking().Where(x => x.RepoId == id).OrderBy(x => x.Name);
+        var total = await query.LongCountAsync(ct).ConfigureAwait(false);
+        var items = await query
+            .Skip((p - 1) * size).Take(size)
+            .Select(x => new IgnoredPipelineDto(x.Name, x.Kind, x.Batch, x.RelativePath, x.Lifecycle, x.SinceUtc))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return TypedResults.Ok(new PagedResult<IgnoredPipelineDto>(items, p, size, total));
     }
 
     private static async Task<Ok<PagedResult<PipelineSummaryDto>>> ListPipelinesAsync(

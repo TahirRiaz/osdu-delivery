@@ -1,4 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using SqlFlow.Catalog;
+using SqlFlow.Core;
+using SqlFlow.Core.Runs;
 
 namespace SqlFlow.ControlPlane.Configuration;
 
@@ -10,8 +13,14 @@ namespace SqlFlow.ControlPlane.Configuration;
 /// them, each with the address of its GUI. Every deployment can be given the same list, so they differ only in
 /// <see cref="Current"/>. Nothing is configured by default, and the title bar then names no environment.
 /// <para>
-/// The setting only labels and links, so a mistake in it never stops a control plane: <see cref="Read"/> leaves out what
+/// The names and the links only label, so a mistake in them never stops a control plane: <see cref="Read"/> leaves out what
 /// it cannot show and says why, and the host logs each reason at start.
+/// </para>
+/// <para>
+/// The environment also decides which flows its repository syncs take: those that have reached its lifecycle
+/// (<see cref="ReadLifecycle"/>), which <see cref="Lifecycle"/> sets, or <see cref="Current"/> when it is a lifecycle's
+/// name. A mistake there stops no control plane either; it stops the syncs, which would otherwise take or drop flows on a
+/// guess.
 /// </para>
 /// </summary>
 public sealed class EnvironmentsOptions
@@ -36,6 +45,13 @@ public sealed class EnvironmentsOptions
     /// Set alone, the title bar names the environment and offers no other.
     /// </summary>
     public string? Current { get; set; }
+
+    /// <summary>
+    /// The lifecycle a flow has to have reached (its YAML <c>lifecycle:</c>) for this environment's repository syncs to take
+    /// it: <c>development</c>, <c>test</c> or <c>production</c>. Needed only when <see cref="Current"/> is not itself one of
+    /// those words or their short forms (<c>dev</c>, <c>prod</c>), which say it on their own.
+    /// </summary>
+    public string? Lifecycle { get; set; }
 
     /// <summary>Every environment of the estate, this one among them, in the order the title bar's menu lists them.</summary>
     public List<EnvironmentLinkOptions?> Links { get; set; } = [];
@@ -149,6 +165,44 @@ public sealed class EnvironmentsOptions
         return new ConfiguredEnvironments(current, shown, problems);
     }
 
+    /// <summary>
+    /// The lifecycle this environment asks its flows to have reached: <see cref="Lifecycle"/> when it is set, else the one
+    /// <see cref="Current"/> names, else none, and every flow is taken as it is where no environment is configured. An
+    /// environment is configured and says neither: every flow is taken too, and a sync that takes one below production says
+    /// which setting would have told. A <see cref="Lifecycle"/> that is not one refuses the syncs
+    /// (<see cref="EnvironmentLifecycle.Gate"/>). Nothing here throws.
+    /// </summary>
+    public EnvironmentLifecycle ReadLifecycle()
+    {
+        const string Set = "set ControlPlane:Environments:Lifecycle to the lifecycle a flow has to have reached here: " + FlowLifecycles.Allowed + ".";
+        if (!string.IsNullOrWhiteSpace(Lifecycle))
+        {
+            return FlowLifecycles.TryParse(Lifecycle, out var asked)
+                ? new EnvironmentLifecycle(new LifecycleGate(asked), null)
+                : new EnvironmentLifecycle(
+                    null,
+                    $"ControlPlane:Environments:Lifecycle '{Lifecycle.Trim()}' is not a lifecycle, so which flows this environment "
+                    + "takes cannot be told and no repository is synced: " + Set);
+        }
+
+        if (FlowLifecycles.TryParse(Current, out var named))
+        {
+            return new EnvironmentLifecycle(new LifecycleGate(named), null);
+        }
+
+        if (string.IsNullOrWhiteSpace(Current) && Links.Count == 0)
+        {
+            return new EnvironmentLifecycle(LifecycleGate.Everything, null);
+        }
+
+        var reason = string.IsNullOrWhiteSpace(Current)
+            ? "ControlPlane:Environments:Current does not say which environment this is"
+            : $"this environment's name, '{Current.Trim()}', is not a lifecycle's";
+        return new EnvironmentLifecycle(
+            LifecycleGate.Everything with { Doubt = $"{reason}, so flows of every lifecycle are taken here. To ignore the ones that are not ready, " + Set },
+            null);
+    }
+
     private static bool IsName([NotNullWhen(true)] string? name)
         => name is { Length: > 0 and <= MaxNameLength }
             && char.IsAsciiLetterOrDigit(name[0])
@@ -206,6 +260,19 @@ public sealed record ConfiguredEnvironments(
     string? Current,
     IReadOnlyList<ConfiguredEnvironment> Environments,
     IReadOnlyList<string> Problems);
+
+/// <summary>
+/// The lifecycle this environment asks its flows to have reached, read once at start
+/// (<see cref="EnvironmentsOptions.ReadLifecycle"/>), which every repository sync of the control plane takes its gate from.
+/// </summary>
+/// <param name="Read">The gate; null when the setting is not a lifecycle.</param>
+/// <param name="Problem">What is wrong with the setting, naming it; null when there is nothing.</param>
+public sealed record EnvironmentLifecycle(LifecycleGate? Read, string? Problem)
+{
+    /// <summary>The gate a repository sync passes.</summary>
+    /// <exception cref="SqlFlowException">The setting is not a lifecycle, so the sync cannot tell what to take.</exception>
+    public LifecycleGate Gate => Read ?? throw new SqlFlowException(Problem ?? "Which flows this environment takes cannot be told.");
+}
 
 /// <summary>One environment the title bar's menu lists: its name, the address of its GUI, and what it is for.</summary>
 public sealed record ConfiguredEnvironment(string Name, string Url, string? Description);

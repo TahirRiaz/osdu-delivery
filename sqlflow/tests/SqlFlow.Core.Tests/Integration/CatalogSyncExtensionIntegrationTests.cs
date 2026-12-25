@@ -338,7 +338,7 @@ public sealed class CatalogSyncExtensionIntegrationTests : IDisposable
         public bool SawStagedPipeline { get; private set; }
 
         public Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
         {
             RepoId = repoId;
             Root = root;
@@ -369,7 +369,7 @@ public sealed class CatalogSyncExtensionIntegrationTests : IDisposable
         public bool SawCommittedPipeline { get; private set; }
 
         public Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
         {
             calls.Add(name + ":sync");
             return Task.FromResult(CatalogSyncExtensionResult.Empty);
@@ -414,7 +414,7 @@ public sealed class CatalogSyncExtensionIntegrationTests : IDisposable
         public bool InTransaction { get; private set; }
 
         public Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
             => Task.FromResult(CatalogSyncExtensionResult.Empty);
 
         public Task<bool> LineageInputsChangedAsync(CatalogDbContext context, Guid repoId, string root, CancellationToken ct)
@@ -433,7 +433,7 @@ public sealed class CatalogSyncExtensionIntegrationTests : IDisposable
         public bool Finished { get; private set; }
 
         public async Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
         {
             var other = sync();
             Finished = await Task.WhenAny(other, Task.Delay(TimeSpan.FromSeconds(20), ct)) == other;
@@ -449,14 +449,14 @@ public sealed class CatalogSyncExtensionIntegrationTests : IDisposable
     private sealed class ThrowingExtension : ICatalogSyncExtension
     {
         public Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
             => throw new InvalidOperationException("the module's documents could not be reconciled.");
     }
 
     private sealed class SilentExtension : ICatalogSyncExtension
     {
         public Task<CatalogSyncExtensionResult> SyncAsync(
-            CatalogDbContext context, Guid repoId, string root, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
+            CatalogDbContext context, Guid repoId, string root, IReadOnlySet<string> ignoredFlowPaths, DateTime nowUtc, ICollection<string> warnings, CancellationToken ct)
             => Task.FromResult<CatalogSyncExtensionResult>(null!);
     }
 }

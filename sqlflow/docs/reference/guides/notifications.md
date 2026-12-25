@@ -56,17 +56,19 @@ A subscription chooses one of two modes; both deliver ONE combined message per w
 
 Opting in never replays history: a new subscription's cursor starts at the newest existing event.
 
-## Lifecycle gating: development pipelines never alert
+## Lifecycle gating: only production pipelines alert
 
-Every flow document can declare a top-level `lifecycle:` (see the flow-overview page). `production` (the default) alerts subscribers on failure; `development` runs, schedules, and records history identically but generates no notification events at all, so iterating on a half-built flow cannot page anyone:
+Every flow document can declare a top-level `lifecycle:` ([the lifecycle declaration](../flow/overview.md#the-lifecycle-declaration)). `production` alerts subscribers on failure; `development` (the default) and `test` run, schedule, and record history identically but generate no notification events at all, so iterating on a half-built flow cannot page anyone. A flow whose failures somebody has to hear of says so:
 
 ```yaml
 flowType: ing
 name: orders-load
-lifecycle: development   # remove (or set to production) when the flow goes live
+lifecycle: production   # development, or no line, while it is built; test when it is ready to be tested
 ```
 
-The gate is applied at detection time against the synced catalog pipeline, so it takes effect on the next catalog sync after the YAML changes. A run whose pipeline has left the estate entirely still alerts: that failure is real and nobody declared it development.
+The same key keeps the flow out of the environments it is not ready for: a test environment ignores a `development` flow, and a production one ignores a `test` flow too ([which flows an environment takes](../concepts/environments.md#which-flows-an-environment-takes)).
+
+The gate is applied at detection time against the synced catalog pipeline, so it takes effect on the next catalog sync after the YAML changes. A run whose pipeline has left the estate entirely still alerts: that failure is real, and no document says any longer how far the flow had come.
 
 ## Configuration
 

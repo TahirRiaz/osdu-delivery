@@ -37,9 +37,9 @@ public sealed record CalendarFlow
 
     public string? Batch { get; init; }
 
-    /// <summary>The flow's declared lifecycle (production by default): a development flow runs identically but
+    /// <summary>The flow's declared lifecycle (development by default): a development flow runs identically but
     /// never generates notification events.</summary>
-    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Production;
+    public Runs.FlowLifecycle Lifecycle { get; init; } = Runs.FlowLifecycle.Development;
 
     /// <summary>The connection-registry alias of the server the dimension is written to.</summary>
     public required string Server { get; init; }

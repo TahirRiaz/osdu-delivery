@@ -113,15 +113,22 @@ A `schedule:` block carrying neither `cron` nor `intervalSeconds` is treated as 
 
 ### The lifecycle declaration
 
-Every document kind may carry a top-level `lifecycle:` key with one of two values, parsed case-insensitively by `YamlDocumentParts.ParseLifecycle` (src/SqlFlow.Yaml/YamlDocumentParts.cs):
+Every document kind that runs may carry a top-level `lifecycle:` key, which says how far the flow has come. It has one of three values, parsed case-insensitively by `YamlDocumentParts.ParseLifecycle` (src/SqlFlow.Yaml/YamlDocumentParts.cs):
 
 ```yaml
-lifecycle: development   # production (default) | development
+lifecycle: production   # development (or dev, the default) | test | production (or prod)
 ```
 
-`production` (the default when the key is absent) is a live pipeline: when one of its runs fails, is cancelled, is skipped by an upstream failure, or succeeds with failed assertions, the control plane records a notification event and alerts the users who subscribed. `development` marks a pipeline under construction: it executes, schedules, and records run history exactly like a production flow, but it never generates notification events, so iterating on a half-built flow cannot page anyone. Promotion is a one-line change with no behavioral side effects beyond alerting.
+It decides two things:
 
-The value is projected to `CatalogPipeline.Lifecycle` on every catalog sync and shown by `sqlflow pipeline <id>`. Any other value fails the load: `<file>: 'lifecycle' has unknown value '<x>'. Allowed: production, development.` A source-control (`scm`) document projects as a catalog pipeline like any other flow, so its lifecycle gates alerting normally. On `batch`, which declares no flow of its own and never becomes a pipeline row, the key is accepted for vocabulary consistency but has no gating effect.
+- **Which environments take the flow.** One repository serves the dev, test and prod environments, and each takes the flows that have reached its own lifecycle: `development` is taken by dev only, `test` by dev and test, `production` by all of them. A sync ignores the rest, which are no pipelines there, and the repository's page lists them ([which flows an environment takes](../concepts/environments.md#which-flows-an-environment-takes)). A control plane that configures no environment takes every flow.
+- **Whether it notifies.** When a run of a `production` flow fails, is cancelled, is skipped by an upstream failure, or succeeds with failed assertions, the control plane records a notification event and alerts the users who subscribed. A `development` or `test` flow never generates one, so iterating on a half-built flow cannot page anyone.
+
+Where a flow is taken, it executes, schedules, and records run history the same whatever its lifecycle, so promotion is a one-line change.
+
+A document that leaves the key out is `development`: only a dev environment takes it, and it alerts nobody. So a new flow needs no line to be held back, and a flow in production always says that it is.
+
+The value is projected to `CatalogPipeline.Lifecycle` on every catalog sync, in full (`dev` is stored as `development`), and shown by `sqlflow pipeline <id>`. Any other value fails the load: `<file>: 'lifecycle' has unknown value '<x>'. Allowed: development (or dev), test, production (or prod).` On `batch`, which declares no flow of its own and never becomes a pipeline row, the key is accepted for vocabulary consistency and decides nothing: its members go by their own.
 
 ### One load path, one executor
 
@@ -195,7 +202,7 @@ load:
 | --- | --- | --- | --- |
 | `name` | string | yes | Flow name; seeds the deterministic flow identity |
 | `batch` | string | no | Grouping label; blank collapses to null and the flow reports under the catalog's default batch |
-| `lifecycle` | string | no | `production` (default) or `development`; a development flow runs normally but never generates notification events |
+| `lifecycle` | string | no | `development` (or `dev`, the default), `test` or `production` (or `prod`): which environments take the flow, and whether it notifies ([the lifecycle declaration](#the-lifecycle-declaration)) |
 | `source` | map | yes | `type`, `location`, `options`; see the source reference |
 | `target` | map | yes | `connection`, `schema`, `table` (each required) |
 | `schema` | map | no | Evolution policy, default column type, per-column overrides |

@@ -102,6 +102,23 @@ export interface Repo {
   rootPath: string | null;
   firstSeenUtc: string;
   lastSyncUtc: string;
+  /** The lifecycle a flow has to have reached for this environment to take it ("test" or "production"); null, or absent
+   * from an older control plane, when every flow is taken. */
+  requiredLifecycle?: string | null;
+  /** How many of the repository's flows the last sync ignored because they have not reached it. */
+  ignoredPipelines?: number;
+}
+
+/** A flow of a repository this environment ignores, because its lifecycle has not reached the one it asks for. */
+export interface IgnoredPipeline {
+  name: string;
+  kind: string;
+  batch: string | null;
+  relativePath: string;
+  /** The lifecycle its file declares: "development" or "test". */
+  lifecycle: string;
+  /** When a sync first ignored it, and every one since has. */
+  sinceUtc: string;
 }
 
 /** One entry in a repository's content listing: a repo-relative, forward-slashed path, whether it is a folder, and
@@ -150,6 +167,9 @@ export interface RepoSyncResult {
   dependencies: number;
   connected: boolean;
   warnings: string[];
+  /** The flows ignored because they have not reached the lifecycle this environment asks for; absent from an older
+   * control plane. */
+  pipelinesIgnored?: number;
 }
 
 /** What a repo deletion removed: the counts of the repo-scoped rows purged, and whether a managed git source
@@ -174,8 +194,8 @@ export interface PipelineSummary {
   /** "auto" (default: schedules and group runs execute it) or "manual" (the flow's YAML mode: it runs only
    * when triggered directly; the scheduler and batch/node expansion skip it). */
   executionMode: "auto" | "manual" | "disabled";
-  /** "production" (default) or "development" (the flow's YAML lifecycle:); development flows run normally
-   * but never generate notification events. */
+  /** "production", "test" or "development" (the flow's YAML lifecycle:, "development" when it names none); the last two run normally but never
+   * generate notification events. */
   lifecycle: string;
   sourceServer: string | null;
   targetServer: string | null;

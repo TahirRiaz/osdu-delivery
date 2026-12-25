@@ -7,7 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A flow's `lifecycle:` decides which environments take it.** One repository serves dev, test and prod, and each
+  environment's syncs now take the flows that have reached its own lifecycle: `development` (or `dev`) only in dev, the new
+  `test` in dev and test, `production` (or `prod`) in all of them. The rest are ignored: no pipeline, no
+  schedule, no lineage, and their history kept where an environment had taken them before. The environment's lifecycle is
+  the one `ControlPlane:Environments:Current` names, or `ControlPlane:Environments:Lifecycle` where the name is not a
+  lifecycle's ([which flows an environment takes](docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+- **The repository's page lists the pipelines its environment ignores**, each with its lifecycle, its file and since when,
+  and says why. The API lists them at `GET /api/v1/repos/{id}/ignored-pipelines`.
+- **`sqlflow db sync --lifecycle dev|test|prod`** says which flows a sync from the command line takes. Without it, a sync
+  and a run's write-back keep to what the repository's last sync asked for
+  ([sqlflow db](docs/reference/cli/db.md#options)).
+
 ### Changed
+- **A flow that names no `lifecycle:` is development, not production.** It alerts nobody, in any estate, and an environment
+  named `test`, `prod` or `production` (`ControlPlane:Environments:Current`) stops taking it: the first sync after the
+  upgrade deactivates every pipeline there whose file does not say it has come that far, and its schedules with it. Before
+  upgrading, write `lifecycle: production` in the flows that run in production or have to alert; until that is done, set
+  `ControlPlane:Environments:Lifecycle` to `development` to keep taking every flow. What was deactivated is taken again by
+  the first sync after the line is added
+  ([which flows an environment takes](docs/reference/concepts/environments.md#which-flows-an-environment-takes)).
+- **`lifecycle:` is read on `api`, `cpy` and `sftp` flows.** It was dropped without a word there, so such a flow notified
+  as production whatever its file said; an unknown value now fails the load, as on every other kind
+  ([the lifecycle declaration](docs/reference/flow/overview.md#the-lifecycle-declaration)).
 - **SQLFlow states its version, 3.0.0, in everything it ships.** The assemblies said 1.0.0 (the default, as no version
   was set), the language server and the MCP server 0.1.0, the GUI 0.1.0 and the VS Code extension 0.2.0. Each now says
   3.0.0, as SQLFlow v3 is: `Directory.Build.props` sets it for the assemblies, and `tools/Cargo.toml` for the crates,

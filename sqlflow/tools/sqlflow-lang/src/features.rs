@@ -1565,6 +1565,34 @@ queries:
     }
 
     #[test]
+    fn every_kind_that_runs_takes_a_lifecycle_long_or_short_and_no_other_word() {
+        for header in ["", "flowType: ing\n", "flowType: api\n", "flowType: cpy\n", "flowType: sftp\n", "flowType: cal\n", "flowType: trl\n"] {
+            for word in ["development", "test", "production", "dev", "prod", "Dev"] {
+                let text = format!("{header}name: x\nlifecycle: {word}\n");
+                let diags = diagnostics(&FlowDocument::parse(&text));
+                assert!(diags.iter().all(|d| !d.message.contains("lifecycle")), "{header}{word}: {diags:?}");
+            }
+
+            let text = format!("{header}name: x\nlifecycle: staging\n");
+            let diags = diagnostics(&FlowDocument::parse(&text));
+            assert!(
+                diags.iter().any(|d| d.message.contains("'staging' is not a valid value for lifecycle") && d.message.contains("development, test, production")),
+                "{header}staging: {diags:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lifecycle_left_out_is_said_to_be_development() {
+        let src = "name: demo\nlifecycle: test\n";
+        let doc = FlowDocument::parse(src);
+        let h = hover(&doc, doc.line_index.position_of(src.find("lifecycle").unwrap())).expect("a known key has a hover");
+        let text = format!("{h:?}");
+        assert!(text.contains("'development' (the default when absent"), "{text}");
+        assert!(!text.contains("'production' (the default"), "{text}");
+    }
+
+    #[test]
     fn accepts_load_mode_separator_variants() {
         // truncate_load normalises to the canonical truncateLoad.
         let src = "name: demo\nload:\n  mode: truncate_load\n";

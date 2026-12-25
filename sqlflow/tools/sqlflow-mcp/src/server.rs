@@ -2450,7 +2450,12 @@ not a flow (a mapping, a schedule library): {path, type, required}. list_flow_ki
         self.get("/api/v1/repos", &[]).await
     }
 
-    #[tool(description = "Get one repository by id.")]
+    #[tool(
+        description = "Get one repository by id. requiredLifecycle is the lifecycle its flows have to have reached for this \
+            environment to take them (absent when it takes every flow), and ignoredPipelines how many the last sync \
+            ignored because they have not: a flow that is in the repository and not among its pipelines is one of these, \
+            or left out by hand. The repository's page lists them."
+    )]
     async fn get_repo(&self, Parameters(input): Parameters<GuidInput>) -> String {
         self.get(&format!("/api/v1/repos/{}", input.id), &[]).await
     }

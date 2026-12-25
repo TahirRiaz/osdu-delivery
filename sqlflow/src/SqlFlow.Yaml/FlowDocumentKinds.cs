@@ -84,10 +84,10 @@ public abstract record RegisteredFlowDocument : FlowDocument
     /// <summary>The flow's grouping label (<c>batch:</c>), or null when it declares none.</summary>
     public virtual string? Batch => null;
 
-    /// <summary>The flow's declared lifecycle (the envelope's <c>lifecycle:</c> key, stamped by the loader): production
+    /// <summary>The flow's declared lifecycle (the envelope's <c>lifecycle:</c> key, stamped by the loader): development
     /// unless the document says otherwise. Only production pipelines generate notification events; execution is
     /// unaffected.</summary>
-    public FlowLifecycle Lifecycle { get; init; } = FlowLifecycle.Production;
+    public FlowLifecycle Lifecycle { get; init; } = FlowLifecycle.Development;
 
     /// <summary>The connection reference (<c>${env:...}</c>, <c>${keyvault:...}</c>) of the server the flow reads
     /// from, or null when its source is not a server (files, an external API).</summary>

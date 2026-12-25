@@ -101,7 +101,7 @@ public static class LineageService
         if (options.IncludeObserved)
         {
             var factsBefore = collected.Facts.Count;
-            collected.Merge(RunArtifactCollector.Collect(options.FlowDirectory, collected.Flows));
+            collected.Merge(RunArtifactCollector.Collect(options.FlowDirectory, collected.Flows, collected.IgnoredFlows));
             tiers.Add(LineageTier.Observed);
             if (progress is not null)
             {

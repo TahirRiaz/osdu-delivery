@@ -106,6 +106,10 @@ public static class ControlPlaneHost
         var environments = options.Environments.Read();
         builder.Services.AddSingleton(environments);
 
+        // The lifecycle a flow has to have reached for this environment's repository syncs to take it.
+        var environmentLifecycle = options.Environments.ReadLifecycle();
+        builder.Services.AddSingleton(environmentLifecycle);
+
         // Settings that no longer exist fail loudly rather than being silently ignored: a deployment still carrying the
         // orphan reaper's knobs or the worker's catalog poll interval would otherwise believe it had configured something.
         foreach (var (retired, replacement) in new[]
@@ -530,6 +534,11 @@ public static class ControlPlaneHost
         foreach (var problem in environments.Problems)
         {
             app.Logger.LogWarning("The title bar's environments: {Problem}", problem);
+        }
+
+        if (environmentLifecycle.Problem is { } lifecycleProblem)
+        {
+            app.Logger.LogError("The repository syncs are refused: {Problem}", lifecycleProblem);
         }
 
         // ---- Pipeline ------------------------------------------------------------------------------------------------

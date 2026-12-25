@@ -162,6 +162,10 @@ public sealed partial class RepoSyncService : BackgroundService
         {
             await trace.InfoAsync("start", $"Sync started for '{source.Name}' (branch {source.Branch}).", ct).ConfigureAwait(false);
 
+            // Which flows this environment takes. Read first: an environment whose lifecycle is not one refuses the sync, and
+            // there is nothing to clone for it.
+            var gate = scope.ServiceProvider.GetRequiredService<EnvironmentLifecycle>().Gate;
+
             // The sync resolves its references (the repository's git credential, and every server the connected lineage
             // tier opens) with the values the control plane supplies with this repository's runs, so lineage reaches
             // exactly the databases the runs do.
@@ -225,7 +229,7 @@ public sealed partial class RepoSyncService : BackgroundService
                 .SyncAsync(catalog, workingDir, source.Name, source.RemoteUrl, _clock.GetUtcNow().UtcDateTime,
                     includeDerived: _connectLineage, secrets: resolver,
                     excludedFlowPaths: excludedFlowPaths, forceLineage: source.ForceLineageOnNextSync,
-                    lineageProgress: ReportProgressAsync, ct: ct)
+                    lineageProgress: ReportProgressAsync, gate: gate, ct: ct)
                 .ConfigureAwait(false);
 
             await EmitResultAsync(trace, result, ct).ConfigureAwait(false);
@@ -412,6 +416,14 @@ public sealed partial class RepoSyncService : BackgroundService
                 + $"{result.PipelinesUnchanged} unchanged, {result.PipelinesDeactivated} deactivated, "
                 + $"{result.PipelinesDeleted} removed.",
             ct).ConfigureAwait(false);
+
+        if (result.PipelinesIgnored > 0)
+        {
+            await trace.InfoAsync(
+                "result",
+                $"Ignored: {result.PipelinesIgnored} pipeline(s) that have not reached {result.RequiredLifecycle}, the lifecycle this environment asks for; a file that names no lifecycle is development. The repository's page lists them.",
+                ct).ConfigureAwait(false);
+        }
 
         if (result.RunsAdded > 0)
         {

@@ -52,6 +52,7 @@ sqlflow run      lake-relay.flow.yaml
 | `flowType` | string | yes | | Must be `cpy`. |
 | `name` | string | yes | | Flow identity; seeds the stable flow id. |
 | `batch` | string | no | | Batch label recorded with the run. |
+| `lifecycle` | string | no | `development` | `development` (or `dev`), `test` or `production` (or `prod`): which environments take the flow, and whether it notifies ([the lifecycle declaration](./overview.md#the-lifecycle-declaration)). |
 | `operation` | enum | no | `copy` | `copy` (verbatim), `zip` (bundle matched files into one archive at the target - a zip-only run), or `unzip` (extract each matched `.zip` to the target). Applies to every step. |
 | `source` | map | one of | | The source of a single copy. Use `source`+`target` for one copy, or `items` for several - not both. |
 | `target` | map | one of | | The target of a single copy. |

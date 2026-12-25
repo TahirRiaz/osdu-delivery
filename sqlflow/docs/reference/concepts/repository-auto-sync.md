@@ -46,6 +46,10 @@ minutes. Turn auto sync off on the environments that should wait, and give each 
 merge workflow calls. Each environment then takes the merge its own trigger reports, behind whatever that workflow
 requires first (a GitHub environment's reviewers, for one).
 
+That decides when an environment moves to a commit. Which of the commit's flows it takes is decided by each flow's
+`lifecycle:`, so a merge that holds a flow still being built can go to production without it
+([which flows an environment takes](environments.md#which-flows-an-environment-takes)).
+
 ## What syncs a source that syncs only on request
 
 With auto sync off, a source holds the commit it last synced (`LastSyncedSha`) and has no next periodic sync. What asks

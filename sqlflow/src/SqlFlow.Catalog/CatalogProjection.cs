@@ -22,7 +22,7 @@ public static class CatalogProjection
         Guid repoId, string name, string kind, string? batch, string relativePath,
         string? sourceServer, string? targetServer, string contentHash, string yaml, string definitionJson, DateTime nowUtc,
         Core.Runs.ExecutionMode executionMode = Core.Runs.ExecutionMode.Auto,
-        Core.Runs.FlowLifecycle lifecycle = Core.Runs.FlowLifecycle.Production)
+        Core.Runs.FlowLifecycle lifecycle = Core.Runs.FlowLifecycle.Development)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return new CatalogPipeline

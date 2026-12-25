@@ -46,6 +46,8 @@ public sealed class RepoDeletionTests
 
                 db.Pipelines.Add(NewPipeline(pipelineId, repoId, repoName + "_orders", now));
                 db.Pipelines.Add(NewPipeline(otherPipelineId, otherId, otherName + "_orders", now));
+                db.IgnoredPipelines.Add(NewIgnored(repoId, now));
+                db.IgnoredPipelines.Add(NewIgnored(otherId, now));
 
                 db.Runs.Add(new CatalogRun
                 {
@@ -97,6 +99,7 @@ public sealed class RepoDeletionTests
                 Assert.False(await db.Repos.AsNoTracking().AnyAsync(r => r.Id == repoId));
                 Assert.False(await db.RepoSources.AsNoTracking().AnyAsync(s => s.Id == sourceId));
                 Assert.False(await db.Pipelines.AsNoTracking().AnyAsync(p => p.RepoId == repoId));
+                Assert.False(await db.IgnoredPipelines.AsNoTracking().AnyAsync(p => p.RepoId == repoId));
                 Assert.False(await db.Runs.AsNoTracking().AnyAsync(r => r.RepoId == repoId));
                 Assert.False(await db.RunFiles.AsNoTracking().AnyAsync(f => f.RunId == runId));
                 Assert.False(await db.RunStatements.AsNoTracking().AnyAsync(s => s.RunId == runId));
@@ -114,6 +117,7 @@ public sealed class RepoDeletionTests
                 // The global object and the other repo's rows are untouched.
                 Assert.True(await db.Objects.AsNoTracking().AnyAsync(o => o.Key == objectKey));
                 Assert.True(await db.Pipelines.AsNoTracking().AnyAsync(p => p.RepoId == otherId));
+                Assert.True(await db.IgnoredPipelines.AsNoTracking().AnyAsync(p => p.RepoId == otherId));
                 Assert.True(await db.Repos.AsNoTracking().AnyAsync(r => r.Id == otherId));
             }
         }
@@ -121,11 +125,17 @@ public sealed class RepoDeletionTests
         {
             await using var db = CatalogDatabase.Create(cs);
             await db.Objects.Where(o => o.Key == objectKey).ExecuteDeleteAsync();
+            await db.IgnoredPipelines.Where(p => p.RepoId == otherId || p.RepoId == repoId).ExecuteDeleteAsync();
             await db.Pipelines.Where(p => p.RepoId == otherId || p.RepoId == repoId).ExecuteDeleteAsync();
             await db.Repos.Where(r => r.Id == otherId || r.Id == repoId).ExecuteDeleteAsync();
             await db.RepoSources.Where(s => s.Id == sourceId).ExecuteDeleteAsync();
         }
     }
+
+    private static CatalogIgnoredPipeline NewIgnored(Guid repoId, DateTime now) => new()
+    {
+        RepoId = repoId, Name = "early", Kind = "ing", RelativePath = "early.flow.yaml", Lifecycle = PipelineLifecycles.Development, SinceUtc = now,
+    };
 
     [SkippableFact]
     [Trait("Category", "Integration")]

@@ -52,6 +52,7 @@ sqlflow run      vendor-settlement.flow.yaml
 | `flowType` | string | yes | | Must be `sftp`. |
 | `name` | string | yes | | Flow identity; seeds the stable flow id. |
 | `batch` | string | no | | Batch label recorded with the run. |
+| `lifecycle` | string | no | `development` | `development` (or `dev`), `test` or `production` (or `prod`): which environments take the flow, and whether it notifies ([the lifecycle declaration](./overview.md#the-lifecycle-declaration)). |
 | `direction` | enum | no | `download` | `download` (server -> local) or `upload` (local -> server). Applies to the whole flow. |
 | `server` | map | yes | | The SFTP server and credentials. |
 | `local` | string | one of | | Single-transfer: the non-SFTP side (Azure storage URI or local/UNC path). Target on download, source on upload. Use `local`/`remotePath` for one transfer, or `items` for several - not both. |

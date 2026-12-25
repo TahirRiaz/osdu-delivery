@@ -117,14 +117,17 @@
       "path": "lifecycle",
       "type": "string",
       "required": false,
-      "default": "production",
+      "default": "development",
       "enumValues": [
+        "development",
+        "test",
         "production",
-        "development"
+        "dev",
+        "prod"
       ],
-      "description": "Deployment lifecycle of the flow: 'production' (the default when absent) or 'development'. A development flow executes, schedules, and records run history exactly like a production one, but it never generates notification events, so a pipeline under active development cannot alert email/Slack subscribers. Parsed case-insensitively by YamlDocumentParts.ParseLifecycle (src/SqlFlow.Yaml/YamlDocumentParts.cs) and projected to CatalogPipeline.Lifecycle on every catalog sync. Accepted on this orchestration document for vocabulary consistency: scm/batch documents never project as catalog pipelines, so the value has no gating effect here today.",
+      "description": "Accepted on this orchestration document for one vocabulary across the kinds, and read the same way: 'production' ('prod' for short), 'test' or 'development' (the default when absent; 'dev' for short). A batch document never becomes a catalog pipeline, so no environment ignores it and it never notifies; the lifecycle of each member is its own.",
       "definedIn": "src/SqlFlow.Yaml/YamlBatchFlowLoader.cs:121 (mapped by YamlBatchFlowLoader.Map, src/SqlFlow.Yaml/YamlBatchFlowLoader.cs)",
-      "validation": "Unknown value fails to load: \"<source>: 'lifecycle' has unknown value '<value>'. Allowed: production, development.\" (YamlDocumentParts.ParseLifecycle, src/SqlFlow.Yaml/YamlDocumentParts.cs)"
+      "validation": "Unknown value fails to load: \"<source>: 'lifecycle' has unknown value '<value>'. Allowed: development (or dev), test, production (or prod).\" (YamlDocumentParts.ParseLifecycle, src/SqlFlow.Yaml/YamlDocumentParts.cs)"
     },
     {
       "path": "onError",

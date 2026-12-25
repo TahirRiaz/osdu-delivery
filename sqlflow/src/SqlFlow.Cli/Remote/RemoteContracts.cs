@@ -13,7 +13,8 @@ internal sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int Page
 
 /// <summary>A synced source repository, as <c>GET /api/v1/repos</c> lists them.</summary>
 internal sealed record RepoDto(
-    Guid Id, string Name, string? RemoteUrl, string? RootPath, DateTime FirstSeenUtc, DateTime LastSyncUtc);
+    Guid Id, string Name, string? RemoteUrl, string? RootPath, DateTime FirstSeenUtc, DateTime LastSyncUtc,
+    string? RequiredLifecycle = null, int IgnoredPipelines = 0);
 
 /// <summary>A local sign-in request (<c>POST /api/v1/auth/login</c>).</summary>
 internal sealed record LoginRequest(string Username, string Password);
@@ -229,7 +230,7 @@ internal sealed record DiscoveredFlowDto(
 internal sealed record RepoSyncResultDto(
     int PipelinesAdded, int PipelinesUpdated, int PipelinesUnchanged, int PipelinesDeactivated, int PipelinesDeleted,
     int Objects, int Columns, int Edges, int Waves, int Dependencies,
-    bool Connected, IReadOnlyList<string> Warnings);
+    bool Connected, IReadOnlyList<string> Warnings, int PipelinesIgnored = 0);
 
 /// <summary>A pipeline as the registry lists it. <c>Lifecycle</c> defaults to production when the server
 /// predates the field, so the CLI renders sensibly against an older control plane.</summary>

@@ -30,18 +30,22 @@ internal static class YamlDocumentParts
                 $"{source}: '{property}' has unknown value '{value}'. Allowed: auto, manual, disabled."),
         };
 
-    /// <summary>Parses a <c>lifecycle:</c> value (production | development; blank/absent is production). One
-    /// vocabulary for every document kind: a flow under active development declares <c>lifecycle: development</c>
-    /// and stops generating notification events, while execution itself is unaffected. Production is the default
-    /// so an existing estate (which declares nothing) keeps alerting exactly as before.</summary>
+    /// <summary>Parses a <c>lifecycle:</c> value (<see cref="FlowLifecycles"/>; blank/absent is development). One
+    /// vocabulary for every document kind. A flow under active development is kept out of the test and production
+    /// environments and notifies no one, and development is the default so that is where a flow stays until its document
+    /// says it is ready: nobody has to remember to hold a new one back.</summary>
     public static FlowLifecycle ParseLifecycle(string? value, string source)
-        => value?.Trim().ToLowerInvariant() switch
+    {
+        if (string.IsNullOrWhiteSpace(value))
         {
-            null or "" or "production" => FlowLifecycle.Production,
-            "development" => FlowLifecycle.Development,
-            _ => throw new FlowValidationException(
-                $"{source}: 'lifecycle' has unknown value '{value}'. Allowed: production, development."),
-        };
+            return FlowLifecycle.Development;
+        }
+
+        return FlowLifecycles.TryParse(value, out var lifecycle)
+            ? lifecycle
+            : throw new FlowValidationException(
+                $"{source}: 'lifecycle' has unknown value '{value}'. Allowed: {FlowLifecycles.Allowed}.");
+    }
 
     /// <summary>Maps the document's <c>connections:</c> block. Each value is either a plain string (SQL Server,
     /// the back-compatible form), a map with 'provider' and 'connection' keys, or NOTHING: a bare alias

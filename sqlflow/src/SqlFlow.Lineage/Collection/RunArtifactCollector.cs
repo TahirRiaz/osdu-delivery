@@ -16,7 +16,12 @@ namespace SqlFlow.Lineage.Collection;
 /// </summary>
 public static class RunArtifactCollector
 {
-    public static CollectionResult Collect(string flowDirectory, IReadOnlyList<CollectedFlow> flows)
+    /// <param name="flowDirectory">The folder whose run history is read.</param>
+    /// <param name="flows">The flows the scan of the folder collected.</param>
+    /// <param name="ignored">The flows the scan ignored for their lifecycle (<see cref="CollectionResult.IgnoredFlows"/>):
+    /// their run history is left unread.</param>
+    public static CollectionResult Collect(
+        string flowDirectory, IReadOnlyList<CollectedFlow> flows, IReadOnlyList<CollectedFlow>? ignored = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(flowDirectory);
         ArgumentNullException.ThrowIfNull(flows);
@@ -46,6 +51,10 @@ public static class RunArtifactCollector
 
         runsRoots.Add(Path.Combine(root, ".sqlflow", "runs"));
 
+        // The run history of a flow the scan ignored belongs to a document that is there: it is left unread, and is not
+        // reported as a flow that was renamed or deleted.
+        var ignoredNames = (ignored ?? []).Select(flow => RunHistoryWriter.SafeName(flow.Node.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         foreach (var runsRoot in runsRoots.Where(Directory.Exists))
         {
             foreach (var flowFolder in Directory.EnumerateDirectories(runsRoot).OrderBy(d => d, StringComparer.Ordinal))
@@ -53,8 +62,12 @@ public static class RunArtifactCollector
                 var folderName = Path.GetFileName(flowFolder);
                 if (!bySafeName.TryGetValue(folderName, out var flow))
                 {
-                    result.Warnings.Add(
-                        $"run history '{folderName}' has no matching flow document; its observations are not attributed (a renamed or deleted flow).");
+                    if (!ignoredNames.Contains(folderName))
+                    {
+                        result.Warnings.Add(
+                            $"run history '{folderName}' has no matching flow document; its observations are not attributed (a renamed or deleted flow).");
+                    }
+
                     continue;
                 }
 

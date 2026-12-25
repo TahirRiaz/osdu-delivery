@@ -3,6 +3,7 @@ using SqlFlow.Core;
 using SqlFlow.Core.Files;
 using SqlFlow.Core.Invoke;
 using SqlFlow.Core.Lineage;
+using SqlFlow.Core.Runs;
 using SqlFlow.Core.SqlModules;
 using SqlFlow.Lineage.Extraction;
 using SqlFlow.SqlServer.SqlModules;
@@ -49,7 +50,13 @@ public sealed class FlowSetCollector
     /// reads its uploaded reports from them, and falls back to its kept extractions wherever this machine cannot
     /// extract a report the repository declares. The offline CLI passes none.
     /// </summary>
-    public CollectionResult Collect(string flowDirectory, IReadOnlyList<StoredReportSpec> storedSpecs)
+    /// <param name="flowDirectory">The folder to scan.</param>
+    /// <param name="storedSpecs">The report specifications the semantic layer holds.</param>
+    /// <param name="required">The lifecycle a flow has to have reached to be collected; development, the default, takes
+    /// every flow. One that has not is listed in <see cref="CollectionResult.IgnoredFlows"/> and is otherwise as though the
+    /// folder did not hold it: it declares no lineage, and no server is opened for it.</param>
+    public CollectionResult Collect(
+        string flowDirectory, IReadOnlyList<StoredReportSpec> storedSpecs, FlowLifecycle required = FlowLifecycle.Development)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(flowDirectory);
         ArgumentNullException.ThrowIfNull(storedSpecs);
@@ -119,6 +126,10 @@ public sealed class FlowSetCollector
                 }
             }
         }
+
+        // Before anything reads the estate, so what is ignored reaches neither the lineage nor another document's view of
+        // the estate it is in.
+        loaded.RemoveAll(entry => IsIgnored(result, entry.Document, entry.Relative, entry.File, required));
 
         var estate = loaded
             .Where(entry => entry.Document is RegisteredFlowDocument)
@@ -208,6 +219,58 @@ public sealed class FlowSetCollector
 
         return result;
     }
+
+    /// <summary>
+    /// Whether <paramref name="document"/> has not reached <paramref name="required"/>, in which case its flows are listed as
+    /// ignored on <paramref name="result"/>. An orchestration document is no pipeline and is never ignored, and one whose
+    /// flows cannot be read is left to the collection, which reports it.
+    /// </summary>
+    private static bool IsIgnored(CollectionResult result, FlowDocument document, string relative, string file, FlowLifecycle required)
+    {
+        if (required == FlowLifecycle.Development)
+        {
+            return false;
+        }
+
+        IReadOnlyList<DocumentFlowHeader> headers;
+        try
+        {
+            headers = FlowDocumentHeaders.Project(document);
+        }
+        catch (SqlFlowException)
+        {
+            return false;
+        }
+
+        // The flows one document declares share its one lifecycle key.
+        if (headers.Count == 0 || headers[0].Lifecycle.HasReached(required))
+        {
+            return false;
+        }
+
+        var written = File.GetLastWriteTimeUtc(file);
+        result.IgnoredFlows.AddRange(headers.Select(header => Collected(header, relative, written)));
+        return true;
+    }
+
+    /// <summary>The collected flow of one header of the document at <paramref name="file"/>, relative to the scanned folder.</summary>
+    private static CollectedFlow Collected(DocumentFlowHeader header, string file, DateTime fileWriteUtc) => new()
+    {
+        Node = new LineageFlowNode
+        {
+            Name = header.Name,
+            Kind = header.Kind,
+            File = file,
+            Batch = header.Batch,
+            Mode = header.Mode,
+            Lifecycle = header.Lifecycle,
+        },
+        SourceServerRef = header.SourceServerRef,
+        TargetServerRef = header.TargetServerRef,
+        Schedule = header.Schedule,
+        ParticipatesInLineage = header.ParticipatesInLineage,
+        FileWriteUtc = fileWriteUtc,
+    };
 
     /// <summary>Whether a file is a shared-schedule library: named <c>schedules.yaml</c> or ending in
     /// <c>.schedules.yaml</c>. These are not flow documents (they are excluded from the flow parse and handled by
@@ -993,6 +1056,24 @@ public sealed class FlowSetCollector
             }
         }
 
+        // 2b) What an ignored flow declares is ignored with it, except a schedule the rest of the repository stands on: a
+        //     flow that joins its named block, or a library entry chained behind it, keeps the cadence it was written for.
+        var stoodOn = result.Flows
+            .SelectMany(flow => flow.Schedule is { IsReference: true } reference ? reference.Refs : [])
+            .Concat(library.Values.SelectMany(schedule => schedule.Spec.After))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var flow in result.IgnoredFlows)
+        {
+            if (flow.Schedule is { IsReference: false } inline)
+            {
+                var name = string.IsNullOrWhiteSpace(inline.Name) ? flow.Node.Name : inline.Name;
+                if (stoodOn.Contains(name) && !library.ContainsKey(name))
+                {
+                    Register(name, inline, flow.Node.File, flow.Node.Name, libraryYaml: null);
+                }
+            }
+        }
+
         // 3) Bind membership. The declaring flow of an inline block joins its own schedule; a referencing flow joins
         //    each name it lists. A flow can appear once per schedule at most, so a repeated reference is idempotent.
         void Join(string scheduleName, string flowName)
@@ -1040,10 +1121,18 @@ public sealed class FlowSetCollector
 
         // 4) A library entry nothing joined never fires. That is a real authoring mistake (a renamed source, a typo
         //    on the referencing side), so it is surfaced rather than sitting in the catalog as a schedule with an
-        //    empty set.
+        //    empty set. One only ignored flows join, or declare, is no mistake: it waits for them to be promoted.
+        var joinedByIgnored = result.IgnoredFlows
+            .SelectMany(flow => flow.Schedule switch
+            {
+                null => [],
+                { IsReference: true } reference => reference.Refs,
+                { } inline => [string.IsNullOrWhiteSpace(inline.Name) ? flow.Node.Name : inline.Name],
+            })
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var schedule in library.Values)
         {
-            if (schedule.Members.Count == 0)
+            if (schedule.Members.Count == 0 && !joinedByIgnored.Contains(schedule.Name))
             {
                 result.Warnings.Add(
                     $"schedule '{schedule.Name}' ({schedule.Origin}) has no members: no flow joins it with " +
@@ -1116,26 +1205,7 @@ public sealed class FlowSetCollector
         // lineage.
         var declared = document is RegisteredFlowDocument registered ? DescribeRegistered(registered, headers[0].Name, files) : null;
 
-        foreach (var header in headers)
-        {
-            result.Flows.Add(new CollectedFlow
-            {
-                Node = new LineageFlowNode
-                {
-                    Name = header.Name,
-                    Kind = header.Kind,
-                    File = file,
-                    Batch = header.Batch,
-                    Mode = header.Mode,
-                    Lifecycle = header.Lifecycle,
-                },
-                SourceServerRef = header.SourceServerRef,
-                TargetServerRef = header.TargetServerRef,
-                Schedule = header.Schedule,
-                ParticipatesInLineage = header.ParticipatesInLineage,
-                FileWriteUtc = fileWriteUtc,
-            });
-        }
+        result.Flows.AddRange(headers.Select(header => Collected(header, file, fileWriteUtc)));
 
         // A lineage description is a pipeline row like any document and nothing more to the graph: it declares no fact,
         // no server and no file drop. What it says is kept aside for the pass that places it beside the computed lineage
