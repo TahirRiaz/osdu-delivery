@@ -2336,6 +2336,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([Deployment](sqlflow/docs/reference/guides/deployment.md)).
 
 ### Security
+- **A YAML file can no longer stop the control plane.** A document whose mapping key is a list that holds itself
+  overflowed the stack as it was read, which ends the process, so one such file in a repository took down the sync that
+  read it. YamlDotNet is 18.1.2, past CVE-2026-142212. Nesting past 100 levels is refused as invalid YAML, in a
+  dictionary file too, and a number written as a block (`|`) is the text it is written as
+  ([the shadow catalog](sqlflow/docs/reference/concepts/shadow-catalog.md)).
 - **A browser session Microsoft Entra ID stops confirming ends within one token lifetime.** An account blocked or
   removed in Entra keeps its browser session at most 12 hours (`ControlPlane:Jwt:AccessTokenMinutes`) after Entra last
   confirmed it, where it could roll for up to 30 days; deactivating the account in the product still ends every session
