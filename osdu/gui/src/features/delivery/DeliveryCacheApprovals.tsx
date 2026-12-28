@@ -73,7 +73,7 @@ function useDecideTags(onDecided?: () => void) {
 }
 
 /** What a change to the entries of a list means: the record redirects the alias delivered records found it by otherwise than it did. */
-const ENTRY_MEANING = "The cached record's entry for the alias delivered records found it by was added, changed or removed, so another record may be read in its place.";
+const ENTRY_MEANING = "The cached record's entry for the alias delivered records found it by was added, changed or removed, so another record may be read in its place, or another value given to what belongs with it.";
 
 /** What the entries of a list name for an alias, before or after a change to them; null for any other change. */
 const entriesOf = (tag: DeliveryUpdateTag, value: string | null) => (tag.change === "changed" ? entryNamed(tag.path, value) : null);

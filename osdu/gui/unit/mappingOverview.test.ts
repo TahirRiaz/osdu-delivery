@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import type { DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineNode, MappingOutlineRedirect, MappingOutlineSource } from "../src/api/mappingOutline.ts";
 import {
   cardsOf, countsOf, defaultOpen, dotId, everyFolding, fieldId, foundOf, lightOfCard, lightOfField, lightOfRows, lookupOrigin, marksFor, nodeAtLine, opensTo, pathsOfHow, pathsOfSearch, propertiesOf,
-  readersOf, rowShowing, rowsOf, tableName, valueAt, wayOf,
+  lastStepOf, readersOf, rowShowing, rowsOf, tableName, valueAt, wayOf,
 } from "../src/features/delivery/overview/outlineModel.ts";
 import { boundsOf, fitText, fitValue, framingOf, layoutOf, MEASURE, ZOOM } from "../src/features/delivery/overview/outlineLayout.ts";
 import { linesOfPart } from "../src/features/delivery/overview/partLines.ts";
@@ -191,6 +191,40 @@ describe("a record found that names another to use in its place", () => {
     const lines = ["Curves:", "  TypeID:", "    $findBy: ...", "    $redirect: { $entry: NameAliasRedirect.AliasName = ... }", "  FamilyID:", "    $findBy: ...", "    $redirect: Code = RedirectTo", "  CurveID: ..."];
     const part = linesOfPart(REDIRECTED, lines, { source: "cache.LogCurveType", field: "NameAliasRedirect" });
     assert.deepEqual([[...part.lit], part.first], [[2, 3, 4], 4]);
+  });
+});
+
+describe("a property a redirect may give another value", () => {
+  const curves = REDIRECTED.record[0];
+  const also: MappingOutlineRedirect = { ...BY_ENTRY, alsoSet: [{ property: "CurveID", path: "data.Curves[].CurveID", field: "RedirectCurveID" }] };
+  const outline: MappingOutline = {
+    ...REDIRECTED,
+    record: [{ ...curves, children: [
+      { ...curves.children[0], flow: found("id", also) },
+      curves.children[1],
+      { ...curves.children[2], replacedBy: { path: "data.Curves[].TypeID|2", field: "RedirectCurveID" } },
+    ] }],
+  };
+  const row = (path: string) => rowsOf(outline, everyFolding(outline)).find((candidate) => candidate.path === path)!;
+
+  it("says so on its own line, naming the property whose redirect it is", () => {
+    const { before, after } = row("data.Curves[].CurveID");
+    assert.deepEqual([before, after], [[], [{
+      label: "set by redirect",
+      detail: "Where the redirect of TypeID follows an entry holding RedirectCurveID, that is written in place of this value.",
+      text: "$alsoSet: { CurveID: RedirectCurveID }",
+      count: 1,
+      gate: false,
+    }]]);
+  });
+
+  it("changes nothing on a line no redirect writes to, and is no redirect of its own where the section is closed", () => {
+    assert.deepEqual(row("data.Curves[].FamilyID").after.map((pill) => pill.label), ["redirect"]);
+    assert.deepEqual(rowsOf(outline, new Set())[0].after.map((pill) => [pill.label, pill.count]), [["redirect", 2]]);
+  });
+
+  it("is named as the item writes it", () => {
+    assert.deepEqual(["data.Curves[].LogCurveTypeID|2", "data.Curves[].Inner.Name", "id", "tags['a.b']"].map(lastStepOf), ["LogCurveTypeID", "Name", "id", "['a.b']"]);
   });
 });
 

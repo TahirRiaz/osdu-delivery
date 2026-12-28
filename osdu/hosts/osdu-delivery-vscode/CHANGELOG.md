@@ -33,6 +33,11 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 
 ### Writing documents
 
+- **A mapping's redirect can change what belongs with the value.** The editor knows `$alsoSet` beside `$redirect`, which gives
+  other properties of the item, such as a curve's `CurveID`, what the redirect's entry holds. The mapping's **Overview** says
+  on both properties that the one changes the other, and a record's **Preview** lists every value changed with what it was,
+  and each curve whose bulk data goes under its new name
+  ([changing what belongs with the value](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value)).
 - **`lifecycle` takes `test`, and the short words `dev` and `prod`.** The editor offers them, marks another value, and says
   on hover which environments take the flow. A flow without the key is development, not production. It knows the key on `api`, `cpy` and `sftp` flows too
   ([the lifecycle declaration](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/flow/overview.md#the-lifecycle-declaration)).

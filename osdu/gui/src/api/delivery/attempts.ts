@@ -167,6 +167,11 @@ export interface DeliveryAttempt {
   phase: string;
   metadataHash: string | null;
   payloadHash: string | null;
+  /**
+   * The curves the try sent the bulk data with under another name, from the name in the source files to the one in OSDU
+   * (osdu/docs/reference/guides/bulk-data.md); absent when it renamed none.
+   */
+  bulkNames?: Record<string, string> | null;
   targetVersion: number | null;
   error: string | null;
   /** The steps the try took and what the target returned, null for tries that recorded none. */

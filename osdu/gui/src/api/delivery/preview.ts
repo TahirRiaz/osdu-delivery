@@ -146,6 +146,11 @@ export interface DeliveryPreviewDocument {
   cacheValues: number;
   /** Which alternative each $coalesce node of the mapping took the value it wrote from. */
   choices: DeliveryPreviewChoice[];
+  /**
+   * The properties of repeated items a redirect changed beside the one its node fills, `$alsoSet`
+   * (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md). Absent from an older control plane.
+   */
+  redirects?: DeliveryPreviewRedirect[];
   /** References the document carries that name no record the cache holds, written because the mapping says $unverified. */
   unverified: string[];
   /**
@@ -159,6 +164,24 @@ export interface DeliveryPreviewDocument {
    * (osdu/docs/reference/flow/enrich.md); empty, or absent from an older control plane, for a mapping that declares none.
    */
   enrichment?: DeliveryPreviewEnrichStep[];
+}
+
+/** One property of a repeated item a redirect changed: what its own node gave, and what the entry followed holds. */
+export interface DeliveryPreviewRedirect {
+  /** The variable changed (`osdu.data.Curves[].CurveID`). */
+  target: string;
+  /** The item's place among the child rows, from 1. */
+  item: number;
+  /** What the property's own node gave; absent when it gave nothing. */
+  from?: unknown;
+  to: unknown;
+  /** The variable whose redirect it is. */
+  by: string;
+  /** The cached type and the record of it that holds the entry followed. */
+  type: string;
+  record: string;
+  /** The field of the entry the value was read from. */
+  field: string;
 }
 
 /** The access restriction a previewed record would go out under while values its mapping marks $restrictWhenMissing are missing. */
@@ -279,6 +302,11 @@ export interface DeliveryPreviewPayloadPart {
   totalBytes: number;
   truncated: boolean;
   problem?: string | null;
+  /**
+   * The curves whose columns go under another name than the files give them, since a redirect changed their CurveID
+   * (osdu/docs/reference/guides/bulk-data.md); the files are listed as they are stored. Absent from an older control plane.
+   */
+  renamed?: { from: string; to: string }[];
 }
 
 /** One request of a delivery, in order. */

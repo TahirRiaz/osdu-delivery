@@ -10,7 +10,7 @@ import { lastStepStart, outlinePathOf } from "../recordPath";
 import type { OverviewPart } from "./OverviewCanvas";
 import { PartLineageButton, SourceGlyph } from "./OverviewLineage";
 import type { PartTarget } from "./partTargets";
-import { cardsOf, fieldId, lookupOrigin, nodeAt, readersOf, wayOf, type OutlineCard, type WayStage } from "./outlineModel.ts";
+import { cardsOf, fieldId, lastStepOf, lookupOrigin, nodeAt, readersOf, wayOf, type OutlineCard, type WayStage } from "./outlineModel.ts";
 import { cardPreviewLabel } from "./tableRows.ts";
 
 /** A section of the panel: a quiet heading over what it holds. */
@@ -141,6 +141,7 @@ function Redirected({ stage, cards, onPick }: { stage: Extract<WayStage, { kind:
   const { lookup, redirect } = stage;
   const list = redirect.list ?? null;
   const fieldOf = (name: string) => <FieldButton source={lookup.source} field={name} cards={cards} onPick={onPick} />;
+  const also = redirect.alsoSet ?? [];
   const lineCount = redirect.to.filter((line) => line.and !== true).length;
   // Both sides can be long paths, so a comparison too wide for the panel goes on at its equals sign rather than inside a name.
   const rows = (matches: readonly MappingOutlineMatch[], left: (name: string) => ReactNode, right: (name: string) => ReactNode, numbered: boolean) => matches.map((match, index) => (
@@ -166,6 +167,29 @@ function Redirected({ stage, cards, onPick }: { stage: Extract<WayStage, { kind:
         {list === null ? "The record holding what the one found names" : "names the record to use in its place"}
       </span>
       <ul className="flex min-w-0 flex-col gap-1">{rows(redirect.to, fieldOf, list === null ? fieldOf : (name) => <Inside name={name} />, lineCount > 1)}</ul>
+      {also.length > 0 && (
+        <>
+          <span className="mt-1 border-t border-border pt-1.5 text-[11px] text-muted-foreground">and gives other properties of the item</span>
+          <ul className="flex min-w-0 flex-col gap-1" data-testid="mapping-overview-also-set">
+            {also.map((set) => (
+              <li key={set.path} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <button
+                  type="button"
+                  className="min-w-0 rounded-sm text-left font-mono text-[12px] break-words outline-none hover:underline focus-visible:underline"
+                  title={outlinePathOf(set.path)}
+                  onClick={() => onPick({ type: "row", path: set.path })}
+                >
+                  {dotted(set.property)}
+                </button>
+                <span className="inline-flex min-w-0 items-baseline gap-x-2">
+                  <span className="font-mono text-[12px] text-muted-foreground">=</span>
+                  <Inside name={set.field} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
@@ -304,6 +328,7 @@ function RowPanel({ node, cards, lines, values, onPick }: {
   onPick: (part: OverviewPart) => void;
 }) {
   const siblings = node.shape === "choice" ? node.children : [];
+  const { replacedBy } = node;
   return (
     <>
       {node.description !== null && node.description !== undefined && node.description !== "" && <p className="text-[12.5px] text-muted-foreground">{node.description}</p>}
@@ -321,6 +346,24 @@ function RowPanel({ node, cards, lines, values, onPick }: {
       {node.flow !== null && node.flow !== undefined && (
         <Section title="How it is filled">
           <Way flow={node.flow} node={node} cards={cards} value={values.get(node.path)} values={values} onPick={onPick} />
+        </Section>
+      )}
+      {replacedBy !== null && replacedBy !== undefined && (
+        <Section title="Changed by a redirect">
+          <p className="text-[12px] text-muted-foreground" data-testid="mapping-overview-replaced-by">
+            {"Where the redirect of "}
+            <button
+              type="button"
+              className="rounded-sm font-mono text-foreground outline-none hover:underline focus-visible:underline"
+              title={outlinePathOf(replacedBy.path)}
+              onClick={() => onPick({ type: "row", path: replacedBy.path })}
+            >
+              {lastStepOf(replacedBy.path)}
+            </button>
+            {" follows an entry holding "}
+            <span className="font-mono text-foreground">{replacedBy.field}</span>
+            {", that is written in place of this value."}
+          </p>
         </Section>
       )}
       {siblings.length > 0 && (

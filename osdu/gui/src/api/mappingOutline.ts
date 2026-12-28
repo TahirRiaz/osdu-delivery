@@ -72,6 +72,18 @@ export interface MappingOutlineRedirect {
   detail: string;
   /** How the mapping writes it. */
   text: string;
+  /** The other properties of the item the last entry followed gives a value (`$alsoSet`); absent where it gives none. */
+  alsoSet?: MappingOutlineAlsoSet[] | null;
+}
+
+/** A property a redirect changes beside the one its node fills. */
+export interface MappingOutlineAlsoSet {
+  /** As the item names it (`CurveID`). */
+  property: string;
+  /** The path of the node that fills it where the redirect does not. */
+  path: string;
+  /** The field of the entry followed it takes. */
+  field: string;
 }
 
 /** One thing done to a value on its way to the property. */
@@ -131,6 +143,8 @@ export interface MappingOutlineNode {
    * Null or absent for a node required on every row, or on none (`required`), and from an older control plane.
    */
   requiredWhen?: string | null;
+  /** The redirect of another node of the item that may give the property its value in place of its own node; absent for most. */
+  replacedBy?: { path: string; field: string } | null;
 }
 
 /** What a mapping does, laid out for a person to read: everything it reads, and how each property of the record is filled. */

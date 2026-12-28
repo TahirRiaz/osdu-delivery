@@ -174,6 +174,6 @@ function dotTip(scene: CanvasScene, dot: PlacedDot): { title: string; body: stri
   const redirect = lookup?.redirect;
   const follows = redirect === null || redirect === undefined
     ? ""
-    : redirect.list === null || redirect.list === undefined ? ", follows it to the row it names in its place" : `, follows its ${redirect.list} entry to the row to use in its place`;
+    : redirect.list === null || redirect.list === undefined ? ", follows it to the row it names in its place" : `, follows its ${redirect.list} entry to the row to use in its place${(redirect.alsoSet ?? []).length === 0 ? "" : `, which also sets ${(redirect.alsoSet ?? []).map((set) => set.property).join(" and ")}`}`;
   return { title: card.card.title, body: `Finds the row ${by}${follows}, and reads ${read}.` };
 }
