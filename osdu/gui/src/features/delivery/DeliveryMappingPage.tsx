@@ -8,7 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CodeView } from "@/components/CodeView";
 import { GlyphRef } from "@/components/GlyphRef";
-import { ExplainPageButton } from "@/features/chat/ExplainPageButton";
+import { PageTitleActions } from "@/components/PageTitleActions";
+import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
 import { useTabTitle } from "@/layout/workbench/TabsContext";
 import { deliveryApi, type DeliveryMappingDetail } from "../../api/delivery";
 import { KindText } from "./KindText";
@@ -52,7 +53,7 @@ function MappingHeader({ detail, id, loading }: { detail: DeliveryMappingDetail 
         {mapping !== undefined && (
           <>
             <h1 className="min-w-0"><MappingPicker current={id} name={mapping.reference} /></h1>
-            <ExplainPageButton />
+            <PageTitleActions />
             <span className="min-w-0 flex-1 pl-1 text-muted-foreground" data-testid="delivery-mapping-kind"><KindText kind={mapping.kind} /></span>
           </>
         )}
@@ -90,6 +91,12 @@ function MappingHeader({ detail, id, loading }: { detail: DeliveryMappingDetail 
   );
 }
 
+const WORKSPACE_TABS: readonly AddressTab<"overview" | "staged" | "coverage">[] = [
+  { value: "overview", label: "Overview" },
+  { value: "staged", label: "Staged records" },
+  { value: "coverage", label: "Properties" },
+];
+
 /**
  * Everything a mapping is worked on with, in one window that does not scroll: one toolbar saying which rows are read, running a
  * dry run over them on Properties, one line saying what came of it, and under them the three ways to read the mapping. Overview
@@ -102,17 +109,17 @@ export function MappingWorkspace({ detail }: { detail: WorkspaceDetail }) {
   const { mapping, yaml } = detail;
   const session = useValueCheckSession(mapping.id, mapping.reference);
   const staged = useStagedView(session);
-  const [tab, setTab] = useState("overview");
+  const [tab, openTab] = useAddressTab(WORKSPACE_TABS, "overview");
   const [tools, setTools] = useState<HTMLDivElement | null>(null);
   return (
     <ValueCheckContext.Provider value={session}>
       <WindowFrame testId="delivery-mapping-detail">
-        <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1">
+        <Tabs value={tab} onValueChange={openTab} className="min-h-0 flex-1">
           <div className="flex shrink-0 flex-wrap items-center gap-2" data-testid="value-check-controls">
             <TabsList className="h-8" data-testid="delivery-mapping-tabs">
-              <TabsTrigger value="overview" className="text-[13px]" data-testid="delivery-mapping-tab-overview">Overview</TabsTrigger>
-              <TabsTrigger value="staged" className="text-[13px]" data-testid="delivery-mapping-tab-staged">Staged records</TabsTrigger>
-              <TabsTrigger value="coverage" className="text-[13px]" data-testid="delivery-mapping-tab-coverage">Properties</TabsTrigger>
+              {WORKSPACE_TABS.map(({ value, label }) => (
+                <TabsTrigger key={value} value={value} className="text-[13px]" data-testid={`delivery-mapping-tab-${value}`}>{label}</TabsTrigger>
+              ))}
             </TabsList>
             {/*
               The overview reads the document, so the row is its own there, and which rows are read waits for a record to be shown:
@@ -130,7 +137,7 @@ export function MappingWorkspace({ detail }: { detail: WorkspaceDetail }) {
           </div>
           <MappingStatus session={session} />
           <TabsContent value="overview" className="flex min-h-0 flex-col">
-            <MappingOverview detail={detail} session={session} tools={tools} onProperties={() => setTab("coverage")} />
+            <MappingOverview detail={detail} session={session} tools={tools} onProperties={() => openTab("coverage")} />
           </TabsContent>
           <TabsContent value="staged" className="flex min-h-0 flex-col">
             <StagedRecordsTab

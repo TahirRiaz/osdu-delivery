@@ -62,7 +62,7 @@ sourceRefs:
   - osdu/hosts/osdu-delivery-mcp/src/tools/operate.rs
   - osdu/hosts/osdu-delivery-mcp/src/support.rs
   - osdu/hosts/osdu-delivery-mcp/tests/server.rs
-  - osdu/gui/src/features/delivery/useLinkedPartition.ts
+  - osdu/gui/src/features/delivery/PartitionSwitcher.tsx
   - osdu/src/SqlFlow.Delivery.ControlPlane/Configuration/DeliveryAssistantAccess.cs
   - osdu/deploy/docker/mcp.Dockerfile
   - osdu/deploy/k8s/mcp.yaml

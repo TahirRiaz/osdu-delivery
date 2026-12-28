@@ -11,6 +11,7 @@ import { FilterBar } from "@/components/FilterBar";
 import { GlyphRef } from "@/components/GlyphRef";
 import { SearchInput } from "@/components/SearchInput";
 import { TruncatedText } from "@/components/TruncatedText";
+import { SectionLink } from "@/components/SectionLink";
 import type { EntryEditorTarget } from "./MappingEntryEditor";
 import { entrySummary, inheritedFill, type InheritedFill } from "./mappingDraft";
 import { pathDepth, shapeText, splitPath } from "./templateFormat";
@@ -203,7 +204,7 @@ export function MappingBuilderVariables({ rows, issues, onOpen, onUseCache }: Ma
   return (
     <Card className="gap-3 rounded-lg p-4" data-testid="mapping-builder-variables-panel">
       <div className="flex flex-wrap items-baseline gap-2">
-        <h2 className="text-[13px] font-medium">Variables</h2>
+        <SectionLink id="variables" name="Variables"><h2 className="text-[13px] font-medium">Variables</h2></SectionLink>
         <span className="text-xs text-muted-foreground" data-testid="mapping-builder-variables-count">
           {filled} of {rows.length} have an entry{writtenAbove > 0 ? `, and ${writtenAbove} more are written by an entry above them` : ""}. A variable nothing writes is left out of the record.
         </span>

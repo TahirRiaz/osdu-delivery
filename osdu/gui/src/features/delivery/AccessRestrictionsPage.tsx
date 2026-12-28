@@ -25,6 +25,7 @@ import {
   groupsOf, groupsProblem, MAX_RESTRICTION_DESCRIPTION, MAX_RESTRICTION_NAME, nameProblem,
 } from "./accessRestrictionText";
 import { useActivePartition } from "./activePartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { problemText } from "./problemText";
 import { usePartitions } from "./usePartitions";
 
@@ -272,6 +273,7 @@ export default function AccessRestrictionsPage() {
   const { hasScope } = useAuth();
   const admin = hasScope("admin");
   const [active] = useActivePartition();
+  useAddressPartition();
   const { list: partitionList } = usePartitions();
   const registeredPartitions = useMemo(() => partitionList.filter((p) => p.registered).map((p) => p.name), [partitionList]);
   const [search, setSearch] = useState("");

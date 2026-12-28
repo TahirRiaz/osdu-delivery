@@ -11,6 +11,7 @@ import { RichTooltip } from "@/components/RichTooltip";
 import { inventoryApi, type InventoryEntry } from "../../../api/inventories";
 import { KindText } from "../KindText";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { RaisedCounts, StandingGlyph } from "./InventoryBadges";
 import { STANDING_VISUALS, inventoryRoute, ownersSourceText, standingOf } from "./inventoryFormat";
@@ -27,6 +28,7 @@ const REFRESH_MS = 15000;
  */
 export function InventoriesPanel({ pipelineId }: { pipelineId: string }) {
   const [active] = useActivePartition();
+  useAddressPartition();
   const [showRetired, setShowRetired] = useState(false);
   const flow = useQuery({
     queryKey: ["delivery", "inventories", "flow", pipelineId, active],

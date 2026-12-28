@@ -10,6 +10,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { deliveryApi } from "../../../api/delivery";
 import { KindText } from "../KindText";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { StandingGlyph } from "./DimensionBadges";
 import { DimensionRemoveButton } from "./DimensionRemoveButton";
@@ -28,6 +29,7 @@ const REFRESH_MS = 15000;
  */
 export function DimensionsPanel({ pipelineId }: { pipelineId: string }) {
   const [active] = useActivePartition();
+  useAddressPartition();
   const [showRetired, setShowRetired] = useState(false);
   const board = useQuery({
     queryKey: ["delivery", "dimensions", "flow", pipelineId, active],

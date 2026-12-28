@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Layers, Settings2 } from "lucide-react";
 import {
@@ -12,8 +12,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { RelativeTime } from "@/components/RelativeTime";
+import { useWorkbenchTabs } from "@/layout/workbench/TabsContext";
 import type { DeliveryPartition } from "../../api/delivery";
-import { useActivePartition } from "./activePartition";
+import { isPartitionId, useActivePartition } from "./activePartition";
+import { inPartition, keepsItsPartition, partitionStep } from "./partitionAddress";
 import { usePartitions } from "./usePartitions";
 
 /** What a partition's cache serves, in a few words. */
@@ -34,9 +36,13 @@ function cacheLine(partition: DeliveryPartition) {
  * The OSDU partition the workbench works in, picked in the title bar (osdu/docs/reference/concepts/gui.md, The partition
  * picker). It lists every registered partition, and every one something is still kept under, each with what it is for,
  * what its cache serves, how many delivery flows deliver there and how many cache changes wait for a decision, so another
- * partition is one choice away and says what it holds before it is picked. It starts at the registry's default; the
- * choice is remembered, and a page that names its partition in its link (`?partition=`) follows it. Nothing shows while
- * the catalog knows no partition.
+ * partition is one choice away and says what it holds before it is picked. It starts at the registry's default, and the
+ * choice is remembered. Nothing shows while the catalog knows no partition.
+ *
+ * The partition and the address of the page in view are kept in step here, for every page: a page opened on a link that
+ * names a partition (`?partition=`) makes it the title bar's, and one picked after that goes into the address of the page
+ * in view and into those the tabs out of view go back to. The pages read in the partition put it into an address that
+ * names none (useAddressPartition).
  */
 export function PartitionSwitcher() {
   const navigate = useNavigate();
@@ -54,19 +60,41 @@ export function PartitionSwitcher() {
     }
   }, [partitions.data, shown, active, setActive]);
 
+  const named = keepsItsPartition(`?${searchParams.toString()}`) ? null : searchParams.get("partition");
+  // A name that is no partition's (a cache kept under a reference the sync could not resolve) is its page's to read.
+  const linked = named !== null && isPartitionId(named) ? named : null;
+  const linkedKnown = partitions.data === undefined || list.some((partition) => partition.name === linked);
+  const seen = useRef<string | null>(null);
+  const writeAddress = useCallback((partition: string) => setSearchParams((current) => {
+    const params = new URLSearchParams(current);
+    params.set("partition", partition);
+    return params;
+  }, { replace: true }), [setSearchParams]);
+  useEffect(() => {
+    const step = partitionStep(linked, active, seen.current, linkedKnown);
+    seen.current = linked;
+    if (step === "adopt") {
+      setActive(linked);
+    } else if (step === "tell" && active !== null) {
+      writeAddress(active);
+    }
+  }, [linked, linkedKnown, active, setActive, writeAddress]);
+
+  const { rewriteAddresses } = useWorkbenchTabs();
+  useEffect(() => {
+    if (active !== null) {
+      rewriteAddresses((address) => inPartition(address, active));
+    }
+  }, [active, rewriteAddresses]);
+
   if (shown === null) {
     return null;
   }
 
   const choose = (next: string) => {
     setActive(next);
-    // A page that names its partition in its link follows the choice, rather than keeping the one its link named.
-    if (searchParams.has("partition")) {
-      setSearchParams((current) => {
-        const params = new URLSearchParams(current);
-        params.set("partition", next);
-        return params;
-      }, { replace: true });
+    if (named !== null) {
+      writeAddress(next);
     }
   };
 

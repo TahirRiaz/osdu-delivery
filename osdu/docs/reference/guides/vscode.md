@@ -303,7 +303,7 @@ out; **Make the Command Line and Server Available to Other Tools** puts them bac
 | --- | --- |
 | `sqlflow.controlPlaneUrl` | The control plane. Empty uses the address the server was last given. An untrusted workspace cannot set it, so a repository cannot choose where your sign-in goes. Switching [environments](vscode-environments.md) sets it. |
 | `sqlflow.environments` | Your environments: each a control plane's address, its name and its stage, with its GUI's address if you give one ([environments](vscode-environments.md)). Your own settings only: a workspace cannot set it. |
-| `sqlflow.guiUrl` | The GUI's public address. With it a page offers itself in the browser, and links into the GUI are absolute. |
+| `sqlflow.guiUrl` | The GUI's public address. With it a page offers itself in the browser and [its link to copy](../../../../sqlflow/docs/reference/guides/share-a-page.md), and links into the GUI are absolute. |
 | `sqlflow.cliPath` | The command line. Empty uses the one the extension carries, else `sqlflow` on the PATH. The [checks of open files](vscode-problems.md#what-a-run-would-refuse-the-loader) run through it too, and through the carried one when it is empty, never through one on the PATH. A machine setting: a workspace cannot name it. |
 | `sqlflow.lspBinaryPath`, `sqlflow.mcpBinaryPath` | A build of either server instead of the packaged one. Machine settings too. |
 | `sqlflow.recognizeDocuments` | Open YAML files by what they hold. On by default. |

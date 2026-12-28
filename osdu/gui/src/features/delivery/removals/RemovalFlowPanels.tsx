@@ -11,6 +11,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { removalApi, type RemovalEntry } from "../../../api/removals";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { useRunStarted } from "../runStarted";
 import { DeletionCounts, MarksWithheld, RemovalRunPill } from "./RemovalBadges";
@@ -31,6 +32,7 @@ export function RemovalsPanel({ pipelineId }: { pipelineId: string }) {
   const runStarted = useRunStarted();
   const queryClient = useQueryClient();
   const [active] = useActivePartition();
+  useAddressPartition();
   const [approving, setApproving] = useState<RemovalEntry | null>(null);
   // Approving what a guard held is an operate action; a viewer reads the count without the button.
   const canOperate = useAuth().hasScope("operate");

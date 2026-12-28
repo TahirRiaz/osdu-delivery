@@ -8,9 +8,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/EmptyState";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
-import { ExplainPageButton } from "@/features/chat/ExplainPageButton";
+import { PageTitleActions } from "@/components/PageTitleActions";
+import { SectionLink } from "@/components/SectionLink";
 import { deliveryApi } from "../../../api/delivery";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { AssertionRunDialog, type AssertionLaunch } from "./AssertionRunDialog";
 import { AssertionSetRunDialog, type AssertionSetLaunch } from "./AssertionSetRunDialog";
@@ -31,6 +33,7 @@ function setOf(value: string | null): string | null | undefined {
  */
 export default function DeliveryAssertionsPage() {
   const [active] = useActivePartition();
+  useAddressPartition();
   const [params, setParams] = useSearchParams();
   const [launch, setLaunch] = useState<AssertionLaunch | null>(null);
   // Running a set is an operate action, as every run is.
@@ -73,7 +76,8 @@ export default function DeliveryAssertionsPage() {
       <AssertionDashboard
         data={data}
         title="Assertions"
-        titleAside={<ExplainPageButton />}
+        titleAside={<PageTitleActions />}
+        linkedHeading={(id, name, heading) => <SectionLink id={id} name={name}>{heading}</SectionLink>}
         set={set}
         onSet={onSet}
         showSets

@@ -36,7 +36,7 @@ test.describe("Home", () => {
 
     await adminPage.getByTestId("home-find-record-term").fill("welldb");
     await adminPage.getByTestId("home-find-record-go").click();
-    await expect(adminPage).toHaveURL(/\/delivery\/records\?q=welldb$/);
+    await expect(adminPage).toHaveURL(/\/delivery\/records\?q=welldb(&|$)/);
 
     await adminPage.goto("/");
     await adminPage.getByTestId("home-delivery-open").click();

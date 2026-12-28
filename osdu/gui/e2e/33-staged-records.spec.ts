@@ -55,7 +55,7 @@ test.describe.serial("a mapping's staged records and a dry run", () => {
     await expect(adminPage.getByTestId("delivery-mappings-table").getByTestId("table-row").first()).toContainText("WellLog@1.4.0");
     await adminPage.keyboard.press("Enter");
     await expect(adminPage.getByTestId("page-delivery-mapping")).toBeVisible({ timeout: 30_000 });
-    await expect(adminPage).toHaveURL(/\/delivery\/documents\/[^/]+$/);
+    await expect(adminPage).toHaveURL(/\/delivery\/documents\/[^/?]+(\?|$)/);
     await expect(adminPage.getByTestId("delivery-mapping-name")).toHaveText("WellLog@1.4.0");
     await expect(adminPage.getByTestId("nav-delivery-documents")).toHaveAttribute("aria-current", "page");
     const sheet = adminPage.getByTestId("delivery-mapping-detail");

@@ -25,7 +25,9 @@ import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { RichTooltip } from "@/components/RichTooltip";
 import { OutcomePill } from "@/components/StatusBadge";
+import { SectionLink } from "@/components/SectionLink";
 import { useActivePartition } from "./activePartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { MappingBuilderLookups, type LookupEditing } from "./MappingBuilderLookups";
 import { MappingBuilderVariables } from "./MappingBuilderVariables";
 import { MappingEntryEditor, type EntryEditorTarget } from "./MappingEntryEditor";
@@ -117,6 +119,7 @@ export default function MappingBuilderPage() {
   const [repoId, setRepoId] = useState("");
   // The cache the builder reads is the one of the partition picked in the title bar, as every page's is.
   const [active] = useActivePartition();
+  useAddressPartition();
   const [templateChoice, setTemplateChoice] = useState("");
   const [name, setName] = useState("");
   const [mappingVersion, setMappingVersion] = useState("1.0.0");
@@ -476,7 +479,7 @@ export default function MappingBuilderPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="gap-3 rounded-lg p-4" data-testid="mapping-builder-setup">
             <div className="flex flex-wrap items-baseline gap-2">
-              <h2 className="text-[13px] font-medium">Setup</h2>
+              <SectionLink id="setup" name="Setup"><h2 className="text-[13px] font-medium">Setup</h2></SectionLink>
               {loadedFrom !== null && opening !== undefined && (
                 <span className="text-xs text-muted-foreground" data-testid="mapping-builder-opened-from">
                   Opened from <span className="font-mono">{opening.mapping.relativePath}</span> as the last sync found it.
@@ -632,7 +635,7 @@ export default function MappingBuilderPage() {
 
           {draft !== null && (
             <Card className="gap-3 rounded-lg p-4" data-testid="mapping-builder-dataset">
-              <h2 className="text-[13px] font-medium">Dataset</h2>
+              <SectionLink id="dataset" name="Dataset"><h2 className="text-[13px] font-medium">Dataset</h2></SectionLink>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="mapping-builder-key-input">Key columns</Label>
                 <div className="flex flex-wrap items-center gap-1.5" data-testid="mapping-builder-key">
@@ -774,7 +777,7 @@ export default function MappingBuilderPage() {
           {draft !== null && draft.parameters.length > 0 && (
             <Card className="gap-3 rounded-lg p-4" data-testid="mapping-builder-check-values">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-[13px] font-medium">Check values</h2>
+                <SectionLink id="check-values" name="Check values"><h2 className="text-[13px] font-medium">Check values</h2></SectionLink>
                 <p className="text-xs text-muted-foreground">
                   The check renders static values with these. They are not written into the mapping.
                   {checkFlow !== null && <> Prefilled from flow <span className="font-mono">{checkFlowName}</span>.</>}

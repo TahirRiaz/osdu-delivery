@@ -22,9 +22,11 @@ import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { SummaryStrip, type SummaryCell } from "@/components/SummaryStrip";
+import { SectionLink } from "@/components/SectionLink";
 import { TriggerRunDialog } from "@/features/runs/TriggerRunDialog";
 import { scheduleCadence, summarizeTypes, type CachedTypeSummary } from "./cacheFormat";
-import { isPartitionId, useActivePartition } from "./activePartition";
+import { useActivePartition } from "./activePartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { DeliveryCacheApprovals } from "./DeliveryCacheApprovals";
 import { DeliveryCacheSetup } from "./DeliveryCacheSetup";
 import { parseSetupNode, type SetupNode } from "./cacheSetupNode";
@@ -103,14 +105,16 @@ function TabName({ tab, children }: { tab: Tab; children: ReactNode }) {
 function TabSection({ id, title, about, children }: { id: Section | "updates"; title: string; about: string; children: ReactNode }) {
   return (
     <section id={`delivery-cache-part-${id}`} className="flex scroll-mt-4 flex-col gap-2" data-testid={`delivery-cache-part-${id}`}>
-      <h2 className="flex items-center gap-1.5 text-[14px] font-medium">
-        {title}
-        <RichTooltip title={title} body={about}>
-          <span className="inline-flex text-muted-foreground">
-            <Info className="size-3.5" aria-label={`What ${title} is`} />
-          </span>
-        </RichTooltip>
-      </h2>
+      <SectionLink id={id} name={title}>
+        <h2 className="flex items-center gap-1.5 text-[14px] font-medium">
+          {title}
+          <RichTooltip title={title} body={about}>
+            <span className="inline-flex text-muted-foreground">
+              <Info className="size-3.5" aria-label={`What ${title} is`} />
+            </span>
+          </RichTooltip>
+        </h2>
+      </SectionLink>
       {children}
     </section>
   );
@@ -125,12 +129,12 @@ function TabSection({ id, title, about, children }: { id: Section | "updates"; t
  * already in OSDU: those a change updates, and those built without a value the cache did not hold) and Setup (the cache
  * flows and types, and the partition's OSDU feature flags), with a searchable type picker in the tab bar for the history
  * (and for the records on a screen too narrow for the list). The partition is the one picked in the title bar, which every page follows: the page has no partition
- * picker of its own. The tab and the type live in the URL, so a link lands on the same view; a link that names a partition
- * (?partition=) or a cache flow (?flow=) makes that partition the title bar's, so it lands on the cache it names.
+ * picker of its own. The partition, the tab and the type live in the URL, so a link lands on the same view; one that names
+ * a cache flow (?flow=) lands on the cache that flow fills.
  */
 export default function DeliveryCachePage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [active, setActive] = useActivePartition();
+  const [active] = useActivePartition();
   const [refreshing, setRefreshing] = useState<DeliveryCacheFlow | null>(null);
 
   const caches = useQuery({ queryKey: ["delivery", "cache", "caches"], queryFn: () => deliveryApi.caches() });
@@ -161,28 +165,25 @@ export default function DeliveryCachePage() {
     return next;
   }, { replace: true });
 
-  // The partition a link named becomes the title bar's, so the title bar says which cache is in view; the link has done
-  // its work then, and the title bar decides from there on. A cache kept under a partition the sync could not resolve (a
-  // reference) is shown when a link names it, but is no partition to work in.
+  // A link that names the cache any other way is rewritten to name its partition, which the title bar takes from there, so
+  // the title bar says which cache is in view and decides from then on. A cache kept under a partition the sync could not
+  // resolve (a reference) is shown when a link names it, but is no partition to work in, and the title bar keeps its own.
   const shownScope = cache?.scope ?? null;
-  const linked = linkedScope !== null || byFlow !== null;
+  const indirect = byFlow !== null || searchParams.has("scope");
+  useAddressPartition(indirect);
   useEffect(() => {
-    if (!linked || shownScope === null || !isPartitionId(shownScope)) {
+    if (!indirect || shownScope === null) {
       return;
-    }
-
-    if (shownScope !== active) {
-      setActive(shownScope);
     }
 
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
-      next.delete("partition");
       next.delete("scope");
       next.delete("flow");
+      next.set("partition", shownScope);
       return next;
     }, { replace: true });
-  }, [linked, shownScope, active, setActive, setSearchParams]);
+  }, [indirect, shownScope, setSearchParams]);
 
   return (
     <Page data-testid="page-delivery-cache">

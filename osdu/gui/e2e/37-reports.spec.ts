@@ -196,7 +196,6 @@ test.describe("reports", () => {
     await openReport(adminPage);
 
     // Its document's page says so: it offers the report, and no run.
-    await adminPage.getByTestId("report-menu").click();
     await adminPage.getByTestId("report-open-document").click();
     await expect(adminPage.getByTestId("pipeline-open-report")).toBeVisible({ timeout: FIRST_PAGE_MS });
     await expect(adminPage.getByTestId("pipeline-never-run")).toHaveText("run from its page");

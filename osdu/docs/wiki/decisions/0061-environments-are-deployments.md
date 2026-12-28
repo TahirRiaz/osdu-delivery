@@ -18,7 +18,7 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery.ControlPlane/Api/WorkbenchPartition.cs
   - osdu/src/SqlFlow.Delivery.ControlPlane/Background/ConfiguredRunDispatcher.cs
   - osdu/hosts/osdu-delivery-mcp/src/tools/operate.rs
-  - osdu/gui/src/features/delivery/useLinkedPartition.ts
+  - osdu/gui/src/features/delivery/PartitionSwitcher.tsx
   - sqlflow/src/SqlFlow.ControlPlane/Hosting/ControlPlaneHost.cs
   - sqlflow/src/SqlFlow.Catalog/CatalogEntities.cs
   - sqlflow/src/SqlFlow.ControlPlane/Configuration/EnvironmentsOptions.cs
@@ -73,7 +73,7 @@ environments. Read against the code, a partition keeps a run's data apart and no
   node runs every partition's work, and each run carries every partition's references (`ConfiguredRunDispatcher.cs`),
   so every node identity must be able to read prod's secrets.
 - **Easy to cross by accident.** A run that names no partition runs in the default, and a link that names a partition
-  makes it the title bar's (`useLinkedPartition.ts`), after which a run started from the GUI goes there.
+  makes it the title bar's (`PartitionSwitcher.tsx`), after which a run started from the GUI goes there.
 
 So a partition is the right tool for one environment that delivers to more than one OSDU partition, and the wrong one
 for keeping production apart from development and testing.

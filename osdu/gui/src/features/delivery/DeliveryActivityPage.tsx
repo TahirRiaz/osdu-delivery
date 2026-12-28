@@ -19,7 +19,7 @@ import { RunDuration } from "@/components/RunDuration";
 import { SearchInput } from "@/components/SearchInput";
 import { TruncatedText } from "@/components/TruncatedText";
 import { useActivePartition } from "./activePartition";
-import { useLinkedPartition } from "./useLinkedPartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { Actor } from "./ActivityActor";
 import { endingOf, TONE_TEXT } from "./activityEnding";
 import { DeliveryActivitySheet } from "./DeliveryActivitySheet";
@@ -91,7 +91,7 @@ function Target({ row }: { row: DeliveryActivity }) {
  * the flows with activity in the partition: delivery flows, each interface of a source, and dimensions.
  */
 export default function DeliveryActivityPage() {
-  useLinkedPartition();
+  useAddressPartition();
   const [active] = useActivePartition();
   const [searchParams, setSearchParams] = useSearchParams();
   const flow = searchParams.get("flow") ?? "";

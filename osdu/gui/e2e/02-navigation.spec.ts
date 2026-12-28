@@ -188,7 +188,7 @@ test.describe("navigation", () => {
 
     for (const shortcut of SHORTCUTS) {
       await adminPage.getByTestId(`activity-${shortcut.entry}`).click();
-      await expect(adminPage).toHaveURL(new RegExp(`${shortcut.path}$`));
+      await expect(adminPage).toHaveURL(new RegExp(`${shortcut.path}(\\?|$)`));
       const row = adminPage.getByTestId(shortcut.entry);
       await expect(row).toHaveAttribute("aria-current", "page");
       await expect(groupHeader(adminPage, shortcut.group)).toHaveAttribute("aria-expanded", "true");

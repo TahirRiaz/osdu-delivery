@@ -14,6 +14,7 @@ import { cardOrder, elsewhereLine, flowVerdict, overviewSubtitle } from "./flowH
 import { filteredLine, matchingFlows } from "./flowSearch";
 import { OrphanedLedgersNotice } from "./OrphanedLedgersNotice";
 import { RepositorySyncControl } from "./RepositorySyncControl";
+import { useAddressPartition } from "./useAddressPartition";
 
 /**
  * Every delivery flow with what it has delivered in the workbench's partition: the "uploaded versus not" view. Each card
@@ -24,6 +25,7 @@ import { RepositorySyncControl } from "./RepositorySyncControl";
  */
 export default function DeliveryOverviewPage() {
   const { flows, counts, pipelines, active, stats, problems, elsewhere, totals, counted, uncounted } = useDeliveryTotals();
+  useAddressPartition();
   const [filter, setFilter] = useState("");
   const verdicts = stats.map((s, index) => (s === undefined || elsewhere[index] ? null : flowVerdict(s)));
   // By name from the first draw: a verdict never moves a card. Only a flow found, once the counts answer, to deliver

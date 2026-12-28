@@ -21,6 +21,8 @@ import { Page } from "@/components/Page";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RunDuration } from "@/components/RunDuration";
 import { TruncatedText } from "@/components/TruncatedText";
+import { SectionLink } from "@/components/SectionLink";
+import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
 import { useTabTitle } from "@/layout/workbench/TabsContext";
 import { SubmissionStatusBadge } from "./DeliveryBadges";
 import { SubmissionCounts } from "./DeliveryFlowPanel";
@@ -101,6 +103,13 @@ function BatchActions({ detail, onQueued }: { detail: DeliverySubmissionDetail; 
   );
 }
 
+const SUBMISSION_TABS: readonly AddressTab<"attempts" | "batches" | "parameters" | "context">[] = [
+  { value: "attempts", label: "Attempts" },
+  { value: "batches", label: "Batches" },
+  { value: "parameters", label: "Parameters" },
+  { value: "context", label: "Render context" },
+];
+
 function SubmissionContent({ submissionId }: { submissionId: string }) {
   const navigate = useNavigate();
   const [reverseRunId, setReverseRunId] = useState<string | null>(null);
@@ -123,6 +132,7 @@ function SubmissionContent({ submissionId }: { submissionId: string }) {
     refetchInterval: 10000,
   });
   useTabTitle(query.data ? `Submission ${shortId(submissionId)}` : undefined);
+  const [tab, openTab] = useAddressTab(SUBMISSION_TABS, "attempts");
 
   // The reversal of this submission, once one was asked for. A reverse run just queued opens it when it starts, so the page
   // looks for it every few seconds until it appears.
@@ -294,7 +304,7 @@ function SubmissionContent({ submissionId }: { submissionId: string }) {
       </DetailHeaderCard>
 
       <Card className="gap-2 rounded-lg p-3">
-        <h2 className="text-[13px] font-medium">Outcome</h2>
+        <SectionLink id="outcome" name="Outcome"><h2 className="text-[13px] font-medium">Outcome</h2></SectionLink>
         <SubmissionCounts submission={s} />
         {/* What sent the records it delivered, counted from their attempts' reasons: a record under every kind its reason names;
           * each cause opens the records it delivered for it. */}
@@ -317,12 +327,11 @@ function SubmissionContent({ submissionId }: { submissionId: string }) {
           </Card>
         )}
 
-      <Tabs defaultValue="attempts">
+      <Tabs value={tab} onValueChange={openTab}>
         <TabsList data-testid="submission-tabs">
-          <TabsTrigger value="attempts" data-testid="submission-tab-attempts">Attempts</TabsTrigger>
-          <TabsTrigger value="batches" data-testid="submission-tab-batches">Batches</TabsTrigger>
-          <TabsTrigger value="parameters" data-testid="submission-tab-parameters">Parameters</TabsTrigger>
-          <TabsTrigger value="context" data-testid="submission-tab-context">Render context</TabsTrigger>
+          {SUBMISSION_TABS.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value} data-testid={`submission-tab-${value}`}>{label}</TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="attempts">
           <DataTable

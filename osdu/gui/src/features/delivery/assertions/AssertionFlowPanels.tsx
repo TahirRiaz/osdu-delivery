@@ -9,11 +9,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DataTable, type Column } from "@/components/DataTable";
 import { EmptyState } from "@/components/EmptyState";
 import { RelativeTime } from "@/components/RelativeTime";
+import { SectionLink } from "@/components/SectionLink";
 import { TruncatedText } from "@/components/TruncatedText";
 import { parseUtc } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { deliveryApi, type DeliveryAssertionMatrix, type DeliveryAssertionRun } from "../../../api/delivery";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { AssertionRunStatusBadge, OutcomeBar, OutcomeSquare } from "./AssertionBadges";
 import { AssertionRunDialog, ReportDownloads, type AssertionLaunch } from "./AssertionRunDialog";
@@ -34,6 +36,7 @@ const MATRIX_RUNS = 30;
  */
 export function AssertionTestsPanel({ pipelineId }: { pipelineId: string }) {
   const [active] = useActivePartition();
+  useAddressPartition();
   const [launch, setLaunch] = useState<AssertionLaunch | null>(null);
   const board = useQuery({
     queryKey: ["delivery", "assertions", "flow", pipelineId, active],
@@ -60,6 +63,7 @@ export function AssertionTestsPanel({ pipelineId }: { pipelineId: string }) {
       <AssertionDashboard
         data={data}
         set={undefined}
+        linkedHeading={(id, name, heading) => <SectionLink id={id} name={name}>{heading}</SectionLink>}
         loadResults={readResults}
         actions={(view) => (
           <>
@@ -101,6 +105,7 @@ function flipsOf(cells: DeliveryAssertionMatrix["tests"][number]["cells"]): numb
 export function AssertionHistoryPanel({ pipelineId }: { pipelineId: string }) {
   const navigate = useNavigate();
   const [active] = useActivePartition();
+  useAddressPartition();
   const matrix = useQuery({
     queryKey: ["delivery", "assertions", "matrix", pipelineId, active],
     queryFn: () => deliveryApi.assertionMatrix(pipelineId, MATRIX_RUNS),
@@ -269,6 +274,7 @@ const runColumns: Column<DeliveryAssertionRun>[] = [
 export function AssertionReportsPanel({ pipelineId }: { pipelineId: string }) {
   const navigate = useNavigate();
   const [active] = useActivePartition();
+  useAddressPartition();
   const runs = useQuery({
     queryKey: ["delivery", "assertions", "runs", pipelineId, active],
     queryFn: () => deliveryApi.assertionRuns(pipelineId, 200),
