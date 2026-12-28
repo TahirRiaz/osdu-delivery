@@ -24,6 +24,7 @@ import { PagedTable } from "@/components/PagedTable";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { TruncatedText } from "@/components/TruncatedText";
+import { SectionLink } from "@/components/SectionLink";
 import { downloadFileName } from "@/lib/download";
 import { AccessBadges, BlockedBadge, RecordStatusBadge, SubmissionStatusBadge, VerifyOutcomeBadge } from "./DeliveryBadges";
 import { removalQueuedText } from "./removalQueued";
@@ -529,7 +530,7 @@ export function DeliveryFlowPanel({ pipelineId, flowName, section }: { pipelineI
           {many && (
             <Card className="gap-2 overflow-hidden rounded-lg p-0" data-testid="delivery-interfaces">
               <div className="flex flex-wrap items-baseline gap-2 px-3 pt-3 text-[13px]">
-                <span className="font-medium">Interfaces</span>
+                <SectionLink id="interfaces" name="Interfaces"><span className="font-medium">Interfaces</span></SectionLink>
                 <span className="text-muted-foreground">
                   in the order a run takes them; every wave runs together, after the waves before it
                 </span>

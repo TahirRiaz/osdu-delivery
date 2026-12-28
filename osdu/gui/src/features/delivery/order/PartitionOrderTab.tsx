@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Layers } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
@@ -8,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { orderApi, type OrderDelivery, type OrderPartition } from "../../../api/order";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { useWindowFit } from "../useWindowFit";
 
@@ -68,7 +70,20 @@ function TypeCard({ entityType, plan }: { entityType: string; plan: OrderPartiti
  */
 export function PartitionOrderTab() {
   const [active] = useActivePartition();
-  const [picked, setPicked] = useState<string | null>(null);
+  useAddressPartition();
+  // The order shown can be another partition's than the title bar's: the address then names it apart from that one.
+  const [params, setParams] = useSearchParams();
+  const picked = params.get("plan");
+  const setPicked = (next: string) => setParams((current) => {
+    const following = new URLSearchParams(current);
+    if (next === active) {
+      following.delete("plan");
+    } else {
+      following.set("plan", next);
+    }
+
+    return following;
+  }, { replace: true });
   const order = useQuery({ queryKey: ["delivery", "order", "partitions"], queryFn: orderApi.partitions });
   const frame = useRef<HTMLDivElement>(null);
   useWindowFit(frame, BELOW, MIN_HEIGHT);

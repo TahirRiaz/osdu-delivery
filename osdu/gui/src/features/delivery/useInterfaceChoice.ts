@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { deliveryApi, type DeliveryFlowScope } from "../../api/delivery";
 import { useActivePartition } from "./activePartition";
+import { useAddressPartition } from "./useAddressPartition";
 
 /**
  * Which ledger of a flow a view is about: the interface of a source, and the partition of a flow that names its
@@ -11,8 +12,8 @@ import { useActivePartition } from "./activePartition";
  * flow's records (or its preview) is a link to one ledger's.
  *
  * The partition is the one picked in the title bar, which every page follows (osdu/docs/reference/concepts/partitions.md,
- * In the GUI and the API): no view picks one of its own. A link that names a partition the flow serves (`partition`)
- * makes it the title bar's, so a link still lands on the ledger it names. A flow in the single form has one interface and
+ * In the GUI and the API): no view picks one of its own. It travels in the URL as well (`partition`), so a link lands on
+ * the ledger it was copied on whichever partition its reader works in. A flow in the single form has one interface and
  * no name, and `interfaceName` is null for it; a flow whose partition is its header's has `partitions` empty and
  * `partition` null, and delivers to the partition its ledger is kept under (`headerPartition`, from its counts; null
  * until it has run). `outside` is the title bar's partition when the flow does not deliver to it (or null when it does),
@@ -36,7 +37,8 @@ export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly s
   const partitions = useMemo(
     () => [...new Set((interfaces.data ?? []).map((row) => row.partition ?? null).filter((name): name is string => name !== null))],
     [interfaces.data]);
-  const [active, setActive] = useActivePartition();
+  useAddressPartition();
+  const [active] = useActivePartition();
   const askedPartition = searchParams.get("partition");
   const askedKnown = askedPartition !== null && partitions.includes(askedPartition);
   const partition = partitions.length === 0
@@ -53,12 +55,6 @@ export function useInterfaceChoice(pipelineId: string, clearOnChange: readonly s
   // A flow that works in partitions with none picked in the title bar is not in view either, though nothing is outside.
   const unplaced = partitions.length > 0 && partition === null;
 
-  // A link that names the partition makes it the workbench's, so the title bar says which partition the page is about.
-  useEffect(() => {
-    if (askedKnown && askedPartition !== active) {
-      setActive(askedPartition);
-    }
-  }, [askedKnown, askedPartition, active, setActive]);
   const rows = useMemo(
     () => (interfaces.data === undefined ? undefined : interfaces.data.filter((row) => (row.partition ?? null) === partition)),
     [interfaces.data, partition]);

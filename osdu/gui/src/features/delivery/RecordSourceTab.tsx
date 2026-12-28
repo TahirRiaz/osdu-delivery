@@ -5,14 +5,17 @@ import { RecordContentView } from "./RecordContentView";
 import { CopyButton } from "@/components/CopyButton";
 import { RelativeTime } from "@/components/RelativeTime";
 import { TruncatedText } from "@/components/TruncatedText";
+import { SectionLink } from "@/components/SectionLink";
 import type { DeliveryRecord, DeliverySourceRows } from "../../api/delivery";
 import { Fact, FactGrid, NoFact } from "./Facts";
 import { ProblemView } from "./TemplateSheet";
 
-function SectionHeading({ title, description }: { title: string; description?: string }) {
+/** A card's heading, or a part's within one: with `id`, a link can open the page on the card. */
+function SectionHeading({ id, title, description }: { id?: string; title: string; description?: string }) {
+  const heading = <h3 className="text-[13px] font-medium">{title}</h3>;
   return (
     <div className="flex flex-wrap items-baseline gap-2">
-      <h3 className="text-[13px] font-medium">{title}</h3>
+      {id === undefined ? heading : <SectionLink id={id} name={title}>{heading}</SectionLink>}
       {description !== undefined && <span className="text-[12px] text-muted-foreground">{description}</span>}
     </div>
   );
@@ -127,7 +130,7 @@ export function RecordSourceTab({ record, keyColumns, canRead, reading, onRead, 
   return (
     <div className="flex flex-col gap-3">
       <Card className="gap-2 rounded-lg p-3">
-        <SectionHeading title="Where the row came from" description="the file and row the ledger records against every delivered version" />
+        <SectionHeading id="origin" title="Where the row came from" description="the file and row the ledger records against every delivered version" />
         {/* Three to a row where the width allows: where the row came from, then how the ledger names the record, then
             the key columns the name is made of. */}
         <FactGrid>
@@ -153,7 +156,7 @@ export function RecordSourceTab({ record, keyColumns, canRead, reading, onRead, 
       </Card>
 
       <Card className="gap-2 rounded-lg p-3">
-        <SectionHeading title="As the ingestion tables hold it now" description="read with the flow's own connection; nothing is written" />
+        <SectionHeading id="source-row" title="As the ingestion tables hold it now" description="read with the flow's own connection; nothing is written" />
         <div>
           <Button variant="outline" size="sm" onClick={onRead} disabled={!canRead || reading} data-testid="record-read-source">
             {reading ? <Loader2 className="animate-spin" /> : <Database />}

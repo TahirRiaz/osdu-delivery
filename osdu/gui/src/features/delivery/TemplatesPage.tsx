@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import type { AddressTab } from "@/hooks/useAddressTab";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
+import { useRememberedAddressTab } from "@/hooks/useRememberedAddressTab";
 import { usePagedRows } from "@/hooks/useTablePaging";
 import { downloadText } from "@/lib/download";
 import { deliveryApi, type DeliveryTemplate } from "../../api/delivery";
@@ -28,10 +30,12 @@ import { TemplatesBrowseTab } from "./TemplatesBrowseTab";
 import { problemText } from "./problemText";
 import { entityName, fileName, templateSchemaQuery } from "./templateFormat";
 import { ProblemView, TemplateSheet } from "./TemplateSheet";
+import { useAddressPartition } from "./useAddressPartition";
 
-type TemplatesTab = "repositories" | "browse";
-
-const TABS: readonly string[] = ["repositories", "browse"];
+const TABS: readonly AddressTab<"repositories" | "browse">[] = [
+  { value: "repositories", label: "Repositories" },
+  { value: "browse", label: "Browse OSDU" },
+];
 
 /** A repository's template file the sheet is open on. */
 interface Opened {
@@ -114,8 +118,6 @@ export default function TemplatesPage() {
   const { hasScope } = useAuth();
   const canOperate = hasScope("operate");
   const [searchParams, setSearchParams] = useSearchParams();
-  const [storedTab, setTab] = useLocalStorageState<string>("sqlflow.templates.tab", "repositories");
-  const tab: TemplatesTab = TABS.includes(storedTab) ? (storedTab as TemplatesTab) : "repositories";
   const [repoFilter, setRepoFilter] = useLocalStorageState("sqlflow.filters.delivery-templates.repo", ALL_REPOSITORIES);
   const [search, setSearch] = useState("");
   const [problemsOnly, setProblemsOnly] = useState(false);
@@ -129,6 +131,11 @@ export default function TemplatesPage() {
   const linkedPath = searchParams.get("path");
   const linkedKind = searchParams.get("kind");
   const linkedVersion = searchParams.get("version");
+  // Either link is about what the repositories hold, whichever tab was open last.
+  const linksToFile = (linkedRepo !== null && linkedPath !== null) || (linkedKind !== null && linkedVersion !== null);
+  const [tab, openTab] = useRememberedAddressTab("sqlflow.templates.tab", TABS, "repositories", linksToFile ? "repositories" : undefined);
+  // Only the OSDU schemas are read in a partition; the repositories' files are the same whichever is picked.
+  useAddressPartition(tab !== "browse");
   const byVersion = linkedKind !== null && linkedVersion !== null && templates.data !== undefined
     ? templates.data
       .filter((row) => row.kind === linkedKind && row.version === linkedVersion)
@@ -142,10 +149,8 @@ export default function TemplatesPage() {
     setOpenedLink(link);
     if (linkedRepo !== null && linkedPath !== null) {
       setOpened({ repoId: linkedRepo, path: linkedPath, kind: null });
-      setTab("repositories");
     } else if (byVersion !== null) {
       setOpened({ repoId: byVersion.repoId, path: byVersion.path, kind: byVersion.kind });
-      setTab("repositories");
     }
   }
 
@@ -272,10 +277,11 @@ export default function TemplatesPage() {
         title="Templates"
         subtitle="The record schemas the repositories keep in their template folders, which the mappings fill. Browse OSDU downloads one as such a file."
       />
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={openTab}>
         <TabsList data-testid="templates-tabs">
-          <TabsTrigger value="repositories" data-testid="templates-tab-repositories">Repositories</TabsTrigger>
-          <TabsTrigger value="browse" data-testid="templates-tab-browse">Browse OSDU</TabsTrigger>
+          {TABS.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value} data-testid={`templates-tab-${value}`}>{label}</TabsTrigger>
+          ))}
         </TabsList>
         {/* The tabs stay mounted so a search and its results survive switching between them. */}
         <TabsContent value="repositories" forceMount className="flex flex-col gap-3 data-[state=inactive]:hidden">

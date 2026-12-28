@@ -17,6 +17,7 @@ import {
 } from "../../../api/downloads";
 import { KindText } from "../KindText";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { DownloadRunPill, RecordCounts } from "./DownloadBadges";
 import { DownloadRecordsGrid } from "./DownloadRecordsGrid";
@@ -56,6 +57,7 @@ function folderOf(entry: DownloadEntry, flow: DownloadFlow): { folder: string | 
  */
 export function DownloadsPanel({ pipelineId }: { pipelineId: string }) {
   const [active] = useActivePartition();
+  useAddressPartition();
   const [params, setParams] = useSearchParams();
   const [showRetired, setShowRetired] = useState(false);
   const flow = useQuery({

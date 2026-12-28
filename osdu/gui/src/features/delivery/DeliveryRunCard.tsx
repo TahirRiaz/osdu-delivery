@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import type { RunDetail } from "@/api/types";
 import { runValueAssignment } from "@/lib/runValues";
 import { CodeView } from "@/components/CodeView";
+import { SectionLink } from "@/components/SectionLink";
 import { deliveryApi, type ReversalSource } from "../../api/delivery";
 import { firstRecordsText } from "./firstRecords";
 import { prettyJson } from "./prettyJson";
@@ -196,7 +197,7 @@ export default function DeliveryRunCard({ run }: { run: RunDetail }) {
 
       {removalSummary !== null && (
         <Card className="gap-1 rounded-lg p-3" data-testid="run-removal">
-          <h2 className="text-[13px] font-medium">Removal</h2>
+          <SectionLink id="removal" name="Removal"><h2 className="text-[13px] font-medium">Removal</h2></SectionLink>
           <p className="text-[12.5px] text-muted-foreground" data-testid="run-removal-summary">{removalSummary}</p>
         </Card>
       )}
@@ -222,7 +223,7 @@ export default function DeliveryRunCard({ run }: { run: RunDetail }) {
 
       {cacheSteps.length > 0 && (
         <Card className="gap-1 rounded-lg p-3" data-testid="run-cache-steps">
-          <h2 className="text-[13px] font-medium">Cache</h2>
+          <SectionLink id="cache" name="Cache"><h2 className="text-[13px] font-medium">Cache</h2></SectionLink>
           {cacheSteps.map((said, index) => (
             <p key={`${said.step}-${said.scope}-${index}`} className="flex items-start gap-1.5 text-[12.5px] text-muted-foreground" data-testid={`run-cache-${said.step}`}>
               {said.skipped && <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-label="Not brought up to date" />}
@@ -237,7 +238,7 @@ export default function DeliveryRunCard({ run }: { run: RunDetail }) {
 
       {run.resultJson !== null && (
         <Card className="gap-2 rounded-lg p-3" data-testid="run-result">
-          <h2 className="text-[13px] font-medium">Outcome</h2>
+          <SectionLink id="outcome" name="Outcome"><h2 className="text-[13px] font-medium">Outcome</h2></SectionLink>
           <p className="text-[13px] text-muted-foreground">{OUTCOME_COPY[run.flowKind] ?? DEFAULT_OUTCOME_COPY}</p>
           <CodeView value={prettyJson(run.resultJson)} language="json" height={220} data-testid="run-result-json" />
         </Card>

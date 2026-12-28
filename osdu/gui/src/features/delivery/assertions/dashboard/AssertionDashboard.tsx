@@ -47,8 +47,10 @@ export interface AssertionDashboardProps {
   data: DashData;
   /** The page's title; left out on a flow's tab, whose page names it. */
   title?: string;
-  /** What the host sets beside the title: the workbench's Explain for the page. Left out of a downloaded dashboard. */
+  /** What the host sets beside the title: the workbench's Explain and link for the page. Left out of a downloaded dashboard. */
   titleAside?: ReactNode;
+  /** Makes a panel's heading one a link can open, by the host's own links. A downloaded dashboard has no address to link to. */
+  linkedHeading?: (id: string, name: string, heading: ReactNode) => ReactNode;
   /** The set picked, undefined for every set: kept by the host (the workbench in its address) when it passes onSet. */
   set: string | null | undefined;
   /** Picks a set; without it the dashboard keeps the set picked itself, starting from set. */
@@ -105,6 +107,7 @@ function useResults(initial: Record<string, ResultFacts> | undefined, load: Asse
  */
 export function AssertionDashboard(props: AssertionDashboardProps) {
   const { data, title, onSet, showSets = false, actions, testActions, checkActions, standalone = false } = props;
+  const linkedHeading = props.linkedHeading ?? ((_id: string, _name: string, heading: ReactNode) => heading);
   const [ownSet, setOwnSet] = useState(props.set);
   const set = onSet === undefined ? ownSet : props.set;
   const pickSet = onSet ?? setOwnSet;
@@ -340,7 +343,7 @@ export function AssertionDashboard(props: AssertionDashboardProps) {
           {rowDim !== null && (rows.length > 1 || cols.length > 1) && (
             <section className="adb-panel" data-testid="dashboard-map">
               <div className="adb-panel-head">
-                <h2>Where the data stands</h2>
+                {linkedHeading("where-the-data-stands", "Where the data stands", <h2>Where the data stands</h2>)}
                 <div className="adb-axes" title="Set, Type and Check every assertion has; the other dimensions are the ones its flow names.">
                   <AxisPicker
                     label="Rows"
@@ -382,7 +385,7 @@ export function AssertionDashboard(props: AssertionDashboardProps) {
 
           <section className="adb-panel" data-testid="dashboard-list">
             <div className="adb-panel-head">
-              <h2>Assertions</h2>
+              {linkedHeading("assertions", "Assertions", <h2>Assertions</h2>)}
               <div className="adb-find">
                 <label className="adb-search">
                   <Search size={14} aria-hidden />

@@ -5,6 +5,7 @@ import type { RunDetail } from "@/api/types";
 import { CopyButton } from "@/components/CopyButton";
 import { DataTable, type Column } from "@/components/DataTable";
 import { ExplainTip } from "@/components/ExplainTip";
+import { SectionLink } from "@/components/SectionLink";
 import { runResult } from "../runOutcome";
 import { CheckGlyph, NotesMark } from "./DimensionViewBadges";
 import { runViewsOf, viewHref, viewObject, type RunView } from "./dimensionViewFormat";
@@ -96,7 +97,7 @@ export function DimensionRunViews({ run }: { run: RunDetail }) {
   return (
     <Card className="gap-2 rounded-lg p-3" data-testid="run-dimension-views">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <h2 className="text-[13px] font-medium">Views</h2>
+        <SectionLink id="views" name="Views"><h2 className="text-[13px] font-medium">Views</h2></SectionLink>
         <span className="text-[12px] text-muted-foreground">
           {plan ? "as a build would write them; the plan wrote nothing" : "as the run wrote them and checked them in its partition"}
         </span>

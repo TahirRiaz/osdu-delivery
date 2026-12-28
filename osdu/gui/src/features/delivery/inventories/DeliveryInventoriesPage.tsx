@@ -14,6 +14,7 @@ import { inventoryApi, type Inventory } from "../../../api/inventories";
 import { KindText } from "../KindText";
 import { filtersOf, filtersText } from "../explorer/explorerModel";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { RaisedCounts, RunStatusPill, StandingGlyph } from "./InventoryBadges";
 import { InventoryLookupBox } from "./InventoryLookup";
@@ -60,6 +61,7 @@ export default function DeliveryInventoriesPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [active] = useActivePartition();
+  useAddressPartition();
   const list = useQuery({
     queryKey: ["delivery", "inventories", "list", active],
     queryFn: () => inventoryApi.list(),

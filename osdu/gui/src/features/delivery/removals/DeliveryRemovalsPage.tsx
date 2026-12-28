@@ -19,6 +19,7 @@ import { TriggerRunDialog } from "@/features/runs/TriggerRunDialog";
 import { cn } from "@/lib/utils";
 import { REMOVED_KEY_STATES, removalApi, type RemovalEntry, type RemovalFlow, type RemovedKeyState } from "../../../api/removals";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { DeletionCounts, MarksWithheld, RemovalRunPill } from "./RemovalBadges";
 import { RemovalEntryView } from "./RemovalEntryView";
@@ -99,6 +100,7 @@ export default function DeliveryRemovalsPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const [active] = useActivePartition();
+  useAddressPartition();
   const [launching, setLaunching] = useState(false);
   // Running the removal's pipeline is an operate action, as every run is.
   const canOperate = useAuth().hasScope("operate");

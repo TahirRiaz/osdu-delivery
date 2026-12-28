@@ -43,9 +43,10 @@ export function activePartition(): string | null {
 }
 
 /**
- * Makes `next` the partition every OSDU page is read in, and remembers it. The title bar's switcher sets it, and so does a
- * page opened on a link that names its partition (`?partition=`), so the title bar always says which partition the page
- * in view is about.
+ * Makes `next` the partition every OSDU page is read in, and remembers it. The title bar's switcher sets it, from a choice
+ * or from the address of the page opened (`?partition=`), so the title bar always says which partition the page in view is
+ * about. What also moves the page elsewhere names the partition in the address it goes to instead of calling this: the
+ * switcher answers a change of the partition with one of the address in view, and the two would undo each other.
  */
 export function setActivePartition(next: string | null): void {
   if (next === active) {

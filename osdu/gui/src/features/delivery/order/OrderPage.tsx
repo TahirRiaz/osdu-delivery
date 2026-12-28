@@ -2,14 +2,17 @@ import { useAuth } from "@/auth/AuthContext";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useLocalStorageState } from "@/hooks/useLocalStorageState";
+import type { AddressTab } from "@/hooks/useAddressTab";
+import { useRememberedAddressTab } from "@/hooks/useRememberedAddressTab";
 import { PartitionOrderTab } from "./PartitionOrderTab";
 import { ReleaseLineageTab } from "./ReleaseLineageTab";
 import { ScheduleOrderTab } from "./ScheduleOrderTab";
 
-type OrderTab = "schedules" | "partition" | "releases";
-
-const TABS: readonly string[] = ["schedules", "partition", "releases"];
+const TABS: readonly AddressTab<"schedules" | "partition" | "releases">[] = [
+  { value: "schedules", label: "Schedules" },
+  { value: "partition", label: "Partition" },
+  { value: "releases", label: "Releases" },
+];
 
 /**
  * Order (osdu/docs/reference/concepts/osdu-order.md): the order records reach OSDU in, read from what OSDU's schemas say
@@ -20,8 +23,7 @@ const TABS: readonly string[] = ["schedules", "partition", "releases"];
  */
 export default function OrderPage() {
   const { hasScope } = useAuth();
-  const [stored, setTab] = useLocalStorageState<string>("sqlflow.osdu.order.tab", "schedules");
-  const tab: OrderTab = TABS.includes(stored) ? (stored as OrderTab) : "schedules";
+  const [tab, openTab] = useRememberedAddressTab("sqlflow.osdu.order.tab", TABS, "schedules");
 
   return (
     <Page data-testid="page-delivery-order">
@@ -29,11 +31,11 @@ export default function OrderPage() {
         title="Order"
         subtitle="The order records reach OSDU in, from what each kind refers to. Each repository's flows run in it; schedules are shown against it."
       />
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs value={tab} onValueChange={openTab}>
         <TabsList data-testid="order-tabs">
-          <TabsTrigger value="schedules" data-testid="order-tab-schedules">Schedules</TabsTrigger>
-          <TabsTrigger value="partition" data-testid="order-tab-partition">Partition</TabsTrigger>
-          <TabsTrigger value="releases" data-testid="order-tab-releases">Releases</TabsTrigger>
+          {TABS.map(({ value, label }) => (
+            <TabsTrigger key={value} value={value} data-testid={`order-tab-${value}`}>{label}</TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="schedules">
           <ScheduleOrderTab />

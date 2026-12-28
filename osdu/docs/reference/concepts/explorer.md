@@ -70,7 +70,7 @@ sourceRefs:
   - osdu/hosts/osdu-delivery-mcp/src/links.rs
   - osdu/gui/src/module.tsx
   - osdu/gui/src/features/delivery/explorer/ExplorerPage.tsx
-  - osdu/gui/src/features/delivery/useLinkedPartition.ts
+  - osdu/gui/src/features/delivery/useAddressPartition.ts
   - osdu/gui/src/features/delivery/explorer/ExplorerWelcome.tsx
   - osdu/gui/src/features/delivery/explorer/ExplorerResults.tsx
   - osdu/gui/src/features/delivery/explorer/ExplorerTypeRail.tsx

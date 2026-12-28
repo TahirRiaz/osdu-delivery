@@ -48,7 +48,7 @@ export function DeliveryCacheFlowVersions({ flowName }: { flowName: string }) {
         {others > 0 ? `, together with ${others} other cache flow${others === 1 ? "" : "s"}` : ""}. Every version of that cache
         is listed with the flow that wrote it. What the cache holds, and the changes waiting for approval, are on the{" "}
         <RouterLink
-          to={`/delivery/cache?scope=${encodeURIComponent(cache.scope)}`}
+          to={`/delivery/cache?partition=${encodeURIComponent(cache.scope)}`}
           className="text-primary hover:underline"
           data-testid="pipeline-cache-link"
         >

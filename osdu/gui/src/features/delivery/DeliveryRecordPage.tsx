@@ -15,7 +15,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { CorrelationError } from "@/components/CorrelationError";
 import { EmptyState } from "@/components/EmptyState";
 import { IdChip } from "@/components/IdChip";
-import { ExplainPageButton } from "@/features/chat/ExplainPageButton";
+import { PageTitleActions } from "@/components/PageTitleActions";
+import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
 import { Page } from "@/components/Page";
 import { useTabTitle } from "@/layout/workbench/TabsContext";
 import { BlockedBadge, RecordStatusBadge, RestrictedBadge, RestrictedUntilCompleteBadge } from "./DeliveryBadges";
@@ -45,8 +46,16 @@ import { shortId } from "./idTail";
  * (and whether OSDU holds that), what OSDU holds, and what its deliveries created there beside it. `?tab=` opens the page
  * on one of them, and `?tab=osdu` also reads the record from OSDU.
  */
-const RECORD_TABS = ["timeline", "source", "render", "osdu", "enrichments", "artifacts"] as const;
-type RecordTab = (typeof RECORD_TABS)[number];
+type RecordTab = "timeline" | "source" | "render" | "osdu" | "enrichments" | "artifacts";
+
+const RECORD_TABS: readonly AddressTab<RecordTab>[] = [
+  { value: "timeline", label: "Timeline" },
+  { value: "source", label: "Source" },
+  { value: "render", label: "Render" },
+  { value: "osdu", label: "OSDU" },
+  { value: "enrichments", label: "Enrichments" },
+  { value: "artifacts", label: "Artifacts" },
+];
 
 /** The tabs the page's earlier tabs went by, and the tab each now lands on, so an old link still lands somewhere. */
 const EARLIER_TABS = new Map<string, RecordTab>([
@@ -58,15 +67,6 @@ const EARLIER_TABS = new Map<string, RecordTab>([
   // The records waiting for this one are a line of the header's situation, on every tab.
   ["references", "timeline"],
 ]);
-
-/** The tab a `?tab=` names, or the one an earlier name of it went by; the timeline for anything else. */
-function tabFromParam(value: string | null): RecordTab {
-  if (value === null) {
-    return "timeline";
-  }
-
-  return (RECORD_TABS as readonly string[]).includes(value) ? value as RecordTab : EARLIER_TABS.get(value) ?? "timeline";
-}
 
 /**
  * One record of the ledger, top down: who it is and where it stands (the header: identity, custody state, the
@@ -99,8 +99,6 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
   const { hasScope } = useAuth();
   const canOperate = hasScope("operate");
   const [searchParams] = useSearchParams();
-  const askedTab = searchParams.get("tab");
-  const [tab, setTab] = useState<RecordTab>(tabFromParam(askedTab));
 
   const query = useQuery({
     queryKey: ["delivery", "record", flowId, deliveryKey],
@@ -143,8 +141,9 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
   });
   useTabTitle(query.data ? (query.data.record.label ?? query.data.record.sourceKey) : undefined);
 
-  // A link to the Enrichments tab of a record its mapping adds nothing to opens on the Timeline: the tab is not shown.
-  const shownTab: RecordTab = tab === "enrichments" && enrichments.data?.length === 0 ? "timeline" : tab;
+  // The Enrichments tab is there for a record its mapping adds something to; a link to it of any other opens the Timeline.
+  const tabs = enrichments.data?.length === 0 ? RECORD_TABS.filter((candidate) => candidate.value !== "enrichments") : RECORD_TABS;
+  const [tab, openTab] = useAddressTab(tabs, "timeline", { earlier: EARLIER_TABS });
 
   const refresh = useCallback(() => void queryClient.invalidateQueries({ queryKey: ["delivery"] }), [queryClient]);
 
@@ -215,7 +214,7 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
   // A read of the record from OSDU, shown on the OSDU tab and kept here so it is still there after a look at another
   // tab. A page opened with ?tab=osdu reads it once, as soon as the record is known to have an id its flow wrote to.
   const readable = query.data !== undefined && readableInOsdu(query.data.record) && canOperate;
-  const osdu = useRecordOsduRead(ref, { readable, readAtOnce: askedTab === "osdu" });
+  const osdu = useRecordOsduRead(ref, { readable, readAtOnce: searchParams.get("tab") === "osdu" });
   // Where the record came from: its rows as the ingestion tables hold them now, read with the flow's own connection, with
   // the origin file and row the ledger records against every delivered version. The Source tab shows the answer, or why
   // there is none.
@@ -282,7 +281,7 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
       <Card className="gap-2 rounded-lg p-3" data-testid="record-header">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="min-w-0 break-words text-lg font-semibold leading-7">{record.label ?? record.sourceKey}</h1>
-          <ExplainPageButton />
+          <PageTitleActions />
           <RecordStatusBadge status={record.status} />
           {record.restrictionId != null && <RestrictedBadge asked={record.restrictedUtc == null} />}
           {record.incompleteRestrictionId != null && <RestrictedUntilCompleteBadge missing={record.incompleteMissing} />}
@@ -428,21 +427,16 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
             ? flowLedgerRoute(detail.pipelineId, flowScope, { tab: "records", missing: detail.restrictedUntilComplete.group })
             : undefined}
         />
-        <RecordUndoNotice artifacts={artifacts.data} onOpen={() => setTab("artifacts")} />
+        <RecordUndoNotice artifacts={artifacts.data} onOpen={() => openTab("artifacts")} />
       </Card>
 
       <RecordMilestones record={record} attempts={attempts.data} chain={chain.data} />
 
-      <Tabs value={shownTab} onValueChange={(next) => setTab(tabFromParam(next))}>
+      <Tabs value={tab} onValueChange={openTab}>
         <TabsList data-testid="record-tabs">
-          <TabsTrigger value="timeline" data-testid="record-tab-timeline">Timeline</TabsTrigger>
-          <TabsTrigger value="source" data-testid="record-tab-source">Source</TabsTrigger>
-          <TabsTrigger value="render" data-testid="record-tab-render">Render</TabsTrigger>
-          <TabsTrigger value="osdu" data-testid="record-tab-osdu">OSDU</TabsTrigger>
-          {(enrichments.data?.length ?? 0) > 0 && (
-            <TabsTrigger value="enrichments" data-testid="record-tab-enrichments">Enrichments</TabsTrigger>
-          )}
-          <TabsTrigger value="artifacts" data-testid="record-tab-artifacts">Artifacts</TabsTrigger>
+          {tabs.filter(({ value }) => value !== "enrichments" || (enrichments.data?.length ?? 0) > 0).map(({ value, label }) => (
+            <TabsTrigger key={value} value={value} data-testid={`record-tab-${value}`}>{label}</TabsTrigger>
+          ))}
         </TabsList>
         <TabsContent value="timeline">
           <RecordJourney record={record} attempts={attempts.data} activities={activities.data} chain={chain.data} />

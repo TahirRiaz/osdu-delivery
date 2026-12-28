@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SectionLink } from "@/components/SectionLink";
 import type { DeliveryCachedType, MappingDraft, MappingDraftIssue, MappingDraftLookup, MappingDraftModifier } from "../../api/delivery";
 import { isLookupEntityType } from "./cacheFormat";
 import { ChoiceOrText, FindByLinesEditor, IconAction, ModifierListEditor, Section, type ChoiceOption } from "./MappingEditorParts";
@@ -237,7 +238,7 @@ export function MappingBuilderLookups({
   return (
     <Card className="gap-3 rounded-lg p-4" data-testid="mapping-builder-lookups">
       <div className="flex items-center gap-2">
-        <h2 className="text-[13px] font-medium">Lookups</h2>
+        <SectionLink id="lookups" name="Lookups"><h2 className="text-[13px] font-medium">Lookups</h2></SectionLink>
         <Button variant="outline" size="xs" className="ml-auto" onClick={() => onOpen(null)} data-testid="mapping-builder-lookup-add">
           <Plus />
           Add a lookup

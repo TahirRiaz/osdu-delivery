@@ -10,11 +10,11 @@ import { useSideBarFold } from "@/layout/workbench/SideBarRoom";
 import { EmptyState } from "@/components/EmptyState";
 import { Page } from "@/components/Page";
 import { RichTooltip } from "@/components/RichTooltip";
-import { ExplainPageButton } from "@/features/chat/ExplainPageButton";
+import { PageTitleActions } from "@/components/PageTitleActions";
 import type { DeliveryOsduRead } from "../../../api/delivery";
 import { explorerApi, type ExplorerFieldInfo, type ExplorerFilter, type ExplorerSearchRequest, type ExplorerSort, type ExplorerTypes } from "../../../api/explorer";
 import { useActivePartition } from "../activePartition";
-import { useLinkedPartition } from "../useLinkedPartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { WindowFrame } from "../WindowFrame";
 import { failureText } from "../answers";
 import { BuildButton, type BuildMode } from "./BuilderMode";
@@ -66,9 +66,7 @@ export default function ExplorerPage() {
   const { hasScope } = useAuth();
   const canOperate = hasScope("operate");
 
-  // A link that names a partition makes it the title bar's, so the title bar says what is in view.
-  useLinkedPartition();
-
+  useAddressPartition();
   const text = params.get("q") ?? "";
   const lucene = params.get("lq") === "1";
   const kindParam = params.get("kind");
@@ -251,19 +249,16 @@ export default function ExplorerPage() {
     const { id, version } = recordAt(typed);
     navigate({ id, v: version === null ? null : String(version) });
   };
-  const openRecent = (record: RecentRecord) => {
-    if (record.partition !== null && record.partition !== active) {
-      setActive(record.partition);
-    }
-
-    navigate({ id: record.id, v: null });
-  };
+  // The address names the record's partition, and the title bar takes it from there.
+  const openRecent = (record: RecentRecord) => navigate({
+    id: record.id, v: null, ...(record.partition === null ? {} : { partition: record.partition }),
+  });
 
   const header = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className="flex items-center gap-1.5">
         <h1 className="text-lg font-semibold leading-7">Explorer</h1>
-        <ExplainPageButton />
+        <PageTitleActions />
       </div>
       {connection.data?.available && (
         <RichTooltip

@@ -12,6 +12,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { SummaryStrip, type SummaryCell } from "@/components/SummaryStrip";
 import { deliveryApi, type DeliveryDimensionBoard } from "../../../api/delivery";
 import { useActivePartition } from "../activePartition";
+import { useAddressPartition } from "../useAddressPartition";
 import { ProblemView } from "../TemplateSheet";
 import { counted } from "../assertions/assertionFormat";
 import { DimensionBuildDialog, type DimensionLaunch } from "./DimensionBuildDialog";
@@ -97,6 +98,7 @@ function viewOf(value: string | null): DimensionView {
 export default function DeliveryDimensionsPage() {
   const [params, setParams] = useSearchParams();
   const [active] = useActivePartition();
+  useAddressPartition();
   const [launch, setLaunch] = useState<DimensionLaunch | null>(null);
   const [showRetired, setShowRetired] = useState(false);
   const board = useQuery({

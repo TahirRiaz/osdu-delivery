@@ -9,7 +9,7 @@ import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { downloadFileName } from "@/lib/download";
 import { useActivePartition } from "./activePartition";
-import { useLinkedPartition } from "./useLinkedPartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { ExportRecordsButton } from "./ExportRecordsButton";
 import { ledgerFlowOptions } from "./ledgerFlowOptions";
 import { RecordLookupTable, type LookupReach } from "./RecordLookupTable";
@@ -26,7 +26,7 @@ import { useRecordSearch } from "./useRecordSearch";
  * that names a partition opens it in that one.
  */
 export default function DeliveryRecordsPage() {
-  useLinkedPartition();
+  useAddressPartition();
   const [searchParams] = useSearchParams();
   const controls = useRecordSearch();
   const { search } = controls;

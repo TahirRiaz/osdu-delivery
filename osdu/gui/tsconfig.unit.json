@@ -29,6 +29,7 @@
     "src/features/delivery/osduRecordModel.ts",
     "src/features/delivery/inventories/duplicates/duplicateDocument.ts",
     "src/features/delivery/orphanedLedgers.ts",
+    "src/features/delivery/partitionAddress.ts",
     "src/features/delivery/firstRecords.ts",
     "src/features/delivery/checkedDocument.ts",
     "src/features/delivery/utcInstant.ts",
@@ -74,6 +75,7 @@
     "src/features/delivery/explorer/dimension/flowFileQuestion.ts",
     "src/features/delivery/explorer/cache/cacheStory.ts",
     "src/features/delivery/compute/computeUsageModel.ts",
+    "../../sqlflow/gui/src/lib/pageLink.ts",
     "../../sqlflow/gui/src/lib/time.ts",
     "../../sqlflow/gui/src/features/chat/columnLineage.ts",
     "../../sqlflow/gui/src/features/chat/explain.ts"

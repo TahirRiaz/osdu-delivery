@@ -9,6 +9,8 @@ keywords:
   - osdu pages
   - flow page tabs
   - partition picker
+  - share a link
+  - copy link
   - flow does not deliver to this partition
   - tests board
   - partitions page
@@ -29,7 +31,9 @@ sourceRefs:
   - osdu/gui/src/module.tsx
   - osdu/gui/src/features/delivery/runMeasures.ts
   - osdu/gui/src/features/delivery/PartitionSwitcher.tsx
-  - osdu/gui/src/features/delivery/useLinkedPartition.ts
+  - osdu/gui/src/features/delivery/partitionAddress.ts
+  - osdu/gui/src/features/delivery/useAddressPartition.ts
+  - osdu/deploy/docker/link-previews.json
   - osdu/gui/src/features/delivery/DeliveryFlowPanel.tsx
   - osdu/gui/src/features/delivery/runStarted.tsx
   - osdu/gui/src/features/delivery/RunsUnderWay.tsx
@@ -131,8 +135,21 @@ The title bar's **Partition** chip names the OSDU partition every OSDU page is r
 cache changes wait for a decision there. Its menu lists each partition: **default**, **not registered** (a flow
 hard-codes it, or something is kept under it from before it was removed), the cache changes waiting, its cache's
 current version, and how many delivery flows deliver there; **Partitions** opens the registry. Every OSDU request
-carries the choice (as the `X-Osdu-Partition` header), so a flow that names its partitions is read in the picked one,
-and a link that names a partition (`?partition=`) makes it the title bar's. See [partitions](partitions.md).
+carries the choice (as the `X-Osdu-Partition` header), so a flow that names its partitions is read in the picked one.
+See [partitions](partitions.md).
+
+Every page read in a partition names it in its address (`?partition=`), so a link opens in the partition it was copied in:
+the title bar takes the link's, and another one picked there goes into the address, and into those of the pages open in
+other tabs. A link that names a partition nothing is kept under opens in the default. An inventory's report stays in the
+partition the inventory is of, whichever one is picked.
+
+## Sharing a page
+
+The link sign beside a page's title copies a link to the page as it is shown, and the one in a card's heading a link that
+opens the page on that card. Pasted into Teams or a mail it reads as what it opens, `welllog_01_osdu · Records · OSDU
+Delivery`, and it keeps the tab, the partition and the page's own search. What the card a chat draws for a link says, and
+why it names the sort of page and not the flow, is in
+[SQLFlow's guide](../../../../sqlflow/docs/reference/guides/share-a-page.md).
 
 ## The home page
 
@@ -302,7 +319,7 @@ The partitions a flow serves are the ones its interfaces are listed in: those it
 partition for a flow that follows the registry ([three ways a flow names its partitions](partitions.md#three-ways-a-flow-names-its-partitions)).
 A header flow's partition is known from its ledger once it has run; until then, and while no partition is picked, its
 tabs show its ledger as they always do. The notice changes nothing: the switch is the title bar's. A link that names a
-partition the flow serves (`?partition=`) makes it the title bar's, so a link lands on the ledger it names.
+partition (`?partition=`) makes it the title bar's, so a link lands on the ledger it was copied on.
 
 ## A run an action starts
 

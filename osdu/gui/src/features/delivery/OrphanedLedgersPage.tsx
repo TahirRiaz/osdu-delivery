@@ -20,7 +20,7 @@ import { TruncatedText } from "@/components/TruncatedText";
 import { isApiError } from "@/api/client";
 import { deliveryApi, type OrphanedDocument } from "../../api/delivery";
 import { useActivePartition } from "./activePartition";
-import { useLinkedPartition } from "./useLinkedPartition";
+import { useAddressPartition } from "./useAddressPartition";
 import { NoFact } from "./Facts";
 import { BulkTakeoverDialog } from "./BulkTakeoverDialog";
 import { DeleteOrphanedDialog, type OrphanDeletion } from "./DeleteOrphanedDialog";
@@ -60,7 +60,7 @@ function TakenOverBy({ document }: { document: OrphanedDocument }) {
  * once the control plane has said what can go and the partition is typed back.
  */
 export default function OrphanedLedgersPage() {
-  useLinkedPartition();
+  useAddressPartition();
   const [active] = useActivePartition();
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState(ALL);

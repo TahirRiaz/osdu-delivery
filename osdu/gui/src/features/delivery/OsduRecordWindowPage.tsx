@@ -1,10 +1,11 @@
-import { useEffect, useMemo } from "react";
+import { useMemo } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
 import { CorrelationError } from "@/components/CorrelationError";
+import { useWindowTitle } from "@/layout/useWindowTitle";
 import { deliveryApi, type DeliveryRecordRef } from "../../api/delivery";
 import { RecordStatusBadge } from "./DeliveryBadges";
 import { RecordOsduView } from "./RecordOsduView";
@@ -36,11 +37,7 @@ function OsduRecordWindow({ flowId, deliveryKey }: DeliveryRecordRef) {
   const label = detail === undefined ? null : detail.record.label ?? detail.record.sourceKey;
 
   // The window's title names the record, so a second screen of windows tells one from another in the task bar.
-  useEffect(() => {
-    if (label !== null) {
-      document.title = `${label} · OSDU`;
-    }
-  }, [label]);
+  useWindowTitle(label ?? undefined, label === null ? undefined : "OSDU");
 
   if (query.isError) {
     return (

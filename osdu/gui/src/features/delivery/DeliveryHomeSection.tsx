@@ -31,6 +31,8 @@ export function DeliveryHomeSection() {
 
   return (
     <HomeSection
+      id="delivery"
+      name="Delivery"
       title={(
         <>
           Delivery

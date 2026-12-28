@@ -18,6 +18,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { SearchInput } from "@/components/SearchInput";
 import { TreeNode, TreeRoot, type TreeState } from "@/components/Tree";
+import { SectionLink } from "@/components/SectionLink";
 import { cn } from "@/lib/utils";
 import { COMPUTE_USAGE_KEY, computeUsageApi, type ComputeUsage, type ComputeWork, type ComputeWorkFilter } from "../../../api/computeUsage";
 import { problemText } from "../problemText";
@@ -567,7 +568,7 @@ export default function ComputeUsagePage() {
       {data !== undefined && data.totals.work > 0 && (
         <Card className="gap-2 rounded-lg p-4">
           <div className="flex items-center gap-1">
-            <h2 className="text-[13px] font-medium">Compute units a day</h2>
+            <SectionLink id="units-a-day" name="Compute units a day"><h2 className="text-[13px] font-medium">Compute units a day</h2></SectionLink>
             <ExplainMark title="How it is counted" text={HOW_IT_IS_COUNTED} testId="compute-usage-how" />
           </div>
           <DayChart days={days} />
