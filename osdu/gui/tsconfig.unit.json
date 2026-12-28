@@ -30,6 +30,7 @@
     "src/features/delivery/inventories/duplicates/duplicateDocument.ts",
     "src/features/delivery/orphanedLedgers.ts",
     "src/features/delivery/partitionAddress.ts",
+    "src/features/delivery/bulkNames.ts",
     "src/features/delivery/firstRecords.ts",
     "src/features/delivery/checkedDocument.ts",
     "src/features/delivery/utcInstant.ts",

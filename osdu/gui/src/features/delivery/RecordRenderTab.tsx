@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import type { DeliveryOsduRead, DeliveryPreviewInputs, DeliveryRecord, DeliveryRecordPreview } from "../../api/delivery";
 import { Fact, FactGrid, NoFact } from "./Facts";
 import { canonicalText, differences, envelopeFirst, withoutOsduFields, type DifferenceKind } from "./osduDocument";
-import { HoldReasons, PreviewActionBadge, PreviewAssertions, PreviewChoices, PreviewEnrichment, PreviewRestriction, PreviewSearches } from "./RecordPreviewView";
+import { HoldReasons, PreviewActionBadge, PreviewAssertions, PreviewChoices, PreviewEnrichment, PreviewRedirects, PreviewRestriction, PreviewSearches } from "./RecordPreviewView";
 import { wouldHold } from "./previewHolds";
 import type { Settled } from "./answers";
 
@@ -322,6 +322,7 @@ function RenderResult({ results }: { results: RenderResults }) {
         </div>
       )}
       {document !== null && <PreviewChoices choices={document.choices} unverified={document.unverified} testId="record-render-coalesce" />}
+      {document !== null && <PreviewRedirects redirects={document.redirects ?? []} testId="record-render-redirects" />}
       {document !== null && <PreviewEnrichment document={document} testId="record-render-enrichment" />}
     </div>
   );

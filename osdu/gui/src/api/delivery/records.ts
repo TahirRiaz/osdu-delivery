@@ -34,6 +34,13 @@ export interface DeliveryRecord {
   sourceModifiedUtc: string | null;
   metadataHash: string | null;
   payloadHash: string | null;
+  /**
+   * The curves whose bulk columns OSDU holds under another name, from the name in the source files to the one in OSDU
+   * (osdu/docs/reference/guides/bulk-data.md); absent when none is renamed.
+   */
+  bulkNames?: Record<string, string> | null;
+  /** The same for the payload waiting to be sent. */
+  pendingBulkNames?: Record<string, string> | null;
   /** The newest modified time among the chunk files the delivered payload was sent from. */
   payloadModifiedUtc: string | null;
   targetId: string | null;

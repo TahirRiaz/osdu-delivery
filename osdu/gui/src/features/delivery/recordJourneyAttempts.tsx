@@ -9,6 +9,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { TruncatedText } from "@/components/TruncatedText";
 import type { DeliveryAttempt } from "../../api/delivery";
 import { verdictIn, type ValidationVerdict } from "../../api/validation";
+import { renamedOf, renamedText } from "./bulkNames";
 import { RunRef, SubmissionRef } from "./DeliveryRefs";
 import { Fact, FactGrid, NoFact } from "./Facts";
 import { RecordName } from "./RecordName";
@@ -358,6 +359,8 @@ export function attemptEntry(attempt: DeliveryAttempt): Entry {
           <Fact label="Submission">{attempt.submissionId !== null ? <TruncatedText text={attempt.submissionId.toLowerCase()} mono maxWidth={360} copy title="Submission" /> : <NoFact />}</Fact>
           <Fact label="Metadata hash">{attempt.metadataHash !== null ? <TruncatedText text={attempt.metadataHash} mono maxWidth={360} copy title="Metadata hash" /> : <NoFact />}</Fact>
           <Fact label="Payload hash">{attempt.payloadHash !== null ? <TruncatedText text={attempt.payloadHash} mono maxWidth={360} copy title="Payload hash" /> : <NoFact />}</Fact>
+          {/* Only a try that renamed curves says so: a log's names are its files' otherwise. */}
+          {attempt.bulkNames != null && <Fact label="Curves renamed" wide><Mono>{renamedText(renamedOf(attempt.bulkNames))}</Mono></Fact>}
         </FactGrid>
       </div>
     ),

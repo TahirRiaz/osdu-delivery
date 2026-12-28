@@ -81,6 +81,10 @@ describe("what a record's entries name for an alias, as a cache change keeps it"
     assert.deepEqual(entryNamed(path, kept([]))!.named, []);
   });
 
+  it("names what the entry gives other properties of the item too, or that it gives none", () => {
+    assert.deepEqual(entryNamed(`${path} and RedirectCurveID`, kept([["GR", "Composite", "GR_C"], ["DT", "Composite", null]]))!.brief.named, ["GR, Composite, GR_C", "DT, Composite, nothing"]);
+  });
+
   it("leaves anything else as it is: another path, a value cut short, one of another shape", () => {
     assert.equal(entryNamed("NameAlias.AliasName", kept([])), null);
     assert.equal(entryNamed(path, null), null);

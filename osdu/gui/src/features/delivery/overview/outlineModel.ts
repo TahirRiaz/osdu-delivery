@@ -5,7 +5,7 @@
 import type {
   DeliverySourceLookup, DeliverySourceTable, MappingOutline, MappingOutlineFlow, MappingOutlineHow, MappingOutlineLookup, MappingOutlineNode, MappingOutlineRead, MappingOutlineRedirect, MappingOutlineSource, MappingOutlineStep,
 } from "../../../api/mappingOutline.ts";
-import { outlinePathOf, parsePath } from "../recordPath.ts";
+import { lastStepStart, outlinePathOf, parsePath } from "../recordPath.ts";
 
 /** What the cache knows of a type, which is what names a table of pairs. */
 export interface CachedTypeFields {
@@ -175,6 +175,12 @@ function foldedPills(nodes: readonly MappingOutlineNode[]): Pill[] {
   return [...counted.values()].sort((a, b) => b.count - a.count);
 }
 
+/** The last name of a node's path, as the item writes it: `LogCurveTypeID` of `data.Curves[].LogCurveTypeID|2`. */
+export function lastStepOf(path: string): string {
+  const whole = outlinePathOf(path);
+  return whole.slice(Math.max(0, lastStepStart(whole)));
+}
+
 /** The first node's text of an `$item`'s row and a repeater's row: what opens by default, read off how it reads. */
 function rowOf(node: MappingOutlineNode, depth: number, open: ReadonlySet<string>): OutlineRow {
   const folding = node.children.length > 0;
@@ -194,10 +200,21 @@ function rowOf(node: MappingOutlineNode, depth: number, open: ReadonlySet<string
     conditions.push({ label: "where", detail: `Only the rows where ${node.where} become items.`, text: `$where: ${node.where}`, count: 1, gate: true });
   }
 
-  let after = [...conditions, ...pills.after];
+  // The mark of a value another property's redirect may replace stands last: it is what is written in the end.
+  const { replacedBy } = node;
+  const replaced: Pill[] = replacedBy === null || replacedBy === undefined
+    ? []
+    : [{
+        label: "set by redirect",
+        detail: `Where the redirect of ${lastStepOf(replacedBy.path)} follows an entry holding ${replacedBy.field}, that is written in place of this value.`,
+        text: `$alsoSet: { ${node.name}: ${replacedBy.field} }`,
+        count: 1,
+        gate: false,
+      }];
+  let after = [...conditions, ...pills.after, ...replaced];
   if (folding && !isOpen) {
     after = node.shape === "choice"
-      ? [{ label: `first of ${node.children.length}`, detail: "The first alternative that gives a value writes the property.", text: "$coalesce", count: 1, gate: false }, ...conditions]
+      ? [{ label: `first of ${node.children.length}`, detail: "The first alternative that gives a value writes the property.", text: "$coalesce", count: 1, gate: false }, ...conditions, ...replaced]
       : [...conditions, ...foldedPills(leaves)];
   }
 

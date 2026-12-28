@@ -30,6 +30,7 @@ import {
   type DeliveryPreviewEnrichStep,
   type DeliveryPreviewFile,
   type DeliveryPreviewPayloadPart,
+  type DeliveryPreviewRedirect,
   type DeliveryPreviewReference,
   type DeliveryPreviewRestriction,
   type DeliveryPreviewSearch,
@@ -47,6 +48,7 @@ import { assertionHoldText, heldByAssertion, restrictionExplained, restrictionTe
 import { RecordName } from "./RecordName";
 import { SchemaCheckPane } from "./SchemaCheckView";
 import { schemaMatchVisual } from "./dryRun";
+import { renamedText } from "./bulkNames";
 import { downloadJson, envelopeFirst, fileNameOf, formatBytes } from "./osduDocument";
 
 /**
@@ -212,6 +214,46 @@ export function PreviewChoices({ choices, unverified, testId }: { choices: Deliv
   );
 }
 
+/** A value of the record as text: text as it is, anything else as JSON, and nothing where there is none. */
+const valueText = (value: unknown): string | null => (value === null || value === undefined ? null : typeof value === "string" ? value : JSON.stringify(value));
+
+const redirectColumns: Column<DeliveryPreviewRedirect>[] = [
+  { id: "target", header: "Property", render: (row) => <TruncatedText text={row.target} mono maxWidth={320} /> },
+  { id: "item", header: "Item", align: "right", render: (row) => <span className="font-mono text-[12px] tabular-nums">{row.item}</span> },
+  {
+    id: "from",
+    header: "Was",
+    render: (row) => {
+      const was = valueText(row.from);
+      return was === null ? <span className="text-muted-foreground">nothing</span> : <TruncatedText text={was} mono maxWidth={200} />;
+    },
+  },
+  { id: "to", header: "Written", render: (row) => <TruncatedText text={valueText(row.to) ?? "nothing"} mono maxWidth={200} /> },
+  {
+    id: "by",
+    header: "From the entry followed by",
+    fill: true,
+    render: (row) => <span className="inline-flex min-w-0" title={`${row.field} of the entry of ${row.record} (${row.type})`}><TruncatedText text={row.by} mono maxWidth={420} /></span>,
+  },
+];
+
+/**
+ * The properties a redirect changed beside the one it was written for ($alsoSet), one row each: what the property's own node
+ * gave, and what the entry followed gives in its place. Nothing for a record none was changed in.
+ */
+export function PreviewRedirects({ redirects, testId }: { redirects: DeliveryPreviewRedirect[]; testId: string }) {
+  if (redirects.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-1" data-testid={testId}>
+      <h3 className="text-[13px] font-medium">Values a redirect changed</h3>
+      <DataTable columns={redirectColumns} rows={redirects} rowKey={(row) => `${row.target}|${row.item}`} emptyMessage="No redirect changed another value." data-testid={`${testId}-values`} />
+    </div>
+  );
+}
+
 /** The most changes a step's row lists; the rest are counted, and the document shows them all. */
 const EFFECTS_SHOWN = 8;
 
@@ -362,6 +404,12 @@ function PayloadPart({ part }: { part: DeliveryPreviewPayloadPart }) {
       </div>
       {part.files.length > 0 && (
         <DataTable columns={fileColumns} rows={part.files} rowKey={(row) => row.name} emptyMessage="No files." data-testid="preview-payload-files" />
+      )}
+      {(part.renamed ?? []).length > 0 && (
+        <p className="text-[12px] text-muted-foreground" data-testid="preview-payload-renamed">
+          {"Sent under another name, the files left as they are: "}
+          <span className="font-mono text-foreground [overflow-wrap:anywhere]">{renamedText(part.renamed ?? [])}</span>
+        </p>
       )}
     </div>
   );
@@ -693,7 +741,7 @@ function DocumentPane({ document, form, onForm, fill }: { document: DeliveryPrev
 /** How the document was made: the inputs it was rendered with, what the mapping's assertions found, and where values came from. */
 function RenderPane({ preview }: { preview: DeliveryRecordPreview }) {
   const document = preview.document ?? null;
-  const madeOf = document !== null && (document.searches.length > 0 || document.choices.length > 0 || document.unverified.length > 0 || (document.enrichment ?? []).length > 0);
+  const madeOf = document !== null && (document.searches.length > 0 || document.choices.length > 0 || document.unverified.length > 0 || (document.redirects ?? []).length > 0 || (document.enrichment ?? []).length > 0);
   return (
     <div className="flex flex-col gap-4" data-testid="preview-render">
       <FactGrid data-testid="preview-inputs">
@@ -714,6 +762,7 @@ function RenderPane({ preview }: { preview: DeliveryRecordPreview }) {
         </Section>
       )}
       {document !== null && <PreviewChoices choices={document.choices} unverified={document.unverified} testId="preview-coalesce" />}
+      {document !== null && <PreviewRedirects redirects={document.redirects ?? []} testId="preview-redirects" />}
       {document !== null && <PreviewEnrichment document={document} testId="preview-enrichment" />}
       {document !== null && !madeOf && (
         <p className="text-[13px] text-muted-foreground" data-testid="preview-render-plain">
