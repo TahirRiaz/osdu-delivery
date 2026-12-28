@@ -991,3 +991,12 @@ the lifecycle key and the repository sync as they were.
 Added decision 0070 and a row to [the pattern catalog](maps/pattern-catalog.md); amended decision 0061; updated
 `delivery-flow-overview`, `delivery-guide-notifications`, `delivery-guide-deployment` and `delivery-concept-partitions`. What
 an environment takes is documented in SQLFlow's `concept-environments`.
+
+## [2026-12-28] ingest | The explorer downloads files and curves, decision 0071
+
+Source: the human's question whether the explorer can offer a download of the DDMS and dataset files a record names, and
+their word to build what was proposed; the File service's and the Wellbore DDMS's pinned contracts; the explorer as it was.
+
+Added decision 0071 and the reference page `delivery-concept-explorer-downloads`; updated `delivery-concept-explorer`, which
+had said the explorer never reads a DDMS, `delivery-concept-api`, `delivery-concept-user-rights`,
+`delivery-concept-partitions` and `delivery-concept-environment-variables`.

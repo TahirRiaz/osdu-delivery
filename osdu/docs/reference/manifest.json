@@ -2572,6 +2572,7 @@
         "build a dimension"
       ],
       "related": [
+        "delivery-concept-explorer-downloads",
         "delivery-concept-search-terms",
         "delivery-concept-gui",
         "delivery-concept-templates",
@@ -2755,6 +2756,51 @@
         "osdu/gui/src/features/delivery/explorer/dimension/BuilderFoot.tsx",
         "osdu/gui/src/features/delivery/explorer/dimension/BuilderFrom.tsx",
         "osdu/gui/src/features/delivery/explorer/BuilderMode.tsx"
+      ]
+    },
+    {
+      "id": "delivery-concept-explorer-downloads",
+      "corpus": "reference",
+      "path": "concepts/explorer-downloads.md",
+      "title": "Downloading files and curves from the explorer",
+      "type": "concept",
+      "summary": "How the explorer downloads the file of a dataset record by a signed link, and the curves a DDMS holds for a record version as Parquet.",
+      "keywords": [
+        "download from osdu",
+        "download a file from osdu",
+        "download curves",
+        "download las file",
+        "dataset file download",
+        "dataset--File.Generic",
+        "signed url",
+        "downloadURL",
+        "ddms download",
+        "parquet download",
+        "trajectory stations download",
+        "OSDU_WELLBORE_DDMS_ROOT"
+      ],
+      "related": [
+        "delivery-concept-explorer",
+        "delivery-concept-user-rights",
+        "delivery-concept-partitions",
+        "delivery-concept-environment-variables",
+        "delivery-concept-api",
+        "delivery-flow-ddms"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.Downloads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/ExploreOperation.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/OperationFiles.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Operations/PartitionConnection.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/FileDownloads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Assertions/WellboreBulk.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Assertions/WellboreCurves.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Search/ExplorerDownloads.cs",
+        "osdu/src/SqlFlow.Delivery/Storage/ParquetJoin.cs",
+        "osdu/gui/src/features/delivery/explorer/RecordDownloads.tsx",
+        "osdu/gui/src/features/delivery/explorer/explorerDownloads.ts",
+        "osdu/specs/core/file/openapi.yaml",
+        "osdu/specs/wellbore-ddms/openapi.json"
       ]
     },
     {
@@ -15349,6 +15395,32 @@
         "sqlflow/src/SqlFlow.Catalog/CatalogSync.cs",
         "sqlflow/gui/src/features/repos/IgnoredPipelines.tsx",
         "osdu/src/SqlFlow.Delivery/Catalog/DeliveryCatalogSync.cs"
+      ]
+    },
+    {
+      "id": "delivery-wiki-0071-files-by-link-curves-through-the-control-plane",
+      "corpus": "wiki",
+      "path": "decisions/0071-files-by-link-curves-through-the-control-plane.md",
+      "title": "Decision 0071: the explorer downloads a dataset's file by a signed link and a record's curves through the control plane",
+      "type": "decision",
+      "summary": "Why a dataset's file is opened from a link OSDU signs while curves pass through the control plane, why curves are always of a version, and what bounds them.",
+      "keywords": [
+        "download files",
+        "download curves",
+        "signed link",
+        "explorer reads a ddms",
+        "file service or dataset service",
+        "curves as parquet",
+        "download limit"
+      ],
+      "related": [
+        "delivery-wiki-pattern-catalog"
+      ],
+      "sourceRefs": [
+        "osdu/src/SqlFlow.Delivery.ControlPlane/Api/DeliveryExplorerEndpoints.Downloads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/FileDownloads.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Assertions/WellboreCurves.cs",
+        "osdu/src/SqlFlow.Delivery/Storage/ParquetJoin.cs"
       ]
     },
     {

@@ -24,6 +24,7 @@ keywords:
   - filter by property
   - build a dimension
 related:
+  - delivery-concept-explorer-downloads
   - delivery-concept-search-terms
   - delivery-concept-gui
   - delivery-concept-templates
@@ -97,11 +98,12 @@ sourceRefs:
 # The explorer
 
 The explorer is a browser of what an OSDU partition holds, read live from OSDU's own search, storage and schema
-services. It answers "what is in OSDU?", where the Records page answers "what did the delivery system do?". Nothing it
+services, and what a record describes, a dataset's file or a well log's curves, downloads from it
+([downloading files and curves](explorer-downloads.md)). It answers "what is in OSDU?", where the Records page answers "what did the delivery system do?". Nothing it
 shows comes from the ledger, a mapping, the cache or the catalog: the types, the records, their versions, their links
 and the records that mention them are what OSDU answers at that moment. Delivery metadata only ever helps write a query:
 a search by a column of a source system ([search terms](search-terms.md)) is carried to what the records hold the way a
-delivery carries it, then asked of OSDU like any other. The explorer never reads a DDMS.
+delivery carries it, then asked of OSDU like any other. It reads a DDMS for a download of curves alone.
 
 It is the **Explorer** entry of the menu's **OSDU** group (`/delivery/explorer`, [the menu](menu.md)), and it reads the
 partition picked in the title bar.
@@ -158,6 +160,8 @@ The explorer reads:
 | Storage | `POST /api/storage/v2/query/records` | the records a check of a search reads, and those a record refers to, during a validation |
 | Schema | `GET /api/schema-service/v1/schema` | the partition's kinds, every status and scope, for the type list and the Templates page's Browse OSDU |
 | Schema | `GET /api/schema-service/v1/schema/{id}` | a kind's properties, validation, Referenced by, a partition's schema as a template |
+| File | `GET /api/file/v2/files/{id}/downloadURL` | a link that downloads a dataset's file |
+| Wellbore DDMS | `GET /api/os-wellbore-ddms/ddms/v3/{collection}/{id}/versions/{version}/data` | a record's curves, downloaded |
 
 A record is read the way a record page's OSDU tab reads it back, so both pages show a record the same way. A record
 page's check of the record it shows (`POST /api/v1/delivery/flows/{pipelineId}/osdu/validate`) is the one read made
@@ -350,6 +354,9 @@ records** returning to the list as it was left. Its outline:
 **Versions.** The version picker reads the record at any version OSDU keeps. **Compare** puts any two side by side: what
 was added, changed and removed, the two documents with their unchanged stretches folded, and every moved value with its
 path. A version is read once and kept, since a version never changes. The record can also be downloaded as JSON.
+
+**Downloads.** A value that names a dataset of one file has **Download the file** beside it, and a well log with curves in
+the Wellbore DDMS has **Download curves** ([downloading files and curves](explorer-downloads.md)).
 
 **An id OSDU holds nothing under** answers `OSDU holds no record under this id`, and offers **Records with a near id**:
 those whose ids go on from it (a paste cut short) and the same unique part under another type. An id of another
@@ -551,6 +558,8 @@ the workbench's partition, else the registry's default, is read.
 | `POST /api/v1/delivery/explorer/search` | operate | One page of records: `text`, `lucene` or `mentions`, `kind`, `filters` (at most 12; a filter may name a search `term`), `sort`, `offset` and `limit` (1 to 200, inside the first 10,000), `facet`, `columns` (at most 8). |
 | `POST /api/v1/delivery/explorer/fields` | operate | The properties the records of a `kind` hold. |
 | `POST /api/v1/delivery/explorer/read` | operate | One record from storage by `targetId`, at its latest or at `version`, with its version list. |
+| `POST /api/v1/delivery/explorer/file` | operate | A link that downloads the file of a dataset record ([downloading files and curves](explorer-downloads.md)). |
+| `GET /api/v1/delivery/explorer/curves` | operate | The curves of one version of a record, as a Parquet file. |
 | `POST /api/v1/delivery/explorer/validate` | operate | One record checked against its kind's schema (`schema`: `osdu` or `template`, with `templateVersion` among those the repositories hold), and against the assertions of the synced mapping `mapping` names. |
 | `POST /api/v1/delivery/explorer/validate-list` | operate | The records a `search` finds checked (`max` 1 to 1,000), with `schema` and `mapping` as above. |
 | `POST /api/v1/delivery/flows/{pipelineId}/osdu/validate` | operate | The same check of one record through a flow's own route, judging the flow's own mapping's assertions unless `mapping` names another; 409 for a `dspdm` or `etp` flow. |

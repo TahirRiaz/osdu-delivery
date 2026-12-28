@@ -378,16 +378,17 @@ the workbench header.
 | `POST /explorer/types` | operate | body as `search`; `partition` | The kinds a search finds, each with its count. |
 | `POST /explorer/search` | operate | body `text`, `lucene`, `mentions`, `kind`, `filters`, `sort` (`relevance`, `modified`, `created`), `offset`, `limit` (100), `facet`, `columns`; `partition` | One page of the records a search finds. |
 | `POST /explorer/fields` | operate | body `kind`; `partition` | The properties a kind's records hold. |
-| `POST /explorer/read` | operate | body `targetId`, `version`; `partition` | One record from the storage service, with its version list. |
-| `POST /explorer/validate` | operate | body `targetId`, `version`, `schema`, `templateVersion`, `mapping`; `partition` | One record checked against its kind's schema, and with `mapping` (a synced mapping's id, as `GET /mappings` lists it) against that mapping's record-stage assertions, under the verdict's `assertions`. |
-| `POST /explorer/validate-list` | operate | body `search`, `max` (1 to 1,000), `schema`, `mapping`; `partition` | The records a search finds checked and counted by the rules they break, and with `mapping` by the assertions they fail (`mapping`, `asserted`, `failingAssertions`, `assertions`, and each record's `assertionFailures`). |
-| `POST /explorer/element-queries` | operate | body `kind`, `path`, `section`, `value`, `values` | The Lucene query finding records that hold an element, from the template of the kind a synced repository holds alone. |
+| `POST /explorer/read` | operate | body `targetId`, `version`; `partition` | One record from storage, with its version list. |
+| `POST /explorer/file`, `GET /explorer/curves` | operate | [Downloads](explorer-downloads.md#the-api) | A dataset's file, by a link; a version's curves, as Parquet. |
+| `POST /explorer/validate` | operate | body `targetId`, `version`, `schema`, `templateVersion`, `mapping`; `partition` | One record checked against its kind's schema, and with `mapping` (a synced mapping's id) against its record-stage assertions, under `assertions`. |
+| `POST /explorer/validate-list` | operate | body `search`, `max` (1 to 1,000), `schema`, `mapping`; `partition` | The records a search finds, checked, counted by the rules they break and with `mapping` the assertions they fail (`mapping`, `asserted`, `failingAssertions`, `assertions`, and each record's `assertionFailures`). |
+| `POST /explorer/element-queries` | operate | body `kind`, `path`, `section`, `value`, `values` | The Lucene query finding records that hold an element, from the kind's synced template alone. |
 | `POST /explorer/referenced-by` | operate | body `type`, `refresh`; `partition` | The types whose records name records of a type, from the partition's schemas. |
-| `GET /explorer/dimension/candidates` | operate | `kind` | The keys the template of a kind a synced repository holds suggests for a dimension. |
+| `GET /explorer/dimension/candidates` | operate | `kind` | The keys a kind's synced template suggests for a dimension. |
 | `POST /explorer/dimension/keys` | operate | body `kind`, `query`, `path`; `partition` | The commonest keys of a drafted dimension's path. |
 | `POST /explorer/dimension/compose` | operate | body `draft`, `example`; `partition` | A drafted dimension as YAML, checked; nothing is saved. |
-| `POST /explorer/dimension/preview` | operate | body `draft`; `partition` | The commonest keys of a drafted dimension made into the rows a build would make; nothing is saved. |
-| `POST /explorer/cache/compose` | operate | body `draft` | A drafted cached type as YAML, checked, with the cache flows caching the type already; nothing is saved. |
+| `POST /explorer/dimension/preview` | operate | body `draft`; `partition` | The rows a build would make of a drafted dimension's commonest keys; nothing is saved. |
+| `POST /explorer/cache/compose` | operate | body `draft` | A drafted cached type as YAML, checked, with the flows that cache the type already; nothing is saved. |
 | `POST /explorer/cache/preview` | operate | body `draft`; `partition` | The first records of a drafted cached type as a refresh would cache them; nothing is saved. |
 | `GET /search-terms` | read | `entityType`, `kind`, `orphans` | The search terms of an entity type, or of every one. |
 | `GET /search-terms/entity-types` | read | | The entity types with how many terms each has. |

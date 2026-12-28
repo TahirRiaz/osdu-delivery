@@ -132,6 +132,7 @@ public static partial class DeliveryExplorerEndpoints
         MapValidateEndpoints(delivery);
         MapReferenceEndpoints(delivery);
         MapSchemaEndpoints(delivery);
+        MapDownloadEndpoints(delivery);
         return delivery;
     }
 
@@ -235,11 +236,12 @@ public static partial class DeliveryExplorerEndpoints
 
     /// <summary>
     /// Runs one of the explorer's reads in this process, through the partition's own connection, and answers with it: with the
-    /// person's own OSDU rights where the deployment reads OSDU that way (<see cref="OsduUserRights"/>).
+    /// person's own OSDU rights where the deployment reads OSDU that way (<see cref="OsduUserRights"/>). A read that makes a
+    /// file writes it to <paramref name="file"/>.
     /// </summary>
     private static async Task<Results<ContentHttpResult, ProblemHttpResult>> ExploreAsync(
         string action, Dictionary<string, string> arguments, string? partition, IPartitionRegistry partitions, DeliveryConfigStore config, DirectOperations direct,
-        ILoggerFactory loggers, HttpRequest request, ClaimsPrincipal user, CancellationToken ct)
+        ILoggerFactory loggers, HttpRequest request, ClaimsPrincipal user, CancellationToken ct, Stream? file = null)
     {
         var found = await ConnectAsync(partitions, config, WorkbenchPartition.Named(partition, request), ct).ConfigureAwait(false);
         if (found.Configured is not { } configured)
@@ -254,7 +256,7 @@ public static partial class DeliveryExplorerEndpoints
         }
 
         arguments[ExploreOperation.ActionArgument] = action;
-        return await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, grant, loggers, ct).ConfigureAwait(false);
+        return await DirectOperationRunner.RunOnPartitionAsync(direct, found.Partition!, configured, arguments, user, grant, loggers, ct, file).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -804,6 +804,8 @@ const QUESTIONS: &[(&str, &[&str])] = &[
     ("undo unfinished deliveries", &["delivery-concept-removal-and-reversal"]),
     ("check the values a qc sheet states against what osdu holds", &["delivery-flow-known-values", "delivery-guide-data-quality-tests"]),
     ("find a well log by its wellbore name and check its curves", &["delivery-flow-known-values"]),
+    ("download a file from osdu", &["delivery-concept-explorer-downloads"]),
+    ("how do I download the curves of a well log as parquet", &["delivery-concept-explorer-downloads"]),
     ("proof values expire and need restating", &["delivery-flow-assertion"]),
     ("a count 10 percent off is acceptable but should only warn", &["delivery-flow-assertion"]),
     ("in which order are wells, wellbores and well logs delivered", &["delivery-concept-osdu-order"]),

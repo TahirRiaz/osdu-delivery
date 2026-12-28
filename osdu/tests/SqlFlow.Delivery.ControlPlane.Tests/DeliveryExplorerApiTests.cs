@@ -5,8 +5,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using SqlFlow.Catalog;
 using SqlFlow.ControlPlane.Api;
+using SqlFlow.Core;
 using SqlFlow.Core.Compute;
 using SqlFlow.Core.Identity;
 using SqlFlow.Delivery.ControlPlane;
@@ -457,6 +459,133 @@ public sealed class DeliveryExplorerApiTests
         await RefusedAsync(client, token, "/api/v1/delivery/explorer/element-queries", new { kind = SampleEstate.WellboreTemplateKind }, HttpStatusCode.BadRequest, "Name the element's path");
         await RefusedAsync(client, token, "/api/v1/delivery/explorer/element-queries", new { kind = SampleEstate.WellboreTemplateKind, path = "data.X", value = new { a = 1 } }, HttpStatusCode.BadRequest, "is a section");
         Assert.Empty(operations.Given);
+    }
+
+    [Fact]
+    public async Task A_dataset_answers_a_link_and_a_record_version_its_curves_as_a_file_and_the_log_says_who_was_given_which()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+        var partition = "d" + Guid.NewGuid().ToString("N")[..10];
+        const string Link = "https://files.example.com/landing/0737?sig=not-to-be-logged";
+        var file = $"{partition}:dataset--File.Generic:0737-enrich.lasfile";
+        var log = $"{partition}:work-product-component--WellLog:gamma:run.1";
+        var curves = Enumerable.Range(0, 100_000).Select(i => (byte)i).ToArray();
+        var operations = new RecordedOperations
+        {
+            Answer = payload =>
+            {
+                if (payload.Argument(ExploreOperation.ActionArgument) == ExploreOperation.FileAction)
+                {
+                    return JsonSerializer.Serialize(new { answer = new { targetId = file, url = Link } });
+                }
+
+                if (payload.Argument("version") == "404")
+                {
+                    throw new SqlFlowException("The Wellbore DDMS holds no curves for version 404.");
+                }
+
+                OperationFiles.Of(payload)!.Write(curves);
+                return "{}";
+            },
+        };
+        var logged = new CapturedLog();
+        try
+        {
+            await TestPartitions.RegisterAsync(cs, partition);
+            await using var factory = new ControlPlaneAppFactory()
+                .WithCatalog(cs)
+                .WithModules(new DeliveryControlPlaneModule())
+                .WithSetting("ControlPlane:Worker:Enabled", "false")
+                .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false")
+                .WithServices(services => services.AddSingleton(operations.Registry()).AddSingleton<ILoggerProvider>(logged));
+            using var client = factory.CreateClient();
+            var token = await TokenAsync(client);
+
+            // The link is the operation's answer, kept by nobody on the way.
+            using (var linked = await SendAsync(client, token, HttpMethod.Post, $"/api/v1/delivery/explorer/file?partition={partition}", new { targetId = file + ":" }))
+            {
+                var text = await linked.Content.ReadAsStringAsync();
+                Assert.True(linked.StatusCode == HttpStatusCode.OK, text);
+                Assert.Equal(Link, JsonDocument.Parse(text).RootElement.GetProperty("answer").GetProperty("url").GetString());
+                Assert.True(linked.Headers.CacheControl?.NoStore);
+            }
+
+            var asked = operations.Last();
+            Assert.Equal((ExploreOperation.FileAction, file, partition), (asked.Argument(ExploreOperation.ActionArgument), asked.Argument("targetId"), asked.Argument(DeliveryOperation.PartitionArgument)));
+            Assert.Null(OperationFiles.Of(asked));
+
+            // The curves are the bytes the operation wrote, as a file named after the record and its version.
+            var path = $"/api/v1/delivery/explorer/curves?partition={partition}&targetId={Uri.EscapeDataString(log)}";
+            using (var downloaded = await SendAsync(client, token, HttpMethod.Get, path + "&version=1700000000000001"))
+            {
+                Assert.True(downloaded.StatusCode == HttpStatusCode.OK, downloaded.StatusCode.ToString());
+                Assert.Equal(curves, await downloaded.Content.ReadAsByteArrayAsync());
+                Assert.Equal("application/x-parquet", downloaded.Content.Headers.ContentType?.MediaType);
+                Assert.Equal("WellLog-gamma_run.1-1700000000000001.parquet", downloaded.Content.Headers.ContentDisposition?.FileName);
+                Assert.True(downloaded.Headers.CacheControl?.NoStore);
+            }
+
+            asked = operations.Last();
+            Assert.Equal((ExploreOperation.CurvesAction, log, "1700000000000001"), (asked.Argument(ExploreOperation.ActionArgument), asked.Argument("targetId"), asked.Argument("version")));
+
+            // A read that fails is the problem it is, never the start of a file.
+            using (var failed = await SendAsync(client, token, HttpMethod.Get, path + "&version=404"))
+            {
+                Assert.Equal((HttpStatusCode.UnprocessableEntity, "application/problem+json"), (failed.StatusCode, failed.Content.Headers.ContentType?.MediaType));
+                Assert.Contains("holds no curves for version 404", await failed.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            _ = operations.Last();
+
+            // What the operation would refuse is refused before it runs.
+            await RefusedAsync(client, token, $"/api/v1/delivery/explorer/file?partition={partition}", new { targetId = log }, HttpStatusCode.BadRequest, "is not a dataset of one file");
+            foreach (var (query, why) in new[]
+            {
+                (path, "Name the version"),
+                ($"/api/v1/delivery/explorer/curves?partition={partition}&version=1", "Name the OSDU id"),
+                ($"/api/v1/delivery/explorer/curves?partition={partition}&version=1&targetId={Uri.EscapeDataString(file)}", "is not of a type the Wellbore DDMS keeps curves for"),
+            })
+            {
+                using var refused = await SendAsync(client, token, HttpMethod.Get, query);
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+                Assert.Contains(why, await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            Assert.Empty(operations.Given);
+
+            // The log says which record each was of, once a download was given, and never holds the link.
+            var lines = logged.Lines.Where(l => l.Contains(partition, StringComparison.Ordinal)).ToList();
+            Assert.Single(lines, l => l.EndsWith($" was given a link to the file of {file}.", StringComparison.Ordinal));
+            Assert.Single(lines, l => l.EndsWith($" downloaded the curves of version 1700000000000001 of {log}, 100000 bytes.", StringComparison.Ordinal));
+            Assert.DoesNotContain(logged.Lines, l => l.Contains("not-to-be-logged", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await TestPartitions.ForgetAsync(cs, partition);
+        }
+    }
+
+    /// <summary>Every line the control plane logs, as it reads.</summary>
+    private sealed class CapturedLog : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull
+            => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Lines.Enqueue(formatter(state, exception));
+
+        public void Dispose()
+        {
+        }
     }
 
     private static async Task RefusedAsync(HttpClient client, string token, string path, object body, HttpStatusCode status, string why)
