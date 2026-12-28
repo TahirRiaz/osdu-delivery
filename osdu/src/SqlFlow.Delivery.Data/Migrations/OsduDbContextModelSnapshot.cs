@@ -462,6 +462,9 @@ namespace SqlFlow.Delivery.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("AttemptId"));
 
+                    b.Property<string>("BulkNames")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CompletedUtc")
                         .HasColumnType("datetime2");
 
@@ -3736,6 +3739,9 @@ namespace SqlFlow.Delivery.Data.Migrations
                     b.Property<bool>("Blocked")
                         .HasColumnType("bit");
 
+                    b.Property<string>("BulkNames")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<long?>("CacheSetId")
                         .HasColumnType("bigint");
 
@@ -3842,6 +3848,9 @@ namespace SqlFlow.Delivery.Data.Migrations
 
                     b.Property<DateTime?>("PayloadModifiedUtc")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("PendingBulkNames")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("PendingDocumentRef")
                         .HasMaxLength(64)
@@ -4130,6 +4139,9 @@ namespace SqlFlow.Delivery.Data.Migrations
 
                     b.Property<int?>("ClaimAttemptCount")
                         .HasColumnType("int");
+
+                    b.Property<string>("ClaimBulkNames")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("ClaimDocumentRef")
                         .HasMaxLength(64)

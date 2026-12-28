@@ -113,4 +113,60 @@ public sealed class WellboreDdmsContentTests : IDisposable
         var pathless = await _protocol.CheckContentAsync(request with { Delivered = null });
         Assert.Contains("document: the ledger keeps no paths of the document delivered", pathless.Reason, StringComparison.Ordinal);
     }
+
+    private static JsonObject Log(params string[] curves) => FakeOsduPlatform.Record(LogId, "osdu:wks:work-product-component--WellLog:1.5.0", new JsonObject
+    {
+        ["Name"] = "CBL run",
+        ["ReferenceCurveID"] = "MD",
+        ["Curves"] = new JsonArray(curves.Select(c => (JsonNode)new JsonObject { ["CurveID"] = c }).ToArray()),
+    });
+
+    private static IPayloadSource Renamed(IPayloadSource files, string names)
+        => new RenamedPayloadSource(files, BulkNames.Decode(names)!, new ProtocolOptions().PayloadContentType);
+
+    private static async Task<IReadOnlyList<string>> ColumnsAsync(byte[] bulk)
+    {
+        using var stream = new MemoryStream(bulk, writable: false);
+        return (await ParquetFiles.ReadShapeAsync(stream)).ColumnNames;
+    }
+
+    [Fact]
+    public async Task A_log_whose_curve_a_redirect_renames_reaches_the_ddms_with_the_name_in_both_and_a_check_finds_it_as_sent()
+    {
+        var document = Log("MD", "CBL");
+        var files = new DdmsRouteTests.ColumnChunks(1, "MD", "AMP");
+        var delivered = await _protocol.DeliverAsync(Work(document.DeepClone().AsObject(), Renamed(files, """{"AMP":"CBL"}""")));
+
+        Assert.True(delivered.Succeeded, delivered.Failure?.Message);
+        Assert.Equal(["MD", "CBL"], await ColumnsAsync(_platform.Bulk[LogId]));
+        Assert.Equal(["MD", "CBL"], _platform.Records[LogId]["data"]!["Curves"]!.AsArray().Select(c => c!["CurveID"]!.GetValue<string>()));
+
+        // The digest is of what was sent, so the check compares the new names with the ones the DDMS serves.
+        var request = new ContentCheckRequest(LogId, delivered.TargetVersion, delivered.Returned, RenderPaths.Of(CanonicalJson.ToString(document)));
+        Assert.Equal(ContentCheckOutcome.Same, (await _protocol.CheckContentAsync(request)).Outcome);
+
+        // The bulk data under the file's own name is what the check calls a difference.
+        await using var original = await files.OpenAsync(new PayloadFile(0, "mem://chunk_0.parquet", 0));
+        using var held = new MemoryStream();
+        await original.CopyToAsync(held);
+        _platform.Bulk[LogId] = held.ToArray();
+        var differs = await _protocol.CheckContentAsync(request);
+        Assert.Equal(ContentCheckOutcome.Differs, differs.Outcome);
+        Assert.Contains(differs.Differences, d => d.Contains("CBL", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("TT", "no column of the bulk data has the name(s) TT")]
+    [InlineData("AMP", "the bulk data already has a column of the name(s) CBL")]
+    public async Task Names_the_columns_cannot_take_hold_the_log_before_anything_is_sent(string from, string reason)
+    {
+        var files = from == "TT" ? new DdmsRouteTests.ColumnChunks(1, "MD", "AMP") : new DdmsRouteTests.ColumnChunks(1, "MD", "AMP", "CBL");
+        var mark = _platform.Calls.Count;
+        var held = await Assert.ThrowsAsync<RecordHeldException>(() => _protocol.DeliverAsync(Work(Log("MD", "CBL"), Renamed(files, $$"""{"{{from}}":"CBL"}"""))));
+
+        Assert.Contains(reason, held.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(_platform.Calls.Skip(mark), c => c.Method != HttpMethod.Get);
+        Assert.Empty(_platform.Records);
+        Assert.Empty(_platform.Bulk);
+    }
 }

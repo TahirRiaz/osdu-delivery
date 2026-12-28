@@ -962,6 +962,7 @@ public sealed partial class OsduLedger
             ClaimMetadataHash = claim?.MetadataHash,
             ClaimParentVersion = claim?.ParentVersion,
             ClaimPayloadHash = claim?.PayloadHash,
+            ClaimBulkNames = claim?.BulkNames,
             ClaimPayloadModifiedUtc = claim?.PayloadModifiedUtc,
             ClaimMetadata = claim?.Metadata ?? false,
             ClaimPayload = claim?.Payload ?? false,

@@ -341,6 +341,7 @@ public static class ChangeDetector
             SourceModifiedUtc = existing.PendingSourceModifiedUtc ?? existing.SourceModifiedUtc,
             MetadataHash = existing.PendingMetadata ? existing.PendingMetadataHash : existing.MetadataHash,
             PayloadHash = existing.PendingPayload ? existing.PendingPayloadHash : existing.PayloadHash,
+            BulkNames = existing.PendingPayload ? existing.PendingBulkNames : existing.BulkNames,
             PayloadModifiedUtc = existing.PendingPayload ? existing.PendingPayloadModifiedUtc ?? existing.PayloadModifiedUtc : existing.PayloadModifiedUtc,
         };
     }

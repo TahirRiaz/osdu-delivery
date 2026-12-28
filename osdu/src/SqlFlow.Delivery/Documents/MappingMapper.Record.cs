@@ -95,7 +95,7 @@ internal static partial class MappingMapper
     internal static readonly IReadOnlyList<string> SourceKeys = [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey];
 
     /// <summary>The settings a value node takes beside the key it reads its value with.</summary>
-    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, RedirectKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
+    internal static readonly IReadOnlyList<string> ValueSettings = [FindByKey, FindAllKey, RedirectKey, AlsoSetKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The settings a <c>$lookup</c> node takes beside it: the lookup says how its record is found.</summary>
     internal static readonly IReadOnlyList<string> LookupSettings = [WhenKey, RequiredKey, RestrictWhenMissingKey, AssertKey, DescriptionKey];
@@ -114,7 +114,7 @@ internal static partial class MappingMapper
 
     /// <summary>Every word of the mapping language a key of the record tree can be.</summary>
     internal static readonly IReadOnlyList<string> NodeKeys =
-        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, RedirectKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
+        [FromKey, ExprKey, ValueKey, CacheKey, SearchKey, LookupKey, ParentKey, ChildKey, BaseKey, LinkKey, CoalesceKey, ForEachKey, ItemKey, WhereKey, FindByKey, FindAllKey, RedirectKey, AlsoSetKey, ModifiersKey, WhenKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey, AssertKey, DescriptionKey];
 
     /// <summary>The value keys, as a message lists them.</summary>
     private static string SourceList => string.Join(", ", SourceKeys.Take(SourceKeys.Count - 1)) + " or " + SourceKeys[^1];
@@ -199,6 +199,8 @@ internal static partial class MappingMapper
             {
                 throw new FlowValidationException(key == WhenKey || key == RequiredKey || key == RestrictWhenMissingKey
                     ? $"{at}: {key} decides for the node that reads a lookup, not for the lookup; write it beside {LookupKey} where the record reads it."
+                    : key == AlsoSetKey
+                    ? $"{at}: {LookupTakesNoAlsoSet}"
                     : $"{at}: a lookup takes {SettingList(LookupKeys)}, not '{key}'.");
             }
 
@@ -388,6 +390,12 @@ internal static partial class MappingMapper
                             $"{itemAt}: {AssertKey} judges the value of a property, and this item gives one of the values of the list at {location}, which has no node of its own to assert on; a list of values takes no assertions.");
                     }
 
+                    if (Has(map, AlsoSetKey))
+                    {
+                        throw new FlowValidationException(
+                            $"{itemAt}: {AlsoSetKey} sets other properties of the item its node is a property of, and this item gives one of the values of the list at {location}; write it on a node that is a property of the item.");
+                    }
+
                     var part = Value(map, path, itemLocation, scope, index, source);
                     if (part.IsPlainLiteral)
                     {
@@ -575,6 +583,7 @@ internal static partial class MappingMapper
         };
 
         var itemScope = scope with { Child = child };
+        var firstOfItem = entries.Count;
         IReadOnlyList<TemplatePathSegment> itemPath = [.. path.Take(path.Count - 1), path[^1] with { IntoArray = true }];
         foreach (var (key, node) in item)
         {
@@ -582,6 +591,8 @@ internal static partial class MappingMapper
             var itemLocation = RecordPathNotation.Append($"{location}.{ItemKey}", name);
             Node(node, [.. itemPath, new TemplatePathSegment(PropertyName(name, $"{source}: {location}.{ItemKey}"), false)], itemLocation, itemScope, entries, source);
         }
+
+        CheckAlsoSet(entries[firstOfItem..], $"{location}.{ItemKey}", source);
     }
 
     /// <summary>A value node: one value read from a column, a literal, the cache or a search, and the settings beside it.</summary>
@@ -623,10 +634,10 @@ internal static partial class MappingMapper
                     $"{at}: {AssertKey} judges the value a record is given, and a literal {ValueKey} gives every record the same one; remove {AssertKey}, or read the value from the row with {FromKey} or {ExprKey}.");
             }
 
-            if (new[] { FindByKey, FindAllKey, RedirectKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey }.Any(key => Has(map, key)))
+            if (new[] { FindByKey, FindAllKey, RedirectKey, AlsoSetKey, ModifiersKey, RequiredKey, RestrictWhenMissingKey, IgnoreSeparatorsKey, CaseSensitiveKey, UnverifiedKey }.Any(key => Has(map, key)))
             {
                 throw new FlowValidationException(
-                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {RedirectKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey}, {CaseSensitiveKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
+                    $"{at}: a literal {ValueKey} takes only {WhenKey} and {DescriptionKey} beside it; {FindByKey}, {FindAllKey}, {RedirectKey}, {AlsoSetKey}, {ModifiersKey}, {RequiredKey}, {RestrictWhenMissingKey}, {IgnoreSeparatorsKey}, {CaseSensitiveKey} and {UnverifiedKey} belong to a node that reads the dataset, the cache or a search.");
             }
 
             var literal = StaticValue(Get(map, ValueKey), at)
@@ -692,6 +703,13 @@ internal static partial class MappingMapper
             throw new FlowValidationException(read.Kind == MappingSourceKind.Cache
                 ? $"{at}: {RedirectKey} replaces the one record {FindByKey} finds by another, and {FindAllKey} reads every matching row; find the one record with {FindByKey}, or remove {RedirectKey}."
                 : $"{at}: {RedirectKey} replaces the record a {CacheKey} node finds by another of its type, so it applies to a {CacheKey} node with {FindByKey}; this node reads {read}.");
+        }
+
+        if (Has(map, AlsoSetKey) && (read.Kind != MappingSourceKind.Cache || !Has(map, RedirectKey)))
+        {
+            throw new FlowValidationException(
+                $"{at}: {AlsoSetKey} sets other properties of the item from the entry a {RedirectKey}: {{ {RedirectEntryKey}, {RedirectToKey} }} follows, and this node {(read.Kind == MappingSourceKind.Cache ? $"has no {RedirectKey}" : $"reads {read}")}; "
+                + $"write it beside that {RedirectKey}, or remove {AlsoSetKey}.");
         }
 
         FindAllQuery? findAll = null;
@@ -805,6 +823,7 @@ internal static partial class MappingMapper
                 MappingSourceKind.Base => "this node's value is read from the record the fragment adds to",
                 _ => "this node's value comes from the partition's cache",
             };
+        IReadOnlyList<RedirectBy> redirect = read.Kind == MappingSourceKind.Cache ? RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), findBy, at) : [];
         return new MappingEntry
         {
             Index = index,
@@ -813,7 +832,8 @@ internal static partial class MappingMapper
             Source = read,
             FindBy = findBy,
             FindAll = findAll,
-            Redirect = read.Kind == MappingSourceKind.Cache ? RedirectLines(Get(map, RedirectKey), Has(map, RedirectKey), findBy, at) : [],
+            Redirect = redirect,
+            AlsoSet = AlsoSets(map, path, redirect, findBy, scope, at),
             Modifiers = modifiers,
             AppliesWhen = condition,
             Required = required.Required,
@@ -909,7 +929,8 @@ internal static partial class MappingMapper
         var at = $"{source}: {location}";
         foreach (var key in map.Keys.Select(KeyText).Where(key => key != LookupKey && !LookupSettings.Contains(key)))
         {
-            throw new FlowValidationException(key is FindByKey or FindAllKey or RedirectKey or ModifiersKey or IgnoreSeparatorsKey or CaseSensitiveKey
+            throw new FlowValidationException(key == AlsoSetKey ? $"{at}: {LookupTakesNoAlsoSet}"
+                : key is FindByKey or FindAllKey or RedirectKey or ModifiersKey or IgnoreSeparatorsKey or CaseSensitiveKey
                 ? $"{at}: {key} says how a record is found, and a {LookupKey} node reads the record its lookup finds; write {key} on the lookup under lookups."
                 : $"{at}: a {LookupKey} node takes {SettingList(LookupSettings)} beside it, not '{key}'.");
         }

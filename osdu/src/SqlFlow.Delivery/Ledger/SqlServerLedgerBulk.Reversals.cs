@@ -299,7 +299,7 @@ internal static partial class SqlServerLedgerBulk
         WHERE x.[Change] <> N'none' AND NOT EXISTS (SELECT 1 FROM @apply AS a WHERE a.[DeliveryKey] = x.[DeliveryKey]);
 
         INSERT INTO [osdu].[Attempt] ([PartitionId], [FlowId], [DeliveryKey], [SubmissionId], [RunId], [Worker], [StartedUtc], [CompletedUtc],
-            [Outcome], [Phase], [MetadataHash], [PayloadHash], [TargetVersion], [Error], [ResultJson], [WorkBatch],
+            [Outcome], [Phase], [MetadataHash], [PayloadHash], [BulkNames], [TargetVersion], [Error], [ResultJson], [WorkBatch],
             [SourceFileName], [SourceRowNumber], [SourceUpdatedUtc], [SourceDeletedUtc])
         SELECT @partitionId, @flowId, x.[DeliveryKey], r.[LastSubmissionId], @runId, @actor, @now, @now,
             CASE x.[Outcome]
@@ -312,6 +312,7 @@ internal static partial class SqlServerLedgerBulk
             N'reverse',
             CASE WHEN x.[Outcome] = N'restored' THEN pa.[MetadataHash] END,
             CASE WHEN x.[Outcome] = N'restored' THEN pa.[PayloadHash] END,
+            CASE WHEN x.[Outcome] = N'restored' THEN pa.[BulkNames] END,
             CASE WHEN x.[Outcome] = N'restored' THEN x.[NewVersion] ELSE r.[TargetVersion] END,
             CASE WHEN x.[State] = N'failed' THEN x.[Detail] END,
             x.[ResultJson],
@@ -342,6 +343,7 @@ internal static partial class SqlServerLedgerBulk
             r.[SourceUpdatedUtc] = pa.[SourceUpdatedUtc],
             r.[MetadataHash] = pa.[MetadataHash],
             r.[PayloadHash] = pa.[PayloadHash],
+            r.[BulkNames] = pa.[BulkNames],
             r.[PayloadModifiedUtc] = NULL,
             r.[SourceFingerprint] = NULL,
             r.[SourceModifiedUtc] = NULL,
@@ -367,6 +369,7 @@ internal static partial class SqlServerLedgerBulk
             r.[PendingRenderContext] = NULL,
             r.[PendingMetadataHash] = NULL,
             r.[PendingPayloadHash] = NULL,
+            r.[PendingBulkNames] = NULL,
             r.[PendingParentVersion] = NULL,
             r.[AcceptedMetadataHash] = NULL,
             r.[PlanRequestedUtc] = NULL,
@@ -393,6 +396,7 @@ internal static partial class SqlServerLedgerBulk
             r.[TargetStateJson] = NULL,
             r.[MetadataHash] = NULL,
             r.[PayloadHash] = NULL,
+            r.[BulkNames] = NULL,
             r.[PayloadModifiedUtc] = NULL,
             r.[SourceFingerprint] = NULL,
             r.[SourceModifiedUtc] = NULL,

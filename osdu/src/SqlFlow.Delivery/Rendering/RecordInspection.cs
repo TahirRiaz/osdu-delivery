@@ -71,6 +71,12 @@ public sealed record EntryOutcome
     /// entry gave no value for another reason (a mistake in a value, a condition, a modifier) and for every other outcome.
     /// </summary>
     public IReadOnlyList<RenderMiss> Misses { get; init; } = [];
+
+    /// <summary>
+    /// For a value a redirect changed (<c>$alsoSet</c>): what the variable's own node gave and what the entry followed gave in
+    /// its place, which <see cref="Value"/> is. Null for a value its own node decided.
+    /// </summary>
+    public RedirectChange? Redirect { get; init; }
 }
 
 /// <summary>
@@ -128,6 +134,23 @@ public sealed class EntrySelection
         return texts.Count == 0 ? All : new EntrySelection(texts);
     }
 
+    /// <summary>
+    /// The entries reaching <paramref name="paths"/> in <paramref name="mapping"/>, with the nodes whose <c>$alsoSet</c> may
+    /// change one of them, since what such a variable comes to is decided by both; none named selects every entry.
+    /// </summary>
+    public static EntrySelection Of(IEnumerable<TemplatePath> paths, MappingDefinition mapping)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(mapping);
+        var named = paths.ToList();
+        var selected = Of(named);
+        return selected.IsAll
+            ? selected
+            : Of(named.Concat(mapping.Entries
+                .Where(entry => entry.ValueNodes.SelectMany(node => node.AlsoSet).Any(set => selected.Includes(set.Target.Text)))
+                .Select(entry => entry.Target)));
+    }
+
     public bool IsAll => _paths.Count == 0;
 
     /// <summary>The variables named, as template paths; empty when every entry is selected.</summary>
@@ -167,6 +190,20 @@ internal sealed class InspectionTrail(EntrySelection selection)
     public IReadOnlyList<EntryOutcome> Outcomes => _outcomes;
 
     public void Add(EntryOutcome outcome) => _outcomes.Add(outcome);
+
+    /// <summary>Notes that a redirect gave a variable of the item in hand the value it is written with, in place of its own node's.</summary>
+    public void Redirected(RedirectChange change)
+    {
+        for (var i = _outcomes.Count - 1; i >= 0; i--)
+        {
+            var outcome = _outcomes[i];
+            if (outcome.Item == change.Item && string.Equals(outcome.Target, change.Target, StringComparison.Ordinal))
+            {
+                _outcomes[i] = outcome with { Kind = EntryOutcomeKind.Value, Value = change.To, Reasons = [], Misses = [], Redirect = change };
+                return;
+            }
+        }
+    }
 
     /// <summary>
     /// What the record found of a variable of <c>data</c> the schema requires and the render left out: the variable's own

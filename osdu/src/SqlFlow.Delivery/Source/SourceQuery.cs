@@ -87,7 +87,7 @@ public static class SourceQuery
         ArgumentException.ThrowIfNullOrWhiteSpace(flow);
         ArgumentNullException.ThrowIfNull(keys);
 
-        var selection = target is null ? EntrySelection.All : EntrySelection.Of([target]);
+        var selection = target is null ? EntrySelection.All : EntrySelection.Of([target], mapping);
         var entries = mapping.Entries.Where(entry => selection.Includes(entry.Target.Text)).ToList();
         var layout = source.Layout;
         var datasets = layout.Datasets.ToDictionary(dataset => dataset.Name, StringComparer.OrdinalIgnoreCase);

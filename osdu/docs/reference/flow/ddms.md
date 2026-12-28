@@ -255,7 +255,9 @@ target.protocolOptions.sessionThresholdChunks must be 1 (a single chunk goes str
 - Every column belongs to the record: a WellLog, PPFGDataset or WellPressureTestRawMeasurement column is a
   `data.Curves[].CurveID` (a column labelled `NAME[...]` is one column of the array curve `NAME`), with as many columns per
   curve as its `NumberOfColumns` (1 when not given) where the collection checks widths; a WellboreTrajectory column is a
-  `data.AvailableTrajectoryStationProperties[].Name`.
+  `data.AvailableTrajectoryStationProperties[].Name`. The columns are read under the names they are sent by: a curve whose
+  `CurveID` a redirect changed has its column renamed with it ([curves a redirect
+  renames](../guides/bulk-data.md#curves-a-redirect-renames)).
 - A session aggregates its chunks by row label, so two chunks that give the same labels to different rows would lose rows
   while the commit still succeeds. Chunks that split a log's rows need labels that continue from one chunk to the next;
   chunks with exactly the same labels and different curves (a log whose curves were split) go together.

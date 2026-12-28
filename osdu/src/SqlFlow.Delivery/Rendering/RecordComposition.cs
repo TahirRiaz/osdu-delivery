@@ -27,6 +27,9 @@ public sealed record FragmentRender
 
     public IReadOnlyList<CoalesceChoice> Choices { get; init; } = [];
 
+    /// <summary>The properties of the fragment's repeated items a redirect changed (<c>$alsoSet</c>).</summary>
+    public IReadOnlyList<RedirectChange> Redirects { get; init; } = [];
+
     public Validation.AssertionFindings? Assertions { get; init; }
 }
 
@@ -302,6 +305,7 @@ public sealed class RecordChain
         var usages = new List<CacheUsage>(owner.CacheUsages);
         var searches = new List<SearchUsage>(owner.SearchUsages);
         var choices = new List<CoalesceChoice>(owner.Choices);
+        var redirects = new List<RedirectChange>(owner.Redirects);
         var findings = new List<Validation.AssertionFindings>();
         if (owner.Assertions is { } own)
         {
@@ -309,7 +313,7 @@ public sealed class RecordChain
         }
 
         var contributions = new List<StepContribution>(_steps.Count);
-        var trail = new ChainTrail(usages, searches, choices, findings, unanswered);
+        var trail = new ChainTrail(usages, searches, choices, redirects, findings, unanswered);
         var stopped = false;
         foreach (var resolved in _steps)
         {
@@ -420,6 +424,7 @@ public sealed class RecordChain
                 CacheUsages = Distinct(usages),
                 SearchUsages = searches.Distinct().ToList(),
                 Choices = choices,
+                Redirects = redirects,
                 Assertions = assertions,
                 Enrichment = contributions,
             };
@@ -447,6 +452,7 @@ public sealed class RecordChain
             CacheUsages = Distinct(usages),
             SearchUsages = searches.Distinct().ToList(),
             Choices = choices,
+            Redirects = redirects,
             Assertions = assertions,
             Enrichment = contributions,
         };
@@ -574,7 +580,8 @@ public sealed class RecordChain
 
     /// <summary>What every fragment of one record's chain read and asked, gathered into the record's render.</summary>
     private sealed class ChainTrail(
-        List<CacheUsage> usages, List<SearchUsage> searches, List<CoalesceChoice> choices, List<Validation.AssertionFindings> findings, List<PlatformQuestion> unanswered)
+        List<CacheUsage> usages, List<SearchUsage> searches, List<CoalesceChoice> choices, List<RedirectChange> redirects,
+        List<Validation.AssertionFindings> findings, List<PlatformQuestion> unanswered)
     {
         /// <summary>Takes what <paramref name="fragment"/> read and found; true when it waits for the platform.</summary>
         public bool Gather(FragmentRender fragment)
@@ -582,6 +589,7 @@ public sealed class RecordChain
             usages.AddRange(fragment.CacheUsages);
             searches.AddRange(fragment.SearchUsages);
             choices.AddRange(fragment.Choices);
+            redirects.AddRange(fragment.Redirects);
             if (fragment.Assertions is { } asserted)
             {
                 findings.Add(asserted);

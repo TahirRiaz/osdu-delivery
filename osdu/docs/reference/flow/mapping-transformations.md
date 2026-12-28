@@ -302,6 +302,8 @@ it. [Mapping values](mapping-values.md) has the full rules.
 
 Beside the node go its settings: `$modifiers`, `$when`, `$required`, `$restrictWhenMissing`, `$description`, `$assert`, and on a lookup `$findBy`,
 `$findAll`, `$redirect`, `$ignoreSeparators` and `$caseSensitive`; `$unverified` goes on a node that builds an id. An array takes `$where`.
+In an item of an array, `$alsoSet` beside a `$redirect` gives other properties of the item what [the redirect's entry
+holds](mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value), such as a curve's name with its type.
 
 ## Automatic type conversion
 

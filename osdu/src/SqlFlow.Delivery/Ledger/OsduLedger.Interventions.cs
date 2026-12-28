@@ -293,6 +293,7 @@ public sealed partial class OsduLedger
                 entity.TargetStateJson = null;
                 entity.MetadataHash = null;
                 entity.PayloadHash = null;
+                entity.BulkNames = null;
                 entity.PayloadModifiedUtc = null;
                 entity.SourceFingerprint = null;
                 entity.PendingSourceFingerprint = null;

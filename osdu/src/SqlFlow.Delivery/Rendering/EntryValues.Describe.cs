@@ -116,20 +116,22 @@ internal static partial class EntryValues
         }
 
         var origin = source.Resolves
-            ? node.FindBy.Count == 0 ? source.ToString() : $"{source} by {FindText(node)}{RedirectText(node.Redirect)}"
+            ? node.FindBy.Count == 0 ? source.ToString() : $"{source} by {FindText(node)}{RedirectText(node)}"
             : node.Modifiers.Count == 0 ? source.ToString() : $"{source} | {ModifierText(node.Modifiers)}";
         return node.Unverified ? origin + " (unverified)" : origin;
     }
 
     /// <summary>
     /// What the record found is redirected by, after its findBy lines: <c>, redirected by its NameAliasRedirect entry</c>,
-    /// <c>, redirected by Code = RedirectTo</c>; empty for a node that redirects nothing.
+    /// <c>, redirected by Code = RedirectTo</c>, with the properties the entry sets too
+    /// (<c>, redirected by its NameAliasRedirect entry, which also sets CurveID</c>); empty for a node that redirects nothing.
     /// </summary>
-    private static string RedirectText(IReadOnlyList<RedirectBy> redirect) => redirect switch
+    private static string RedirectText(MappingEntry node) => node.Redirect switch
     {
         [] => string.Empty,
-        [{ Entry: { } entry }] => $", redirected by its {entry.List} entry",
-        _ => $", redirected by {string.Join(" or ", redirect)}",
+        [{ Entry: { } entry }] => $", redirected by its {entry.List} entry"
+            + (node.AlsoSet.Count == 0 ? string.Empty : $", which also sets {string.Join(" and ", node.AlsoSet.Select(set => string.Join('.', set.Target.WithinItem)))}"),
+        _ => $", redirected by {string.Join(" or ", node.Redirect)}",
     };
 
     /// <summary>A <c>$findAll</c>'s lines as one phrase, its column operand with the modifiers that change it.</summary>

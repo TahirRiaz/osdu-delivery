@@ -426,6 +426,7 @@ public sealed partial class OsduLedger
         entity.PendingMetadata = false;
         entity.PendingPayload = false;
         entity.PendingPayloadLocation = null;
+        entity.PendingBulkNames = null;
         entity.PendingPayloadModifiedUtc = null;
         entity.PendingSourceFingerprint = null;
         entity.PendingSourceModifiedUtc = null;

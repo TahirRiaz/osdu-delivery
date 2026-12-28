@@ -70,6 +70,12 @@ public sealed class DeliveryRecord
 
     public string? PayloadHash { get; set; }
 
+    /// <summary>
+    /// The curves whose bulk columns OSDU holds under another name than the source files give them, as a JSON object from the
+    /// old name to the new one; null when every column went under its own. A mapping's <c>$alsoSet</c> renames them.
+    /// </summary>
+    public string? BulkNames { get; set; }
+
     /// <summary>The newest modified time among the chunk files OSDU's payload was delivered from.</summary>
     public DateTime? PayloadModifiedUtc { get; set; }
 
@@ -281,6 +287,9 @@ public sealed class DeliveryRecord
 
     public string? PendingPayloadHash { get; set; }
 
+    /// <summary>The curves the queued payload is sent under another name for, as <see cref="BulkNames"/> keeps them.</summary>
+    public string? PendingBulkNames { get; set; }
+
     public DateTime? PendingPayloadModifiedUtc { get; set; }
 
     public string? PendingPayloadLocation { get; set; }
@@ -386,6 +395,9 @@ public sealed class DeliveryAttempt
     public string? MetadataHash { get; set; }
 
     public string? PayloadHash { get; set; }
+
+    /// <summary>The curves whose bulk columns the attempt sent under another name, as the record's <c>BulkNames</c> keeps them.</summary>
+    public string? BulkNames { get; set; }
 
     public long? TargetVersion { get; set; }
 

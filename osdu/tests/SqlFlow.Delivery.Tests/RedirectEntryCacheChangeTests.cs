@@ -40,6 +40,13 @@ public sealed class RedirectEntryCacheChangeTests : IAsyncLifetime, IDisposable
         var cache = new ReferenceSnapshot("refs-1", DateTimeOffset.UnixEpoch, TestSchema.References().Types.Append(types));
         var rendered = new MappingRenderer(TestSchema.Mapping(data ?? RedirectEntryTests.Node()), TestSchema.Build(), cache, TestSchema.Context()).Render(CompositeFindByTests.Record(set, mnemonic, unit));
         Assert.Empty(rendered.Holds);
+        await LandedAsync(rendered, $"{mnemonic}-{unit}-{set}", count);
+        return rendered;
+    }
+
+    /// <summary>Keeps <paramref name="count"/> records in the ledger as built from what <paramref name="rendered"/> read.</summary>
+    private async Task LandedAsync(RenderResult rendered, string source, int count)
+    {
         var submission = Guid.NewGuid();
         await _ledger.RegisterSubmissionAsync(new SubmissionState
         {
@@ -54,7 +61,6 @@ public sealed class RedirectEntryCacheChangeTests : IAsyncLifetime, IDisposable
         });
 
         var setId = await _ledger.EnsureCacheSetAsync(Scope, rendered.CacheUsages);
-        var source = $"{mnemonic}-{unit}-{set}";
         await _ledger.UpsertPendingAsync(_flow, Enumerable.Range(0, count).Select(i => new RecordState
         {
             DeliveryKey = DeliveryKey.Derive("test", [$"{source}-{i}"]),
@@ -69,7 +75,6 @@ public sealed class RedirectEntryCacheChangeTests : IAsyncLifetime, IDisposable
             PendingMetadata = true,
             CacheSetId = setId,
         }).ToList());
-        return rendered;
     }
 
     private Task<CacheImpactResult> AnalyzeAsync(ReferenceType previous, ReferenceType current)
@@ -161,4 +166,35 @@ public sealed class RedirectEntryCacheChangeTests : IAsyncLifetime, IDisposable
 
     /// <summary>What an entry question's stored answer says the entries named.</summary>
     private static string JsonNames(string? value) => System.Text.Json.Nodes.JsonNode.Parse(value!)!["names"]!.ToJsonString();
+
+    [Fact]
+    public async Task A_version_changing_only_the_name_an_entry_gives_reaches_the_records_whose_mapping_takes_it()
+    {
+        // The same entry, naming another curve: AMP is still read as Acme-CBL's CBL, and is now to be sent as CBLF.
+        var before = RedirectAlsoSetTests.Types();
+        var after = RedirectAlsoSetTests.Types(("AMP", System.Text.Json.Nodes.JsonValue.Create("CBLF")));
+
+        await BuiltFromAsync(RedirectAlsoSetTests.TypeNode(), before, "takes-the-name", 2);
+        await BuiltFromAsync(RedirectAlsoSetTests.TypeNode(string.Empty), before, "takes-the-type-alone", 3);
+        var impact = await AnalyzeAsync(before, after);
+
+        Assert.Equal(2, impact.AffectedRecords);
+        var tag = Assert.Single(await TagsAsync());
+        Assert.Equal("NameAliasRedirect[AliasName and AliasNameType] to RedirectAliasName and RedirectAliasNameType and RedirectCurveID", tag.Path);
+        Assert.Contains("RedirectCurveID 'CBL' to ", tag.Describe(), StringComparison.Ordinal);
+        Assert.EndsWith("RedirectCurveID 'CBLF'", tag.Describe(), StringComparison.Ordinal);
+
+        // Entries for curves these records do not have reach none of them.
+        Assert.Equal(0, (await AnalyzeAsync(before, RedirectAlsoSetTests.Types(("TT", System.Text.Json.Nodes.JsonValue.Create("OTHER"))))).AffectedRecords);
+    }
+
+    /// <summary>Records of a log with the curve AMP, built by a mapping whose curves have <paramref name="typeNode"/>.</summary>
+    private async Task BuiltFromAsync(string typeNode, ReferenceType types, string name, int count)
+    {
+        var rendered = new MappingRenderer(
+            RedirectAlsoSetTests.Mapping("CurveID: { $from: curve_id }", typeNode), RedirectAlsoSetTests.Schema, RedirectAlsoSetTests.Cache(types), RedirectAlsoSetTests.Context)
+            .Render(RedirectAlsoSetTests.Log("AMP"));
+        Assert.Empty(rendered.Holds);
+        await LandedAsync(rendered, name, count);
+    }
 }

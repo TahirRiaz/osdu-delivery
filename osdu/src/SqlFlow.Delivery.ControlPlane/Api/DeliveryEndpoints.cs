@@ -700,7 +700,8 @@ public static partial class DeliveryEndpoints
             a.SourceFileName, a.SourceRowNumber, a.SourceUpdatedUtc, a.SourceDeletedUtc,
             // For a record reading its parent: the version of the parent the document this try sent was rendered from.
             a.ParentVersion,
-            reason);
+            reason,
+            ParseJsonOrNull(a.BulkNames));
     }
 
     /// <summary>

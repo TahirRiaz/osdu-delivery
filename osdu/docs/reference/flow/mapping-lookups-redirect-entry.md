@@ -2,11 +2,16 @@
 id: delivery-flow-mapping-lookups-redirect-entry
 title: "Redirecting by an entry of a list ($redirect: $entry, $to): an alias read as another alias, kept on the record"
 type: flow-reference
-summary: "Read an alias as another alias from a list the record keeps beside its aliases: $redirect with $entry and $to follows the entry for the alias found."
+summary: "Read an alias as another from a list the record keeps: $redirect with $entry and $to follows the entry, and $alsoSet changes what goes with it."
 keywords:
   - "$entry"
   - "$to"
   - "$redirect: { $entry, $to }"
+  - "$alsoSet"
+  - "$alsoSet: { CurveID: RedirectCurveID }"
+  - change another property with a redirect
+  - rename a curve with a redirect
+  - RedirectCurveID
   - entry redirect
   - redirect from a list
   - redirect per alias
@@ -22,9 +27,10 @@ keywords:
   - drop the alias table
   - several redirections on one record
   - two entries for one alias
-yamlPath: "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to"
+yamlPath: "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, record.<property>.$alsoSet, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to"
 related:
   - delivery-guide-consolidating-aliases
+  - delivery-guide-bulk-data
   - delivery-flow-mapping-lookups-redirect
   - delivery-flow-mapping-lookups-composite
   - delivery-flow-mapping-lookups
@@ -35,11 +41,13 @@ related:
   - delivery-table-cache-set-value
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs
+  - osdu/src/SqlFlow.Delivery/Documents/MappingMapper.AlsoSet.cs
   - osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs
   - osdu/src/SqlFlow.Delivery/Snapshots/ReferenceRedirects.cs
   - osdu/src/SqlFlow.Delivery/Snapshots/ReferenceEntries.cs
   - osdu/src/SqlFlow.Delivery/Snapshots/EntryQuestion.cs
   - osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs
+  - osdu/src/SqlFlow.Delivery/Rendering/RedirectChanges.cs
   - osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs
   - osdu/src/SqlFlow.Delivery/Validation/Preflight.RedirectEntry.cs
 ---
@@ -62,6 +70,9 @@ hold the alias the record was found by, the values the findBy line compared at `
 `RedirectAliasName` and `RedirectAliasNameType`. `$entry` compares a field of the entry (on the left) with a field of the
 record found (on the right); `$to` compares a field of the record to use (on the left) with a field of the entry (on the
 right), as every [`$redirect`](mapping-lookups-redirect.md) line does.
+
+When other properties belong with the value redirected, `$alsoSet` beside the `$redirect` changes them with it, from the
+same entry ([changing what belongs with the value](#changing-what-belongs-with-the-value)).
 
 Why a source's names are worth reading as one, and the whole setup from the reference records to the delivered log, is
 the guide [consolidating aliases](../guides/consolidating-aliases.md).
@@ -164,6 +175,76 @@ The mapping's [overview](../concepts/mapping-overview.md#reading-the-canvas) dra
 `redirect` mark on the line, lists `NameAliasRedirect` once on the cached table, marked **redirects**, and shows in a property's
 panel how the entry is chosen and what it names.
 
+## Changing what belongs with the value
+
+A value read as another one often takes others with it. A curve read as another curve's alias may have to go by that
+curve's name, not only by its type. The entry says the name, in a field of its own:
+
+```json
+{ "AliasName": "AMP", "AliasNameType": "Composite_Interpreted",
+  "RedirectAliasName": "CBL", "RedirectAliasNameType": "Composite_Interpreted", "RedirectCurveID": "CBL" }
+```
+
+and `$alsoSet`, beside the `$redirect`, says which property of the same item takes it:
+
+```yaml
+Curves:
+  $forEach: curves
+  $item:
+    CurveID: { $from: curve_id }
+    Mnemonic: { $from: curve_id }
+    LogCurveTypeID:
+      $cache: LogCurveType.id
+      $findBy: NameAlias.AliasName = curve_id and NameAlias.AliasNameTypeID = $dataset.alias_set
+      $redirect:
+        $entry: NameAliasRedirect.AliasName = NameAlias.AliasName and NameAliasRedirect.AliasNameType = NameAlias.AliasNameTypeID
+        $to: NameAlias.AliasName = NameAliasRedirect.RedirectAliasName and NameAlias.AliasNameTypeID = NameAliasRedirect.RedirectAliasNameType
+      $alsoSet:
+        CurveID: RedirectCurveID
+```
+
+Reads as: when the redirect follows an entry, also give the curve's `CurveID` what the entry holds in `RedirectCurveID`.
+
+| curve_id | Entry followed | `CurveID` | `Mnemonic` | `LogCurveTypeID` |
+| --- | --- | --- | --- | --- |
+| GR | None | GR | GR | The type holding GR |
+| AMP | AMP to CBL, `RedirectCurveID` CBL | CBL | AMP | The type holding CBL |
+| TT | TT to TTRA, with no `RedirectCurveID` | TT | TT | The type holding TTRA |
+
+The property on the left keeps a node of its own, which says its value wherever the redirect does not:
+
+- No entry followed, or the entry followed holds nothing at the field: the property keeps what its own node gives.
+- In a chain, the last entry followed decides, alone: one before it that names a value is not fallen back to.
+- The order the properties are written in changes nothing: an item is set once all its nodes have given their values.
+- A property whose own `$when` leaves it out of the item stays out.
+- The value is converted to the property's type as any cached value is. An entry holding several values at the field, or
+  one the property cannot take, holds the record.
+
+It sets any number of properties of the item, each from one field of the entry (`CurveID: RedirectCurveID`,
+`Inner.Name: Display.Name`), and nothing outside the item. A list repeating the same rows elsewhere in the record is
+another item, so its own redirected node carries its own `$alsoSet`.
+
+**A curve's `CurveID` takes its bulk data with it.** The Wellbore DDMS matches the columns of a log's bulk data by
+`data.Curves[].CurveID`, so a curve renamed so has its column renamed as it is sent, with no setting of its own and
+without a change to the source's files ([curves a redirect renames](../guides/bulk-data.md#curves-a-redirect-renames)).
+
+The mapping's [overview](../concepts/mapping-overview.md) says on both properties that the one changes the other. A
+record's preview, in the GUI and by [`sqlflow preview`](../cli/preview.md), lists every value a redirect changed, with
+what it was and what it became.
+
+`$alsoSet` is written on a property of an item under `$forEach`, beside a `$redirect: { $entry, $to }`, on the `$cache`
+node itself or on an alternative of its `$coalesce`, where it applies when that alternative gives the value:
+
+| Written | Refused with |
+| --- | --- |
+| Without a `$redirect`, or beside one that names fields of the record | `$alsoSet sets other properties of the item from the entry a $redirect: { $entry, $to } follows, and this node ...` |
+| A property the item does not write | `$alsoSet sets Mnemonic, which record.data.Curves.$item does not write; the property keeps the value of its own node where no entry is followed, so give it one. ...` |
+| The property the node itself fills | `$alsoSet sets LogCurveTypeID, the property the node itself fills; it sets other properties of the item.` |
+| A field outside the entry's list | `$alsoSet.CurveID takes 'NameAlias.AliasName', which is not a field of an entry of NameAliasRedirect, the list the $redirect reads; ...` |
+| One property set by two nodes | `$alsoSet sets CurveID, which the $alsoSet of ... sets too; one node sets a property.` |
+| On a property outside a `$forEach` | `$alsoSet sets properties of the item its node is in, and this node is in no item of a $forEach; ...` |
+| On a `lookups:` entry, or a node reading one | `... a lookup is found once, by the record's row; write the item's node as a $cache node with its own $findBy, $redirect and $alsoSet.` |
+
 ## How the entry is chosen
 
 1. The lookup's findBy lines find the record as they always do ([lookups](mapping-lookups.md)).
@@ -240,6 +321,9 @@ the records built from what it moved ([change detection](../concepts/change-dete
   question too long for the ledger's columns records the whole list instead, which every change to it reaches. The cache page's
   **Deliveries** lists such a change as `LogCurveType.NameAliasRedirect` for `GR1, Image_GR_Interpreted`, what the entry named
   before and names now beside it, or **no entry**.
+- The fields a node's `$alsoSet` takes are asked with the alias to use, and stand at the end of the path and of what the
+  entry named (`... to RedirectAliasName and RedirectAliasNameType and RedirectCurveID`). A version changing only the name
+  an entry gives a curve so tags the records that use it, and none of a mapping without the `$alsoSet`.
 - Each record the walk reached, by the alias it was reached under, as a findBy line records the record it finds, so a
   refresh that moves that alias out of the record reaches them too.
 - A record found by the name alone asked no entry, and records none.
@@ -258,6 +342,10 @@ field of the entry no entry holds (`... reads 'AliasNameTyp' of each NameAliasRe
 holds it, so no entry is chosen; check the name. The entries hold: AliasName, AliasNameType, RedirectAliasName,
 RedirectAliasNameType.`).
 
+It also refuses a field an `$alsoSet` takes that no entry of the version holds, since the property would never change and
+nothing would say so: `... gives CurveID the 'RedirectCurveID' of the NameAliasRedirect entry followed ($alsoSet), and no
+entry of <version> holds it, ...`. Fill the field on an entry and capture the list again before a mapping reads it.
+
 Then it reads every entry of every record of the version as a render would, from its record found by the entry's own
 alias, and warns, counting each kind and naming the first:
 
@@ -268,5 +356,6 @@ alias, and warns, counting each kind and naming the first:
 - entries holding only part of the alias they are for, which no lookup chooses;
 - entries naming the alias to use at only some of the fields `$to` reads, which name none.
 
-A [search term](../concepts/search-terms.md) does not follow a column whose record may be redirected, and the mapping
-builder does not lay out a redirect: a mapping that writes one is edited in its file.
+A [search term](../concepts/search-terms.md) does not follow a column whose record may be redirected, nor one into a
+property an `$alsoSet` may change, and the mapping builder does not lay out a redirect: a mapping that writes one is
+edited in its file.

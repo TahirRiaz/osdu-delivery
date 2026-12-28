@@ -34,13 +34,19 @@ public static class ReferenceRedirects
     /// from an entry chooses the entry by. None where the record was found otherwise.
     /// </param>
     /// <param name="chose">Told, for a redirect read from an entry, of every record whose entries were asked for an alias, with the question and the entries meeting it.</param>
+    /// <param name="taken">
+    /// For a redirect read from an entry, the fields the caller takes from the entry followed beside those naming the alias to
+    /// use, each a path inside an entry (<c>$alsoSet</c>'s): the question asked of each record then covers them, so a change to
+    /// what an entry holds there is one a later version is asked about.
+    /// </param>
     public static RedirectOutcome Follow(
         ReferenceType type, ReferenceItem found, IReadOnlyList<RedirectBy> lines, bool ignoreSeparators, bool caseSensitive,
         Action<ReferenceItem, string, ReferenceValue?>? read = null,
         Func<string, (bool Names, ReferenceItem? Item)>? byId = null,
         Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met = null,
         IReadOnlyList<(string Field, string Value)>? foundBy = null,
-        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose = null)
+        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose = null,
+        IReadOnlyList<string>? taken = null)
     {
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(found);
@@ -54,7 +60,7 @@ public static class ReferenceRedirects
         if (lines.FirstOrDefault(line => line.Entry is not null) is { } entryLine)
         {
             return lines.Count == 1
-                ? FollowEntry(type, found, entryLine, foundBy ?? [], ignoreSeparators, caseSensitive, byId, met, chose)
+                ? FollowEntry(type, found, entryLine, foundBy ?? [], ignoreSeparators, caseSensitive, byId, met, chose, taken ?? [])
                 : throw new ArgumentException("A redirect read from an entry of a list is the only redirect of its node.", nameof(lines));
         }
 
@@ -130,7 +136,8 @@ public static class ReferenceRedirects
         ReferenceType type, ReferenceItem found, RedirectBy line, IReadOnlyList<(string Field, string Value)> foundBy, bool ignoreSeparators, bool caseSensitive,
         Func<string, (bool Names, ReferenceItem? Item)>? byId,
         Action<ReferenceItem, IReadOnlyList<(string Field, string Value)>>? met,
-        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose)
+        Action<ReferenceItem, EntryQuestion, EntryMatch>? chose,
+        IReadOnlyList<string> taken)
     {
         var entry = line.Entry!;
         var visited = new List<ReferenceItem> { found };
@@ -150,11 +157,13 @@ public static class ReferenceRedirects
         var reached = new HashSet<string>(StringComparer.Ordinal) { Step(found, alias) };
         var keyInside = entry.Key.Select(k => entry.Inside(k.Field)).ToList();
         var toInside = line.Comparisons.Select(c => entry.Inside(c.From)).ToList();
+        var asks = toInside.Concat(taken).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        FollowedEntry? followed = null;
         var current = found;
         while (true)
         {
             var values = entry.Key.Select(k => alias.First(a => string.Equals(a.Field, k.From, StringComparison.OrdinalIgnoreCase)).Value).ToList();
-            var question = new EntryQuestion(entry.List, keyInside, toInside, values, ignoreSeparators, caseSensitive);
+            var question = new EntryQuestion(entry.List, keyInside, asks, values, ignoreSeparators, caseSensitive);
             var match = question.Ask(type, current);
             chose?.Invoke(current, question, match);
             if (match.Meeting.Count == 0)
@@ -197,11 +206,12 @@ public static class ReferenceRedirects
                 return Stopped(new RedirectProblem(RedirectProblemKind.Circle, current, line) { Asked = asked, Alias = alias });
             }
 
+            followed = new FollowedEntry(current, match.Entry!);
             current = next!;
             alias = asked;
         }
 
-        RedirectOutcome Done() => new(current, visited, null) { Aliases = aliases };
+        RedirectOutcome Done() => new(current, visited, null) { Aliases = aliases, Followed = followed };
 
         RedirectOutcome Stopped(RedirectProblem problem) => new(null, visited, problem) { Aliases = aliases };
     }
@@ -267,7 +277,18 @@ public sealed record RedirectOutcome(ReferenceItem? Final, IReadOnlyList<Referen
     /// the one the record found was found by, then each an entry named. Empty for a redirect read from fields of the record.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<(string Field, string Value)>> Aliases { get; init; } = [];
+
+    /// <summary>
+    /// For a redirect read from an entry, the last entry followed: the one that named the record to use, which a chain ends
+    /// with. Null when no entry was followed, an entry naming the alias to use at only some of its fields among them.
+    /// </summary>
+    public FollowedEntry? Followed { get; init; }
 }
+
+/// <summary>One entry a redirect followed.</summary>
+/// <param name="Record">The record whose list holds the entry.</param>
+/// <param name="Entry">The entry, whose fields are read with <see cref="ReferenceValue.Select"/>.</param>
+public sealed record FollowedEntry(ReferenceItem Record, ReferenceValue Entry);
 
 /// <summary>Why a walk of redirects names no record to use.</summary>
 public enum RedirectProblemKind

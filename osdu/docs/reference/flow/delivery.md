@@ -453,7 +453,9 @@ holds the value that reached the record. A flow that names its partitions, or se
 
 `detect: lastModified` and `detect: contentHash` are refused (the business version column is `source.lastModified`), so
 is `payloadDetect: renderedHash`, and so is `payloadDetect: lastModified` on a route that sends no payload files. What
-each decision reads is on [change detection](../concepts/change-detection.md).
+each decision reads is on [change detection](../concepts/change-detection.md). Under every `payloadDetect`, a curve a
+redirect renames sends the record and its bulk data together ([curves a redirect
+renames](../guides/bulk-data.md#curves-a-redirect-renames)).
 
 ## target
 

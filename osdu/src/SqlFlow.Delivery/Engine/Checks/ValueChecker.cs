@@ -288,7 +288,7 @@ public sealed partial class ValueChecker
 
         // An assertion of a variable checked reads the fields its where conditions name, so the entries filling them are
         // evaluated too, or a condition would read nothing and the assertion would never be judged.
-        var selected = EntrySelection.Of(paths);
+        var selected = EntrySelection.Of(paths, mapping);
         var conditions = mapping.Assertions()
             .Where(a => selected.Includes(a.Entry.Target.Text) || selected.Covers(a.Entry.Target.Text))
             .SelectMany(a => a.Assertion.Where)
@@ -305,7 +305,7 @@ public sealed partial class ValueChecker
                 .Select(entry => entry.Target));
         }
 
-        return EntrySelection.Of(paths.Distinct().ToList());
+        return EntrySelection.Of(paths.Distinct().ToList(), mapping);
     }
 
     /// <summary>A record path a condition reads as the schema names it: its property names, the steps into arrays left out; null for what is not a path.</summary>

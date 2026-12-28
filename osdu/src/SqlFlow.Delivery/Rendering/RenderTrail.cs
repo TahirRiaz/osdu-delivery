@@ -17,6 +17,7 @@ internal sealed class RenderTrail
     private Dictionary<(string Target, int Alternative), CoalesceChoice>? _chosen;
     private List<RenderMiss>? _misses;
     private List<string>? _missing;
+    private List<RedirectedValue>? _redirected;
 
     /// <summary>
     /// Where what the mapping's assertions find of this record is collected (osdu/docs/reference/flow/mapping-assertions.md),
@@ -100,6 +101,40 @@ internal sealed class RenderTrail
         {
             _missing.Add(reason);
         }
+    }
+
+    /// <summary>
+    /// How many values <c>$alsoSet</c> nodes gave the item in hand and the item has not taken yet: what a <c>$coalesce</c> node
+    /// goes back to when an alternative that followed an entry gives no value itself.
+    /// </summary>
+    public int Redirected => _redirected?.Count ?? 0;
+
+    /// <summary>Notes what a node's <c>$alsoSet</c> gives another property of the item in hand.</summary>
+    public void Set(RedirectedValue value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        (_redirected ??= []).Add(value);
+    }
+
+    /// <summary>Drops what was given since <see cref="Redirected"/> was <paramref name="count"/>: the alternative that gave it is not the one the node took.</summary>
+    public void ForgetRedirected(int count)
+    {
+        if (_redirected is { } given && given.Count > count)
+        {
+            given.RemoveRange(count, given.Count - count);
+        }
+    }
+
+    /// <summary>What <c>$alsoSet</c> nodes gave the item in hand, handed over once: the next item starts with nothing.</summary>
+    public IReadOnlyList<RedirectedValue> TakeRedirected()
+    {
+        if (_redirected is not { Count: > 0 } given)
+        {
+            return [];
+        }
+
+        _redirected = null;
+        return given;
     }
 
     /// <summary>Notes that a node looked for something and did not find it, when the render notes misses.</summary>

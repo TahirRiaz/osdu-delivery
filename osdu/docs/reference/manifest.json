@@ -7979,11 +7979,16 @@
       "path": "flow/mapping-lookups-redirect-entry.md",
       "title": "Redirecting by an entry of a list ($redirect: $entry, $to): an alias read as another alias, kept on the record",
       "type": "flow-reference",
-      "summary": "Read an alias as another alias from a list the record keeps beside its aliases: $redirect with $entry and $to follows the entry for the alias found.",
+      "summary": "Read an alias as another from a list the record keeps: $redirect with $entry and $to follows the entry, and $alsoSet changes what goes with it.",
       "keywords": [
         "$entry",
         "$to",
         "$redirect: { $entry, $to }",
+        "$alsoSet",
+        "$alsoSet: { CurveID: RedirectCurveID }",
+        "change another property with a redirect",
+        "rename a curve with a redirect",
+        "RedirectCurveID",
         "entry redirect",
         "redirect from a list",
         "redirect per alias",
@@ -8000,7 +8005,7 @@
         "several redirections on one record",
         "two entries for one alias"
       ],
-      "yamlPath": "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to",
+      "yamlPath": "(documentType: mapping) record.<property>.$redirect.$entry, record.<property>.$redirect.$to, record.<property>.$alsoSet, lookups.<name>.$redirect.$entry, lookups.<name>.$redirect.$to",
       "yamlKeys": [
         {
           "path": "record.<property>.$redirect.$entry",
@@ -8010,6 +8015,12 @@
         },
         {
           "path": "record.<property>.$redirect.$to",
+          "documentTypes": [
+            "mapping"
+          ]
+        },
+        {
+          "path": "record.<property>.$alsoSet",
           "documentTypes": [
             "mapping"
           ]
@@ -8029,6 +8040,7 @@
       ],
       "related": [
         "delivery-guide-consolidating-aliases",
+        "delivery-guide-bulk-data",
         "delivery-flow-mapping-lookups-redirect",
         "delivery-flow-mapping-lookups-composite",
         "delivery-flow-mapping-lookups",
@@ -8040,11 +8052,13 @@
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",
+        "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.AlsoSet.cs",
         "osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs",
         "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceRedirects.cs",
         "osdu/src/SqlFlow.Delivery/Snapshots/ReferenceEntries.cs",
         "osdu/src/SqlFlow.Delivery/Snapshots/EntryQuestion.cs",
         "osdu/src/SqlFlow.Delivery/Rendering/EntryValues.Cache.cs",
+        "osdu/src/SqlFlow.Delivery/Rendering/RedirectChanges.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Snapshots/CacheImpact.cs",
         "osdu/src/SqlFlow.Delivery/Validation/Preflight.RedirectEntry.cs"
       ]
@@ -9240,6 +9254,8 @@
         "ddmsroot",
         "bulk session",
         "curveid",
+        "rename a bulk column",
+        "renamed curve",
         "referencecurveid"
       ],
       "related": [
@@ -9247,6 +9263,7 @@
         "delivery-flow-routes",
         "delivery-flow-delivery",
         "delivery-flow-mapping",
+        "delivery-flow-mapping-lookups-redirect-entry",
         "delivery-cli-check",
         "delivery-cli-preview",
         "delivery-guide-multi-kind-source",
@@ -9266,6 +9283,9 @@
         "osdu/src/SqlFlow.Delivery/Engine/Protocols/Ddms/WellboreDdmsV3Shape.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Protocols/WellboreDdmsRules.cs",
         "osdu/src/SqlFlow.Delivery/Engine/Protocols/WellboreDdmsBulkLink.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/BulkNames.cs",
+        "osdu/src/SqlFlow.Delivery/Engine/Protocols/RenamedPayloadSource.cs",
+        "osdu/src/SqlFlow.Delivery/Storage/ParquetFooter.cs",
         "osdu/src/SqlFlow.Delivery.Cli/DeliveryCliModule.cs",
         "osdu/samples/welldb/templates/osdu_wks_work-product-component--WellLog_1.4.0.json",
         "osdu/specs/wellbore-ddms/openapi.json"
@@ -9330,6 +9350,8 @@
         "$redirect",
         "$entry",
         "$to",
+        "$alsoSet",
+        "RedirectCurveID",
         "read an alias as another alias",
         "alias without an alias set",
         "master data decides",
@@ -9350,7 +9372,8 @@
         "delivery-concept-preflight",
         "delivery-guide-reference-data-cache",
         "delivery-guide-lookup-table-cache",
-        "delivery-guide-writing-a-mapping"
+        "delivery-guide-writing-a-mapping",
+        "delivery-guide-bulk-data"
       ],
       "sourceRefs": [
         "osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs",

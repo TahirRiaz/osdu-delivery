@@ -28,7 +28,58 @@ internal static partial class EntryValues
         }
 
         var located = Locate(entry, type, root, item, renderer, holds, usages, searched);
-        return located.Item is { } hit ? Select(entry, type, hit, renderer, holds, usages, searched) : located.Written;
+        if (located.Item is not { } hit)
+        {
+            return located.Written;
+        }
+
+        SetAlso(entry, type, located.Followed, renderer, holds, usages, searched);
+        return Select(entry, type, hit, renderer, holds, usages, searched);
+    }
+
+    /// <summary>
+    /// What a node's <c>$alsoSet</c> gives the other properties of its item (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md,
+    /// Changing what belongs with the value): for each, what the last entry its <c>$redirect</c> followed holds at the field,
+    /// converted to the property's own type, noted on the trail for the item to write once all its nodes have given their
+    /// values. Nothing where no entry was followed, or it holds nothing at the field, so the property keeps its own node's
+    /// value. An entry holding several values where the property takes one, and a value the property cannot take, hold the
+    /// record: what the entry says to write is then unknown.
+    /// </summary>
+    private static void SetAlso(
+        MappingEntry entry, ReferenceType type, FollowedEntry? followed, MappingRenderer renderer, List<string> holds, List<CacheUsage> usages, RenderTrail searched)
+    {
+        if (followed is null || entry.AlsoSet.Count == 0)
+        {
+            return;
+        }
+
+        var list = entry.Redirect[0].Entry!.List;
+        foreach (var set in entry.AlsoSet)
+        {
+            if (followed.Entry.Select(set.Field) is not { Terms.Count: > 0 } held)
+            {
+                continue;
+            }
+
+            var path = set.Target.Text;
+            if (held.Terms.Count > 1)
+            {
+                holds.Add(
+                    $"{path}: the {list} entry of {type.Name} '{followed.Record.Id}' in {CacheLabel(renderer.Context)} holds {held.Terms.Count} values at '{set.Field}' ({Clip(held.Text)}), and {entry.Target.Text} sets the property from it with $alsoSet; the entry names one");
+                continue;
+            }
+
+            // The property is written as its own node would write a cached value: a relationship as a reference the cache
+            // knows, anything else as the type the template gives it.
+            var property = entry with { Target = set.Target };
+            var raw = TakesReference(renderer, property)
+                ? References(property, type, followed.Record, $"{list}.{set.Field}", held, renderer, holds, usages, searched)
+                : held.Terms[0];
+            if (raw is not null && Convert(raw, renderer.Schema.Resolve(set.Target.SchemaPath), path, holds) is { } value)
+            {
+                searched.Set(new RedirectedValue(set.Target, value, entry.Target.Text, type.Name, followed.Record.Id, set.Field));
+            }
+        }
     }
 
     /// <summary>
@@ -352,6 +403,7 @@ internal static partial class EntryValues
             },
             met: (next, asked) => NoteFound(entry, type, next, asked, usages),
             foundBy: foundBy,
+            taken: entry.AlsoSet.Select(set => set.Field).ToList(),
             chose: (record, question, match) =>
             {
                 // What the record's entries name for the alias, none included, so a version giving it an entry for the alias,
@@ -370,7 +422,7 @@ internal static partial class EntryValues
             });
         if (walk.Final is { } final)
         {
-            return new Located(final, null);
+            return new Located(final, null) { Followed = walk.Followed };
         }
 
         var problem = walk.Problem!;
@@ -445,6 +497,9 @@ internal static partial class EntryValues
     internal readonly record struct Located(ReferenceItem? Item, object? Written)
     {
         public static Located Nothing => default;
+
+        /// <summary>The last entry the node's <c>$redirect</c> followed to the record, or null when it followed none.</summary>
+        public FollowedEntry? Followed { get; init; }
     }
 
     /// <summary>The cache version a render read, as a hold reason names it: "version 20260910T165153Z of the cache of partition 'dev'".</summary>

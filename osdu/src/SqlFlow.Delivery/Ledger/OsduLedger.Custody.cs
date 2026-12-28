@@ -177,7 +177,7 @@ public sealed partial class OsduLedger
             var priors = (await db.DeliveryAttempts.AsNoTracking()
                     .Where(a => a.PartitionId == partition && a.FlowId == flowId && ids.Contains(a.DeliveryKey)
                         && putBack.Contains(a.Outcome) && versions.Contains(a.TargetVersion))
-                    .Select(a => new { a.DeliveryKey, a.TargetVersion, a.AttemptId, a.MetadataHash, a.PayloadHash, a.SourceFileName, a.SourceRowNumber, a.SourceUpdatedUtc })
+                    .Select(a => new { a.DeliveryKey, a.TargetVersion, a.AttemptId, a.MetadataHash, a.PayloadHash, a.BulkNames, a.SourceFileName, a.SourceRowNumber, a.SourceUpdatedUtc })
                     .ToListAsync(ct)
                     .ConfigureAwait(false))
                 .GroupBy(a => (a.DeliveryKey, a.TargetVersion))
@@ -211,6 +211,7 @@ public sealed partial class OsduLedger
                     Phase = AttemptPhases.RestorePrevious,
                     MetadataHash = prior?.MetadataHash,
                     PayloadHash = prior?.PayloadHash,
+                    BulkNames = prior?.BulkNames,
                     TargetVersion = r.NewVersion,
                     ResultJson = AttemptResult.PreviousRestored(correlationId, r.TargetStateJson, r.Replaced, r.Restored, note),
                     SourceFileName = prior?.SourceFileName,
@@ -239,6 +240,7 @@ public sealed partial class OsduLedger
                 entity.SourceUpdatedUtc = prior?.SourceUpdatedUtc;
                 entity.MetadataHash = prior?.MetadataHash;
                 entity.PayloadHash = prior?.PayloadHash;
+                entity.BulkNames = prior?.BulkNames;
                 entity.PayloadModifiedUtc = null;
                 entity.SourceFingerprint = null;
                 entity.SourceModifiedUtc = null;
@@ -264,6 +266,7 @@ public sealed partial class OsduLedger
                 entity.PendingRenderContext = null;
                 entity.PendingMetadataHash = null;
                 entity.PendingPayloadHash = null;
+                entity.PendingBulkNames = null;
                 entity.PendingParentVersion = null;
                 entity.AcceptedMetadataHash = null;
                 entity.PlanRequestedUtc = null;

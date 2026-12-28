@@ -227,6 +227,14 @@ public sealed class MappingRenderer
             notes.Add($"{mapping.Reference} is an enrichment mapping: what an enrichment of another mapping renders for each of its records, the paths it adds or the records it adds, after the enrichments it comes after");
         }
         renderer.Assemble(document, new ShapeValues(renderer, notes), notes);
+        foreach (var node in mapping.Entries.SelectMany(entry => entry.ValueNodes))
+        {
+            foreach (var set in node.AlsoSet)
+            {
+                notes.Add($"{set.Target.Text}: takes {set.Field} of the {node.Redirect[0].Entry!.List} entry that redirects {node.Target.Text}, where one is followed and holds it; its own value otherwise");
+            }
+        }
+
         foreach (var (entry, assertion) in renderer.Assertions)
         {
             notes.Add(AssertionNote(entry, assertion));
@@ -312,7 +320,7 @@ public sealed class MappingRenderer
         var (document, key, sourceKey, targetId) = Start(record, holds);
         searched.OwnerId = targetId;
         JudgeRows(record, searched.Assertions);
-        Assemble(document, new RowValues(this, record, holds, usages, searched), holds);
+        var redirects = Assemble(document, new RowValues(this, record, holds, usages, searched), holds);
         var asserted = Assert(document, searched.Assertions);
         var missing = searched.Missing.ToList();
         var restriction = Restrict(document, missing, holds);
@@ -349,6 +357,7 @@ public sealed class MappingRenderer
             Children = searched.Children,
             Unanswered = searched.Unanswered,
             Choices = searched.Chosen,
+            Redirects = redirects,
             Assertions = asserted,
             Missing = missing,
             Restriction = restriction,
@@ -402,7 +411,7 @@ public sealed class MappingRenderer
         var usages = new List<CacheUsage>();
         var searched = new RenderTrail { Assertions = AssertionsLog(), Base = baseRecord };
         var document = new JsonObject();
-        Assemble(document, new RowValues(this, record, holds, usages, searched), holds);
+        var redirects = Assemble(document, new RowValues(this, record, holds, usages, searched), holds);
         var asserted = Assert(document, searched.Assertions);
         return new FragmentRender
         {
@@ -412,6 +421,7 @@ public sealed class MappingRenderer
             SearchUsages = searched.Used,
             Unanswered = searched.Unanswered,
             Choices = searched.Chosen,
+            Redirects = redirects,
             Assertions = asserted,
         };
     }
@@ -780,7 +790,8 @@ public sealed class MappingRenderer
     /// For an inspection: the entries to evaluate, and where what each gave is noted. Null evaluates every entry and notes
     /// nothing, which is a render and a shape.
     /// </param>
-    private void Assemble(JsonObject document, IRecordValues values, List<string> holds, InspectionTrail? trail = null)
+    /// <returns>The properties of repeated items a redirect changed (<c>$alsoSet</c>), item by item.</returns>
+    private IReadOnlyList<RedirectChange> Assemble(JsonObject document, IRecordValues values, List<string> holds, InspectionTrail? trail = null)
     {
         if (_owned is not null)
         {
@@ -792,6 +803,7 @@ public sealed class MappingRenderer
         // The lists the mapping defines that give nothing for the row, written empty once every value is in place, so an
         // empty list never makes the object that holds it.
         var empty = new List<IReadOnlyList<string>>();
+        List<RedirectChange>? redirects = null;
         foreach (var entry in _recordEntries)
         {
             if (!selection.Includes(entry.Target.Text))
@@ -880,6 +892,7 @@ public sealed class MappingRenderer
                 kept++;
                 var item = new JsonObject();
                 var emptyInItem = new List<MappingEntry>();
+                List<TemplatePath>? unwritten = null;
                 var itemStart = holds.Count;
                 foreach (var entry in selected)
                 {
@@ -897,11 +910,38 @@ public sealed class MappingRenderer
                         emptyInItem.Add(entry);
                     }
 
+                    if (!applied)
+                    {
+                        (unwritten ??= []).Add(entry.Target);
+                    }
+
                     trail?.Add(Outcome(entry, ordinal, row, value, applied, holds, held, values, asked, missed, restricted));
                     itemHolds?.Note(entry, holds, held);
                 }
 
                 itemHolds?.EndItem(holds, itemStart);
+
+                // What a redirect sets is written once every node of the item has given its own value, so neither the order the
+                // properties are written in nor the order they are evaluated in decides what the item holds. A property whose
+                // $when does not hold for the row is not in the item, whatever the entry says of it.
+                foreach (var set in values.TakeRedirected())
+                {
+                    if (unwritten?.Contains(set.Target) == true)
+                    {
+                        continue;
+                    }
+
+                    var before = Held(item, set.Target.WithinItem);
+                    if (JsonNode.DeepEquals(before, set.Value))
+                    {
+                        continue;
+                    }
+
+                    var change = new RedirectChange(set.Target.Text, ordinal, before?.DeepClone(), set.Value.DeepClone(), set.By, set.Type, set.Record, set.Field);
+                    SetPath(item, set.Target.WithinItem, set.Value);
+                    (redirects ??= []).Add(change);
+                    trail?.Redirected(change);
+                }
 
                 // An item none of whose properties gives a value adds nothing; one that does carries its empty lists too.
                 if (item.Count > 0)
@@ -991,6 +1031,20 @@ public sealed class MappingRenderer
                 trail?.Required(target, reason);
             }
         }
+
+        return redirects ?? (IReadOnlyList<RedirectChange>)[];
+    }
+
+    /// <summary>What <paramref name="root"/> holds at the property the names lead to, or null when it holds nothing there.</summary>
+    private static JsonNode? Held(JsonObject root, IReadOnlyList<string> segments)
+    {
+        JsonNode? current = root;
+        foreach (var segment in segments)
+        {
+            current = (current as JsonObject)?[segment];
+        }
+
+        return current;
     }
 
     /// <summary>
@@ -1145,6 +1199,9 @@ public sealed class MappingRenderer
         /// <summary>Why an entry that wrote nothing gave no value for the row, as a render holding it for that would say.</summary>
         string WhyEmpty(MappingEntry entry, SourceRow? item);
 
+        /// <summary>What the <c>$alsoSet</c> of the nodes of the item in hand gave its other properties, handed over once (<see cref="RenderTrail.TakeRedirected"/>).</summary>
+        IReadOnlyList<RedirectedValue> TakeRedirected();
+
         /// <summary>What the values met so far looked for and did not find, in the order the render met them.</summary>
         IReadOnlyList<RenderMiss> Misses { get; }
 
@@ -1183,6 +1240,8 @@ public sealed class MappingRenderer
 
         public string WhyEmpty(MappingEntry entry, SourceRow? item) => EntryValues.WhyEmpty(entry, record.Row, item, renderer, searched.Base);
 
+        public IReadOnlyList<RedirectedValue> TakeRedirected() => searched.TakeRedirected();
+
         public IReadOnlyList<RenderMiss> Misses => searched.Misses;
 
         public int Restrictions => searched.Restrictions;
@@ -1219,6 +1278,8 @@ public sealed class MappingRenderer
         public IReadOnlyList<PlatformQuestion> Asked => [];
 
         public string WhyEmpty(MappingEntry entry, SourceRow? item) => "a shape reads no row";
+
+        public IReadOnlyList<RedirectedValue> TakeRedirected() => [];
 
         public IReadOnlyList<RenderMiss> Misses => [];
 
@@ -1361,6 +1422,13 @@ public sealed record RenderResult
     /// what the ledger records tells it again.
     /// </summary>
     public IReadOnlyList<CoalesceChoice> Choices { get; init; } = [];
+
+    /// <summary>
+    /// The properties of the record's repeated items a redirect changed (<c>$alsoSet</c>,
+    /// osdu/docs/reference/flow/mapping-lookups-redirect-entry.md), each with the value its own node gave and the one the record
+    /// carries, in the order the items are written. Empty for a record no redirect changed another property of.
+    /// </summary>
+    public IReadOnlyList<RedirectChange> Redirects { get; init; } = [];
 
     /// <summary>
     /// The values the record goes without that nodes of its mapping marked <c>$restrictWhenMissing</c> should give

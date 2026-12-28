@@ -196,6 +196,13 @@ internal static class DeliveryPreviewVerbs
                 writer.WriteLine(string.Create(CultureInfo.InvariantCulture, $"    coalesce    {choice.Target} from alternative {choice.Alternative} of {choice.Of}: {choice.Origin}{values}{unverified}"));
             }
 
+            foreach (var change in document.Redirects)
+            {
+                writer.WriteLine(string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"    redirected  {change.Target}, item {change.Item}: {change.From?.ToJsonString() ?? "nothing"} to {change.To.ToJsonString()}, the {change.Field} of the entry of {change.Record} that redirects {change.By}"));
+            }
+
             foreach (var id in document.Unverified)
             {
                 writer.WriteLine($"    unverified  {id}: the cache holds no such record");
@@ -233,6 +240,11 @@ internal static class DeliveryPreviewVerbs
         {
             var what = part.Problem ?? string.Create(CultureInfo.InvariantCulture, $"{part.TotalFiles} file(s), {part.TotalBytes:N0} bytes under {part.Location}");
             writer.WriteLine($"    payload     {part.Role ?? part.Payload}: {what}");
+            foreach (var renamed in part.Renamed)
+            {
+                writer.WriteLine($"      the curve {renamed.From} is sent as {renamed.To}, the CurveID a redirect gave it; the files stay as they are");
+            }
+
             foreach (var file in part.Files)
             {
                 var shape = file.Parquet is { } parquet ? string.Create(CultureInfo.InvariantCulture, $", {parquet.Rows:N0} rows x {parquet.Columns} columns") : string.Empty;

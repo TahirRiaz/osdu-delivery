@@ -121,7 +121,8 @@ public sealed record ClaimedWork(
     bool Metadata,
     bool Payload,
     RecordOrigin Origin = default,
-    long? ParentVersion = null)
+    long? ParentVersion = null,
+    string? BulkNames = null)
 {
     /// <summary>The claimed work of a record, or null when it holds no pending document.</summary>
     public static ClaimedWork? Of(RecordState record)
@@ -132,7 +133,7 @@ public sealed record ClaimedWork(
             : new ClaimedWork(
                 record.LastSubmissionId, reference, record.PendingRenderContext, record.PendingSourceFingerprint, record.PendingSourceModifiedUtc,
                 record.PendingMetadataHash, record.PendingPayloadHash, record.PendingPayloadModifiedUtc, record.PendingMetadata, record.PendingPayload,
-                record.PendingOrigin, record.PendingParentVersion);
+                record.PendingOrigin, record.PendingParentVersion, record.PendingBulkNames);
     }
 }
 
