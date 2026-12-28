@@ -23,6 +23,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { RichTooltip } from "../../components/RichTooltip";
 import { SearchInput } from "../../components/SearchInput";
 import { TruncatedText } from "../../components/TruncatedText";
+import { SectionLink } from "../../components/SectionLink";
 import { useTabTitle } from "../../layout/workbench/TabsContext";
 import { fetchAllPipelines } from "../pipelines/fetchAllPipelines";
 import { groupByProject, pipelineMatches, ProjectGroup } from "../pipelines/ProjectGroup";
@@ -553,10 +554,10 @@ export default function RepoDetailPage() {
         </DetailHeaderCard>
       )}
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3" data-page-section>
         {/* The heading sits on its own line above the search, like every other section on the estate, so the
             search box starts at the left edge of its row exactly as the filter row does on every other page. */}
-        <h2 className="text-base font-medium">Projects</h2>
+        <SectionLink id="projects" name="Projects"><h2 className="text-base font-medium">Projects</h2></SectionLink>
         <SearchInput
           value={pipelineFilter}
           onChange={setPipelineFilter}

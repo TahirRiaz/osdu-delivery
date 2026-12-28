@@ -13,6 +13,7 @@ import type {
 } from "../../api/types";
 import { RelativeTime } from "../../components/RelativeTime";
 import { StatePill } from "../../components/StatusBadge";
+import { SectionLink } from "../../components/SectionLink";
 import { useManagedWorkers } from "./nodeQueries";
 
 const headClass = "h-8 whitespace-nowrap px-3 text-xs font-medium text-muted-foreground";
@@ -55,7 +56,7 @@ export function ManagedWorkersPanel() {
   return (
     <Card className="gap-0 overflow-hidden rounded-lg p-0" data-testid="managed-workers-panel">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-2">
-        <h2 className="text-sm font-medium">Managed workers</h2>
+        <SectionLink id="managed-workers" name="Managed workers"><h2 className="text-sm font-medium">Managed workers</h2></SectionLink>
         <Summary status={status} />
       </div>
       <div className="px-4 pb-4">

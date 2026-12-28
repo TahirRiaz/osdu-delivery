@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Node } from "../../api/types";
@@ -10,6 +8,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { PagedTable, type Column } from "../../components/PagedTable";
 import { RelativeTime } from "../../components/RelativeTime";
 import { OnlineBadge } from "../../components/StatusBadge";
+import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
 import { DispatchPanel } from "./DispatchPanel";
 import { ManagedActivityPanel, ManagedWorkersPanel } from "./ManagedWorkersPanel";
 import { NodeRestartButton } from "./NodeRestartButton";
@@ -19,12 +18,14 @@ import { NodesSummary, type NodesTab } from "./NodesSummary";
 import { PurgeOfflineNodesButton } from "./PurgeOfflineNodesButton";
 import { WorkerPoolsPanel } from "./WorkerPoolsPanel";
 
-const tabs: readonly NodesTab[] = ["workers", "scaling", "queue", "activity"];
+const TABS: readonly AddressTab<NodesTab>[] = [
+  { value: "workers", label: "Workers" },
+  { value: "scaling", label: "Scaling" },
+  { value: "queue", label: "Queue" },
+];
 
-/** The tab a link asks for (`?tab=queue`), else the workers. */
-function tabFromParam(value: string | null): NodesTab {
-  return tabs.find((tab) => tab === value) ?? "workers";
-}
+/** The tabs while managed workers are on, which is what there is activity of. */
+const MANAGED_TABS: readonly AddressTab<NodesTab>[] = [...TABS, { value: "activity", label: "Activity" }];
 
 const columns: Column<Node>[] = [
   {
@@ -80,14 +81,13 @@ const columns: Column<Node>[] = [
 /** The worker fleet, one question per tab under a line of headline facts: which workers exist and whether they are
  *  online (Workers), how many each pool runs and the controls that change it (Scaling), what is queued, what holds it
  *  back and what is running where (Queue), and, with managed workers on, what the control plane started, drained and
- *  stopped and why (Activity). The summary's cells open the tab behind each number, and `?tab=` opens one directly. */
+ *  stopped and why (Activity). The summary's cells open the tab behind each number, and the address names the one open. */
 export default function NodesPage() {
-  const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<NodesTab>(tabFromParam(searchParams.get("tab")));
   const managed = useManagedWorkers().data;
   const managedOn = managed !== undefined && managed.enabled && managed.status !== null;
-  // Activity exists only while managed workers are on; a link or a stale choice of it falls back to the workers.
-  const shown = tab === "activity" && !managedOn ? "workers" : tab;
+  // Activity exists only while managed workers are on; a link to it falls back to the workers.
+  const tabs = managedOn ? MANAGED_TABS : TABS;
+  const [shown, openTab] = useAddressTab(tabs, "workers");
 
   return (
     <Page data-testid="page-nodes">
@@ -97,16 +97,13 @@ export default function NodesPage() {
         actions={shown === "workers" ? <PurgeOfflineNodesButton /> : undefined}
       />
 
-      <NodesSummary onOpen={setTab} />
+      <NodesSummary onOpen={openTab} />
 
-      <Tabs value={shown} onValueChange={(next) => setTab(tabFromParam(next))} className="gap-3">
+      <Tabs value={shown} onValueChange={openTab} className="gap-3">
         <TabsList variant="line" className="w-full justify-start overflow-x-auto" data-testid="nodes-tabs">
-          <TabsTrigger value="workers" className="flex-none" data-testid="nodes-tab-workers">Workers</TabsTrigger>
-          <TabsTrigger value="scaling" className="flex-none" data-testid="nodes-tab-scaling">Scaling</TabsTrigger>
-          <TabsTrigger value="queue" className="flex-none" data-testid="nodes-tab-queue">Queue</TabsTrigger>
-          {managedOn && (
-            <TabsTrigger value="activity" className="flex-none" data-testid="nodes-tab-activity">Activity</TabsTrigger>
-          )}
+          {tabs.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="flex-none" data-testid={`nodes-tab-${tab.value}`}>{tab.label}</TabsTrigger>
+          ))}
         </TabsList>
 
         <TabsContent value="workers">

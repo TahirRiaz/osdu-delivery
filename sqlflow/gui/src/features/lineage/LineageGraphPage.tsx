@@ -34,7 +34,8 @@ import { StreamDetailBody } from "../datastreams/StreamDetailBody";
 import { statusLabels, statusRank } from "../datastreams/streamPresentation";
 import { StreamVerdictCard } from "../datastreams/StreamVerdictCard";
 import { useLocalStorageState } from "../../hooks/useLocalStorageState";
-import { ExplainPageButton } from "../chat/ExplainPageButton";
+import { PageTitleActions } from "../../components/PageTitleActions";
+import { useTabSection } from "../../layout/workbench/TabsContext";
 import { TriggerRunDialog } from "../runs/TriggerRunDialog";
 import { useThemeMode } from "../../theme/ThemeModeContext";
 import { GraphCanvas, type CanvasLens, type CenterRequest } from "./GraphCanvas";
@@ -373,6 +374,8 @@ export default function LineageGraphPage() {
   const traceName = traceId === ""
     ? ""
     : view?.nodes.find((node) => node.id === traceId)?.name ?? nameOf(traceId);
+  // A traced graph is about the object it traces, and is called so in the browser's title and in a link to it.
+  useTabSection(source === null || traceName === "" ? undefined : traceName);
 
   // ---- Actions -------------------------------------------------------------------------------------------------
   const select = useCallback((id: string | null) => {
@@ -1015,7 +1018,7 @@ export default function LineageGraphPage() {
             </Tooltip>
           )}
           {/* The graph's bar is its header: Explain sits at its end, as it sits beside a title elsewhere. */}
-          <ExplainPageButton size="icon-sm" />
+          <PageTitleActions size="icon-sm" />
         </div>
       </div>
 

@@ -311,9 +311,11 @@ Fixed viewport frame, no page scroll; only the editor area and panel scroll inte
   Delete closes it. Right-click opens the tab menu: Close, Close Others, Close to the Left, Close to the Right,
   Close All, Copy Link. The strip ends in the Open pages menu (testid `tabs-overflow-menu`) listing every open
   tab, each row with its own close (Delete on a highlighted row), plus Close Others / Close All; closing a row
-  leaves the menu open on the rest. Explain is not chrome: it sits beside the page's title (7.1). Closing the
+  leaves the menu open on the rest. Explain and the page's link are not chrome: they sit beside its title (7.1). Closing the
   last tab falls back to the dashboard, so the strip is never empty. Tabs persist per browser session.
-  Detail pages set real titles via `useTabTitle(...)` once data loads.
+  Detail pages set real titles via `useTabTitle(...)` once data loads, and what shows a named part of a page (an open
+  tab, the object picked in a tree) reports it via `useTabSection(...)`: the strip keeps to the title, and the browser's
+  title and a copied link say both, then the product.
 - **Editor**: the routed page inside a scroll container with the measure cap. Pages never add their own
   outer padding.
 - **Bottom panel** (resizable from 15% to the editor's whole height, closable): live surfaces opened by features
@@ -347,13 +349,14 @@ never hand-edited except where this book says so). MUI, emotion, and notistack a
 
 ### 7.1 Page scaffold
 
-`Page` + `PageHeader`: testid `page-<name>` preserved; header carries title (18px semibold) with Explain beside
-it (`ExplainPageButton`, testid `explain-page`, drawn while the assistant is configured), optional
+`Page` + `PageHeader`: testid `page-<name>` preserved; header carries title (18px semibold) with Explain and the
+page's link beside it (`PageTitleActions`: `ExplainPageButton`, testid `explain-page`, drawn while the assistant is
+configured, and `CopyLinkButton`, testid `copy-page-link`), optional
 description (13px muted), and right-aligned toolbar actions (small buttons) that stay at the top right however
 long the description runs: the title block wraps its description beside them, and they drop below it only when the
-header is too narrow for both. A page drawing its own title row places `ExplainPageButton` after its title
+header is too narrow for both. A page drawing its own title row places `PageTitleActions` after its title
 itself. Detail pages lead with `DetailHeaderCard`, a header and nothing more: the title with its badges,
-Explain and the actions on one line, a quiet line of what it is and its identifiers (`IdChip`) under it, and
+Explain, the link and the actions on one line, a quiet line of what it is and its identifiers (`IdChip`) under it, and
 under a hairline the facts, each `DetailPair` caption beside its value, flowing along a line or two (the card
 gives its pairs the inline layout; elsewhere a pair stacks caption over value). Below the header, optional
 `FilterBar`. No breadcrumbs in v1 except detail pages: parent link + entity name. Filter controls are 32px

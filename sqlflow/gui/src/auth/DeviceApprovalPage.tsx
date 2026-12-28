@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { isApiError } from "../api/client";
 import { authApi } from "../api/endpoints";
 import { CorrelationError } from "../components/CorrelationError";
+import { useWindowTitle } from "../layout/useWindowTitle";
 import { branding } from "../modules/branding";
 import { useAuth } from "./AuthContext";
 import { BrandDots, Lockup } from "./BrandPanel";
@@ -316,6 +317,7 @@ export default function DeviceApprovalPage() {
   const [params] = useSearchParams();
   const { session, logout } = useAuth();
   const brand = branding();
+  useWindowTitle("Device sign-in");
   const [arrivedWithCode] = useState(() => (params.get("code") ?? "").trim() !== "");
   const [code, setCode] = useState(() => formatDeviceCode(params.get("code") ?? ""));
 

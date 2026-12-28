@@ -39,6 +39,7 @@ import { PageHeader } from "../../components/PageHeader";
 import { RelativeTime } from "../../components/RelativeTime";
 import { OutcomePill } from "../../components/StatusBadge";
 import { TruncatedText } from "../../components/TruncatedText";
+import { SectionLink } from "../../components/SectionLink";
 import { parseUtc } from "../../lib/time";
 
 type Channel = NotificationSubscription["channel"];
@@ -1027,9 +1028,9 @@ export default function NotificationsPage() {
         </Table>
       </Card>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2" data-page-section>
         <div>
-          <h2 className="text-base font-medium">Estate digests</h2>
+          <SectionLink id="estate-digests" name="Estate digests"><h2 className="text-base font-medium">Estate digests</h2></SectionLink>
           <p className="text-[13px] text-muted-foreground">
             {options?.estateDigest.enabled === false
               ? "Periodic generation is turned off on this deployment, so digests appear here only when someone asks for one."
@@ -1154,7 +1155,7 @@ export default function NotificationsPage() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-base font-medium">Recent deliveries</h2>
+        <SectionLink id="recent-deliveries" name="Recent deliveries"><h2 className="text-base font-medium">Recent deliveries</h2></SectionLink>
         {deliveriesQuery.isError && (
           isApiError(deliveriesQuery.error)
             ? <CorrelationError error={deliveriesQuery.error} />

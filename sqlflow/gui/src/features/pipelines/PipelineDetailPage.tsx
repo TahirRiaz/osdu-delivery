@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChartColumn, CircleAlert, HeartPulse, ListChecks, Loader2, Network, Play } from "lucide-react";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { RunDuration } from "../../components/RunDuration";
 import { ActiveBadge, RunStatusBadge, ScheduleStateBadge } from "../../components/StatusBadge";
 import { TruncatedText } from "../../components/TruncatedText";
+import { useAddressTab } from "../../hooks/useAddressTab";
 import { useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
 import { describedStepFacts, embeddedHealthCheckName } from "../../lib/definition";
 import { formatBytes, formatDurationSeconds } from "../../lib/time";
@@ -403,6 +404,26 @@ const BUILT_IN_TABS: readonly { value: string; label: string; testId: string }[]
   { value: "definition", label: "Definition", testId: "pipeline-tab-definition" },
 ];
 
+/** The tabs of a pipeline of one kind: the kind's own, then the built-in ones that say something of it, in the kind's order. */
+function tabsOfKind(flowKind: string) {
+  const kind = kindContribution(flowKind);
+  const hidden = [
+    ...(kind?.hiddenPipelineTabs ?? []),
+    ...(isLineageDescription(flowKind) ? DESCRIPTION_HIDDEN_TABS : []),
+    ...(isReport(flowKind) ? REPORT_HIDDEN_TABS : []),
+  ];
+  return orderPipelineTabs([
+    ...(kind?.pipelineTabs ?? []).map(({ value, label, testId }) => ({ value, label, testId })),
+    ...BUILT_IN_TABS.filter((tab) => !hidden.includes(tab.value)),
+  ], kind?.pipelineTabOrder);
+}
+
+/** The tab a pipeline of the kind opens on: the one the kind names when the page has it, else the first. */
+function defaultTabOf(tabs: readonly { value: string }[], flowKind: string | undefined): string {
+  const named = kindContribution(flowKind)?.defaultPipelineTab;
+  return tabs.find((tab) => tab.value === named)?.value ?? tabs[0]?.value ?? "yaml";
+}
+
 const scheduleColumns: Column<Schedule>[] = [
   { id: "trigger", header: "Trigger", render: (row) => <Mono>{scheduleTrigger(row)}</Mono> },
   { id: "timezone", header: "Timezone", render: (row) => row.timezone },
@@ -429,8 +450,6 @@ export default function PipelineDetailPage() {
   // Starting a run of any sort takes the operate scope; a viewer reads the pipeline without the buttons that start one.
   const canOperate = hasScope("operate");
   const [triggerOpen, setTriggerOpen] = useState(false);
-  // The open tab lives in the URL (?tab=), so a link can land on a tab and the workbench tab reopens where it was left.
-  const [searchParams, setSearchParams] = useSearchParams();
 
   const detailQuery = useQuery({
     queryKey: ["pipelines", "detail", pipelineId],
@@ -442,6 +461,11 @@ export default function PipelineDetailPage() {
   // icon of its kind.
   useTabTitle(detailQuery.data?.name);
   useTabFlowKind(detailQuery.data?.kind);
+
+  // The tabs of a pipeline of its kind, and the one it opens on.
+  const flowKind = detailQuery.data?.kind;
+  const tabs = useMemo(() => (flowKind === undefined ? [] : tabsOfKind(flowKind)), [flowKind]);
+  const [activeTab, selectTab] = useAddressTab(tabs, defaultTabOf(tabs, flowKind));
 
   // The one-click on-demand executions next to the general trigger dialog: "Run assertions" (ingestion flows;
   // evaluates the flow's declared assertions, manual-mode ones included, against the current target and loads
@@ -498,8 +522,7 @@ export default function PipelineDetailPage() {
   // An ing document's embedded healthCheck: block derives a sibling hc pipeline; the button triggers it by name.
   const embeddedCheck = detail.kind === "ing" ? embeddedHealthCheckName(detail.definitionJson) : null;
 
-  // What a GUI module adds for this pipeline's kind: tabs of its own ahead of the built-in ones, the tab a pipeline of
-  // the kind opens on, the built-in tabs that say nothing about it, and extra run columns.
+  // What a GUI module adds for this pipeline's kind: tabs of its own (tabsOfKind), header facts and extra run columns.
   const kind = kindContribution(detail.kind);
   // What kind of flow this is leads the header: its glyph, its name under the pipeline's, and the card's top edge in its
   // colour, so two flows of different kinds open side by side never read as the same page.
@@ -513,28 +536,9 @@ export default function PipelineDetailPage() {
   const report = isReport(detail.kind);
   // Either way the page is a document's, not a flow's: nothing to trigger, no run times, no mode to speak of.
   const documentOnly = described || report;
-  const shows = (builtInTab: string) => !(kind?.hiddenPipelineTabs ?? []).includes(builtInTab)
-    && !(described && DESCRIPTION_HIDDEN_TABS.includes(builtInTab))
-    && !(report && REPORT_HIDDEN_TABS.includes(builtInTab));
   const showsFact = (builtInFact: string) => !(kind?.hiddenPipelineFacts ?? []).includes(builtInFact)
     && !(described && DESCRIPTION_HIDDEN_FACTS.includes(builtInFact))
     && !(report && REPORT_HIDDEN_FACTS.includes(builtInFact));
-  // The kind's own tabs, then the built-in ones it shows, in the order the kind asks for.
-  const tabs = orderPipelineTabs([
-    ...(kind?.pipelineTabs ?? []).map((contributed) => ({ value: contributed.value, label: contributed.label, testId: contributed.testId })),
-    ...BUILT_IN_TABS.filter((tab) => shows(tab.value)),
-  ], kind?.pipelineTabOrder);
-  const tabValues = tabs.map((tab) => tab.value);
-  const defaultTab = kind?.defaultPipelineTab !== undefined && tabValues.includes(kind.defaultPipelineTab)
-    ? kind.defaultPipelineTab
-    : tabValues[0] ?? "yaml";
-  const requestedTab = searchParams.get("tab");
-  const activeTab = requestedTab !== null && tabValues.includes(requestedTab) ? requestedTab : defaultTab;
-  const selectTab = (value: string) => setSearchParams((current) => {
-    const next = new URLSearchParams(current);
-    next.set("tab", value);
-    return next;
-  }, { replace: true });
 
   // Which one-click action is in flight, so only the clicked button wears the spinner.
   const pendingAssertions = triggerFlow.isPending && triggerFlow.variables?.assertionsOnly === true;
@@ -766,7 +770,7 @@ export default function PipelineDetailPage() {
           <TruncatedText text={detail.relativePath} mono maxWidth={240} copy copyTestId="copy-pipeline-path" />
         </DetailPair>
         {!documentOnly && <RunTimes pipelineId={pipelineId} />}
-        {shows("files") && <DetailPair label="Avg file size"><AvgFileSize pipelineId={pipelineId} /></DetailPair>}
+        {tabs.some((tab) => tab.value === "files") && <DetailPair label="Avg file size"><AvgFileSize pipelineId={pipelineId} /></DetailPair>}
         <DetailPair label="First seen"><RelativeTime value={detail.firstSeenUtc} absolute /></DetailPair>
         <DetailPair label="Last seen"><RelativeTime value={detail.lastSeenUtc} absolute /></DetailPair>
       </DetailHeaderCard>

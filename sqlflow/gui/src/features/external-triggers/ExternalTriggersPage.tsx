@@ -11,6 +11,7 @@ import type { ExternalTrigger, ExternalTriggerWritten } from "../../api/types";
 import { CorrelationError } from "../../components/CorrelationError";
 import { Page } from "../../components/Page";
 import { PageHeader } from "../../components/PageHeader";
+import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
 import { ConnectSheet } from "./ConnectSheet";
 import { RepositoriesTab } from "./RepositoriesTab";
 import { RequestsTab } from "./RequestsTab";
@@ -20,22 +21,24 @@ import { errorText, useRequestTracePanel } from "./triggerVisuals";
 
 type Tab = "triggers" | "requests" | "repositories";
 
-function tabFromParam(value: string | null): Tab {
-  return value === "requests" || value === "repositories" ? value : "triggers";
-}
+const TABS: readonly AddressTab<Tab>[] = [
+  { value: "triggers", label: "Triggers" },
+  { value: "requests", label: "Requests" },
+  { value: "repositories", label: "Repositories" },
+];
 
 /**
  * The callers outside SQLFlow that may sync a repository and fire a selection of its schedules (a GitHub workflow after a
  * merge, or a system holding a key), and every request they made. Triggers lists them, with how to connect each; Requests
  * lists what they asked for and how it went, each request's live trace opening in the bottom panel; Repositories says,
  * per repository, whether it syncs on its own or only when a trigger or a person asks, and turns that on or off.
- * `?tab=requests` and `?tab=repositories` open those, and `?request=<id>` (the link a GitHub job's summary carries) opens
- * one request's trace.
+ * The address names the tab open (`?tab=requests`), and `?request=<id>` (the link a GitHub job's summary carries) opens
+ * the requests, with that request's trace.
  */
 export default function ExternalTriggersPage() {
   const [searchParams] = useSearchParams();
   const linkedRequest = searchParams.get("request");
-  const [tab, setTab] = useState<Tab>(linkedRequest !== null ? "requests" : tabFromParam(searchParams.get("tab")));
+  const [tab, openTab] = useAddressTab(TABS, linkedRequest !== null ? "requests" : "triggers");
   const [requestTrigger, setRequestTrigger] = useState<string | null>(null);
   const [editing, setEditing] = useState<ExternalTrigger | "new" | null>(null);
   const [connecting, setConnecting] = useState<{ trigger: ExternalTrigger; written: ExternalTriggerWritten | null } | null>(null);
@@ -84,7 +87,7 @@ export default function ExternalTriggersPage() {
           : <p className="text-[13px] text-destructive">{errorText(triggersQuery.error)}</p>
       )}
 
-      <Tabs value={tab} onValueChange={(next) => setTab(tabFromParam(next))} className="gap-3">
+      <Tabs value={tab} onValueChange={openTab} className="gap-3">
         <TabsList variant="line" className="w-full justify-start overflow-x-auto" data-testid="external-triggers-tabs">
           <TabsTrigger value="triggers" className="flex-none" data-testid="external-triggers-tab-triggers">
             Triggers{triggersQuery.data ? <span className="ml-1 text-muted-foreground">{triggersQuery.data.length}</span> : null}
@@ -102,7 +105,7 @@ export default function ExternalTriggersPage() {
             onConnect={(trigger, written) => setConnecting({ trigger, written })}
             onShowRequests={(trigger) => {
               setRequestTrigger(trigger.id);
-              setTab("requests");
+              openTab("requests");
             }}
             onOpenRequest={(id, repoName) => openRequest({ id, repoName })}
           />

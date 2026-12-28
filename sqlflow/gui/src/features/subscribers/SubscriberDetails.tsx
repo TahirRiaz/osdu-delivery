@@ -15,6 +15,7 @@ import { LineageJumpButton } from "../../components/LineageJumpButton";
 import { LinkRef } from "../../components/LinkRef";
 import { Mono } from "../../components/Mono";
 import { RelativeTime } from "../../components/RelativeTime";
+import { useTabSection } from "../../layout/workbench/TabsContext";
 import { encodeNodeId } from "../catalog/nodeIds";
 
 /** The objects one subscriber reads: where each lives, and which of its queries reference it. */
@@ -54,6 +55,7 @@ export function SubscriberDetails({ subscriberKey }: { subscriberKey: string }) 
     queryKey: ["subscriber-dossier", subscriberKey],
     queryFn: () => lineageApi.subscriberDossier(subscriberKey),
   });
+  useTabSection(dossier.data?.subscriber.name);
 
   if (dossier.isPending) {
     return (

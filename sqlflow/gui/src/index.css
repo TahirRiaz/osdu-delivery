@@ -308,6 +308,64 @@
 }
 
 /*
+  A card or section a link opened (layout/arriveAtSection.ts): a ring in the primary color that holds for a moment and
+  fades, so the eye finds what the link was about without anything moving. It is an outline, which takes no room and is
+  not clipped by the card, and it is not an animation of place or size, so it stays under reduced motion.
+*/
+@keyframes section-arrived {
+  0%,
+  45% {
+    outline-color: var(--primary);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+
+  100% {
+    outline-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+[data-section-arrived] {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  animation: section-arrived 2.6s ease-out both;
+}
+
+/* The keyboard goes on from the section, which takes the focus for that and needs no ring of its own once it is found. */
+[data-section-target]:focus:not([data-section-arrived]) {
+  outline: none;
+}
+
+@layer base {
+  /* A section with no corners of its own is ringed as a card is. */
+  [data-section-arrived] {
+    border-radius: var(--radius-lg);
+  }
+}
+
+/*
+  The link sign in a card's heading (components/SectionLink.tsx): there while the pointer is over the card or the focus
+  is on the sign, while it says the link was copied, and always where there is no pointer to hover with. It keeps its
+  room when it is not drawn, so nothing in the heading moves as it comes.
+*/
+.section-link {
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+:is([data-page-section], [data-slot="card"], section):hover .section-link,
+.section-link:focus-visible,
+.section-link[data-copied] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .section-link {
+    opacity: 0.7;
+  }
+}
+
+/*
   The title bar's trace indicator (layout/workbench/TraceIndicator.tsx), used under motion-safe only. While a trace runs,
   an arc turns around the icon, lengthening and shortening as it goes (its circle is drawn with pathLength 100, so the
   lengths here are shares of the ring), the icon breathes, and rings spread from it; an outcome sends out the rings once.

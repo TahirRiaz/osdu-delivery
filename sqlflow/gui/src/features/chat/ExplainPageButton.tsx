@@ -6,9 +6,8 @@ import { ExplainIcon } from "./ExplainIcon";
 
 /**
  * Explain for the page in view, beside its title: the assistant says what the page is for, what it shows and what a
- * person does there. The page headers carry it (PageHeader, DetailHeaderCard), so it sits with the name of what it
- * explains rather than in the workbench's chrome, and a page drawing its own title row places it there itself. Drawn
- * only while the assistant is configured.
+ * person does there. The title's actions carry it (components/PageTitleActions.tsx), so it sits with the name of what it
+ * explains rather than in the workbench's chrome. Drawn only while the assistant is configured.
  */
 export function ExplainPageButton({ size = "icon-xs", className }: { size?: "icon-xs" | "icon-sm"; className?: string }) {
   const explainer = useExplain();

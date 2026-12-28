@@ -22,6 +22,7 @@ import { CorrelationError } from "../../components/CorrelationError";
 import { EmptyState } from "../../components/EmptyState";
 import { KpiCard } from "../../components/KpiCard";
 import { Page } from "../../components/Page";
+import { SectionLink } from "../../components/SectionLink";
 import { moduleDashboardTiles, moduleHomeSections } from "../../modules/registry";
 import { useThemeMode } from "../../theme/ThemeModeContext";
 import { HomeHero } from "./HomeHero";
@@ -175,7 +176,7 @@ export default function DashboardPage() {
         <RecentRuns />
         <Card className="gap-0 overflow-hidden rounded-lg py-0" data-testid="runs-by-state-card">
           <div className="flex h-11 items-center border-b px-4">
-            <h2 className="text-base font-medium">Runs by state</h2>
+            <SectionLink id="runs-by-state" name="Runs by state"><h2 className="text-base font-medium">Runs by state</h2></SectionLink>
           </div>
           <div className="h-72 px-4 pt-4 pb-2">
             {dashboard === undefined ? (

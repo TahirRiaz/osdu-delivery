@@ -65,6 +65,7 @@ export function renderApp(modules: readonly GuiModule[] = []): void {
   // keeps it simple. loadRuntimeConfig never rejects: a missing or unreadable config.json falls back to the build.
   void loadRuntimeConfig().then((config) => {
     applyRuntimeBranding(config.branding);
+    // Until the first page is drawn, which names itself from then on (layout/workbench/TabsContext.tsx).
     document.title = branding().documentTitle;
     createRoot(container).render(
       <StrictMode>

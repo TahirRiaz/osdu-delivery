@@ -3,6 +3,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { ShieldCheck } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { useAuth } from "./AuthContext";
+import { signInAddress } from "../lib/pageLink";
 import { whoHolds } from "./scopes";
 
 /** Route guard: unauthenticated visits are sent to the login page, which returns them here after sign-in. */
@@ -11,8 +12,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
 
   if (!session) {
-    const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
-    return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
+    return <Navigate to={signInAddress(location)} replace />;
   }
 
   return <>{children}</>;
@@ -24,8 +24,7 @@ export function RequireScope({ scope, children }: { scope: string; children: Rea
   const location = useLocation();
 
   if (!session) {
-    const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
-    return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
+    return <Navigate to={signInAddress(location)} replace />;
   }
 
   if (!hasScope(scope)) {

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { KeyRound, MonitorPlay, Network } from "lucide-react";
@@ -18,7 +17,32 @@ import { EmptyState } from "../../components/EmptyState";
 import { LineageJumpButton } from "../../components/LineageJumpButton";
 import { Mono } from "../../components/Mono";
 import { RelativeTime } from "../../components/RelativeTime";
+import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
 import { encodeNodeId } from "./nodeIds";
+
+type ObjectTab = "overview" | "columns" | "code" | "relationships" | "pipelines" | "consumers";
+
+const OBJECT_TABS: readonly AddressTab<ObjectTab>[] = [
+  { value: "overview", label: "Overview" },
+  { value: "columns", label: "Columns" },
+  { value: "code", label: "Code" },
+  { value: "relationships", label: "Relationships" },
+  { value: "pipelines", label: "Pipelines" },
+  { value: "consumers", label: "Consumers" },
+];
+
+/** The tabs an object has: a file's or a dataset's say where it came from, a database object's what it is. */
+function tabsOf(kind: string, consumed: boolean): readonly AddressTab<ObjectTab>[] {
+  const landed = kind === "File" || kind === "Dataset";
+  return OBJECT_TABS.filter(({ value }) => {
+    switch (value) {
+      case "overview": return true;
+      case "pipelines": return landed;
+      case "consumers": return consumed;
+      default: return !landed;
+    }
+  });
+}
 
 /** The set of key-column names (lowercase) an object's interpreted key names, for the PK marker. */
 function keyColumnSet(keyColumns: string | null): Set<string> {
@@ -267,15 +291,16 @@ function datasetSystemOf(serverRef: string): string {
  * not the flow lineage; tracing which flows move the data is one click away via the lineage jump.
  */
 export function ObjectDetailsPanel({ objectKey }: { objectKey: string }) {
-  const [tab, setTab] = useState<"overview" | "columns" | "code" | "relationships" | "pipelines" | "consumers">("overview");
-  // Reset to Overview when the selected object changes, so a tab valid only for a file (or only for a table)
-  // never lingers onto the next selection.
-  useEffect(() => setTab("overview"), [objectKey]);
-
   const dossier = useQuery({
     queryKey: ["catalog-object-dossier", objectKey],
     queryFn: () => lineageApi.dossier(objectKey),
   });
+  const picked = dossier.data?.object;
+  const [tab, openTab] = useAddressTab(
+    picked === undefined ? [] : tabsOf(picked.kind, dossier.data!.subscribers.length > 0),
+    "overview",
+    { of: picked === undefined ? undefined : [picked.schema, picked.name].filter((part) => part !== null && part !== "").join(".") },
+  );
   const script = useQuery({
     queryKey: ["catalog-object-script", objectKey],
     queryFn: () => lineageApi.script(objectKey),
@@ -326,7 +351,7 @@ export function ObjectDetailsPanel({ objectKey }: { objectKey: string }) {
       </div>
       <p className="mb-4 break-all font-mono text-xs text-muted-foreground">{object.key}</p>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="gap-4">
+      <Tabs value={tab} onValueChange={openTab} className="gap-4">
         <TabsList variant="line">
           <TabsTrigger value="overview" data-testid="catalog-tab-overview">Overview</TabsTrigger>
           {hasProvenance

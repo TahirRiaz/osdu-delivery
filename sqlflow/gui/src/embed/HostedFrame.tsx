@@ -9,6 +9,7 @@ import { RepoFileDrawer, RepoFileWindowProvider } from "../features/repos/RepoFi
 import { RunDock } from "../features/runs/RunDock";
 import { RunDockProvider } from "../features/runs/RunDockContext";
 import { routeTitle } from "../layout/nav";
+import { SectionArrival } from "../layout/SectionArrival";
 import { PanelHost } from "../layout/workbench/PanelHost";
 import { PanelProvider, usePanel } from "../layout/workbench/PanelContext";
 import { SideBarRoomContext, type SideBarRoom } from "../layout/workbench/SideBarRoom";
@@ -200,6 +201,7 @@ function Workbench() {
               <div className="mx-auto max-w-[1600px] p-4 md:p-6">
                 <SideBarRoomContext.Provider value={room}>
                   <Outlet />
+                  <SectionArrival />
                 </SideBarRoomContext.Provider>
               </div>
             </main>

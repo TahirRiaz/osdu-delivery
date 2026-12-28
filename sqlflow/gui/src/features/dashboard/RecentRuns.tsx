@@ -11,6 +11,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { FlowKindBadge } from "../../components/FlowKindBadge";
 import { RelativeTime } from "../../components/RelativeTime";
 import { RunStatusBadge } from "../../components/StatusBadge";
+import { SectionLink } from "../../components/SectionLink";
 
 /** How many runs the home page lists. */
 const RECENT = 8;
@@ -29,7 +30,7 @@ export function RecentRuns() {
   return (
     <Card className="gap-0 overflow-hidden rounded-lg py-0" data-testid="home-recent-runs">
       <div className="flex h-11 items-center justify-between border-b px-4">
-        <h2 className="text-base font-medium">Recent runs</h2>
+        <SectionLink id="recent-runs" name="Recent runs"><h2 className="text-base font-medium">Recent runs</h2></SectionLink>
         <Button asChild variant="ghost" size="sm" className="-mr-2">
           <Link to="/runs" data-testid="home-recent-runs-all">
             All runs
