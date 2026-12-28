@@ -11,6 +11,7 @@ import {
     type PageMessage,
 } from '../../../../gui/src/embed/protocol';
 import { DocumentIndex } from '../documents/documentIndex';
+import { openAddress } from '../openAddress';
 import { Carrier } from './carrier';
 import { Environments } from './environments';
 import { HostedEntry } from './hostedFiles';
@@ -229,7 +230,7 @@ export class HostedLink implements vscode.Disposable {
         if (typeof url !== 'string' || !/^(https?|mailto):/i.test(url)) {
             return;
         }
-        void vscode.env.openExternal(vscode.Uri.parse(url, true));
+        openAddress(vscode.env, url).then(undefined, (error: unknown) => this.failed('The address could not be opened', error));
     }
 
     /** Does what the side bar asked of the person's environments, and answers it; any other surface is told it may not. */

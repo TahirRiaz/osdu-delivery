@@ -32,6 +32,7 @@ import { connectAssistant, registerWithEditor } from './mcp/mcpSetup';
 import { McpServer } from './mcp/mcpServer';
 import { SignIn } from './mcp/signIn';
 import { SignInNeeded } from './mcp/toolAnswer';
+import { openAddress } from './openAddress';
 import { OtherTools } from './otherTools';
 
 const DOCUMENT_SELECTOR: vscode.DocumentSelector = [{ language: 'sqlflow-flow' }];
@@ -422,7 +423,7 @@ export async function activateHost(context: vscode.ExtensionContext, host: Vscod
             void vscode.window.showInformationMessage(`${host.product}: set sqlflow.guiUrl to open the GUI in the browser from here.`);
             return;
         }
-        await vscode.env.openExternal(vscode.Uri.parse(page));
+        await openAddress(vscode.env, page);
     });
 
     register('sqlflow.setupMcp', () => connectAssistant(

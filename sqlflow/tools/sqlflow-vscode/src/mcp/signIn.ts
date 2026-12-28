@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { credentialFile } from '../gui/credentials';
+import { openAddress } from '../openAddress';
 import { McpServer } from './mcpServer';
 import { parseAuthStatus, parseSignIn, SignInNeeded, SignInRequest, ToolFailed } from './toolAnswer';
 
@@ -112,7 +113,7 @@ export class SignIn implements vscode.Disposable {
      */
     async signIn(): Promise<boolean> {
         if (this.waiting !== undefined) {
-            await vscode.env.openExternal(vscode.Uri.parse(this.waiting.request.url));
+            await openAddress(vscode.env, this.waiting.request.url);
             return false;
         }
 
@@ -129,7 +130,7 @@ export class SignIn implements vscode.Disposable {
         this.waitingNow();
         try {
             await vscode.env.clipboard.writeText(request.code);
-            await vscode.env.openExternal(vscode.Uri.parse(request.url));
+            await openAddress(vscode.env, request.url);
             return await vscode.window.withProgress(
                 {
                     location: vscode.ProgressLocation.Notification,
