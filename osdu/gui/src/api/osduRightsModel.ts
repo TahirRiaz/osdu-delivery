@@ -93,7 +93,7 @@ export function remedyFor(reason: string): RightsRemedy {
  * control plane answers with a refusal of its own still gets one, after asking.
  */
 const READS_OSDU: readonly RegExp[] = [
-  /^\/api\/v1\/delivery\/explorer\/(types|schemas|schema|search|fields|read|validate|validate-list|referenced-by|element-queries)$/,
+  /^\/api\/v1\/delivery\/explorer\/(types|schemas|schema|search|fields|read|validate|validate-list|referenced-by|element-queries|file|curves)$/,
   /^\/api\/v1\/delivery\/explorer\/dimension\/(keys|compose|preview)$/,
   /^\/api\/v1\/delivery\/explorer\/cache\/preview$/,
   /^\/api\/v1\/delivery\/records\/[^/]+\/[^/]+\/read$/,

@@ -10,6 +10,7 @@ import { OsduRecordPanel, type RecordFollow } from "../OsduRecordView";
 import { ExplorerProblem, ExplorerErrorText } from "./ExplorerProblem";
 import { ExplorerValidationView, ValidationFieldMark } from "./ExplorerValidation";
 import { ScopeCrumbs } from "./ExplorerResults";
+import { DownloadFileMark, RecordDownloads } from "./RecordDownloads";
 import { counted, kindParts, rememberRecord, typeScopeOf, useExplorerRead, type ExplorerScope } from "./explorerModel";
 
 /** A list of records as the record view lists them (the ones that mention it, the ones near an id): name, type and id. */
@@ -241,8 +242,10 @@ export function ExplorerRecord({ partition, id, version, onBack, onScope, onOpen
                 onResult={checked === id ? keepValidated : undefined}
               />
             ),
+            recordActions: (shown, shownVersion, record) => <RecordDownloads partition={partition} id={shown} version={shownVersion} record={record} />,
             fieldActions: (field) => (
               <span className="inline-flex items-center gap-1">
+                <DownloadFileMark partition={partition} value={field.node.value} />
                 <ValidationFieldMark result={validated} id={id} field={field} />
                 {fieldActions?.(field)}
               </span>
