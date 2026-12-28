@@ -13,6 +13,7 @@ import { CorrelationError } from "../../components/CorrelationError";
 import { Mono } from "../../components/Mono";
 import { RelativeTime } from "../../components/RelativeTime";
 import { OutcomePill } from "../../components/StatusBadge";
+import { SectionLink } from "../../components/SectionLink";
 import { fetchEveryPage } from "../../lib/fetchEveryPage";
 import { needingAttention, typeChangeOutcome, typeChangeTierLabel, type TypeChangeTone } from "./typeChangeOutcome";
 
@@ -143,7 +144,7 @@ export function RunTypeChangesCard({ runId }: { runId: string }) {
   return (
     <Card className={cn("gap-2 rounded-lg p-3", attention > 0 && "border-warning/50")} data-testid="run-type-changes">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-[13px] font-medium">Type changes</h2>
+        <SectionLink id="type-changes" name="Type changes"><h2 className="text-[13px] font-medium">Type changes</h2></SectionLink>
         {table !== null && <Mono className="text-muted-foreground">{table}</Mono>}
         {attention > 0 && (
           <span className="inline-flex items-center gap-1 text-[12px] text-warning" data-testid="run-type-changes-attention">

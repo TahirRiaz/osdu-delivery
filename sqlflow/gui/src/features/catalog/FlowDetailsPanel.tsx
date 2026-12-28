@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +15,15 @@ import { DetailPair } from "../../components/DetailPair";
 import { LineageJumpButton } from "../../components/LineageJumpButton";
 import { Mono } from "../../components/Mono";
 import { RelativeTime } from "../../components/RelativeTime";
+import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
+
+type FlowTab = "overview" | "yaml" | "dependencies";
+
+const FLOW_TABS: readonly AddressTab<FlowTab>[] = [
+  { value: "overview", label: "Overview" },
+  { value: "yaml", label: "YAML" },
+  { value: "dependencies", label: "Dependencies" },
+];
 
 /** One direction of a flow's dependency table: the other flow and the objects that mediate the edge. */
 function dependencyColumns(otherFlow: (row: FlowDependency) => { name: string; pipelineId: string }): Column<FlowDependency>[] {
@@ -51,12 +59,11 @@ const unblocksColumns = dependencyColumns((row) => ({ name: row.toFlow, pipeline
  * waits for and what it unblocks.
  */
 export function FlowDetailsPanel({ repoId, pipelineId }: { repoId: string; pipelineId: string }) {
-  const [tab, setTab] = useState<"overview" | "yaml" | "dependencies">("overview");
-
   const pipeline = useQuery({
     queryKey: ["catalog-pipeline", pipelineId],
     queryFn: () => pipelineApi.getById(pipelineId),
   });
+  const [tab, openTab] = useAddressTab(FLOW_TABS, "overview", { of: pipeline.data?.name });
   const repo = useQuery({
     queryKey: ["catalog-repo", repoId],
     queryFn: () => repoApi.getById(repoId),
@@ -112,7 +119,7 @@ export function FlowDetailsPanel({ repoId, pipelineId }: { repoId: string; pipel
       </div>
       <p className="mb-4 break-all font-mono text-xs text-muted-foreground">{flow.relativePath}</p>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as typeof tab)} className="gap-4">
+      <Tabs value={tab} onValueChange={openTab} className="gap-4">
         <TabsList variant="line">
           <TabsTrigger value="overview" data-testid="catalog-tab-flow-overview">Overview</TabsTrigger>
           <TabsTrigger value="yaml" data-testid="catalog-tab-flow-yaml">YAML</TabsTrigger>

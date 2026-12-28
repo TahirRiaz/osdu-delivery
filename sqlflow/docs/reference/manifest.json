@@ -4750,6 +4750,49 @@
       ]
     },
     {
+      "id": "guide-share-a-page",
+      "corpus": "reference",
+      "path": "guides/share-a-page.md",
+      "title": "Sharing a page: links that say what they open, down to the tab and the card",
+      "type": "guide",
+      "summary": "Copying a link to a page or to one card on it, what the link is called where it is pasted, what its address keeps, and the card a chat shows for it.",
+      "keywords": [
+        "share a link",
+        "copy link",
+        "link to a tab",
+        "link to a card",
+        "link to a section",
+        "page title",
+        "link preview",
+        "Teams preview",
+        "open graph",
+        "deep link"
+      ],
+      "related": [
+        "guide-deployment",
+        "concept-authentication-and-identity",
+        "guide-lineage-graph"
+      ],
+      "sourceRefs": [
+        "gui/src/components/CopyLinkButton.tsx",
+        "gui/src/components/SectionLink.tsx",
+        "gui/src/components/copyLink.ts",
+        "gui/src/components/useCopyLink.ts",
+        "gui/src/hooks/useAddressTab.ts",
+        "gui/src/hooks/useRememberedAddressTab.ts",
+        "gui/src/layout/SectionArrival.tsx",
+        "gui/src/layout/arriveAtSection.ts",
+        "gui/src/layout/workbench/TabsContext.tsx",
+        "gui/src/lib/pageLink.ts",
+        "gui/src/lib/pageTitle.ts",
+        "gui/docker/link-previews.json",
+        "gui/docker/link-previews.mjs",
+        "gui/nginx.conf",
+        "gui/unit/linkPreviews.test.ts",
+        "gui/unit/pageLink.test.ts"
+      ]
+    },
+    {
       "id": "guide-slack-assistant",
       "corpus": "reference",
       "path": "guides/slack-assistant.md",

@@ -32,7 +32,8 @@ function unknownDatabaseConnection(node: CatalogNode): string | null {
 /**
  * The catalog: an explorer-style tree over every object and flow the catalog knows (discovered from the flow
  * YAML and the lineage analysis), with a details panel per node. The selected node lives in the URL as
- * ?node=<id> so any node is deep-linkable and back/forward navigation walks the selection history.
+ * ?node=<id>, with the open tab of its details, so any node is deep-linkable and back/forward navigation walks the
+ * selection history.
  */
 export default function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -98,6 +99,8 @@ export default function CatalogPage() {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set("node", id);
+      // Another node opens on its overview: the tab that was open may be one it does not have.
+      next.delete("tab");
       return next;
     });
   }, [setSearchParams]);

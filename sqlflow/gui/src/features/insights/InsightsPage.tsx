@@ -30,6 +30,7 @@ import { Page } from "../../components/Page";
 import { PageHeader } from "../../components/PageHeader";
 import { RelativeTime } from "../../components/RelativeTime";
 import { RunStatusBadge } from "../../components/StatusBadge";
+import { SectionLink } from "../../components/SectionLink";
 import { useLocalStorageState } from "../../hooks/useLocalStorageState";
 import { formatDurationSeconds } from "../../lib/time";
 import { useThemeMode } from "../../theme/ThemeModeContext";
@@ -322,7 +323,7 @@ export default function InsightsPage() {
 
       <Card className="gap-0 rounded-lg py-4" data-testid="insights-attention-card">
         <CardHeader className="px-4">
-          <CardTitle className="text-base font-medium">What to focus on</CardTitle>
+          <SectionLink id="focus" name="What to focus on"><CardTitle className="text-base font-medium">What to focus on</CardTitle></SectionLink>
         </CardHeader>
         <CardContent className="px-4">
           {recommendationsQuery.isError ? (
@@ -366,7 +367,7 @@ export default function InsightsPage() {
 
       <Card className="gap-0 rounded-lg py-4" data-testid="insights-time-chart-card">
         <CardHeader className="px-4">
-          <CardTitle className="text-base font-medium">Where the time goes</CardTitle>
+          <SectionLink id="time" name="Where the time goes"><CardTitle className="text-base font-medium">Where the time goes</CardTitle></SectionLink>
         </CardHeader>
         <CardContent className="px-4 pt-3" style={{ height: Math.max(160, 40 + topByTime.length * 32) }}>
           {topByTime.length === 0 ? (
@@ -412,7 +413,7 @@ export default function InsightsPage() {
 
       <Card className="gap-0 rounded-lg py-4" data-testid="insights-flows-card">
         <CardHeader className="flex flex-row items-center justify-between px-4">
-          <CardTitle className="text-base font-medium">Flow performance</CardTitle>
+          <SectionLink id="flow-performance" name="Flow performance"><CardTitle className="text-base font-medium">Flow performance</CardTitle></SectionLink>
           <Button variant="outline" size="sm" onClick={() => navigate("/runs")} data-testid="insights-open-runs">
             Open runs
           </Button>

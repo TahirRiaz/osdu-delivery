@@ -15,6 +15,7 @@ import { AppearanceControl } from "../layout/workbench/AppearanceControl";
 import { useAuth } from "./AuthContext";
 import { entraLoginHint, sameAppPath, takeEntraSignInAnswer } from "./entraSignIn";
 import { branding } from "../modules/branding";
+import { useWindowTitle } from "../layout/useWindowTitle";
 import { readLoginPrefs } from "./loginPrefs";
 import { BrandPanel, Lockup } from "./BrandPanel";
 import { BRAND_FIELD } from "./loginStreamLanes";
@@ -49,6 +50,7 @@ export default function LoginPage() {
   const brand = branding();
   const { session, sessionEndedReason, loginLocal, loginEntra, completeLoginEntra, loginBootstrap } = useAuth();
   const [params] = useSearchParams();
+  useWindowTitle("Sign in");
   const returnTo = decodeReturnTo(params.get("returnTo"));
   const queryClient = useQueryClient();
 
@@ -379,6 +381,7 @@ function decodeReturnTo(raw: string | null): string {
     return "/";
   }
 
-  // Only same-app absolute paths: a foreign origin in returnTo must never become a redirect target.
-  return sameAppPath(decodeURIComponent(raw));
+  // Only same-app absolute paths: a foreign origin in returnTo must never become a redirect target. The parameter was
+  // decoded as it was read, and once is all: a value the address itself carries encoded (`%26` in a search) stays so.
+  return sameAppPath(raw);
 }

@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **A shared link says what it opens.** Pasted into Teams, a mail or a document, a link reads as the page and its open tab
+  (`orders_ods · Runs · SQLFlow`), as the browser's tab and history now do, instead of `SQLFlow` alone; a link sign beside
+  every page's title copies it, and the one in a card's heading copies a link that opens the page on that card, after a
+  sign-in too ([sharing a page](docs/reference/guides/share-a-page.md)).
+- **An address keeps the tab in view.** A page's open tab is in its address (`?tab=`),
+  so a link, a reload and the workbench's own tabs come back to what was on screen
+  ([what an address keeps](docs/reference/guides/share-a-page.md#what-an-address-keeps)).
+- **A link has a card where a chat draws one,** with the product's picture and the sort of page it opens
+  (`Pipeline · SQLFlow`); it names nothing the page holds, since it is drawn without signing in
+  ([the card a chat shows](docs/reference/guides/share-a-page.md#the-card-a-chat-shows)).
 - **A flow's `lifecycle:` decides which environments take it.** One repository serves dev, test and prod, and each
   environment's syncs now take the flows that have reached its own lifecycle: `development` (or `dev`) only in dev, the new
   `test` in dev and test, `production` (or `prod`) in all of them. The rest are ignored: no pipeline, no

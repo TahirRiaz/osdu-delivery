@@ -17,9 +17,17 @@ import { ReportsPanel } from "./ReportsPanel";
 import { SavedAnswersPanel } from "./SavedAnswersPanel";
 import { SemanticObjectPanel } from "./SemanticObjectPanel";
 import { SemanticTree } from "./SemanticTree";
+import { useTabSection } from "../../layout/workbench/TabsContext";
 import { errorText, FIT_BELOW, SEMANTIC_ROOT, useAiContexts } from "./shared";
 
 type PageTab = "contexts" | "tables" | "examples" | "reports";
+
+const TAB_LABELS: Record<PageTab, string> = {
+  contexts: "Contexts",
+  tables: "Tables",
+  examples: "Saved answers",
+  reports: "Power BI reports",
+};
 
 /** The file the earlier GUI content is saved as: a context file, ready to review and commit. */
 const EARLIER_CONTENT_FILE = "earlier-gui-content.ai-context.yaml";
@@ -79,6 +87,7 @@ export default function SemanticLayerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedKey = searchParams.get("object");
   const tab = parseTab(searchParams.get("tab"), selectedKey !== null);
+  useTabSection(tab === "contexts" ? undefined : TAB_LABELS[tab]);
   const { hasScope } = useAuth();
 
   const contexts = useAiContexts();
@@ -151,10 +160,9 @@ export default function SemanticLayerPage() {
         className="gap-3"
       >
         <TabsList variant="line">
-          <TabsTrigger value="contexts" data-testid="semantic-page-tab-contexts">Contexts</TabsTrigger>
-          <TabsTrigger value="tables" data-testid="semantic-page-tab-tables">Tables</TabsTrigger>
-          <TabsTrigger value="examples" data-testid="semantic-page-tab-examples">Saved answers</TabsTrigger>
-          <TabsTrigger value="reports" data-testid="semantic-page-tab-reports">Power BI reports</TabsTrigger>
+          {(Object.keys(TAB_LABELS) as PageTab[]).map((value) => (
+            <TabsTrigger key={value} value={value} data-testid={`semantic-page-tab-${value}`}>{TAB_LABELS[value]}</TabsTrigger>
+          ))}
         </TabsList>
 
         <TabsContent value="contexts">

@@ -6,17 +6,17 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChartColumn, EllipsisVertical, FileCode2, FunnelX, Link2, Loader2, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
+import { ChartColumn, FileCode2, FunnelX, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { CorrelationError } from "@/components/CorrelationError";
 import { EmptyState } from "@/components/EmptyState";
 import { ExplainMark } from "@/components/ExplainTip";
 import { Page } from "@/components/Page";
+import { PageTitleActions } from "@/components/PageTitleActions";
+import { SectionLink } from "@/components/SectionLink";
+import { sectionIdOf } from "@/lib/pageLink";
 import { cn } from "@/lib/utils";
 import { isApiError } from "../../api/client";
 import { reportsApi } from "../../api/endpoints";
@@ -25,8 +25,6 @@ import { ScopeNotice } from "../../auth/RequireAuth";
 import type { Report, ReportParameter } from "../../api/types";
 import { useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
 import { REPORT_KIND } from "../../modules/reportKind";
-import { usePageAddress } from "../../embed/hostState";
-import { ExplainPageButton } from "../chat/ExplainPageButton";
 import { ReportParameters } from "./ReportParameters";
 import { ReportQuerySheet } from "./ReportQuerySheet";
 import { ReportTile } from "./ReportTile";
@@ -110,6 +108,13 @@ function HeaderFrame({ name, filters, actions }: { name: ReactNode; filters?: Re
   );
 }
 
+/** A section's heading, with the way to link straight to the section when its title can name it in an address. */
+function ReportSectionTitle({ title }: { title: string }) {
+  const id = sectionIdOf(title);
+  const heading = <h2 className="text-base font-medium leading-6">{title}</h2>;
+  return id === null ? heading : <SectionLink id={id} name={title}>{heading}</SectionLink>;
+}
+
 export default function ReportPage() {
   const { reportId = "" } = useParams<{ reportId: string }>();
   const report = useQuery({ queryKey: [REPORT_KEY, reportId], queryFn: () => reportsApi.get(reportId) });
@@ -190,21 +195,6 @@ function ReportBody({ report }: { report: Report }) {
 
   const shown = [...queries.states.values()].filter((state) => state.query.views.length > 0);
   const inFlight = shown.filter((state) => state.status === "running" || state.refreshing).length;
-  // Where this view is opened from elsewhere; none inside an editor that does not know the web GUI's address.
-  const address = usePageAddress();
-  const copyLink = () => {
-    // The clipboard is not there on a page served without a secure origin, and can be refused: either way, say so.
-    const refused = () => toast.error("The link could not be copied.", { description: "Copy it from the address bar instead." });
-    if (address === null || navigator.clipboard === undefined) {
-      refused();
-      return;
-    }
-
-    navigator.clipboard.writeText(address).then(
-      () => toast.success("Link copied.", { description: "It opens this report with the filters as they are now." }),
-      refused,
-    );
-  };
 
   return (
     <Page data-testid="page-report">
@@ -221,7 +211,7 @@ function ReportBody({ report }: { report: Report }) {
             {report.description !== null && (
               <ExplainMark title={report.title} text={report.description} testId="report-about" />
             )}
-            <ExplainPageButton />
+            <PageTitleActions />
           </>
         )}
         filters={(
@@ -255,27 +245,16 @@ function ReportBody({ report }: { report: Report }) {
               {queries.running ? <Loader2 className="animate-spin" /> : <RefreshCw />}
               Refresh
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon-sm" aria-label="More for this report" data-testid="report-menu">
-                  <EllipsisVertical />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem asChild data-testid="report-open-document">
-                  <RouterLink to={`/pipelines/${report.id}?tab=yaml`}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button asChild variant="outline" size="icon-sm" data-testid="report-open-document">
+                  <RouterLink to={`/pipelines/${report.id}?tab=yaml`} aria-label="Open the report's document">
                     <FileCode2 />
-                    Open its document
                   </RouterLink>
-                </DropdownMenuItem>
-                {address !== null && (
-                  <DropdownMenuItem onSelect={copyLink} data-testid="report-copy-link">
-                    <Link2 />
-                    Copy a link to this view
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open the report&apos;s document</TooltipContent>
+            </Tooltip>
           </>
         )}
       />
@@ -291,8 +270,9 @@ function ReportBody({ report }: { report: Report }) {
         : (
           <div className="@container/report flex flex-col gap-5">
             {sections.map((section, index) => (
-              <section key={`${section.title ?? ""}-${index}`} className="flex flex-col gap-3" data-testid="report-section">
-                {section.title !== null && <h2 className="text-base font-medium leading-6">{section.title}</h2>}
+              // Clear of the header, which stays in view, when a link opens the section.
+              <section key={`${section.title ?? ""}-${index}`} className="flex scroll-mt-12 flex-col gap-3" data-testid="report-section">
+                {section.title !== null && <ReportSectionTitle title={section.title} />}
                 <div className="grid grid-cols-12 gap-3">
                   {section.tiles.map((tile) => {
                     const state = queries.states.get(tile.query.name);

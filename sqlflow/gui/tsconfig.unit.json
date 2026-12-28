@@ -72,6 +72,8 @@
     "src/lib/codeLanguage.ts",
     "src/lib/definition.ts",
     "src/lib/fetchEveryPage.ts",
+    "src/lib/pageLink.ts",
+    "src/lib/pageTitle.ts",
     "src/lib/paging.ts",
     "src/lib/runTiming.ts",
     "src/lib/runValues.ts",

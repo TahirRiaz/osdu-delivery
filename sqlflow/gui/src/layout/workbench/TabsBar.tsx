@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Link2, X } from "lucide-react";
-import { toast } from "sonner";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -18,16 +17,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { copyLink } from "../../components/copyLink";
 import { flowKindIdentity, flowKindToneClasses } from "../../modules/flowKinds";
 import { routeTitle } from "../nav";
-import { useWorkbenchTabs, type WorkbenchTab } from "./TabsContext";
+import { tabPageTitle, useWorkbenchTabs, type WorkbenchTab } from "./TabsContext";
 import { focusTarget, pageOffset, revealOffset, stripEdges, wheelScroll, type StripEdges } from "./tabStrip";
 
-function copyLink(tab: WorkbenchTab): void {
-  navigator.clipboard
-    .writeText(new URL(tab.url, window.location.origin).toString())
-    .then(() => toast.success("Link copied"))
-    .catch(() => toast.error("Could not copy the link"));
+/** Copies a link to a tab's page as it was left, named as its own Copy link names it. */
+function copyTabLink(tab: WorkbenchTab): void {
+  void copyLink(
+    { name: tabPageTitle(tab), address: new URL(tab.url, window.location.origin).toString() },
+    "Open the page and copy it from the address bar instead.",
+  );
 }
 
 /**
@@ -306,7 +307,7 @@ export function TabsBar() {
                 </ContextMenuItem>
                 <ContextMenuItem onSelect={closeAll}>Close All</ContextMenuItem>
                 <ContextMenuSeparator />
-                <ContextMenuItem onSelect={() => copyLink(tab)}>
+                <ContextMenuItem onSelect={() => copyTabLink(tab)}>
                   <Link2 className="size-3.5" />
                   Copy Link
                 </ContextMenuItem>

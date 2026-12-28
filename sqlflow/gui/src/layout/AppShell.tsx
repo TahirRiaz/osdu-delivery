@@ -7,6 +7,7 @@ import { RepoFileDrawer, RepoFileWindowProvider } from "../features/repos/RepoFi
 import { RunDockProvider } from "../features/runs/RunDockContext";
 import { sideBarClosedOnFirstVisit } from "../modules/registry";
 import { groupForPath, selectedNavPath, type NavGroup, type NavItem } from "./nav";
+import { SectionArrival } from "./SectionArrival";
 import { ActivityBar } from "./workbench/ActivityBar";
 import { CommandPalette } from "./workbench/CommandPalette";
 import { PanelHost } from "./workbench/PanelHost";
@@ -173,6 +174,7 @@ function WorkbenchFrame() {
                       <div className="mx-auto max-w-[1600px] p-4 md:p-6">
                         <SideBarRoomContext.Provider value={room}>
                           <Outlet />
+                          <SectionArrival />
                         </SideBarRoomContext.Provider>
                       </div>
                     </main>

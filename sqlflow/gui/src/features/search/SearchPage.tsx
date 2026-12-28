@@ -23,6 +23,8 @@ import { Page } from "../../components/Page";
 import { PageHeader } from "../../components/PageHeader";
 import { PagedTable, type Column } from "../../components/PagedTable";
 import { TruncatedText } from "../../components/TruncatedText";
+import { useAddressTab } from "../../hooks/useAddressTab";
+import { sectionIdOf } from "../../lib/pageLink";
 import { formatBytes, parseUtc } from "../../lib/time";
 import { isLineageDescription } from "../../modules/lineageDescriptionKind";
 import { isReport } from "../../modules/reportKind";
@@ -78,6 +80,9 @@ const fileTarget = (row: FileHit): LineageJumpTarget => ({
 // Tab order; index 0 (All) is the landing view for every search.
 const TABS = ["All", "Objects", "Columns", "Definitions", "Files", "Flows", "Flow columns", "Executed SQL", "Subscribers"] as const;
 type TabIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+/** The tabs as the address names them: `?tab=flow-columns`. */
+const ADDRESS_TABS = TABS.map((label) => ({ value: sectionIdOf(label) ?? label, label }));
 
 /** An object/column/flow/file name cell: data wears mono (DESIGN.md section 4), the hit name emphasized. */
 function NameCell({ children }: { children: ReactNode }) {
@@ -242,14 +247,16 @@ const subscriberColumns: Column<SubscriberHit>[] = [
  * Global search over the whole catalog: objects and columns by name, code (module bodies and emitted DDL),
  * processed files by name or path, flow YAML by name, path, or body text, and the subscribers that consume the
  * warehouse. The title-bar search box lands here with ?q=; the All tab shows a grouped preview across every
- * surface and each dedicated tab pages one surface.
+ * surface and each dedicated tab, which the address names, pages one surface.
  */
 export default function SearchPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const q = (searchParams.get("q") ?? "").trim();
   const [term, setTerm] = useState(q);
-  const [tab, setTab] = useState<TabIndex>(0);
+  const [openTab, selectTab] = useAddressTab(ADDRESS_TABS, ADDRESS_TABS[0].value);
+  const tab = ADDRESS_TABS.findIndex((candidate) => candidate.value === openTab) as TabIndex;
+  const setTab = (index: TabIndex) => selectTab(ADDRESS_TABS[index].value);
 
   // The title-bar search navigates here while this page is already mounted: mirror the new term into the input.
   useEffect(() => {
@@ -259,7 +266,16 @@ export default function SearchPage() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const trimmed = term.trim();
-    setSearchParams(trimmed === "" ? {} : { q: trimmed }, { replace: true });
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (trimmed === "") {
+        next.delete("q");
+      } else {
+        next.set("q", trimmed);
+      }
+
+      return next;
+    }, { replace: true });
   };
 
   const openLineage = (name: string) => navigate(`/lineage/objects?name=${encodeURIComponent(name)}`);

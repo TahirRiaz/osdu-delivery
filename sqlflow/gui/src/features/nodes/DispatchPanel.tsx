@@ -14,6 +14,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { ExplainMark } from "../../components/ExplainTip";
 import { RelativeTime } from "../../components/RelativeTime";
 import { StatePill } from "../../components/StatusBadge";
+import { SectionLink } from "../../components/SectionLink";
 import { useDispatchSnapshot } from "./nodeQueries";
 
 const poolLabel = (pool: string) => (pool.length === 0 ? "default" : pool);
@@ -50,7 +51,7 @@ export function DispatchPanel() {
   return (
     <Card className="gap-0 overflow-hidden rounded-lg p-0" data-testid="dispatch-panel">
       <div className="flex items-center gap-2 px-4 pt-3 pb-2">
-        <h2 className="text-sm font-medium">Dispatcher</h2>
+        <SectionLink id="dispatcher" name="Dispatcher"><h2 className="text-sm font-medium">Dispatcher</h2></SectionLink>
         {query.data !== undefined && <Ownership snapshot={query.data} />}
         <ExplainMark
           title="The dispatcher"

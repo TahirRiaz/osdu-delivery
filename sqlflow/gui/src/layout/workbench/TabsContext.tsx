@@ -3,11 +3,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { pageTitle } from "../../lib/pageTitle";
+import { branding } from "../../modules/branding";
 import { routeTitle } from "../nav";
 
 export interface WorkbenchTab {
@@ -16,6 +20,11 @@ export interface WorkbenchTab {
   /** The full URL (path + search) last seen for this tab, restored on activation. */
   url: string;
   title: string;
+  /**
+   * The part of the page in view when that is not the page itself (an open tab, the object picked in a tree), reported
+   * through useTabSection. The strip shows the page's title alone; the browser's title and a link to the page name both.
+   */
+  section?: string;
   /**
    * The flow kind of the pipeline the tab shows, reported by its page through useTabFlowKind, so the tab wears the
    * kind's icon: two pipelines of different kinds side by side read apart before either is opened again.
@@ -37,7 +46,14 @@ interface TabsValue {
   closeToRight: (path: string) => void;
   closeAll: () => void;
   setTitle: (path: string, title: string) => void;
+  /** Names the part of the page in view, until the function it answers is called. */
+  setSection: (path: string, section: string) => () => void;
   setFlowKind: (path: string, flowKind: string) => void;
+  /**
+   * Rewrites the address each tab out of view goes back to. For what every page is read in, such as the scope a module
+   * has picked in the title bar: a tab whose address names the one picked before would otherwise bring it back.
+   */
+  rewriteAddresses: (rewrite: (address: string) => string) => void;
 }
 
 const HOME_PATH = "/";
@@ -63,6 +79,7 @@ function loadStoredTabs(): WorkbenchTab[] {
       && typeof (entry as WorkbenchTab).path === "string"
       && typeof (entry as WorkbenchTab).url === "string"
       && typeof (entry as WorkbenchTab).title === "string"
+      && ((entry as WorkbenchTab).section === undefined || typeof (entry as WorkbenchTab).section === "string")
       && ((entry as WorkbenchTab).flowKind === undefined || typeof (entry as WorkbenchTab).flowKind === "string"));
   } catch {
     // A corrupt store (manual edit, quota weirdness) just means starting with no restored tabs.
@@ -70,15 +87,26 @@ function loadStoredTabs(): WorkbenchTab[] {
   }
 }
 
+/** What a tab's page is called outside the workbench: its title, the part of it in view, and the product. */
+export function tabPageTitle(tab: WorkbenchTab): string {
+  return pageTitle(tab.title, tab.section, branding().documentTitle);
+}
+
 /**
  * VS Code-style editor tabs over the router: every visited route opens (or re-activates) a tab, closing a tab
  * navigates to its neighbor, and the set survives a refresh via sessionStorage. Detail pages refine their
- * tab's title through useTabTitle once they know the entity they show.
+ * tab's title through useTabTitle once they know the entity they show, and the browser's own title follows the tab in
+ * view: it is what the browser's tabs, history and bookmarks show, and what a pasted link to the page reads as.
  */
 export function TabsProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [tabs, setTabs] = useState<WorkbenchTab[]>(loadStoredTabs);
+  // The routed page, as an effect or its cleanup asks for it: set before any page's own effects of the same commit run.
+  const pathInView = useRef(location.pathname);
+  useLayoutEffect(() => {
+    pathInView.current = location.pathname;
+  }, [location.pathname]);
 
   // The routed location is the source of truth: it opens new tabs and refreshes the active tab's URL.
   useEffect(() => {
@@ -103,6 +131,14 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(tabs));
   }, [tabs]);
+
+  const activeTab = tabs.find((tab) => tab.path === location.pathname);
+  const documentTitle = activeTab === undefined
+    ? pageTitle(routeTitle(location.pathname).title, branding().documentTitle)
+    : tabPageTitle(activeTab);
+  useEffect(() => {
+    document.title = documentTitle;
+  }, [documentTitle]);
 
   const activate = useCallback((tab: WorkbenchTab) => {
     navigate(tab.url);
@@ -170,29 +206,49 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     closeTabs(() => true);
   }, [closeTabs]);
 
-  const setTitle = useCallback((path: string, title: string) => {
+  /**
+   * Records what a page says of itself on its tab. A page whose code is already loaded reports in the same commit that
+   * routes to it, before the effect above has opened its tab, so the page in view gets its tab here; one no longer in
+   * view and closed since stays closed.
+   */
+  const report = useCallback((path: string, said: Partial<Pick<WorkbenchTab, "title" | "section" | "flowKind">>) => {
+    const inView = pathInView.current === path;
     setTabs((current) => {
       const index = current.findIndex((tab) => tab.path === path);
-      if (index < 0 || current[index].title === title) {
+      if (index < 0) {
+        return inView ? [...current, { path, url: path, title: routeTitle(path).title, ...said }] : current;
+      }
+
+      const next = { ...current[index], ...said };
+      if (next.title === current[index].title && next.section === current[index].section && next.flowKind === current[index].flowKind) {
         return current;
       }
 
-      const next = [...current];
-      next[index] = { ...next[index], title };
-      return next;
+      return current.map((tab, position) => (position === index ? next : tab));
     });
   }, []);
 
-  const setFlowKind = useCallback((path: string, flowKind: string) => {
-    setTabs((current) => {
-      const index = current.findIndex((tab) => tab.path === path);
-      if (index < 0 || current[index].flowKind === flowKind) {
-        return current;
+  const setTitle = useCallback((path: string, title: string) => report(path, { title }), [report]);
+  const setFlowKind = useCallback((path: string, flowKind: string) => report(path, { flowKind }), [report]);
+  const setSection = useCallback((path: string, section: string) => {
+    report(path, { section });
+    return () => {
+      // A page left behind keeps the part it was left on, as its tab keeps the address; one still in view has moved on.
+      if (pathInView.current === path) {
+        report(path, { section: undefined });
       }
+    };
+  }, [report]);
 
-      const next = [...current];
-      next[index] = { ...next[index], flowKind };
-      return next;
+  const rewriteAddresses = useCallback((rewrite: (address: string) => string) => {
+    // The tab in view follows the routed address, which its page keeps.
+    const inView = pathInView.current;
+    setTabs((current) => {
+      const next = current.map((tab) => {
+        const url = tab.path === inView ? tab.url : rewrite(tab.url);
+        return url === tab.url ? tab : { ...tab, url };
+      });
+      return next.some((tab, index) => tab !== current[index]) ? next : current;
     });
   }, []);
 
@@ -206,8 +262,13 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     closeToRight,
     closeAll,
     setTitle,
+    setSection,
     setFlowKind,
-  }), [tabs, location.pathname, activate, close, closeOthers, closeToLeft, closeToRight, closeAll, setTitle, setFlowKind]);
+    rewriteAddresses,
+  }), [
+    tabs, location.pathname, activate, close, closeOthers, closeToLeft, closeToRight, closeAll, setTitle, setSection, setFlowKind,
+    rewriteAddresses,
+  ]);
 
   return <TabsContext.Provider value={value}>{children}</TabsContext.Provider>;
 }
@@ -237,6 +298,20 @@ export function useTabTitle(title: string | undefined): void {
       setTitle(pathname, title);
     }
   }, [title, pathname, setTitle]);
+}
+
+/**
+ * Reported by what shows a part of a page that has a name of its own (an open tab, the object picked in a tree) for as
+ * long as it is shown, so the browser's title and a link to the page say which part of it they open. Undefined while the
+ * page itself is what is in view, and does nothing on a page in a window of its own, which has no tab.
+ */
+export function useTabSection(section: string | undefined): void {
+  const setSection = useContext(TabsContext)?.setSection;
+  const { pathname } = useLocation();
+
+  useEffect(() => (
+    setSection === undefined || section === undefined || section === "" ? undefined : setSection(pathname, section)
+  ), [section, pathname, setSection]);
 }
 
 /** Reported by a pipeline's page once its data loads, so the tab wears the icon of the pipeline's kind. */

@@ -8,6 +8,7 @@ import { FlowKindBadge } from "../../components/FlowKindBadge";
 import { RelativeTime } from "../../components/RelativeTime";
 import { TablePager } from "../../components/TablePager";
 import { TruncatedText } from "../../components/TruncatedText";
+import { SectionLink } from "../../components/SectionLink";
 import { usePagedRows } from "../../hooks/useTablePaging";
 import { fetchEveryPage } from "../../lib/fetchEveryPage";
 import { flowKindIdentity } from "../../modules/flowKinds";
@@ -60,7 +61,7 @@ export function IgnoredPipelines({ repoId, required, filter }: {
   return (
     <section className="flex flex-col gap-3" data-testid="repo-ignored-pipelines">
       <div className="flex flex-col gap-1">
-        <h2 className="text-base font-medium">Ignored pipelines</h2>
+        <SectionLink id="ignored-pipelines" name="Ignored pipelines"><h2 className="text-base font-medium">Ignored pipelines</h2></SectionLink>
         <p className="text-[13px] text-muted-foreground" data-testid="repo-ignored-reason">
           {ignoredReason(required, environments.data)}
         </p>

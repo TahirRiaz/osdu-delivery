@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -31,7 +31,9 @@ import { RunDuration } from "../../components/RunDuration";
 import { RunCauseChain, RunStartedByLine } from "../../components/RunStartedBy";
 import { RunStatusBadge } from "../../components/StatusBadge";
 import { TruncatedText } from "../../components/TruncatedText";
+import { SectionLink } from "../../components/SectionLink";
 import { useTraceTray } from "../../layout/workbench/TraceTray";
+import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
 import { useTabTitle } from "../../layout/workbench/TabsContext";
 import { embeddedHealthCheckName } from "../../lib/definition";
 import { formatBytes, parseUtc } from "../../lib/time";
@@ -160,11 +162,24 @@ export default function RunDetailPage() {
   return <RunDetailContent runId={runId} />;
 }
 
+interface RunTab extends AddressTab<string> {
+  testId: string;
+}
+
+/** The tabs of every run, as the address names them (`?tab=statements`); a kind may hide those that say nothing of its runs. */
+const BUILT_IN_TABS: readonly RunTab[] = [
+  { value: "source", label: "Source", testId: "tab-source" },
+  { value: "files", label: "Files", testId: "tab-files" },
+  { value: "statements", label: "Statements", testId: "tab-statements" },
+  { value: "surrogate-keys", label: "Surrogate", testId: "tab-surrogate-keys" },
+  { value: "assertions", label: "Assertions", testId: "tab-assertions" },
+  { value: "health-metrics", label: "Health", testId: "tab-health-metrics" },
+];
+
 function RunDetailContent({ runId }: { runId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { traces, follow, open } = useTraceTray();
-  const [tab, setTab] = useState("source");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [statement, setStatement] = useState<RunStatement | null>(null);
 
@@ -181,6 +196,21 @@ function RunDetailContent({ runId }: { runId: string }) {
     },
   });
   useTabTitle(query.data?.flowName);
+
+  // The tabs of this run's kind: the built-in ones that say something about its runs, then what a GUI module adds.
+  const flowKind = query.data?.flowKind;
+  const tabs = useMemo<RunTab[]>(() => {
+    if (flowKind === undefined) {
+      return [];
+    }
+
+    const contributed = kindContribution(flowKind)?.run;
+    return [
+      ...BUILT_IN_TABS.filter((builtIn) => !(contributed?.hiddenTabs ?? []).includes(builtIn.value)),
+      ...(contributed?.tabs ?? []),
+    ];
+  }, [flowKind]);
+  const [tab, openTab] = useAddressTab(tabs, tabs[0]?.value ?? "source");
 
   // The pipeline's stored definition serves two tabs: for an ingestion run it says whether the flow embeds a
   // healthCheck: block (its derived flow name powers the Health tab's "Run health check" button, since the check
@@ -320,12 +350,6 @@ function RunDetailContent({ runId }: { runId: string }) {
   // own in place of the built-in ones that say nothing about its runs.
   const kind = kindContribution(run.flowKind);
   const kindRun = kind?.run;
-  const shows = (builtInTab: string) => !(kindRun?.hiddenTabs ?? []).includes(builtInTab);
-  const tabValues = [
-    ...["source", "files", "statements", "surrogate-keys", "assertions", "health-metrics"].filter(shows),
-    ...(kindRun?.tabs ?? []).map((contributed) => contributed.value),
-  ];
-  const activeTab = tabValues.includes(tab) ? tab : tabValues[0] ?? "source";
 
   return (
     <Page data-testid="page-run-detail">
@@ -548,7 +572,7 @@ function RunDetailContent({ runId }: { runId: string }) {
       {run.incrementalMode && (
         <Card className="gap-2 rounded-lg p-3" data-testid="run-incremental">
           <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-medium">Incremental load</h2>
+            <SectionLink id="incremental-load" name="Incremental load"><h2 className="text-[13px] font-medium">Incremental load</h2></SectionLink>
             <IncrementalModeBadge mode={run.incrementalMode} />
           </div>
           <div className="flex flex-col gap-2">
@@ -567,24 +591,18 @@ function RunDetailContent({ runId }: { runId: string }) {
 
       {run.dataSetConvention && (
         <Card className="gap-2 rounded-lg p-3" data-testid="run-dataset-convention">
-          <h2 className="text-[13px] font-medium">DataSet date detection</h2>
+          <SectionLink id="dataset-date" name="DataSet date detection"><h2 className="text-[13px] font-medium">DataSet date detection</h2></SectionLink>
           <DetailPair label="Convention"><Mono>{run.dataSetConvention}</Mono></DetailPair>
         </Card>
       )}
 
       {kindRun?.card?.(run)}
 
-      <Tabs value={activeTab} onValueChange={setTab} className="gap-4">
+      <Tabs value={tab} onValueChange={openTab} className="gap-4">
         <TabsList variant="line" className="w-full justify-start overflow-x-auto" data-testid="run-tabs">
-          {shows("source") && <TabsTrigger value="source" className="flex-none" data-testid="tab-source">Source</TabsTrigger>}
-          {shows("files") && <TabsTrigger value="files" className="flex-none" data-testid="tab-files">Files</TabsTrigger>}
-          {shows("statements") && <TabsTrigger value="statements" className="flex-none" data-testid="tab-statements">Statements</TabsTrigger>}
-          {shows("surrogate-keys") && <TabsTrigger value="surrogate-keys" className="flex-none" data-testid="tab-surrogate-keys">Surrogate</TabsTrigger>}
-          {shows("assertions") && <TabsTrigger value="assertions" className="flex-none" data-testid="tab-assertions">Assertions</TabsTrigger>}
-          {shows("health-metrics") && <TabsTrigger value="health-metrics" className="flex-none" data-testid="tab-health-metrics">Health</TabsTrigger>}
-          {(kindRun?.tabs ?? []).map((contributed) => (
-            <TabsTrigger key={contributed.value} value={contributed.value} className="flex-none" data-testid={contributed.testId}>
-              {contributed.label}
+          {tabs.map((shown) => (
+            <TabsTrigger key={shown.value} value={shown.value} className="flex-none" data-testid={shown.testId}>
+              {shown.label}
             </TabsTrigger>
           ))}
         </TabsList>

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { ExplainPageButton } from "../features/chat/ExplainPageButton";
 import { DetailPairLayoutContext } from "./detailPairLayout";
+import { PageTitleActions } from "./PageTitleActions";
 
 interface DetailHeaderCardProps {
   title: ReactNode;
@@ -27,7 +27,7 @@ interface DetailHeaderCardProps {
 
 /**
  * The bordered header card shared by the detail pages (repo, pipeline, run): what the page shows in two lines (the title
- * with its badges, Explain and the actions, then a quiet line of what it is and its identifiers), and under a hairline the
+ * with Explain, its link, its badges and the actions, then a quiet line of what it is and its identifiers), and under a hairline the
  * facts, each DetailPair's caption beside its value, flowing along a line or two. A dozen facts stacked caption over value
  * on a grid took three or four rows at a laptop's width and pushed the page's own content half way down the screen; side
  * by side they keep the card a header.
@@ -42,7 +42,7 @@ export function DetailHeaderCard({
         <div className="flex min-w-0 flex-[1_1_20rem] flex-col gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <h1 className="min-w-0 break-words text-lg font-semibold leading-7">{title}</h1>
-            <ExplainPageButton />
+            <PageTitleActions />
             {badges}
           </div>
           {(subtitle !== undefined || meta !== undefined) && (

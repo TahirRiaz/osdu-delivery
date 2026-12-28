@@ -19,6 +19,7 @@ import { CorrelationError } from "../../components/CorrelationError";
 import { EmptyState } from "../../components/EmptyState";
 import { ExplainMark } from "../../components/ExplainTip";
 import { RelativeTime } from "../../components/RelativeTime";
+import { SectionLink } from "../../components/SectionLink";
 import { useWorkerPools } from "./nodeQueries";
 import { scalingModeExplanation, scalingModeOf } from "./scalingMode";
 import { SpawnWorkersDialog } from "./SpawnWorkersDialog";
@@ -47,7 +48,7 @@ export function WorkerPoolsPanel() {
   return (
     <Card className="gap-0 overflow-hidden rounded-lg p-0" data-testid="worker-pools-panel">
       <div className="flex items-center gap-2 px-4 pt-3 pb-2">
-        <h2 className="text-sm font-medium">Worker pools</h2>
+        <SectionLink id="worker-pools" name="Worker pools"><h2 className="text-sm font-medium">Worker pools</h2></SectionLink>
         <span className="text-xs text-muted-foreground" data-testid={`worker-pools-mode-${mode.kind}`}>
           {mode.kind === "managed"
             ? `started by the control plane through the ${mode.launcher} launcher`

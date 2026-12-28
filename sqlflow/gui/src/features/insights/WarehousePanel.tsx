@@ -25,6 +25,7 @@ import { CodeView } from "../../components/CodeView";
 import { DataTable, type Column } from "../../components/DataTable";
 import { EmptyState } from "../../components/EmptyState";
 import { RelativeTime } from "../../components/RelativeTime";
+import { SectionLink } from "../../components/SectionLink";
 import { formatDurationSeconds } from "../../lib/time";
 import { useCompute } from "../datasources/useCompute";
 
@@ -309,7 +310,7 @@ export function WarehousePanel() {
   return (
     <Card className="gap-0 rounded-lg py-4" data-testid="warehouse-health-card">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 px-4">
-        <CardTitle className="text-base font-medium">Warehouse health</CardTitle>
+        <SectionLink id="warehouse-health" name="Warehouse health"><CardTitle className="text-base font-medium">Warehouse health</CardTitle></SectionLink>
         {candidates.length > 1 && selected !== null && (
           <Select value={selected} onValueChange={setReference}>
             <SelectTrigger className="h-8 w-72 font-mono text-xs" data-testid="warehouse-reference-select">

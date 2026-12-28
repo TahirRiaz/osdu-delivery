@@ -157,19 +157,22 @@ export function useHostStart(): HostStart {
   return value;
 }
 
+/** Whether a host (an editor) shows this page, rather than a browser: a hosted page has no address bar of its own. */
+export function isHostedPage(): boolean {
+  return start.read() !== null;
+}
+
 /**
  * The address the page in view is opened at, to hand to someone else: the browser's own on the web GUI; under a host,
  * the same page on the GUI's public address, or null when the host knows none, since a hosted page's own address
- * opens nothing anywhere else. Read by a page that offers a link to itself, wherever it is shown.
+ * opens nothing anywhere else. Read by whatever offers a link to the page, wherever it is shown. It names the page and
+ * not a section of it, which a link to one adds (lib/pageLink.ts).
  */
 export function usePageAddress(): string | null {
   const hosted = useSyncExternalStore(start.subscribe, start.read);
   const location = useLocation();
-  if (hosted === null) {
-    return window.location.href;
-  }
-
-  return hosted.guiBaseUrl === null ? null : `${hosted.guiBaseUrl}${location.pathname}${location.search}`;
+  const base = hosted === null ? window.location.origin : hosted.guiBaseUrl;
+  return base === null ? null : `${base}${location.pathname}${location.search}`;
 }
 
 const NOTHING_WATCHED = new Store<WatchedDocument | null>(null);

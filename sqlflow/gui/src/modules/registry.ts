@@ -126,6 +126,7 @@ export interface PipelineTabContribution {
 
 /** A tab a kind adds to the run detail page, after the built-in tabs. */
 export interface RunTabContribution {
+  /** The tab's value, which is also what `?tab=` names. */
   value: string;
   label: string;
   testId: string;
