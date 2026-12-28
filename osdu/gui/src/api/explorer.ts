@@ -3,7 +3,7 @@
 // hold, and one record. Every read is answered by the control plane at once, through a connection it keeps open between
 // reads.
 
-import { get, post } from "@/api/client";
+import { get, getBlob, post } from "@/api/client";
 import { flowPath, type DeliveryDimension, type DeliveryDimensionAttribute, type DeliveryDimensionYaml, type DeliveryFlowScope, type DeliveryOsduRead, type DimensionBlueprint } from "./delivery";
 import { expectOsduRights } from "./osduRights";
 import { guidanceOf, type AssertionAction, type AssertionStage, type ValidationGuidance, type ValidationVerdict } from "./validation";
@@ -239,6 +239,14 @@ export const EXPLORER_MAX_PAGE = 200;
 
 const partitionQuery = (partition: string | null) => (partition === null ? "" : `?partition=${encodeURIComponent(partition)}`);
 
+/** A link that downloads the file of a dataset record from where OSDU keeps it, for a few minutes. */
+export interface ExplorerFileLink {
+  targetId: string;
+  /** Reads the file for whoever holds it until it ends, so it is opened and never kept. */
+  url: string;
+  expiresUtc: string;
+}
+
 export const explorerApi = {
   /** How the partition is reached; the workbench's when none is named. */
   connection: async (partition: string | null) => {
@@ -277,6 +285,12 @@ export const explorerApi = {
   /** The properties a kind's records hold, read from one of them. */
   fields: (partition: string | null, kind: string) =>
     post<ExplorerAnswer<ExplorerFields>>(`/api/v1/delivery/explorer/fields${partitionQuery(partition)}`, { kind }),
+  /** A link that downloads the file of one dataset record. */
+  file: (partition: string | null, targetId: string) =>
+    post<ExplorerAnswer<ExplorerFileLink>>(`/api/v1/delivery/explorer/file${partitionQuery(partition)}`, { targetId }),
+  /** The curves the Wellbore DDMS holds for one version of a record, as a Parquet file. */
+  curves: (partition: string | null, targetId: string, version: number) =>
+    getBlob("/api/v1/delivery/explorer/curves", { partition, targetId, version }),
   /** One record from the storage service, at its latest or at one version. */
   read: (partition: string | null, targetId: string, version?: number) =>
     post<DeliveryOsduRead>(`/api/v1/delivery/explorer/read${partitionQuery(partition)}`, version === undefined ? { targetId } : { targetId, version }),

@@ -14,6 +14,14 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 - **A page comes back on the tab it was left on,** and in the partition it was read in, when the editor restarts: both are in
   its address now ([what an address keeps](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/share-a-page.md#what-an-address-keeps)).
 
+### The explorer
+
+- **The explorer downloads a dataset's file and a well log's curves.** The file opens in the browser from a link OSDU
+  signs, and the curves of the version in view are saved as one Parquet file, up to 256 MB here
+  ([downloading files and curves](https://github.com/TahirRiaz/osdu-delivery/blob/main/osdu/docs/reference/concepts/explorer-downloads.md)).
+- **A link opened from a page reaches the browser exactly as the page wrote it.** Its escapes were undone on the way, which
+  a signed link to a file does not survive.
+
 ### Environments
 
 - **The repository's page lists the pipelines its environment ignores.** A flow of `lifecycle: development`, or of none,

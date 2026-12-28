@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   away, or one link (`/pipelines?lifecycle=development`); `GET /api/v1/pipelines` and the MCP server's `list_pipelines`
   take `lifecycle` too
   ([seeing what is ignored](sqlflow/docs/reference/concepts/environments.md#seeing-what-is-ignored)).
+- **The explorer downloads a dataset's file and a well log's curves.** A value that names a dataset of one file has a
+  download beside it, which opens the file straight from the platform's storage, and a record with curves in the Wellbore
+  DDMS downloads those of the version in view as one Parquet file. Whoever may use the explorer may download, with their
+  own rights where OSDU is read that way, and the control plane's log says who was given which
+  ([downloading files and curves](osdu/docs/reference/concepts/explorer-downloads.md)).
 - **The explorer's filter checks several values in a list.** Each value the editor lists under a property has a box to
   check, and a second value checked makes the condition **is one of** (**is none of** from **is not**), with no change of
   condition first; typing narrows the list without dropping what is checked, so values found by several searches are

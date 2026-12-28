@@ -14,7 +14,8 @@
 // /__e2e/schemas, as a check of records against their kind's schema reads them, and lists them a status and scope at a
 // time, as the explorer's Referenced by reads every schema of a partition. The OSDU data definitions are here too,
 // under /__e2e/data-definitions: one release tag, and the example records a spec holds through /__e2e/examples, which a
-// check's guidance quotes. Everything else answers 404, so a spec that tried to send a record would fail loudly rather
+// check's guidance quotes. The explorer's downloads are answered too: the File service links to a file a spec holds through
+// /__e2e/files, and the Wellbore DDMS answers the curves it holds through /__e2e/curves. Everything else answers 404, so a spec that tried to send a record would fail loudly rather
 // than reach a real OSDU.
 //
 // Started by playwright.config.ts beside the control plane, on SQLFLOW_E2E_OSDU_PORT (5301 by default).
@@ -458,6 +459,24 @@ function readMany(body) {
   return { records, invalidRecords, retryRecords: [] };
 }
 
+/** A link to a dataset's file (GET /api/file/v2/files/{id}/downloadURL), and where a link the stand-in signs leads. */
+const FILE_LINK = /^\/api\/file\/v2\/files\/([^/]+)\/downloadURL$/;
+const LINKED_FILE = /^\/__e2e\/files\/([^/]+)$/;
+
+/**
+ * What a link is signed with: base64 text, as storage signs one, so a link opened with its `+` unescaped is refused here as it is there.
+ */
+const LINK_SIGNATURE = "stand+in/signed=";
+
+/** The curves of a record version (GET /api/os-wellbore-ddms/ddms/v3/{collection}/{id}/versions/{version}/data). */
+const CURVES_AT_VERSION = /^\/api\/os-wellbore-ddms\/ddms\/v3\/[A-Za-z]+\/([^/]+)\/versions\/(\d+)\/data$/;
+
+/** The files a spec asked the File service to hold, by the id of their dataset record: the name and the text of each. */
+const files = new Map();
+
+/** The curves a spec asked the Wellbore DDMS to hold, by record id: the columns, the number of rows, and the Parquet file as base64. */
+const curves = new Map();
+
 /** The id a storage path names, decoded; null when it cannot be. */
 function decodeId(encoded) {
   try {
@@ -578,6 +597,76 @@ const server = createServer((request, response) => {
         .catch((error) => send(response, 400, { message: `The OSDU stand-in could not read the example: ${error instanceof Error ? error.message : String(error)}` }));
       return;
     }
+  }
+
+  if (path === "/__e2e/files" || path === "/__e2e/curves") {
+    const holding = path === "/__e2e/files" ? files : curves;
+    if (request.method === "DELETE") {
+      holding.clear();
+      send(response, 200, { held: 0 });
+      return;
+    }
+
+    if (request.method === "PUT") {
+      read(request)
+        .then((text) => {
+          const body = JSON.parse(text);
+          if (body === null || typeof body !== "object" || typeof body.id !== "string" || body.id === "") {
+            send(response, 400, { message: "What to hold is a JSON object with the id of the record it is of." });
+            return;
+          }
+
+          holding.set(withoutVersion(body.id), body);
+          send(response, 200, { id: body.id, held: holding.size });
+        })
+        .catch((error) => send(response, 400, { message: `The OSDU stand-in could not read what to hold: ${error instanceof Error ? error.message : String(error)}` }));
+      return;
+    }
+  }
+
+  const linking = request.method === "GET" ? FILE_LINK.exec(path) : null;
+  if (linking !== null) {
+    const id = decodeId(linking[1]);
+    if (id === null || !files.has(withoutVersion(id))) {
+      send(response, 404, { code: 404, reason: "Not Found", message: `The OSDU stand-in holds no file for ${id ?? path}.` });
+    } else {
+      send(response, 200, { SignedUrl: `http://${request.headers.host}/__e2e/files/${encodeURIComponent(withoutVersion(id))}?sig=${encodeURIComponent(LINK_SIGNATURE)}` });
+    }
+
+    return;
+  }
+
+  // Where the link leads is the platform's storage: it answers to the signature, and to no token.
+  const linked = request.method === "GET" ? LINKED_FILE.exec(path) : null;
+  if (linked !== null) {
+    const file = files.get(decodeId(linked[1]) ?? "");
+    if (file === undefined || url.searchParams.get("sig") !== LINK_SIGNATURE) {
+      send(response, 403, { message: "The link is not one the OSDU stand-in signed." });
+    } else {
+      response.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${file.name}"` });
+      response.end(file.text);
+    }
+
+    return;
+  }
+
+  const atCurves = request.method === "GET" ? CURVES_AT_VERSION.exec(path) : null;
+  if (atCurves !== null) {
+    const key = withoutVersion(decodeId(atCurves[1]) ?? "");
+    const bulk = writes?.curvesAt(key, atCurves[2]) ?? curves.get(key);
+    if (bulk === undefined) {
+      send(response, 404, { message: `The OSDU stand-in holds no bulk data for version ${atCurves[2]} of ${key}.` });
+    } else if (url.searchParams.get("describe") === "true") {
+      send(response, 200, { numberOfRows: bulk.numberOfRows, columns: bulk.columns });
+    } else if (bulk.parquet === undefined || url.searchParams.has("offset") || !/parquet/.test(String(request.headers.accept ?? ""))) {
+      send(response, 400, { message: "The OSDU stand-in answers a version's bulk data as the one Parquet file it was written as, whole." });
+    } else {
+      const bytes = Buffer.from(bulk.parquet, "base64");
+      response.writeHead(200, { "content-type": "application/x-parquet", "content-length": bytes.length });
+      response.end(bytes);
+    }
+
+    return;
   }
 
   if (request.method === "GET" && path.startsWith(DATA_DEFINITIONS)) {

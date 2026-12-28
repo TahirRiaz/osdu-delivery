@@ -86,6 +86,22 @@ describe("the stand-in for the e2e suite", () => {
     assert.equal(ddms.status, 404);
   });
 
+  it("links to a file a spec holds, which reads with the link alone", async () => {
+    const id = "dev:dataset--File.Generic:run-1.las";
+    const link = `${standIn.url}/api/file/v2/files/${encodeURIComponent(id)}/downloadURL?expiryTime=5M`;
+    assert.equal((await fetch(link, { headers })).status, 404);
+
+    await fetch(`${standIn.url}/__e2e/files`, { method: "PUT", body: JSON.stringify({ id, name: "run-1.las", text: "~Version" }) });
+    const { SignedUrl } = (await (await fetch(link, { headers })).json()) as { SignedUrl: string };
+    const file = await fetch(SignedUrl);
+    assert.equal(file.headers.get("content-disposition"), 'attachment; filename="run-1.las"');
+    assert.equal(await file.text(), "~Version");
+    const [address, signed] = SignedUrl.split("?") as [string, string];
+    assert.equal((await fetch(address)).status, 403);
+    // Signed as storage signs a link: one opened with its escapes undone is refused.
+    assert.equal((await fetch(`${address}?${decodeURIComponent(signed)}`)).status, 403);
+  });
+
   it("still holds the sample wellbores", async () => {
     const found = await fetch(`${standIn.url}/api/search/v2/query`, {
       method: "POST",
@@ -251,6 +267,18 @@ describe("the stand-in taking writes", () => {
     assert.deepEqual(page.index, [2, 3, 4]);
     assert.equal(page.data.length, 3);
     assert.ok((page.data[1]![0] as number) > (page.data[0]![0] as number));
+  });
+
+  it("answers a version's curves as the Parquet file they were written as, and none for a version from before them", async () => {
+    const versions = ((await (await fetch(`${standIn.url}/api/storage/v2/records/versions/${log}`, { headers })).json()) as { versions: number[] }).versions;
+    const at = (version: number) => logs(`/${log}/versions/${version}/data`);
+    const described = (await (await fetch(`${at(versions.at(-1)!)}?describe=true`, { headers })).json()) as { numberOfRows: number; columns: string[] };
+    assert.deepEqual(described.columns, ["MD", "GR", "RD"]);
+
+    const whole = await fetch(at(versions.at(-1)!), { headers: { ...headers, accept: "application/x-parquet" } });
+    assert.equal(whole.headers.get("content-type"), "application/x-parquet");
+    assert.deepEqual(Buffer.from(await whole.arrayBuffer()), chunk);
+    assert.equal((await fetch(`${at(versions[0]!)}?describe=true`, { headers })).status, 404);
   });
 
   it("links a record to its bulk data, and refuses a write that drops the link", async () => {

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { E2E } from "../playwright.config";
 import { expect, test } from "./helpers";
@@ -16,6 +18,12 @@ const LOG = `${E2E.osdu.OSDU_DATA_PARTITION}:work-product-component--WellLog:e2e
 
 /** The wellbore the log names, one of the wellbores the stand-in holds. */
 const WELLBORE = `${E2E.osdu.OSDU_DATA_PARTITION}:master-data--Wellbore:Wellbore-B-2-B`;
+
+/** The dataset the log was made from: a record of the stand-in, and the file it links to. */
+const FILE = `${E2E.osdu.OSDU_DATA_PARTITION}:dataset--File.Generic:e2e-explorer-log.las`;
+
+/** The curves the stand-in's Wellbore DDMS holds for the log: a chunk of a sample log, as the delivery writes it. */
+const CURVES = readFileSync(join(import.meta.dirname, "..", "..", "samples", "welldb", "data", "curves", "PROJECT_A", "LOG-0005_1", "chunk_00000.parquet"));
 
 /**
  * What the list in view is read by, as sent to the search service: its popover is opened, `check` runs on it, and it is
@@ -39,13 +47,24 @@ test.describe.serial("explorer", () => {
             kind: "osdu:wks:work-product-component--WellLog:1.4.0",
             acl: { viewers: [E2E.osdu.OSDU_ACL_VIEWER], owners: [E2E.osdu.OSDU_ACL_OWNER] },
             legal: { legaltags: [E2E.osdu.OSDU_LEGAL_TAG], otherRelevantDataCountries: ["US"], status: "compliant" },
-            data: { Name: name, LogSource: source, WellboreID: `${WELLBORE}:` },
+            data: {
+              Name: name,
+              LogSource: source,
+              WellboreID: `${WELLBORE}:`,
+              Datasets: [`${FILE}:`],
+              ExtensionProperties: { wdms: { bulkURI: "urn:wdms-1:uuid:3f1c9a52-6d0e-4b7f-8a43-2c5e9b1d7f60" } },
+            },
             createUser: "e2e-stand-in",
             createTime: "2026-09-25T00:00:00.000Z",
           },
         });
         expect(held.ok()).toBe(true);
       }
+
+      expect((await standIn.put(`${E2E.osdu.OSDU_URL}/__e2e/files`, { data: { id: FILE, name: "e2e-explorer-log.las", text: "~Version" } })).ok()).toBe(true);
+      expect((await standIn.put(`${E2E.osdu.OSDU_URL}/__e2e/curves`, {
+        data: { id: LOG, columns: ["MD", "GR", "RD"], numberOfRows: 1000, parquet: CURVES.toString("base64") },
+      })).ok()).toBe(true);
     } finally {
       await standIn.dispose();
     }
@@ -55,7 +74,9 @@ test.describe.serial("explorer", () => {
     // The stand-in forgets the record this spec gave it, so a later spec meets the platform as the suite starts it.
     const standIn = await playwright.request.newContext();
     try {
-      await standIn.delete(`${E2E.osdu.OSDU_URL}/__e2e/records`);
+      for (const held of ["records", "files", "curves"]) {
+        await standIn.delete(`${E2E.osdu.OSDU_URL}/__e2e/${held}`);
+      }
     } finally {
       await standIn.dispose();
     }
@@ -292,6 +313,27 @@ test.describe.serial("explorer", () => {
     await linked.getByTestId("osdu-linked-close").click();
     await record.getByTestId("explorer-record-back").click();
     await expect(adminPage.getByTestId("explorer-welcome-record").filter({ hasText: "Wellbore B-2 B" })).toBeVisible();
+  });
+
+  test("downloads the file a record names, and the curves of the version in view", async ({ adminPage }) => {
+    await adminPage.goto(`/delivery/explorer?id=${encodeURIComponent(LOG)}`);
+    const record = adminPage.getByTestId("explorer-record");
+    await expect(record.getByTestId("osdu-record-name")).toHaveText("e2e explorer log", { timeout: 60_000 });
+
+    // The curves come through the control plane, the bytes the DDMS holds, named after the record and its version.
+    const saving = adminPage.waitForEvent("download");
+    await record.getByTestId("explorer-record-curves").click();
+    const curves = await saving;
+    expect(curves.suggestedFilename()).toMatch(/^WellLog-e2e-explorer-log-\d+\.parquet$/);
+    expect(readFileSync(await curves.path()).equals(CURVES)).toBe(true);
+
+    // The dataset's file opens from the link the platform signed, beside this page, and the browser saves it.
+    await record.getByTestId("osdu-tree-raw").click();
+    const opening = adminPage.waitForEvent("download");
+    await record.getByTestId("explorer-file-download").first().click();
+    const file = await opening;
+    expect(file.suggestedFilename()).toBe("e2e-explorer-log.las");
+    expect(readFileSync(await file.path(), "utf8")).toBe("~Version");
   });
 
   test("shows how to search for a value of a record, and searches with it", async ({ adminPage }) => {

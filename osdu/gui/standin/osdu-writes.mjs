@@ -197,7 +197,7 @@ export function createWrites(store, stateFile, checkouts = "") {
     return typeof value === "bigint" ? Number(value) : value instanceof Date ? value.toISOString() : value;
   }
 
-  /** Parquet or JSON bulk data as a frame of named columns and rows. */
+  /** Parquet or JSON bulk data as a frame of named columns and rows, with the Parquet file it was sent as. */
   async function frameOf(bytes, contentType) {
     if (/json/i.test(contentType)) {
       const body = JSON.parse(bytes.toString("utf8"));
@@ -211,7 +211,7 @@ export function createWrites(store, stateFile, checkouts = "") {
     const file = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const columns = parquetMetadata(file).schema.slice(1).filter((element) => element.num_children === undefined).map((element) => element.name);
     const read = await parquetReadObjects({ file });
-    return { columns, rows: read.map((row) => Object.fromEntries(columns.map((name) => [name, plain(row[name]) ?? null]))) };
+    return { columns, rows: read.map((row) => Object.fromEntries(columns.map((name) => [name, plain(row[name]) ?? null]))), parquet: bytes.toString("base64") };
   }
 
   /** Bulk data taking effect: the record gets a new version whose link names it, as the DDMS writes one. */
@@ -244,9 +244,9 @@ export function createWrites(store, stateFile, checkouts = "") {
     return { columns, index: page.map((_, i) => offset + i), data: page.map((row) => columns.map((name) => row[name] ?? null)) };
   }
 
-  /** A session's chunks committed: their rows in the order they came, the columns of them all. */
+  /** A session's chunks committed: their rows in the order they came, the columns of them all; one chunk is the bulk data as it was sent. */
   function merged(chunks) {
-    return { columns: [...new Set(chunks.flatMap((chunk) => chunk.columns))], rows: chunks.flatMap((chunk) => chunk.rows) };
+    return chunks.length === 1 ? chunks[0] : { columns: [...new Set(chunks.flatMap((chunk) => chunk.columns))], rows: chunks.flatMap((chunk) => chunk.rows) };
   }
 
   /** The search behind the cursor: the whole answer at once, then a page at a time. */
@@ -552,6 +552,18 @@ export function createWrites(store, stateFile, checkouts = "") {
       }
 
       return false;
+    },
+
+    /**
+     * The bulk data of one version of a record, for the versions linked to what the record's latest version is; undefined for
+     * any other. Its Parquet file is the one it was sent as, where it was sent as one.
+     */
+    curvesAt(key, version) {
+      const record = removed.has(key) ? undefined : held.get(key)?.find((kept) => String(kept.version) === version);
+      const frame = bulk.get(key);
+      return record === undefined || frame === undefined || bulkLink(record) === undefined || bulkLink(record) !== bulkLink(latestOf(key))
+        ? undefined
+        : { columns: frame.columns, numberOfRows: frame.rows.length, parquet: frame.parquet };
     },
 
     /** How many records a partition holds, for the line a start prints. */

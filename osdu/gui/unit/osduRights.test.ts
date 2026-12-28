@@ -62,6 +62,8 @@ describe("readsOsdu", () => {
       "/api/v1/delivery/explorer/types",
       "/api/v1/delivery/explorer/read",
       "/api/v1/delivery/explorer/validate-list",
+      "/api/v1/delivery/explorer/file",
+      "/api/v1/delivery/explorer/curves",
       "/api/v1/delivery/explorer/dimension/compose",
       "/api/v1/delivery/explorer/cache/preview",
       "/api/v1/delivery/records/0b6e/4f1a/read",

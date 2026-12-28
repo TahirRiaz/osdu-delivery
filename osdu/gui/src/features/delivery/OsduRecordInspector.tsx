@@ -104,6 +104,11 @@ export interface InspectorExtras {
    * query of an element, the dimension builder's picks); a section is a node of kind `object` or `array`.
    */
   fieldActions?: (field: InspectorField) => ReactNode;
+  /**
+   * What a page offers for a record as a whole, beside the inspector's own controls (the explorer's downloads): given the
+   * record's id, the version in view (null where the read names none) and what the record holds in it.
+   */
+  recordActions?: (id: string, version: number | null, record: Record<string, unknown>) => ReactNode;
 }
 
 /** One row of the outline: a branch of the record, or one of the views that are not a branch. */
@@ -164,7 +169,7 @@ function outlineRowFor(model: RecordModel, path: string): string {
  * back to the record it was opened from. A picked version replaces the record in place, with the outline and the place
  * in it kept.
  */
-function RecordInspector({ read, level, back, ledgerVersion, onOpenLink, onBack, readVersion, opening, actions, place, mentions, validation, fieldActions }: {
+function RecordInspector({ read, level, back, ledgerVersion, onOpenLink, onBack, readVersion, opening, actions, place, mentions, validation, fieldActions, recordActions }: {
   /** The read of the record at its latest. */
   read: DeliveryOsduRead & { record: Record<string, unknown> };
   level: number;
@@ -186,6 +191,8 @@ function RecordInspector({ read, level, back, ledgerVersion, onOpenLink, onBack,
   validation?: (version: number | null, open: (path: string) => void) => ReactNode;
   /** What a page shows beside each value and section of the record as shown (the version picked, or its latest). */
   fieldActions?: (node: RecordNode, record: Record<string, unknown>) => ReactNode;
+  /** What a page offers for the record as shown, on the location bar. */
+  recordActions?: InspectorExtras["recordActions"];
 }) {
   const [picked, setPicked] = useState<{ version: number; read: DeliveryOsduRead } | null>(null);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -397,6 +404,7 @@ function RecordInspector({ read, level, back, ledgerVersion, onOpenLink, onBack,
 
   const controls = (
     <>
+      {recordActions?.(read.targetId, shownVersion, record)}
       {actions}
       <IconAction label="Download the record as JSON" icon={<Download />} variant="ghost" className="size-7" onClick={() => downloadJson(fileNameOf("osdu", read.targetId, shownVersion === null ? null : String(shownVersion)), record)} data-testid="osdu-record-download" />
     </>
@@ -542,6 +550,7 @@ export function OsduRecordInspector({ entries, ledgerVersion, opening, onOpenLin
                 { id: entry.id, record: shown, from: entry.from ?? null },
               ],
             })}
+            recordActions={extras?.recordActions}
           />
         ),
       };
