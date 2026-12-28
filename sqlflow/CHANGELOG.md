@@ -389,6 +389,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   limit set for the SQL statements carries over ([Maintenance](docs/reference/concepts/maintenance.md)).
 
 ### Fixed
+- The VS Code extension opened a link with its escapes undone, so a signed link to a file was refused by the storage it
+  leads to whenever its signature held an escaped `+`. A link now opens exactly as the page wrote it.
 - `get_doc_by_yaml_path` and the editor's Open Docs for Key Under Cursor reached only the pages whose `yamlPath` was one
   plain path, and gave a key two pages shared to the first one loaded. `build_manifest.py` now reads `yamlPath` in a
   grammar into the manifest's `yamlKeys` and refuses prose and a key two pages document for the same kinds; the lookup
