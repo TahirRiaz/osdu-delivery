@@ -657,6 +657,18 @@ jobs:
             exit 1
           fi
 
+          # A link shared in a chat: the document names the page the link opens, and the card's picture by its whole
+          # address, which answers.
+          curl --silent --fail --max-time 5 --header 'Host: delivery.example.test' --header 'X-Forwarded-Proto: https' \
+            'http://localhost:8081/pipelines/306673b9-ef03-56f1-a6db-f90172d60462?tab=records' > "$RUNNER_TEMP/shared.html"
+          if ! grep --quiet --fixed-strings '<meta property="og:title" content="Pipeline · OSDU Delivery"' "$RUNNER_TEMP/shared.html" \
+             || ! grep --quiet --fixed-strings '<meta property="og:image" content="https://delivery.example.test/brand/link-preview.png"' "$RUNNER_TEMP/shared.html" \
+             || ! curl --silent --fail --max-time 5 --head http://localhost:8081/brand/link-preview.png | grep --quiet --ignore-case '^content-type: image/png'; then
+            docker logs gui
+            echo "The GUI image did not say what a shared link opens." >&2
+            exit 1
+          fi
+
       # The MCP image compiles the documentation into its binary, so building it is also what proves the context
       # still carries the pages the root .dockerignore re-includes for it.
       - name: Build the MCP image

@@ -35,6 +35,10 @@ RUN sed -i 's/\r$//' /src/osdu/deploy/docker/40-runtime-config.sh \
 # The hash of each inline script the built page holds, which the Content-Security-Policy the container writes at start
 # allows by name: computed here with SQLFlow's tool, from the file the image serves, so the policy always matches it.
 RUN node /src/sqlflow/gui/docker/csp-script-hashes.mjs /src/osdu/gui/dist/index.html > /src/csp-script-hashes
+# What nginx puts into the document so a link's card names the page it opens, and the picture by its whole address:
+# written with SQLFlow's tool from the pages SQLFlow declares and this product's.
+RUN node /src/sqlflow/gui/docker/link-previews.mjs /src/osdu/gui/dist/index.html /src \
+    /src/sqlflow/gui/docker/link-previews.json /src/osdu/deploy/docker/link-previews.json
 
 # nginx's mainline line: 1.27 has had no image since June 2025, so its Alpine packages no longer took their fixes.
 FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
@@ -49,4 +53,6 @@ COPY --from=build --chown=nginx:nginx /src/osdu/gui/dist /usr/share/nginx/html
 COPY osdu/deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/osdu/deploy/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 COPY --from=build /src/csp-script-hashes /etc/nginx/csp-script-hashes
+COPY --from=build /src/link-previews.conf /etc/nginx/conf.d/link-previews.conf
+COPY --from=build /src/link-previews-server.conf /etc/nginx/link-previews-server.conf
 EXPOSE 8080
