@@ -67,7 +67,8 @@ internal static partial class SqlServerLedgerBulk
     // One slice of a redelivery, in one transaction with the rows that name what it marked. Each named record of one ledger
     // (with @delivered, each that OSDU holds: delivered, with an id) forgets what OSDU holds of the part @scope names
     // (metadata, payload or all; a payload sent in parts keeps @marker on its delivered hash, naming the parts to send) and
-    // its fingerprints, and is asked to be planned again. A record still blocked by a problem keeps its error, which is
+    // its fingerprints, and is asked to be planned again. The curve names its bulk data was sent under stay, since OSDU goes on
+    // holding them until the payload lands again. A record still blocked by a problem keeps its error, which is
     // what its problem was read from. With an activity, each record marked is named under it. With @lost, OSDU no longer
     // holds the record, and it is marked so as a verify that finds it missing marks it, which the worker reads to bring it
     // back under its id; the mark goes with the first write that lands.

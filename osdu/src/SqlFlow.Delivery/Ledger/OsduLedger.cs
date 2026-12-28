@@ -217,6 +217,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         entity.TargetStateJson = null;
         entity.MetadataHash = null;
         entity.PayloadHash = null;
+        entity.BulkNames = null;
         entity.PayloadModifiedUtc = null;
         entity.SourceFingerprint = null;
         entity.SourceModifiedUtc = null;
@@ -255,6 +256,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         Phase = Truncate(attempt.Phase, 32)!,
         MetadataHash = attempt.MetadataHash,
         PayloadHash = attempt.PayloadHash,
+        BulkNames = attempt.BulkNames,
         TargetVersion = attempt.TargetVersion,
         Error = Truncate(attempt.Error, 2000),
         ResultJson = attempt.ResultJson,
@@ -344,6 +346,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         SourceInsertedUtc = r.SourceInsertedUtc,
         MetadataHash = r.MetadataHash,
         PayloadHash = r.PayloadHash,
+        BulkNames = r.BulkNames,
         PayloadModifiedUtc = r.PayloadModifiedUtc,
         TargetId = r.TargetId,
         ClaimedTargetId = r.ClaimedTargetId,
@@ -381,6 +384,7 @@ public sealed partial class OsduLedger : LedgerStore, ILedger
         PendingSourceUpdatedUtc = r.PendingSourceUpdatedUtc,
         PendingMetadataHash = r.PendingMetadataHash,
         PendingPayloadHash = r.PendingPayloadHash,
+        PendingBulkNames = r.PendingBulkNames,
         PendingPayloadModifiedUtc = r.PendingPayloadModifiedUtc,
         PendingPayloadLocation = r.PendingPayloadLocation,
         PendingMetadata = r.PendingMetadata,

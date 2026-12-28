@@ -15,12 +15,15 @@ keywords:
   - ddmsroot
   - bulk session
   - curveid
+  - rename a bulk column
+  - renamed curve
   - referencecurveid
 related:
   - delivery-flow-ddms
   - delivery-flow-routes
   - delivery-flow-delivery
   - delivery-flow-mapping
+  - delivery-flow-mapping-lookups-redirect-entry
   - delivery-cli-check
   - delivery-cli-preview
   - delivery-guide-multi-kind-source
@@ -39,6 +42,9 @@ sourceRefs:
   - osdu/src/SqlFlow.Delivery/Engine/Protocols/Ddms/WellboreDdmsV3Shape.cs
   - osdu/src/SqlFlow.Delivery/Engine/Protocols/WellboreDdmsRules.cs
   - osdu/src/SqlFlow.Delivery/Engine/Protocols/WellboreDdmsBulkLink.cs
+  - osdu/src/SqlFlow.Delivery/Engine/Protocols/BulkNames.cs
+  - osdu/src/SqlFlow.Delivery/Engine/Protocols/RenamedPayloadSource.cs
+  - osdu/src/SqlFlow.Delivery/Storage/ParquetFooter.cs
   - osdu/src/SqlFlow.Delivery.Cli/DeliveryCliModule.cs
   - osdu/samples/welldb/templates/osdu_wks_work-product-component--WellLog_1.4.0.json
   - osdu/specs/wellbore-ddms/openapi.json
@@ -197,7 +203,8 @@ record:
 What matters for the bulk data:
 
 - **`CurveID` is what the columns are matched by.** It has to be unique within the log, and it has to be the column name
-  in the files (here, the curve row's `curve_id`).
+  in the files (here, the curve row's `curve_id`). A curve that goes to OSDU under another name than its files give it is
+  [renamed by a redirect](#curves-a-redirect-renames), which renames its column with it.
 - **`ReferenceCurveID` names one of the curves.** The DDMS refuses a WellLog whose reference curve is not one of its
   `CurveID`s, which is why the index curve has a curve row of its own.
 - **The bulk link is not the mapping's.** The DDMS writes `data.ExtensionProperties.wdms.bulkURI` itself and refuses an
@@ -319,6 +326,41 @@ different document, and only the record is written, carrying the DDMS's bulk lin
 `curves_hash`, and only the bulk data is sent, from the version the ledger holds. A change to both sends both. A
 redelivery of the payload sends the bulk data whatever its hash says. How changes are detected is on
 [Change detection](../concepts/change-detection.md).
+
+### Curves a redirect renames
+
+The reference data may say that a curve is read as another one and goes by its name: `AMP` as `CBL`. The mapping's
+[`$alsoSet`](../flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value) then writes the new name into
+the curve's `CurveID`, and the DDMS refuses a bulk column no `CurveID` names. So the column takes the new name as it is
+sent. Nothing turns this on: a curve whose `CurveID` a redirect changed is renamed in its bulk data, and no other is.
+
+- **The files stay as they are.** A parquet file names its columns in its footer, so each file is sent as it stands with
+  a footer that says the new names, the pandas and Arrow entries in it included. The values, their types, the nulls, the
+  order of the rows and their labels are the file's own bytes, and only the footer is held in memory.
+- **An array curve** is renamed in every column: `ZCVECT[0]` goes as `AIMAP[0]`.
+- **All names change at once,** so `AMP` can become `CBL` while `CBL` becomes `X`. The stored row index is never renamed.
+- **The checks see what is sent:** the columns against the record, the size of a request against its ceiling, and a later
+  [content check](../concepts/content-verification.md) all read the new names.
+- **Files registered as datasets** (a LAS file, a parquet file under `files`) go unchanged, under their own names.
+- **`ReferenceCurveID` stays the mapping's.** A redirect that renames the index curve leaves the log held, by the DDMS's
+  own rule, until the mapping names the reference curve the same way.
+
+**The record and its bulk data take a name together.** The payload hash covers the names, so a name changed in the
+reference data alone sends the record and its bulk data again though no file moved. A log none of whose curves is renamed
+has the hash of its files, as before, and a mapping that starts to rename curves sends again only the logs whose names
+change. The ledger keeps the old and the new name of each curve with the queued work, the record and every attempt, so a
+retry, a resumed run and a redelivery send the names of the document they go with, and a reversal says which names OSDU
+holds again.
+
+A log is held, with nothing sent, naming the curves:
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| `the record renames the curve(s) AMP to CBL, and no column of the bulk data has the name(s) AMP. ...` | The curve row and the files name the curve differently. | Bring the files and the curve rows together; a curve that is not renamed is checked as in the table below. |
+| `the record renames the curve(s) AMP to CBL, and the bulk data already has a column of the name(s) CBL, ...` | The files hold a `CBL` of their own, described by the record or not. | Give one of the two another name in the reference data, or drop the column from the files. |
+| `the curves 'AMP' and 'TT' would all be sent as 'CBL', ...` | Two curves of the log are given one name. | Give one of the entries another `RedirectCurveID`, or none. |
+| `the record now names the curve(s) AMP to CBL, and OSDU holds its bulk data with every curve under the name its source files give it, which this plan does not send again ...` | The name changed while the bulk data cannot go, its files being older than those delivered. | Bring the files up to date, or redeliver the record's payload. |
+| `... columns are renamed in parquet files alone; ...` | The flow sends its bulk data as another content type. | Send it as parquet. |
 
 ## 7. When a record is held
 

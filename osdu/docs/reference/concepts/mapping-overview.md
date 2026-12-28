@@ -173,9 +173,9 @@ it, and a column, a field or a table in it opens its own panel on a click.
 | **Input** | The columns the value starts from, each with its table, the flow's parameters it reads, or the literal it writes. A column a condition only tests is not an input. |
 | **Changed** | The modifiers that change the value, each as the document writes it and what it does; **Computed** for an expression. |
 | **Compared in** a table | For a lookup: the table it looks in, and each line it finds the record by, the table's field beside the column or text it has to equal (`FacilityName = wellbore_uwi`), numbered in the order they are tried. Under them, how the lines decide: in turn until one finds exactly one record, as written and then ignoring case (and punctuation and spacing with `$ignoreSeparators`), or as written alone with `$caseSensitive`, and what several records or none do ([mapping lookups](../flow/mapping-lookups.md)). A value a step changed first is compared as that step leaves it. |
-| **Redirected** | For a lookup with a [`$redirect`](../flow/mapping-lookups-redirect.md): the field of the record to use beside the field of the record found that names it, or, [by an entry of a list](../flow/mapping-lookups-redirect-entry.md), how the entry is chosen and what it names. Under them, what is followed and what holds the delivered record. |
+| **Redirected** | For a lookup with a [`$redirect`](../flow/mapping-lookups-redirect.md): the field of the record to use beside the field of the record found that names it, or, [by an entry of a list](../flow/mapping-lookups-redirect-entry.md), how the entry is chosen and what it names, with each other property of the item it [also sets](../flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value). Under them, what is followed and what holds the delivered record. |
 | **Fetched** | The field read from what the lookup found, or from the last record it was redirected to: `id` of `Wellbore`. |
-| **Written to** | The property. |
+| **Written to** | The property. Where another property's redirect may change its value, which one and from which field. |
 
 With **Show a record** on, each column shows the row's value, under the input and at the first line comparing it, and the
 property shows the value the record holds, so the panel reads as `wellbore_uwi` `WB A-12` compared with

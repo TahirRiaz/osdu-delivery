@@ -69,6 +69,7 @@ internal static partial class SqlServerLedgerBulk
             [SourceInsertedUtc] datetime2 NULL,
             [PendingMetadataHash] nvarchar(64) COLLATE DATABASE_DEFAULT NULL,
             [PendingPayloadHash] nvarchar(64) COLLATE DATABASE_DEFAULT NULL,
+            [PendingBulkNames] nvarchar(max) COLLATE DATABASE_DEFAULT NULL,
             [PendingPayloadModifiedUtc] datetime2 NULL,
             [PendingPayloadLocation] nvarchar(2000) COLLATE DATABASE_DEFAULT NULL,
             [PendingMetadata] bit NOT NULL,
@@ -197,7 +198,7 @@ internal static partial class SqlServerLedgerBulk
                 [PendingSourceFileName] = s.[PendingSourceFileName], [PendingSourceRowNumber] = s.[PendingSourceRowNumber],
                 [PendingSourceUpdatedUtc] = s.[PendingSourceUpdatedUtc],
                 [SourceInsertedUtc] = COALESCE(s.[SourceInsertedUtc], t.[SourceInsertedUtc]),
-                [PendingMetadataHash] = s.[PendingMetadataHash], [PendingPayloadHash] = s.[PendingPayloadHash],
+                [PendingMetadataHash] = s.[PendingMetadataHash], [PendingPayloadHash] = s.[PendingPayloadHash], [PendingBulkNames] = s.[PendingBulkNames],
                 [PendingPayloadModifiedUtc] = s.[PendingPayloadModifiedUtc],
                 [PendingPayloadLocation] = s.[PendingPayloadLocation], [PendingMetadata] = s.[PendingMetadata], [PendingPayload] = s.[PendingPayload],
                 [PendingReferences] = s.[PendingReferences], [WaitingFor] = NULL,
@@ -217,12 +218,12 @@ internal static partial class SqlServerLedgerBulk
         INSERT INTO [osdu].[Record] ([PartitionId], [DeliveryKey], [FlowId], [SourceKey], [SourceKeyJson], [Label], [MappingName], [TargetId], [ClaimedTargetId], [Status], [LastSubmissionId], [AttemptCount],
                 [PendingDocumentRef], [WorkBatch], [PendingRenderContext], [PendingSourceFingerprint], [PendingSourceModifiedUtc],
                 [PendingSourceFileName], [PendingSourceRowNumber], [PendingSourceUpdatedUtc], [SourceInsertedUtc],
-                [PendingMetadataHash], [PendingPayloadHash], [PendingPayloadModifiedUtc],
+                [PendingMetadataHash], [PendingPayloadHash], [PendingBulkNames], [PendingPayloadModifiedUtc],
                 [PendingPayloadLocation], [PendingMetadata], [PendingPayload], [PendingReferences], [CacheSetId], [ParentId], [PendingParentVersion], [ChildLinkKey], [HeldSteps], [Blocked], [CreatedUtc], [UpdatedUtc])
         SELECT @partitionId, s.[DeliveryKey], s.[FlowId], s.[SourceKey], s.[SourceKeyJson], s.[Label], s.[MappingName], s.[TargetId], s.[TargetId] COLLATE Latin1_General_100_BIN2, N'pending', s.[LastSubmissionId], 0,
                 s.[PendingDocumentRef], s.[WorkBatch], s.[PendingRenderContext], s.[PendingSourceFingerprint], s.[PendingSourceModifiedUtc],
                 s.[PendingSourceFileName], s.[PendingSourceRowNumber], s.[PendingSourceUpdatedUtc], s.[SourceInsertedUtc],
-                s.[PendingMetadataHash], s.[PendingPayloadHash], s.[PendingPayloadModifiedUtc],
+                s.[PendingMetadataHash], s.[PendingPayloadHash], s.[PendingBulkNames], s.[PendingPayloadModifiedUtc],
                 s.[PendingPayloadLocation], s.[PendingMetadata], s.[PendingPayload], s.[PendingReferences], s.[CacheSetId], s.[ParentId], s.[PendingParentVersion], s.[ChildLinkKey], s.[HeldSteps], 0, @now, @now
         FROM #PendingStage AS s
         WHERE s.[Slice] = @slice AND s.[Existing] = 0;
@@ -361,6 +362,9 @@ internal static partial class SqlServerLedgerBulk
             [PayloadHash] = CASE WHEN s.[Promote] = 0 THEN r.[PayloadHash]
                 WHEN x.[Superseded] = 1 THEN CASE WHEN s.[ClaimPayload] = 1 THEN s.[ClaimPayloadHash] ELSE r.[PayloadHash] END
                 WHEN r.[PendingPayload] = 1 THEN r.[PendingPayloadHash] ELSE r.[PayloadHash] END,
+            [BulkNames] = CASE WHEN s.[Promote] = 0 THEN r.[BulkNames]
+                WHEN x.[Superseded] = 1 THEN CASE WHEN s.[ClaimPayload] = 1 THEN s.[ClaimBulkNames] ELSE r.[BulkNames] END
+                WHEN r.[PendingPayload] = 1 THEN r.[PendingBulkNames] ELSE r.[BulkNames] END,
             [PayloadModifiedUtc] = CASE WHEN s.[Promote] = 0 THEN r.[PayloadModifiedUtc]
                 WHEN x.[Superseded] = 1 THEN CASE WHEN s.[ClaimPayload] = 1 THEN COALESCE(s.[ClaimPayloadModifiedUtc], r.[PayloadModifiedUtc]) ELSE r.[PayloadModifiedUtc] END
                 WHEN r.[PendingPayload] = 1 THEN COALESCE(r.[PendingPayloadModifiedUtc], r.[PayloadModifiedUtc]) ELSE r.[PayloadModifiedUtc] END,
@@ -380,6 +384,7 @@ internal static partial class SqlServerLedgerBulk
             [PendingMetadata] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN CAST(0 AS bit) ELSE r.[PendingMetadata] END,
             [PendingPayload] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN CAST(0 AS bit) ELSE r.[PendingPayload] END,
             [PendingPayloadLocation] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN NULL ELSE r.[PendingPayloadLocation] END,
+            [PendingBulkNames] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN NULL ELSE r.[PendingBulkNames] END,
             [PendingReferences] = CASE WHEN (s.[Promote] = 1 OR s.[Replan] = 1) AND x.[Superseded] = 0 THEN NULL ELSE r.[PendingReferences] END,
             [AcceptedMetadataHash] = CASE WHEN s.[Promote] = 1 AND x.[Superseded] = 0 THEN NULL ELSE r.[AcceptedMetadataHash] END,
             [AttemptCount] = CASE WHEN s.[Promote] = 1 OR x.[Superseded] = 1 THEN 0
@@ -976,6 +981,7 @@ internal static partial class SqlServerLedgerBulk
         table.Columns.Add("SourceInsertedUtc", typeof(DateTime));
         table.Columns.Add("PendingMetadataHash", typeof(string));
         table.Columns.Add("PendingPayloadHash", typeof(string));
+        table.Columns.Add("PendingBulkNames", typeof(string));
         table.Columns.Add("PendingPayloadModifiedUtc", typeof(DateTime));
         table.Columns.Add("PendingPayloadLocation", typeof(string));
         table.Columns.Add("PendingMetadata", typeof(bool));
@@ -996,7 +1002,7 @@ internal static partial class SqlServerLedgerBulk
                 Value(r.LastSubmissionId), Value(r.PendingDocumentRef), Value(r.WorkBatch), Value(r.PendingRenderContext),
                 Value(r.PendingSourceFingerprint), Value(r.PendingSourceModifiedUtc),
                 Value(Truncate(r.PendingSourceFileName, DeliveryModel.MaxSourceFileNameLength)), Value(r.PendingSourceRowNumber), Value(r.PendingSourceUpdatedUtc),
-                Value(r.SourceInsertedUtc), Value(r.PendingMetadataHash), Value(r.PendingPayloadHash),
+                Value(r.SourceInsertedUtc), Value(r.PendingMetadataHash), Value(r.PendingPayloadHash), Value(r.PendingBulkNames),
                 Value(r.PendingPayloadModifiedUtc), Value(r.PendingPayloadLocation), r.PendingMetadata, r.PendingPayload,
                 Value(RecordReferences.Encode(r.PendingReferences)), Value(r.CacheSetId), Value(r.ParentId), Value(r.PendingParentVersion), Value(r.ChildLinkKey),
                 Value(Truncate(r.HeldSteps, DeliveryModel.MaxHeldStepsLength)), Value(r.Basis?.PlanRequestedUtc), r.Basis is null);
@@ -1020,6 +1026,7 @@ internal static partial class SqlServerLedgerBulk
         table.Columns.Add("Phase", typeof(string));
         table.Columns.Add("MetadataHash", typeof(string));
         table.Columns.Add("PayloadHash", typeof(string));
+        table.Columns.Add("BulkNames", typeof(string));
         table.Columns.Add("TargetVersion", typeof(long));
         table.Columns.Add("Error", typeof(string));
         table.Columns.Add("ResultJson", typeof(string));
@@ -1034,7 +1041,7 @@ internal static partial class SqlServerLedgerBulk
         {
             table.Rows.Add(
                 a.PartitionId, a.FlowId, a.DeliveryKey, Value(a.SubmissionId), Value(a.RunId), a.Worker, a.StartedUtc, a.CompletedUtc,
-                a.Outcome, a.Phase, Value(a.MetadataHash), Value(a.PayloadHash), Value(a.TargetVersion),
+                a.Outcome, a.Phase, Value(a.MetadataHash), Value(a.PayloadHash), Value(a.BulkNames), Value(a.TargetVersion),
                 Value(a.Error), Value(a.ResultJson), Value(a.WorkBatch),
                 Value(a.SourceFileName), Value(a.SourceRowNumber), Value(a.SourceUpdatedUtc), Value(a.SourceDeletedUtc), Value(a.ParentVersion),
                 Value(a.Triggers));
@@ -1081,6 +1088,7 @@ internal static partial class SqlServerLedgerBulk
         table.Columns.Add("ClaimMetadataHash", typeof(string));
         table.Columns.Add("ClaimParentVersion", typeof(long));
         table.Columns.Add("ClaimPayloadHash", typeof(string));
+        table.Columns.Add("ClaimBulkNames", typeof(string));
         table.Columns.Add("ClaimPayloadModifiedUtc", typeof(DateTime));
         table.Columns.Add("ClaimMetadata", typeof(bool));
         table.Columns.Add("ClaimPayload", typeof(bool));
@@ -1099,7 +1107,7 @@ internal static partial class SqlServerLedgerBulk
                 Value(e.TargetId), Value(e.TargetVersion), Value(e.TargetStateJson), Value(e.PendingStepJson),
                 Value(e.ClaimSubmissionId), Value(e.ClaimDocumentRef), Value(e.ClaimAttemptCount), Value(e.ClaimRenderContext), Value(e.ClaimSourceFingerprint),
                 Value(e.ClaimSourceModifiedUtc), Value(e.ClaimSourceFileName), Value(e.ClaimSourceRowNumber), Value(e.ClaimSourceUpdatedUtc),
-                Value(e.ClaimMetadataHash), Value(e.ClaimParentVersion), Value(e.ClaimPayloadHash), Value(e.ClaimPayloadModifiedUtc), e.ClaimMetadata, e.ClaimPayload,
+                Value(e.ClaimMetadataHash), Value(e.ClaimParentVersion), Value(e.ClaimPayloadHash), Value(e.ClaimBulkNames), Value(e.ClaimPayloadModifiedUtc), e.ClaimMetadata, e.ClaimPayload,
                 e.AccessSent, Value(e.IncompleteRestrictionId), Value(e.IncompleteMissing), Value(e.IncompleteHash),
                 e.RenderPaths is { } paths ? paths : DBNull.Value, Value(e.RenderCommit));
         }

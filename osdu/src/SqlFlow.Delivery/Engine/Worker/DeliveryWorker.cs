@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using SqlFlow.Core;
 using SqlFlow.Delivery.Diagnostics;
+using SqlFlow.Delivery.Engine.Protocols;
 using SqlFlow.Delivery.Http;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
@@ -820,6 +821,20 @@ public sealed class DeliveryWorker
             IReadOnlySet<string> forced = new HashSet<string>(StringComparer.Ordinal);
             if (state.PendingPayloadLocation is { } location)
             {
+                // The curves the plan gave another name: their columns take it on the way, the files staying as they are.
+                BulkNames? names;
+                try
+                {
+                    names = BulkNames.Decode(state.PendingBulkNames);
+                }
+                catch (DeliveryException ex)
+                {
+                    var (completion, evt, summary) = Settle(state, batch, started, RecordStatus.Held, AttemptOutcome.Held, "none", null, null, ex.Message, null, null);
+                    await record(index, completion, evt, summary, null, []).ConfigureAwait(false);
+                    settledEarly.Add(state);
+                    continue;
+                }
+
                 if (CompositePayload.IsComposite(location))
                 {
                     CompositePayload composite;
@@ -836,13 +851,13 @@ public sealed class DeliveryWorker
                     }
 
                     parts = composite.Parts
-                        .Select(p => new WorkPayloadPart(p.Role, p.Payload, p.Location is null ? null : new StoragePayloadSource(_payloads, PayloadLocation.Parse(p.Location)), p.Hash))
+                        .Select(p => new WorkPayloadPart(p.Role, p.Payload, p.Location is null ? null : SourceOf(p.Location, p.Role == PayloadParts.Bulk ? names : null), p.Hash))
                         .ToList();
                     forced = composite.Forced;
                 }
                 else
                 {
-                    single = new StoragePayloadSource(_payloads, PayloadLocation.Parse(location));
+                    single = SourceOf(location, names);
                 }
             }
 
@@ -1524,6 +1539,13 @@ public sealed class DeliveryWorker
             or (int)HttpStatusCode.UnsupportedMediaType or (int)HttpStatusCode.UnprocessableEntity;
     }
 
+    /// <summary>The payload files at <paramref name="location"/> as they are sent: under their own column names, or with the curves of <paramref name="names"/> renamed.</summary>
+    private IPayloadSource SourceOf(string location, BulkNames? names)
+    {
+        var files = new StoragePayloadSource(_payloads, PayloadLocation.Parse(location));
+        return names is null ? files : new RenamedPayloadSource(files, names, _flow.Target.ProtocolOptions.PayloadContentType);
+    }
+
     private (RecordCompletion Completion, DeliveryEvent Event, WorkerSummary Summary) Settle(
         RecordState record,
         WorkBatchState? batch,
@@ -1584,6 +1606,7 @@ public sealed class DeliveryWorker
                 // written back later (a reversal, a step back) takes the hashes OSDU really held at this version.
                 MetadataHash = record.PendingMetadata ? record.PendingMetadataHash : record.MetadataHash,
                 PayloadHash = record.PendingPayload ? record.PendingPayloadHash : record.PayloadHash,
+                BulkNames = record.PendingPayload ? record.PendingBulkNames : record.BulkNames,
                 TargetVersion = version,
                 // The error column holds errors; what an attempt that did not fail has to say goes with its result.
                 Error = redacted,

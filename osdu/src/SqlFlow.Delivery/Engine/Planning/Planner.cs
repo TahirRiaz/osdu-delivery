@@ -7,6 +7,7 @@ using SqlFlow.Core;
 using SqlFlow.Delivery.Identity;
 using SqlFlow.Delivery.Ledger;
 using SqlFlow.Delivery.Documents;
+using SqlFlow.Delivery.Engine.Protocols;
 using SqlFlow.Delivery.Model;
 using SqlFlow.Delivery.Planning;
 using SqlFlow.Delivery.Protocols;
@@ -60,7 +61,14 @@ public sealed record PlanEntry
     /// </summary>
     public DateTime? SourceDeletedUtc { get; init; }
 
+    /// <summary>The payload's content hash: its files', or one over both when curves of it are sent under another name (<see cref="BulkNames"/>).</summary>
     public string? PayloadHash { get; init; }
+
+    /// <summary>
+    /// The curves the payload is sent under another name for, as the ledger keeps them, because the mapping's <c>$alsoSet</c>
+    /// changed their <c>CurveID</c>; null when each column keeps the name its file gives it.
+    /// </summary>
+    public string? BulkNames { get; init; }
 
     /// <summary>The newest modified time among the payload's files, when the flow takes them as the payload watermark.</summary>
     public DateTime? PayloadModifiedUtc { get; init; }
@@ -135,6 +143,12 @@ public sealed record PlanHeader
 
     /// <summary>The payload sets a route that sends parts reads, in the order it sends them; null for every other route.</summary>
     public IReadOnlyList<PayloadPart>? Parts { get; init; }
+
+    /// <summary>
+    /// Whether the flow sends its records' bulk data to a DDMS that knows it by the <c>CurveID</c> of their curves, so a curve
+    /// a redirect renamed takes its column with it (<see cref="Protocols.BulkNames"/>).
+    /// </summary>
+    public bool NamesBulkByCurve { get; init; }
 
     /// <summary>How many key slices this plan is cut into; 1 when it runs on one node.</summary>
     public int Slices { get; init; } = 1;
@@ -437,6 +451,7 @@ public sealed class Planner
             Issues = issues,
             PayloadName = PayloadParts.Streamed(flow),
             Parts = PayloadParts.Of(flow),
+            NamesBulkByCurve = DeliveryProtocols.ReachesDdms(flow.Target.Protocol) && DdmsRouting.Of(flow).NamesBulkByCurve(resolved.Mapping.EntityType),
             GatedCacheSets = gatedSets,
             References = ReferenceReader.Of(Templates.OsduTemplate.From(resolved.Schema)),
             RenderEvery = renderEvery,
@@ -930,7 +945,12 @@ public sealed class Planner
             // rendered again and the render replaces it, rather than being passed over for work no drain of this run can read.
             var queueReadable = state is not { HasPendingWork: true } || header.Queued is null
                 || await header.Queued.ReadableAsync(state, ct).ConfigureAwait(false);
-            if (!header.RenderEvery && ChangeDetector.CanSkipWithoutRender(queueReadable ? ChangeDetector.Expected(state) : state, source, payloadHash, context, flow.Change))
+
+            // The payload is compared under the names the ledger holds it under: with the rules and the source where they were, a
+            // render would give the same names, so only its files can have moved.
+            var expected = queueReadable ? ChangeDetector.Expected(state) : state;
+            var expectedHash = HashUnder(expected?.BulkNames, payloadHash, resolvedParts);
+            if (!header.RenderEvery && ChangeDetector.CanSkipWithoutRender(expected, source, expectedHash, context, flow.Change))
             {
                 entries.Add(basis with
                 {
@@ -939,7 +959,7 @@ public sealed class Planner
                     Reason = state!.HasPendingWork
                         ? "source version, payload hash and render context equal the version already queued"
                         : "source version, payload hash and render context unchanged",
-                    PayloadHash = payloadHash,
+                    PayloadHash = expectedHash,
                     PayloadModifiedUtc = payloadModified,
                 });
                 continue;
@@ -1272,6 +1292,26 @@ public sealed class Planner
             break;
         }
 
+        // A curve a redirect gave another name takes its bulk column with it, so the names are part of what the payload is: its
+        // hash covers them, and a changed name alone sends the record and its bulk data together.
+        var (renamed, unnameable) = header.NamesBulkByCurve ? BulkNames.Of(render) : default;
+        var bulkNames = renamed?.Encode();
+        var filesHash = payloadHash;
+        if (hasPayload)
+        {
+            payloadHash = HashUnder(bulkNames, payloadHash, resolvedParts);
+            if (bulkNames is not null)
+            {
+                resolvedParts = resolvedParts?.Select(r => r with { Part = BulkNames.WithBulkHash(r.Part, hash => BulkNames.PayloadHash(hash, bulkNames)!) }).ToList();
+            }
+
+            if (unnameable is not null)
+            {
+                Hold(unnameable);
+                return null;
+            }
+        }
+
         var decision = ChangeDetector.DecideWithQueue(state, render.MetadataHash, payloadHash, hasPayload, flow.Change, pending.QueueReadable);
         var carriedPayload = false;
         if (decision.DeliverPayload && payloadModified is { } filesModified && ChangeDetector.NewestPayloadModified(state) is { } newestPayload && filesModified < newestPayload)
@@ -1281,15 +1321,23 @@ public sealed class Planner
             {
                 // The newer payload is still queued: the new document replaces the queue, but that payload goes with it.
                 carriedPayload = true;
-                payloadHash = state.PendingPayloadHash;
                 payloadModified = state.PendingPayloadModifiedUtc;
                 if (parts is not null)
                 {
-                    carriedComposite = state.PendingPayloadLocation;
+                    var (kept, keptHash, unreadable) = CarriedParts(state, bulkNames);
+                    if (unreadable is not null)
+                    {
+                        Hold(unreadable);
+                        return null;
+                    }
+
+                    carriedComposite = kept;
+                    payloadHash = keptHash;
                 }
                 else
                 {
                     payloadLocation = state.PendingPayloadLocation is { } stored ? PayloadLocation.Parse(stored) : payloadLocation;
+                    payloadHash = BulkNames.CarriedHash(state.PendingPayloadHash, state.PendingBulkNames, bulkNames);
                 }
 
                 chunkCount = null;
@@ -1310,7 +1358,20 @@ public sealed class Planner
             }
         }
 
-        var row = new ReasonSource(new SourceVersion(basis.SourceFingerprint, basis.SourceModifiedUtc), basis.Origin.UpdatedUtc, payloadHash);
+        // A record and its bulk data never carry different names: with the bulk data OSDU holds staying as it is, a record whose
+        // curves go under other names than that bulk was sent with is held rather than sent on its own.
+        if (decision is { DeliverMetadata: true, DeliverPayload: false } && header.NamesBulkByCurve && state?.PayloadHash is not null
+            && !string.Equals(state.BulkNames, bulkNames, StringComparison.Ordinal))
+        {
+            Hold(OtherNames(state.BulkNames, bulkNames, decision.Reason));
+            return null;
+        }
+
+        // The reason speaks of the files: names alone that changed are the mapping's or the cache's change, which it names.
+        var statedHash = !carriedPayload && state?.PayloadHash is { } heldHash && string.Equals(HashUnder(state.BulkNames, filesHash, pending.Parts), heldHash, StringComparison.Ordinal)
+            ? heldHash
+            : payloadHash;
+        var row = new ReasonSource(new SourceVersion(basis.SourceFingerprint, basis.SourceModifiedUtc), basis.Origin.UpdatedUtc, statedHash);
         if (decision.Action == PlannedAction.Skip)
         {
             entries.Add(basis with
@@ -1320,6 +1381,7 @@ public sealed class Planner
                 SkipTier = decision.SkipTier,
                 Reason = decision.Reason,
                 Render = render,
+                BulkNames = hasPayload ? bulkNames : null,
                 PayloadHash = payloadHash,
                 PayloadModifiedUtc = payloadModified,
                 Paths = KeptPathsOf(state, decision, render),
@@ -1394,7 +1456,7 @@ public sealed class Planner
         // Why it is sent, from what the plan already holds: the record's ledger state, the row and the run's rules; and the
         // paths of the document it sends, which name what changed and which the ledger keeps once it lands.
         var paths = decision.DeliverMetadata ? RenderPaths.Of(render.Canonical) : null;
-        var reason = header.Reasons.For(state, decision, row with { PayloadHash = payloadHash }, paths);
+        var reason = header.Reasons.For(state, decision, row, paths);
         entries.Add(basis with
         {
             TargetId = render.TargetId,
@@ -1402,6 +1464,7 @@ public sealed class Planner
             SkipTier = decision.SkipTier,
             Reason = $"{decision.Reason}: {reason.Summary()}",
             Render = render,
+            BulkNames = hasPayload ? bulkNames : null,
             PayloadHash = payloadHash,
             PayloadModifiedUtc = payloadModified,
             PayloadLocation = decision.DeliverPayload ? payloadText : null,
@@ -1417,6 +1480,56 @@ public sealed class Planner
         });
 
         return null;
+
+        void Hold(string why) => entries.Add(basis with
+        {
+            TargetId = render.TargetId,
+            Reason = why,
+            Render = render,
+            BulkNames = hasPayload ? bulkNames : null,
+            PayloadHash = payloadHash,
+            PayloadModifiedUtc = payloadModified,
+        });
+    }
+
+    /// <summary>
+    /// The hash of a record's payload sent under <paramref name="names"/>: of one payload set, or of its parts, whose bulk data
+    /// alone the names are of. Without names it is the hash the files gave, as it always was.
+    /// </summary>
+    private static string? HashUnder(string? names, string? payloadHash, List<ResolvedPart>? parts)
+        => names is null ? payloadHash
+            : parts is null ? BulkNames.PayloadHash(payloadHash, names)
+            : CompositePayload.HashOf(parts.Select(r => BulkNames.WithBulkHash(r.Part, hash => BulkNames.PayloadHash(hash, names)!)));
+
+    /// <summary>
+    /// The queued payload in parts that goes with a later document, under the names that document gives the bulk data: as it
+    /// was queued when the names did not change, and why it cannot be read otherwise.
+    /// </summary>
+    private static (string? Location, string? Hash, string? Problem) CarriedParts(RecordState state, string? names)
+    {
+        if (state.PendingPayloadLocation is not { } stored || string.Equals(state.PendingBulkNames, names, StringComparison.Ordinal))
+        {
+            return (state.PendingPayloadLocation, state.PendingPayloadHash, null);
+        }
+
+        try
+        {
+            var queued = BulkNames.WithBulkHash(CompositePayload.Decode(stored), hash => BulkNames.CarriedHash(hash, state.PendingBulkNames, names)!);
+            var text = queued.Encode();
+            return (text, CompositePayload.HashOf(queued.Parts), CompositePayload.TooLong(text));
+        }
+        catch (DeliveryException ex)
+        {
+            return (null, null, ex.Message);
+        }
+    }
+
+    /// <summary>Why a record is held whose curves changed names while its bulk data is not sent again.</summary>
+    private static string OtherNames(string? held, string? now, string decided)
+    {
+        string Said(string? names) => names is null ? "every curve under the name its source files give it" : $"the curve(s) {BulkNames.Describe(names)}";
+        return $"the record now names {Said(now)}, and OSDU holds its bulk data with {Said(held)}, which this plan does not send again ({decided}); "
+            + "a record and its bulk data never go under different names, so nothing is sent. Bring the payload files up to date, or redeliver the record's payload";
     }
 
     /// <summary>

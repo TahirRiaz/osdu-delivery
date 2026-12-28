@@ -660,6 +660,19 @@ public sealed record RedirectEntry(string List, IReadOnlyList<RedirectComparison
     public override string ToString() => string.Join(" and ", Key);
 }
 
+/// <summary>
+/// One line of a node's <c>$alsoSet</c> (osdu/docs/reference/flow/mapping-lookups-redirect-entry.md, Changing what belongs
+/// with the value): a property of the item the node is in, given the value the entry its <c>$redirect</c> follows holds at a
+/// field, <c>CurveID: RedirectCurveID</c>. The property keeps the value of its own node where no entry is followed, and
+/// where the entry followed holds nothing at the field.
+/// </summary>
+/// <param name="Target">The property set, in the item the node is in.</param>
+/// <param name="Field">The field read, its path inside an entry of the list as the cache keeps it (<c>RedirectCurveID</c>).</param>
+public sealed record AlsoSet(TemplatePath Target, string Field)
+{
+    public override string ToString() => $"{string.Join('.', Target.WithinItem)}: {Field}";
+}
+
 /// <summary>One comparison of a <see cref="RedirectBy"/> line: a field of the record to use, and the field of the found record whose value it must hold.</summary>
 /// <param name="Field">The field of the record redirected to, as a findBy line names it.</param>
 /// <param name="From">The field of the record found whose value names it.</param>
@@ -942,6 +955,12 @@ public sealed partial record MappingEntry
     /// nothing, which every other node is.
     /// </summary>
     public IReadOnlyList<RedirectBy> Redirect { get; init; } = [];
+
+    /// <summary>
+    /// For a node redirected by an entry of a list, inside the items of a repeated array: the node's <c>$alsoSet</c>, the
+    /// other properties of the item the entry followed gives a value (<see cref="Model.AlsoSet"/>). Empty for any other node.
+    /// </summary>
+    public IReadOnlyList<AlsoSet> AlsoSet { get; init; } = [];
 
     public IReadOnlyList<Modifier> Modifiers { get; init; } = [];
 

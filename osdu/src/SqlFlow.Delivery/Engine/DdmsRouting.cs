@@ -255,6 +255,16 @@ public sealed class DdmsRouting
     }
 
     /// <summary>
+    /// Whether the bulk data of <paramref name="entityType"/> records is known by the <c>CurveID</c> of their curves, so a
+    /// curve sent under another name takes its bulk column with it (osdu/docs/reference/guides/bulk-data.md, Curves a redirect
+    /// renames): a bulk collection of a DDMS of the Wellbore DDMS's shape, but for the trajectories, whose columns are their
+    /// stations. Paths a flow names for a type no DDMS it reaches serves are those of such a DDMS.
+    /// </summary>
+    public bool NamesBulkByCurve(string entityType)
+        => Find(entityType) is not { } route
+            || route is { Service.Shape: DdmsShape.WellboreDdmsV3, Collection: { Bulk: true, Columns: not DdmsBulkColumns.TrajectoryStations } };
+
+    /// <summary>
     /// Where the record <paramref name="targetId"/> is read when no DDMS the flow reaches serves its type (a reference-data
     /// or master-data record a delivered one links to): the storage service, which holds every OSDU record, under a platform
     /// endpoint. Null when a DDMS serves the type, may serve it once its registration is read, the flow names its own paths,

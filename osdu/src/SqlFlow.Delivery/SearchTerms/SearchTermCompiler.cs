@@ -144,6 +144,12 @@ public static class SearchTermCompiler
         var found = new List<(SearchTermKey, SearchRoute)>();
         var unknown = new HashSet<string>(StringComparer.Ordinal);
 
+        // The properties a node's $redirect may replace the value of, whatever their own nodes give, with the node that does.
+        var replaced = mapping.Entries
+            .SelectMany(entry => entry.ValueNodes.SelectMany(node => node.AlsoSet).Select(set => (set.Target, By: entry.Target.Text)))
+            .DistinctBy(set => set.Target)
+            .ToDictionary(set => set.Target, set => set.By);
+
         foreach (var entry in mapping.Entries)
         {
             if (entry.IsRepeater || !SearchedRoots.Contains(entry.Target.Root))
@@ -162,7 +168,7 @@ public static class SearchTermCompiler
                     continue;
                 }
 
-                foreach (var (column, route) in NodeRoutes(mapping, entry, node, alternative, cacheTypes))
+                foreach (var (column, route) in NodeRoutes(mapping, entry, node, alternative, cacheTypes, replaced.GetValueOrDefault(entry.Target)))
                 {
                     if (TableOf(source, column.Child) is not { } table)
                     {
@@ -193,9 +199,12 @@ public static class SearchTermCompiler
     private static string? TableOf(SearchTermSource source, string? dataset)
         => dataset is null ? source.RecordObject : source.DatasetObjects.GetValueOrDefault(dataset);
 
-    /// <summary>The routes one value node gives, each with the column it carries.</summary>
+    /// <summary>
+    /// The routes one value node gives, each with the column it carries. Where <paramref name="replacedBy"/> names a node, its
+    /// <c>$redirect</c> may give the property another value than the column's, so no route to it can be searched by.
+    /// </summary>
     private static IEnumerable<(DatasetColumn Column, SearchRoute Route)> NodeRoutes(
-        MappingDefinition mapping, MappingEntry entry, MappingEntry node, int? alternative, Func<string, SearchCacheType?> cacheTypes)
+        MappingDefinition mapping, MappingEntry entry, MappingEntry node, int? alternative, Func<string, SearchCacheType?> cacheTypes, string? replacedBy)
     {
         var source = node.Source!;
         var steps = node.Modifiers.Select(m => m.ToString()).ToList();
@@ -214,7 +223,7 @@ public static class SearchTermCompiler
             Keeps = KeepsOf(node.Modifiers),
             When = entry.AppliesWhen?.Text,
             Description = node.Description ?? entry.Description,
-            Problem = problem,
+            Problem = problem ?? (replacedBy is null ? null : $"its value may be replaced by the one the $redirect of {replacedBy} gives it ($alsoSet), which the column does not hold"),
         };
 
         switch (source.Kind)

@@ -24,7 +24,9 @@ namespace SqlFlow.Delivery.ControlPlane.Api;
 /// its OSDU id for its flow (it queued a document once, or took over the record OSDU held there): a record that was only
 /// ever held names the id its key makes, but its flow wrote nothing there, so there is nothing of its flow's to read back.
 /// <c>Matched</c> is set by a listing searched for a term: the record's own values the term matched, as a lookup's hit gives
-/// them (<see cref="DeliveryRecordHitDto"/>).
+/// them (<see cref="DeliveryRecordHitDto"/>). <c>BulkNames</c> is the curves whose bulk columns OSDU holds under another name
+/// than the source files give them, from the old name to the new one, and <c>PendingBulkNames</c> those of the queued payload
+/// (osdu/docs/reference/guides/bulk-data.md, Curves a redirect renames); null when none is renamed.
 /// </summary>
 public sealed record DeliveryRecordDto(
     Guid DeliveryKey, Guid FlowId, string SourceKey, string? Label, string MappingName, string? RenderContext,
@@ -41,7 +43,8 @@ public sealed record DeliveryRecordDto(
     string? OccupiedTargetId = null, long? OccupiedTargetVersion = null, bool Adoptable = false, DateTime? AdoptRequestedUtc = null,
     bool Claimed = false, int? RestrictionId = null, DateTime? RestrictedUtc = null,
     int? IncompleteRestrictionId = null, DateTime? IncompleteSinceUtc = null, IReadOnlyList<string>? IncompleteMissing = null, string? IncompleteGroup = null,
-    string? LastVerifyDetail = null, IReadOnlyList<DeliveryRecordMatchDto>? Matched = null);
+    string? LastVerifyDetail = null, IReadOnlyList<DeliveryRecordMatchDto>? Matched = null,
+    JsonElement? BulkNames = null, JsonElement? PendingBulkNames = null);
 
 /// <summary>
 /// The access restriction a record carries (osdu/docs/reference/concepts/access-restriction.md): the registered restriction,
@@ -105,12 +108,14 @@ public sealed record DeliveryRecordDetailDto(
 /// Why a record was delivered): its <c>action</c>, its one line <c>summary</c>, every input that moved under <c>triggers</c>
 /// and the paths of the document that changed under <c>paths</c>, with <c>recorded</c> true; a delivery made before the ledger
 /// kept reasons says <c>{"recorded": false, "summary": "reason not recorded"}</c>, never a guess. Every other try has none.
+/// <c>BulkNames</c> is the curves whose bulk columns the try sent under another name, from the name in the source files to the
+/// one in OSDU (osdu/docs/reference/guides/bulk-data.md, Curves a redirect renames); null when it renamed none.
 /// </summary>
 public sealed record DeliveryAttemptDto(
     long AttemptId, Guid DeliveryKey, Guid? SubmissionId, Guid? RunId, string Worker, DateTime StartedUtc, DateTime CompletedUtc,
     string Outcome, string Phase, string? MetadataHash, string? PayloadHash, long? TargetVersion, string? Error, JsonElement? Result, int? WorkBatch,
     string? SourceFileName, long? SourceRowNumber, DateTime? SourceUpdatedUtc, DateTime? SourceDeletedUtc = null, long? ParentVersion = null,
-    JsonElement? Reason = null);
+    JsonElement? Reason = null, JsonElement? BulkNames = null);
 
 /// <summary>
 /// The listing a removal is aimed at, the same filter the records list is built from. <c>SubmissionId</c> names the
@@ -688,7 +693,8 @@ public static partial class DeliveryEndpoints
         r.IncompleteRestrictionId, r.IncompleteSinceUtc, MissingLines(r.IncompleteMissing),
         r.IncompleteHash is { } missing ? ProblemSignature.Format(missing) : null,
         // What the last verify found beyond its outcome: what a content check compared and what differs, never a value.
-        r.LastVerifyDetail);
+        r.LastVerifyDetail,
+        BulkNames: ParseJsonOrNull(r.BulkNames), PendingBulkNames: r.PendingPayload ? ParseJsonOrNull(r.PendingBulkNames) : null);
 
     /// <summary>What a record restricted until complete goes without, one value to a line as the ledger keeps it; null for one that goes without nothing.</summary>
     internal static IReadOnlyList<string>? MissingLines(string? missing)

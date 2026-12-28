@@ -423,7 +423,7 @@ public sealed class ValueProver
     /// <summary>The source columns the entries reaching <paramref name="target"/> read, as the mapping names them.</summary>
     private static IReadOnlyList<DatasetColumn> Reads(MappingDefinition mapping, TemplatePath target)
     {
-        var selection = EntrySelection.Of([target]);
+        var selection = EntrySelection.Of([target], mapping);
         return mapping.Entries
             .Where(e => e.IsRepeater ? selection.Covers(e.Target.Text) : selection.Includes(e.Target.Text))
             .SelectMany(e => e.Columns)

@@ -161,7 +161,7 @@ The plan takes each record read through these steps in order; the first that app
 | Business version | The record row's `source.lastModified` moment, when the flow declares one | Tier 1, the stale gate, and whether a blocked record's source moved |
 | Render context | The canonical JSON of the inputs in the table above | Tier 1 |
 | Document hash | SHA-256 of the rendered document's canonical JSON alone | Tier 2 and the final check |
-| Payload hash | The row's `hashColumn`; or, under `payloadDetect: lastModified` without a hash column, a signature over the files' names, sizes and modified times; for a route sending parts, a hash over each part's hash | Tier 2 and the final check |
+| Payload hash | The row's `hashColumn`; or, under `payloadDetect: lastModified` without a hash column, a signature over the files' names, sizes and modified times; for a route sending parts, a hash over each part's hash. Where a redirect [renames curves](../guides/bulk-data.md#curves-a-redirect-renames) of the bulk data, a hash over that and the names | Tier 1, tier 2 and the final check |
 
 A record whose source row changed but renders the document OSDU already has is not sent. The intake still records the
 change on the record's history, with the row's new origin file and row. A held, failed or reverted record that renders it
@@ -210,6 +210,11 @@ uploaded again. Under `always` the payload goes every time. A route that sends p
 part only when its own hash moved, so new bulk data does not upload the record's files again
 ([routes](../flow/routes.md)).
 
+A record and its bulk data never go under different curve names. A name a redirect gives a curve is part of the payload
+hash, so a changed name sends both though no file moved; and where the bulk data cannot go (its files are older than what
+was delivered), the record is held rather than sent alone ([curves a redirect
+renames](../guides/bulk-data.md#curves-a-redirect-renames)).
+
 ### The change keys
 
 | Key | Effect |
@@ -242,7 +247,8 @@ was removed, or that a value records looked for and did not find now exists, it 
 
 - Under `onChange: auto` (the cache flow's default) the change is rolled out: every record built from the old value, of
   every flow, is marked in batches for a metadata redelivery (its document hash and fingerprint are forgotten), and the
-  next run of each flow renders it under the new cache version and sends its document. Its payload stays as it is. The
+  next run of each flow renders it under the new cache version and sends its document. Its payload stays as it is, unless
+  the change renames a curve of its bulk data, which then goes with the document. The
   change is applied once no flow still builds a record from the old value.
 - Under `onChange: approve` the records stay as they are, counted as awaiting approval, until someone approves or
   rejects the change on the cache page. An approval rolls it out; a rejection leaves the delivered documents alone.

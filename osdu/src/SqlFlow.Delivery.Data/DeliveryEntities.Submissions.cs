@@ -320,6 +320,9 @@ public sealed class DeliveryRecordEvent
 
     public string? ClaimPayloadHash { get; set; }
 
+    /// <summary>The curves the claimed payload is sent under another name for.</summary>
+    public string? ClaimBulkNames { get; set; }
+
     public DateTime? ClaimPayloadModifiedUtc { get; set; }
 
     public bool ClaimMetadata { get; set; }

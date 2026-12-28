@@ -825,6 +825,7 @@ const QUESTIONS: &[(&str, &[&str])] = &[
     ("consolidate several curve mnemonics into one curve type", &["delivery-guide-consolidating-aliases"]),
     ("several incoming names for one thing delivered as one record", &["delivery-guide-consolidating-aliases"]),
     ("how does redirection of an alias work", &["delivery-guide-consolidating-aliases", "delivery-flow-mapping-lookups-redirect-entry"]),
+    ("rename a curve and its bulk data column with a redirect", &["delivery-flow-mapping-lookups-redirect-entry", "delivery-guide-bulk-data"]),
     ("which table holds what in the osdu schema", &["delivery-concept-database"]),
     ("which database table holds a record's attempts", &["delivery-concept-database", "delivery-concept-ledger"]),
 ];
@@ -1002,6 +1003,7 @@ async fn a_key_opens_the_page_of_its_documents_kind() {
         ("source.datasets.logs.filter", Some("delivery"), None, "delivery-flow-delivery-filter"),
         ("record.WellID.$redirect", None, Some("mapping"), "delivery-flow-mapping-lookups-redirect"),
         ("record.WellID.$redirect.$entry", None, Some("mapping"), "delivery-flow-mapping-lookups-redirect-entry"),
+        ("record.WellID.$alsoSet", None, Some("mapping"), "delivery-flow-mapping-lookups-redirect-entry"),
         ("record.WellID.$from", None, Some("mapping"), "delivery-flow-mapping-values"),
         ("incremental", Some("dimension"), None, "delivery-flow-dimension-incremental"),
         ("incremental", Some("ing"), None, "flow-ing-schema-incremental"),

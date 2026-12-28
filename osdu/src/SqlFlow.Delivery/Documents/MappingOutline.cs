@@ -151,8 +151,21 @@ public sealed record MappingOutlineLookup(string Source, string? Field, IReadOnl
 /// </param>
 /// <param name="Detail">What following it does, in plain words.</param>
 /// <param name="Text">How the mapping writes it.</param>
+/// <param name="AlsoSet">The other properties of the item the entry followed gives a value (<c>$alsoSet</c>); null where it gives none.</param>
 public sealed record MappingOutlineRedirect(
-    string? List, IReadOnlyList<MappingOutlineMatch> Entry, IReadOnlyList<MappingOutlineMatch> To, string Detail, string Text);
+    string? List, IReadOnlyList<MappingOutlineMatch> Entry, IReadOnlyList<MappingOutlineMatch> To, string Detail, string Text,
+    IReadOnlyList<MappingOutlineAlsoSet>? AlsoSet = null);
+
+/// <summary>A property a redirect changes beside the one its node fills (<c>$alsoSet</c>).</summary>
+/// <param name="Property">The property, as the item names it (<c>CurveID</c>).</param>
+/// <param name="Path">The <see cref="MappingOutlineNode.Path"/> of the node that fills it where the redirect does not.</param>
+/// <param name="Field">The field of the entry followed it takes.</param>
+public sealed record MappingOutlineAlsoSet(string Property, string Path, string Field);
+
+/// <summary>What may replace a property's own value: the entry the redirect of another node of the item follows (<c>$alsoSet</c>).</summary>
+/// <param name="Path">The <see cref="MappingOutlineNode.Path"/> of the node whose redirect it is.</param>
+/// <param name="Field">The field of the entry the property takes.</param>
+public sealed record MappingOutlineReplacement(string Path, string Field);
 
 /// <summary>One thing done to a value on its way to the property.</summary>
 /// <param name="Kind">The modifier (<c>split</c>, <c>replace</c>, <c>ref</c>...), or <c>find</c>, <c>expr</c> or <c>key</c>.</param>
@@ -206,6 +219,7 @@ public sealed record MappingOutlineAssertion(string Label, string Expected, stri
 /// The condition a node whose <c>$required</c> is one is required where (osdu/docs/reference/flow/mapping-values.md): a row it
 /// does not hold for goes without the value. Null for a node required on every row, or on none (<see cref="Required"/>).
 /// </param>
+/// <param name="ReplacedBy">The redirect of another node of the item that may give the property its value in place of its own node; null for most.</param>
 public sealed record MappingOutlineNode(
     string Path,
     string Name,
@@ -223,7 +237,8 @@ public sealed record MappingOutlineNode(
     IReadOnlyList<MappingOutlineAssertion> Assertions,
     IReadOnlyList<MappingOutlineNode> Children,
     bool RestrictWhenMissing = false,
-    string? RequiredWhen = null);
+    string? RequiredWhen = null,
+    MappingOutlineReplacement? ReplacedBy = null);
 
 /// <summary>What identifies a record of the dataset: the <c>dataset</c> block.</summary>
 /// <param name="System">The source system; empty for an enrichment mapping.</param>
@@ -316,6 +331,8 @@ public sealed record MappingOutline(
 
         public string? RequiredWhen { get; set; }
 
+        public MappingOutlineReplacement? ReplacedBy { get; set; }
+
         public string? Type { get; set; }
 
         public string? When { get; set; }
@@ -336,7 +353,7 @@ public sealed record MappingOutline(
 
         public MappingOutlineNode Freeze() => new(
             Path, Name, Shape, How, Required, Type, When, Where, Dataset, Description, Lines?.Line, Lines?.EndLine, Flow, Assertions,
-            Children.Select(child => child.Freeze()).ToList(), RestrictWhenMissing, RequiredWhen);
+            Children.Select(child => child.Freeze()).ToList(), RestrictWhenMissing, RequiredWhen, ReplacedBy);
     }
 
     /// <summary>A source as the outline finds it, its fields in the order the document first reads them.</summary>
@@ -410,11 +427,16 @@ public sealed record MappingOutline(
         private readonly Dictionary<string, TemplateVariable> _variables = new(StringComparer.Ordinal);
         private readonly Dictionary<string, (int Line, int EndLine)> _lines = new(StringComparer.Ordinal);
         private readonly List<SourceDraft> _sources = [];
+        private readonly Dictionary<TemplatePath, MappingOutlineReplacement> _replaced;
 
         public Builder(MappingDefinition mapping, SchemaSnapshot? schema, string? yaml)
         {
             _mapping = mapping;
             _schema = schema;
+            _replaced = mapping.Entries
+                .SelectMany(entry => entry.ValueNodes.SelectMany(node => node.AlsoSet).Select(set => (set.Target, By: new MappingOutlineReplacement(PathOf(entry.Target), set.Field))))
+                .DistinctBy(set => set.Target)
+                .ToDictionary(set => set.Target, set => set.By);
             if (schema is not null)
             {
                 foreach (var variable in OsduTemplate.From(schema).Variables)
@@ -605,6 +627,8 @@ public sealed record MappingOutline(
             return path;
         }
 
+        private static string PathOf(TemplatePath target) => PathTo(target.Segments, target.Segments.Count - 1);
+
         /// <summary>Where the document writes the object at <paramref name="depth"/>, as a node's location names it: each key as the document writes it.</summary>
         private static string LocationOf(IReadOnlyList<TemplatePathSegment> segments, int depth)
         {
@@ -645,6 +669,7 @@ public sealed record MappingOutline(
                 Required = entry.Required,
                 RestrictWhenMissing = entry.RestrictWhenMissing,
                 RequiredWhen = entry.Required ? entry.RequiredWhen?.Text : null,
+                ReplacedBy = _replaced.GetValueOrDefault(entry.Target),
                 When = entry.AppliesWhen?.Text,
                 Where = entry.RowFilter?.Text,
                 Description = entry.Description ?? variable?.Description ?? variable?.Title,
@@ -690,6 +715,7 @@ public sealed record MappingOutline(
                 alternative.Required = true;
                 alternative.RestrictWhenMissing = false;
                 alternative.RequiredWhen = null;
+                alternative.ReplacedBy = null;
                 alternative.Type = null;
                 alternative.Description = null;
                 alternative.Lines = LinesAt($"{entry.Location}.{MappingMapper.CoalesceKey}[{place - 1}]") ?? branch.Lines;
@@ -958,16 +984,17 @@ public sealed record MappingOutline(
                 what = $"{order}{where} A value matches as written{loose}. Several matching records hold the record{none}.";
             }
 
-            var redirect = node.Redirect.Count > 0 ? Redirect(node.Redirect, draft) : null;
+            var redirect = node.Redirect.Count > 0 ? Redirect(node.Redirect, node.AlsoSet, draft) : null;
             draft.Field(source.CacheField!).Reads++;
             return new MappingOutlineStep("find", searched ? "search" : "cache", what, source.ToString(), [new MappingOutlineLookup(id, source.CacheField, matches, redirect)]);
         }
 
         /// <summary>
         /// How a record found names another to read in its place. A list is one field of the table however many of its entry's
-        /// fields the redirect reads: the entry is read as one, and its fields are told with the redirect.
+        /// fields the redirect reads: the entry is read as one, and its fields are told with the redirect, those it gives other
+        /// properties of the item (<paramref name="also"/>) among them.
         /// </summary>
-        private static MappingOutlineRedirect Redirect(IReadOnlyList<RedirectBy> lines, SourceDraft draft)
+        private static MappingOutlineRedirect Redirect(IReadOnlyList<RedirectBy> lines, IReadOnlyList<AlsoSet> also, SourceDraft draft)
         {
             foreach (var comparison in lines.SelectMany(line => line.Comparisons))
             {
@@ -978,14 +1005,19 @@ public sealed record MappingOutline(
             {
                 var list = draft.Same(entry.List);
                 list.Redirects = true;
+                var sets = also.Select(set => new MappingOutlineAlsoSet(string.Join('.', set.Target.WithinItem), PathOf(set.Target), set.Field)).ToList();
                 return new MappingOutlineRedirect(
                     list.Name,
                     Joined(entry.Key, key => new MappingOutlineMatch(entry.Inside(key.Field), draft.Same(key.From).Name)),
                     Joined(line.Comparisons, to => new MappingOutlineMatch(draft.Same(to.Field).Name, entry.Inside(to.From))),
                     $"The entry of {entry.List} for what the record was found by names the record to use in its place, whose own entries are followed in turn. "
                         + "With no such entry, or found by a line that compares only part of it, the record is read as found. "
+                        + (sets.Count == 0 ? string.Empty
+                            : $"The last entry followed also gives {string.Join(" and ", sets.Select(set => $"{set.Property} its {set.Field}"))}, where it holds one. ")
                         + "The delivered record is held when two entries answer, when the cache holds no such record or several, and when entries lead in a circle.",
-                    $"{MappingMapper.RedirectKey}: {{ {MappingMapper.RedirectEntryKey}: {entry}, {MappingMapper.RedirectToKey}: {string.Join(" and ", line.Comparisons)} }}");
+                    $"{MappingMapper.RedirectKey}: {{ {MappingMapper.RedirectEntryKey}: {entry}, {MappingMapper.RedirectToKey}: {string.Join(" and ", line.Comparisons)} }}"
+                        + (sets.Count == 0 ? string.Empty : $"\n{MappingMapper.AlsoSetKey}: {{ {string.Join(", ", sets.Select(set => $"{set.Property}: {set.Field}"))} }}"),
+                    sets.Count == 0 ? null : sets);
             }
 
             foreach (var comparison in lines.SelectMany(one => one.Comparisons))

@@ -383,6 +383,7 @@ public sealed partial class OsduLedger
         Phase = a.Phase,
         MetadataHash = a.MetadataHash,
         PayloadHash = a.PayloadHash,
+        BulkNames = a.BulkNames,
         TargetVersion = a.TargetVersion,
         Error = a.Error,
         ResultJson = a.ResultJson,

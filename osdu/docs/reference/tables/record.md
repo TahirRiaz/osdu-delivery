@@ -80,6 +80,7 @@ this table through its status indexes on every call; nothing keeps a running tot
 | `SourceInsertedUtc` | `datetime2` | yes | When the ingestion table first inserted the record's row (`InsertedDate_DW`), as the last plan that read it saw it: the row's arrival, which later changes never move. Null when the table does not carry it. |
 | `MetadataHash` | `nvarchar(64)` | yes | The hash of the record document OSDU holds: a change gate for the next plan ([Change detection](../concepts/change-detection.md)). |
 | `PayloadHash` | `nvarchar(64)` | yes | The hash of the payload OSDU holds. |
+| `BulkNames` | `nvarchar(max)` | yes | The curves the bulk data OSDU holds was sent with under another name than its files give them, as a JSON object from the old name to the new one (`{"AMP":"CBL"}`): the names a redirect gave them ([Curves a redirect renames](../guides/bulk-data.md#curves-a-redirect-renames)). Null when every column kept its name. Added by migration `RecordBulkNames` (module version 1.78.0). |
 | `PayloadModifiedUtc` | `datetime2` | yes | The newest modified time among the payload files the delivered payload was sent from. |
 | `TargetId` | `nvarchar(500)` | yes | The OSDU id the record is delivered under. |
 | `ClaimedTargetId` | `nvarchar(500)` | yes | Collation `Latin1_General_100_BIN2`. The OSDU id the record claimed for its flow when it first queued a document, or when a run took over the record OSDU held there as an operator asked, kept for good afterwards; null for a record that was only ever held. Unique across the ledger: one OSDU record belongs to one record of one flow. |
@@ -125,6 +126,7 @@ this table through its status indexes on every call; nothing keeps a running tot
 | `PendingSourceUpdatedUtc` | `datetime2` | yes | When the ingestion table last updated that row. |
 | `PendingMetadataHash` | `nvarchar(64)` | yes | The hash the pending record document will establish. |
 | `PendingPayloadHash` | `nvarchar(64)` | yes | The hash the pending payload will establish. |
+| `PendingBulkNames` | `nvarchar(max)` | yes | The curves the pending payload is sent with under another name, as `BulkNames` keeps them: what a retry, a resumed run and a redelivery rename. Null when none, or when no payload is pending. Added by migration `RecordBulkNames` (module version 1.78.0). |
 | `PendingPayloadModifiedUtc` | `datetime2` | yes | The payload watermark of the pending work, when it carries a payload. |
 | `PendingPayloadLocation` | `nvarchar(2000)` | yes | Where the pending payload's files are listed from (folder and pattern); null when no payload is pending. |
 | `PendingMetadata` | `bit` | no | Whether the pending work sends the record document. |

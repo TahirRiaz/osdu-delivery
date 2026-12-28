@@ -98,6 +98,19 @@ public sealed class WellboreDdmsRulesTests
         Assert.Equal(5, curves.Count);
     }
 
+    [Theory]
+    [InlineData("MD", "MD", "")]
+    [InlineData("ARR[0]", "ARR", "[0]")]
+    [InlineData("ARR[2:3]", "ARR", "[2:3]")]
+    [InlineData("A[B][1]", "A[B]", "[1]")]
+    [InlineData("X[]", "X[]", "")]
+    [InlineData("", "", "")]
+    public void A_column_is_its_curve_and_its_place_in_it(string label, string curve, string place)
+    {
+        Assert.Equal((curve, place), WellboreDdmsRules.CurveOf(label));
+        Assert.Equal(label, curve + place);
+    }
+
     [Fact]
     public void Bulk_columns_must_be_curves_of_the_record()
     {

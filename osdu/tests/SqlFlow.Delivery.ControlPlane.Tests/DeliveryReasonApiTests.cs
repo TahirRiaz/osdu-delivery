@@ -19,7 +19,8 @@ namespace SqlFlow.ControlPlane.Tests;
 /// Why a record was delivered, as the API serves it (osdu/docs/reference/concepts/delivery-reasons.md): a delivered attempt
 /// carries its reason lifted out of its result, one delivered before the ledger kept reasons says its reason was not
 /// recorded and guesses nothing, and a submission counts its deliveries by what sent them. The attempts go through the
-/// ledger as a worker's completions do, so the triggers the counts read are the ones the bulk append writes.
+/// ledger as a worker's completions do, so the triggers the counts read are the ones the bulk append writes. The names a
+/// delivery's curves went under are read the same way (osdu/docs/reference/guides/bulk-data.md, Curves a redirect renames).
 /// </summary>
 [Collection(SqlServerSuite.Name)]
 [Trait("Category", "Integration")]
@@ -39,19 +40,7 @@ public sealed class DeliveryReasonApiTests
         var at = new DateTime(2026, 11, 21, 8, 0, 0, DateTimeKind.Utc);
         var ledger = new OsduLedger(() => SampleEstate.Context(cs));
         await ledger.RegisterAsync(flowId);
-        var (submission, _) = await ledger.RegisterSubmissionAsync(new SubmissionState
-        {
-            SubmissionId = Guid.CreateVersion7(),
-            FlowId = flowId,
-            FlowName = flowName,
-            MappingReference = "WellLog@1.4.0",
-            RenderContext = "{}",
-            Status = SubmissionStatus.Completed,
-            Kind = SubmissionKinds.Full,
-            SourceConnection = "${env:OSDU_DATA_DB}",
-            SourceObject = "OsduData.silver.WellLog",
-            ReceivedUtc = at,
-        });
+        var submission = await SubmissionAsync(ledger, flowId, flowName, at);
 
         var reason = new DeliveryReason
         {
@@ -79,11 +68,7 @@ public sealed class DeliveryReasonApiTests
             ]));
             await ledger.CheckpointLeaseAsync(lease, at.AddSeconds(2));
 
-            await using var factory = new ControlPlaneAppFactory()
-                .WithCatalog(cs)
-                .WithModules(new DeliveryControlPlaneModule())
-                .WithSetting("ControlPlane:Worker:Enabled", "false")
-                .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
+            await using var factory = Host(cs);
             using var client = factory.CreateClient();
             var token = await TokenAsync(client);
 
@@ -118,12 +103,100 @@ public sealed class DeliveryReasonApiTests
         }
         finally
         {
-            await using var osdu = SampleEstate.Context(cs);
-            Guid[] keys = [sent.Value, older.Value];
-            await osdu.DeliveryAttempts.Where(a => a.FlowId == flowId && keys.Contains(a.DeliveryKey)).ExecuteDeleteAsync();
-            await osdu.DeliveryRecords.Where(r => r.FlowId == flowId && keys.Contains(r.DeliveryKey)).ExecuteDeleteAsync();
-            await osdu.DeliverySubmissions.Where(s => s.SubmissionId == submission.SubmissionId).ExecuteDeleteAsync();
+            await RemoveAsync(cs, flowId, submission.SubmissionId, [sent.Value, older.Value]);
         }
+    }
+
+    [Fact]
+    public async Task A_record_and_its_attempts_name_the_curves_sent_under_another_name_and_a_queued_payload_the_names_it_goes_under()
+    {
+        var cs = OsduTestServer.Require();
+        await CatalogDatabase.MigrateAsync(cs);
+        await SampleEstate.MigrateModuleAsync(cs);
+
+        var flowName = "names-api-" + Guid.NewGuid().ToString("N")[..8];
+        var flowId = FlowId.Of(flowName);
+        var renamed = new DeliveryKey(Guid.NewGuid());
+        var plain = new DeliveryKey(Guid.NewGuid());
+        var at = new DateTime(2026, 11, 21, 8, 0, 0, DateTimeKind.Utc);
+        var ledger = new OsduLedger(() => SampleEstate.Context(cs));
+        await ledger.RegisterAsync(flowId);
+        var submission = await SubmissionAsync(ledger, flowId, flowName, at);
+        const string names = """{"GR":"GAMMA"}""";
+
+        try
+        {
+            var named = Pending(flowId, renamed, submission.SubmissionId) with { PendingPayload = true, PendingPayloadHash = "p1", PendingBulkNames = names };
+            var unnamed = Pending(flowId, plain, submission.SubmissionId) with { PendingPayload = true, PendingPayloadHash = "p1" };
+            await ledger.UpsertPendingAsync(flowId, [named, unnamed]);
+            var lease = "names-test/" + Guid.NewGuid().ToString("N");
+            var sent = Delivered(renamed, submission.SubmissionId, at, null, null);
+            await ledger.AppendAsync(flowId, lease, new LeaseAppend([],
+            [
+                sent with { Claimed = ClaimedWork.Of(named), Attempt = sent.Attempt! with { PayloadHash = "p1", BulkNames = names } },
+                Delivered(plain, submission.SubmissionId, at, null, null) with { Claimed = ClaimedWork.Of(unnamed) },
+            ]));
+            await ledger.CheckpointLeaseAsync(lease, at.AddSeconds(2));
+
+            await using var factory = Host(cs);
+            using var client = factory.CreateClient();
+            var token = await TokenAsync(client);
+
+            // The record and its attempt say the name in the files and the one it went under.
+            var record = (await JsonAsync(client, token, $"/api/v1/delivery/records/{flowId:D}/{renamed.Value:D}")).GetProperty("record");
+            Assert.Equal(names, NamesOf(record, "bulkNames"));
+            Assert.Null(NamesOf(record, "pendingBulkNames"));
+            var attempt = Assert.Single((await JsonAsync(client, token, $"/api/v1/delivery/records/{flowId:D}/{renamed.Value:D}/attempts")).EnumerateArray().ToList());
+            Assert.Equal(names, NamesOf(attempt, "bulkNames"));
+
+            // A payload queued under another name says so beside the one OSDU holds.
+            await ledger.UpsertPendingAsync(flowId,
+                [Pending(flowId, renamed, submission.SubmissionId) with { PendingPayload = true, PendingPayloadHash = "p2", PendingBulkNames = """{"GR":"GRC"}""" }]);
+            var queued = (await JsonAsync(client, token, $"/api/v1/delivery/records/{flowId:D}/{renamed.Value:D}")).GetProperty("record");
+            Assert.Equal((names, """{"GR":"GRC"}"""), (NamesOf(queued, "bulkNames"), NamesOf(queued, "pendingBulkNames")));
+
+            // A record whose bulk data goes under the files' own names says nothing of names.
+            Assert.Null(NamesOf((await JsonAsync(client, token, $"/api/v1/delivery/records/{flowId:D}/{plain.Value:D}")).GetProperty("record"), "bulkNames"));
+            var own = Assert.Single((await JsonAsync(client, token, $"/api/v1/delivery/records/{flowId:D}/{plain.Value:D}/attempts")).EnumerateArray().ToList());
+            Assert.Null(NamesOf(own, "bulkNames"));
+        }
+        finally
+        {
+            await RemoveAsync(cs, flowId, submission.SubmissionId, [renamed.Value, plain.Value]);
+        }
+    }
+
+    /// <summary>The names an answer carries under <paramref name="property"/>, as they stand; null where it has none.</summary>
+    private static string? NamesOf(JsonElement answer, string property)
+        => answer.TryGetProperty(property, out var names) && names.ValueKind != JsonValueKind.Null ? names.GetRawText() : null;
+
+    private static async Task<SubmissionState> SubmissionAsync(OsduLedger ledger, Guid flowId, string flowName, DateTime at)
+        => (await ledger.RegisterSubmissionAsync(new SubmissionState
+        {
+            SubmissionId = Guid.CreateVersion7(),
+            FlowId = flowId,
+            FlowName = flowName,
+            MappingReference = "WellLog@1.4.0",
+            RenderContext = "{}",
+            Status = SubmissionStatus.Completed,
+            Kind = SubmissionKinds.Full,
+            SourceConnection = "${env:OSDU_DATA_DB}",
+            SourceObject = "OsduData.silver.WellLog",
+            ReceivedUtc = at,
+        })).Submission;
+
+    private static ControlPlaneAppFactory Host(string cs) => new ControlPlaneAppFactory()
+        .WithCatalog(cs)
+        .WithModules(new DeliveryControlPlaneModule())
+        .WithSetting("ControlPlane:Worker:Enabled", "false")
+        .WithSetting("Osdu:SchemaRepository:WarmOnStart", "false");
+
+    private static async Task RemoveAsync(string cs, Guid flowId, Guid submissionId, Guid[] keys)
+    {
+        await using var osdu = SampleEstate.Context(cs);
+        await osdu.DeliveryAttempts.Where(a => a.FlowId == flowId && keys.Contains(a.DeliveryKey)).ExecuteDeleteAsync();
+        await osdu.DeliveryRecords.Where(r => r.FlowId == flowId && keys.Contains(r.DeliveryKey)).ExecuteDeleteAsync();
+        await osdu.DeliverySubmissions.Where(s => s.SubmissionId == submissionId).ExecuteDeleteAsync();
     }
 
     private static RecordState Pending(Guid flowId, DeliveryKey key, Guid submissionId) => new()

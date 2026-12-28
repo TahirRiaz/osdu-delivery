@@ -153,6 +153,7 @@ public sealed partial class OsduLedger
         entity.PendingRenderContext = null;
         entity.PendingMetadataHash = null;
         entity.PendingPayloadHash = null;
+        entity.PendingBulkNames = null;
         entity.PendingParentVersion = null;
         entity.PendingSourceFingerprint = null;
         entity.PendingSourceModifiedUtc = null;
@@ -305,6 +306,7 @@ public sealed partial class OsduLedger
                     entity.LastVerifiedUtc = nowUtc;
                     entity.MetadataHash = null;
                     entity.PayloadHash = null;
+                    entity.BulkNames = null;
                     entity.PayloadModifiedUtc = null;
                     entity.SourceFingerprint = null;
                     entity.PendingSourceFingerprint = null;
@@ -334,6 +336,7 @@ public sealed partial class OsduLedger
         Phase = phase,
         MetadataHash = entity.MetadataHash,
         PayloadHash = entity.PayloadHash,
+        BulkNames = entity.BulkNames,
         TargetVersion = entity.TargetVersion,
         ResultJson = resultJson,
         SourceFileName = entity.SourceFileName,

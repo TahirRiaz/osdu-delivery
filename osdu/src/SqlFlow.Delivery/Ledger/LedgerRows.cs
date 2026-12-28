@@ -425,6 +425,12 @@ public sealed record RecordState
 
     public string? PayloadHash { get; init; }
 
+    /// <summary>
+    /// The curves whose bulk columns OSDU holds under another name than the source files give them, as a JSON object from the
+    /// old name to the new one (osdu/docs/reference/guides/bulk-data.md, Curves a redirect renames); null when none is renamed.
+    /// </summary>
+    public string? BulkNames { get; init; }
+
     /// <summary>The newest modified time among the payload files the delivered payload was sent from.</summary>
     public DateTime? PayloadModifiedUtc { get; init; }
 
@@ -584,6 +590,9 @@ public sealed record RecordState
 
     public string? PendingPayloadHash { get; init; }
 
+    /// <summary>The curves the pending payload is sent under another name for, as <see cref="BulkNames"/> keeps them.</summary>
+    public string? PendingBulkNames { get; init; }
+
     /// <summary>The payload watermark of the pending work, when it carries a payload.</summary>
     public DateTime? PendingPayloadModifiedUtc { get; init; }
 
@@ -732,6 +741,9 @@ public sealed record AttemptRecord
     public string? MetadataHash { get; init; }
 
     public string? PayloadHash { get; init; }
+
+    /// <summary>The curves whose bulk columns the attempt sent under another name, from the name in the source files to the one in OSDU.</summary>
+    public string? BulkNames { get; init; }
 
     public long? TargetVersion { get; init; }
 

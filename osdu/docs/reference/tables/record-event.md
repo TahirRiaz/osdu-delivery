@@ -91,6 +91,7 @@ Self-clearing: the table holds in-flight work only. Its primary key grows at its
 | `ClaimMetadataHash` | `nvarchar(64)` | yes | The record document hash the claimed work establishes. |
 | `ClaimParentVersion` | `bigint` | yes | The version of the record's parent the claimed work was rendered from; null when it read none. A completion that promotes the claim makes it the record's `ParentVersion` ([Parent records](../flow/mapping-parent.md)). |
 | `ClaimPayloadHash` | `nvarchar(64)` | yes | The payload hash the claimed work establishes. |
+| `ClaimBulkNames` | `nvarchar(max)` | yes | The curves the claimed work sends its bulk data with under another name, as a JSON object from the old name to the new one ([Curves a redirect renames](../guides/bulk-data.md#curves-a-redirect-renames)). Null when none. Added by migration `RecordBulkNames` (module version 1.78.0). |
 | `ClaimPayloadModifiedUtc` | `datetime2` | yes | The payload watermark of the claimed work. |
 | `ClaimMetadata` | `bit` | no | Whether the claimed work sends the record document. |
 | `ClaimPayload` | `bit` | no | Whether the claimed work sends the payload. |

@@ -20,6 +20,8 @@ keywords:
   - "$redirect"
   - "$entry"
   - "$to"
+  - "$alsoSet"
+  - RedirectCurveID
   - read an alias as another alias
   - alias without an alias set
   - master data decides
@@ -40,6 +42,7 @@ related:
   - delivery-guide-reference-data-cache
   - delivery-guide-lookup-table-cache
   - delivery-guide-writing-a-mapping
+  - delivery-guide-bulk-data
 sourceRefs:
   - osdu/src/SqlFlow.Delivery/Documents/MappingMapper.Record.cs
   - osdu/src/SqlFlow.Delivery/Model/MappingDefinition.cs
@@ -344,6 +347,38 @@ With the records above, and Acme-DT holding the alias `DT` and no rule, a log wh
 
 The curves are still named `GR`, `GRC` and `GAMMA_RAY`, as in the source. All three now carry the same curve type.
 
+## When the name has to change too
+
+Some curves should go to OSDU under the name they are read as, not only under its type. Say the name on the rule, where
+the rule is kept:
+
+```json
+{ "AliasName": "GRC", "AliasNameType": "Composite_Interpreted",
+  "RedirectAliasName": "GR", "RedirectAliasNameType": "Composite_Interpreted", "RedirectCurveID": "GR_C" }
+```
+
+and one more line in the mapping, beside the `$redirect`, saying what else the rule changes:
+
+```yaml
+CurveID: { $from: mnemonic }
+Mnemonic: { $from: mnemonic }
+LogCurveTypeID:
+  $cache: LogCurveType.id
+  # $findBy and $redirect as in step 3
+  $alsoSet:
+    CurveID: RedirectCurveID
+```
+
+`GRC` then goes out as `GR_C`, with `GRC` kept in its `Mnemonic`. A rule without a `RedirectCurveID` changes the type
+alone, and a curve no rule is followed for keeps its name. A log's curves each need a name of their own: two curves given
+one name hold the log. A log with curve data has the curve's column renamed as it is sent, and its files are not touched
+([curves a redirect renames](bulk-data.md#curves-a-redirect-renames)). The line sets any property of the curve, not only
+its name ([changing what belongs with the
+value](../flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value)).
+
+Fill `RedirectCurveID` on a rule, and refresh the cache, before the mapping reads it: a field no rule holds is refused by
+the preflight.
+
 ## When the alias set is missing or unknown
 
 The mapping above chooses a rule by the name and the alias set together. A curve that comes with no alias set, or with
@@ -443,10 +478,12 @@ A rule is added, changed or removed where the reference data is maintained. Then
 | A rule is added for `GRC` | The logs that looked up `GRC`, now with Acme-GR. |
 | The rule names another alias | The same logs, with the record the new alias leads to. |
 | The rule is removed | The same logs, with Acme-GRC again. This is the way back. |
+| Only the rule's `RedirectCurveID` changes | The same logs, under the new curve name, for a mapping that takes it. |
 | A rule changes for another alias of the same record | Nothing. |
 | A name nobody knew is added as an alias | The logs delivered without a type for that name, now with one. |
 
-Only the log's document is sent again. Its curve data is not uploaded again.
+Only the log's document is sent again, unless a curve's name changed: then its curve data goes with it, since the two
+always carry the same names.
 
 Under `onChange: approve` on the cache flow, the change waits for someone to approve it on the Cache page before any
 record is sent. The page's **Deliveries** tab lists the change by its alias, with what the rule named before and names
@@ -464,7 +501,8 @@ render differently: the ones with a consolidated name. A log with none of them i
 **Does OSDU follow the rules?** No. The list is a property of your own, and OSDU stores it without reading it. The rules
 work where a mapping follows them. A log written by another tool keeps the curve type that tool gave it.
 
-**Is the name the source used still there?** Yes, wherever the mapping writes it: here in each curve's `CurveID`.
+**Is the name the source used still there?** Yes, wherever the mapping writes it: here in each curve's `CurveID`, or in its
+`Mnemonic` where a rule [renames the curve](#when-the-name-has-to-change-too).
 
 **Can a record say why it has the type it has?** Yes. The ledger keeps, for each delivered record, the alias that was
 looked up, the rule read for it and the record it led to, with the cache version

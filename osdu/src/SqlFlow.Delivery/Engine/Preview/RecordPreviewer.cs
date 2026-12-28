@@ -574,6 +574,7 @@ public sealed class RecordPreviewer
             Choices = render.Choices
                 .Select(c => new PreviewChoice(c.Target, c.Alternative, c.Of, c.Origin, c.Values, c.Unverified))
                 .ToList(),
+            Redirects = render.Redirects.Select(PreviewRedirect.Of).ToList(),
             Unverified = render.CacheUsages
                 .Where(u => u.Kind == SqlFlow.Delivery.Snapshots.CacheUsageKind.Unverified)
                 .Select(u => u.Value)
@@ -598,6 +599,7 @@ public sealed class RecordPreviewer
         }
 
         var footers = new FooterBudget(_limits.MaxFooters);
+        var renamed = BulkNames.Decode(rendered.BulkNames)?.Names.Select(name => new PreviewRename(name.Key, name.Value)).ToList() ?? [];
         if (header.Parts is not null)
         {
             CompositePayload composite;
@@ -614,7 +616,7 @@ public sealed class RecordPreviewer
             foreach (var part in composite.Parts)
             {
                 parts.Add(part.Location is { } location
-                    ? await ListAsync(part.Role, part.Payload, PayloadLocation.Parse(location), footers, ct).ConfigureAwait(false)
+                    ? await ListAsync(part.Role, part.Payload, PayloadLocation.Parse(location), footers, ct).ConfigureAwait(false) with { Renamed = part.Role == PayloadParts.Bulk ? renamed : [] }
                     : new PreviewPayloadPart { Role = part.Role, Payload = part.Payload, Problem = "an optional part the row names no files for" });
             }
 
@@ -622,7 +624,7 @@ public sealed class RecordPreviewer
         }
 
         return header.PayloadName is { } name
-            ? [await ListAsync(null, name, PayloadLocation.Parse(stored), footers, ct).ConfigureAwait(false)]
+            ? [await ListAsync(null, name, PayloadLocation.Parse(stored), footers, ct).ConfigureAwait(false) with { Renamed = renamed }]
             : [];
     }
 

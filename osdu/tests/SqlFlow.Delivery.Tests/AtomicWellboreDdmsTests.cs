@@ -78,6 +78,29 @@ public sealed class AtomicWellboreDdmsTests
     }
 
     [Fact]
+    public async Task Every_chunk_of_a_session_goes_under_the_names_a_redirect_gave_two_curves_swapping_theirs_at_once()
+    {
+        using var rig = new Rig();
+        var log = Log();
+        log["data"]!["Curves"] = new JsonArray(new[] { "MD", "CBL", "AMP", "AIMAP" }.Select(c => (JsonNode)new JsonObject { ["CurveID"] = c }).ToArray());
+        log["data"]!["Curves"]![3]!["NumberOfColumns"] = 2;
+        var files = new DdmsRouteTests.ColumnChunks(3, "MD", "AMP", "CBL", "ZCVECT[0]", "ZCVECT[1]");
+        var renamed = new RenamedPayloadSource(files, BulkNames.Decode("""{"AMP":"CBL","CBL":"AMP","ZCVECT":"AIMAP"}""")!, new ProtocolOptions().PayloadContentType);
+
+        var outcome = await rig.Protocol.DeliverAsync(rig.Work(new UnitLedger(Unit()), log, renamed));
+
+        Assert.True(outcome.Succeeded, outcome.Failure?.Message);
+        Assert.Equal(3, outcome.ChunksSent);
+        var chunks = rig.Ddms.Sessions["sess-1"].Chunks;
+        Assert.Equal(3, chunks.Count);
+        foreach (var chunk in chunks)
+        {
+            using var sent = new MemoryStream(chunk, writable: false);
+            Assert.Equal(["MD", "CBL", "AMP", "AIMAP[0]", "AIMAP[1]"], (await ParquetFiles.ReadShapeAsync(sent)).ColumnNames);
+        }
+    }
+
+    [Fact]
     public async Task A_created_log_is_declared_before_its_metadata_write_reported_after_it_and_its_session_is_an_intent_before_the_create()
     {
         using var rig = new Rig();

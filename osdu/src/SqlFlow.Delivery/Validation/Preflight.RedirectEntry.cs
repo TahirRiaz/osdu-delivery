@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using SqlFlow.Delivery.Documents;
 using SqlFlow.Delivery.Model;
 using SqlFlow.Delivery.Rendering;
 using SqlFlow.Delivery.Snapshots;
@@ -13,7 +14,8 @@ public static partial class Preflight
     /// and the fields of an entry it reads are held by some entry; then every entry of every record of the version is read
     /// as a render would read it, from its record found by the entry's own alias. A field of the record to use the type does
     /// not cache, and a list the cache keeps as fields of their own (which loses which values one entry holds together), are
-    /// refused: no record could be redirected. A list no record holds, and a field no entry holds, are warnings, since the
+    /// refused: no record could be redirected. So is a field the node's <c>$alsoSet</c> takes that no entry holds: the property
+    /// would never change, and nothing would say so. A list no record holds, and a field no entry holds, are warnings, since the
     /// name may be mistyped and a version may bring the first entry. Entries whose redirects lead nowhere a render can use (an
     /// alias no record holds or several hold, several entries for one alias, several values where one alias is named, a
     /// circle), entries for an alias their own record does not hold, which no lookup reads, entries holding only part of the
@@ -56,6 +58,13 @@ public static partial class Preflight
             issues.Add(ValidationIssue.Warning(
                 $"{name} reads '{listed.Inside(field)}' of each {listed.List} entry, and no entry of {version} holds it, so no entry {(listed.Key.Any(k => string.Equals(k.Field, field, StringComparison.OrdinalIgnoreCase)) ? "is chosen" : "names an alias to use")}; "
                 + $"check the name. The entries hold: {(shown.Count == 0 ? "nothing" : string.Join(", ", shown))}."));
+        }
+
+        foreach (var set in entry.AlsoSet.Where(set => entries.All(e => !Holds(e.Entry.Node, set.Field))))
+        {
+            issues.Add(ValidationIssue.Error(
+                $"{name} gives {string.Join('.', set.Target.WithinItem)} the '{set.Field}' of the {listed.List} entry followed ({MappingMapper.AlsoSetKey}), and no entry of {version} holds it, so it would never change; "
+                + $"check the name, or capture the field in the cache flow that fills {cached.Name}. The entries hold: {(shown.Count == 0 ? "nothing" : string.Join(", ", shown))}."));
         }
 
         if (!usable)
@@ -137,6 +146,23 @@ public static partial class Preflight
                 $"{name}: {halfway.Count} {listed.List} entr(ies) of {label} name the alias to use at only some of {string.Join(" and ", line.Comparisons.Select(to => listed.Inside(to.From)))}, so they name none, and a record found by the alias they are for is read as found; "
                 + $"the first: {halfway.First}. An entry names the alias to use by all of those fields together: fill the rest, or remove the entry."));
         }
+    }
+
+    /// <summary>Whether an entry carries <paramref name="field"/>, a value or none, whatever its case.</summary>
+    private static bool Holds(JsonNode? entry, string field)
+    {
+        var at = entry;
+        foreach (var name in field.Split('.'))
+        {
+            if (at is not JsonObject fields || fields.FirstOrDefault(f => string.Equals(f.Key, name, StringComparison.OrdinalIgnoreCase)) is not { Key: not null } held)
+            {
+                return false;
+            }
+
+            at = held.Value;
+        }
+
+        return true;
     }
 
     /// <summary>How many of a kind of finding there are, and the first, as a warning names it.</summary>

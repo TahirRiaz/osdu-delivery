@@ -15,7 +15,10 @@ namespace SqlFlow.Delivery.Snapshots;
 /// </summary>
 /// <param name="List">The list, as the cache keeps it (<c>NameAliasRedirect</c>).</param>
 /// <param name="Key">The fields an entry is chosen by, each a path inside an entry (<c>AliasName</c>), in the order written.</param>
-/// <param name="To">The fields an entry names the alias to use at, each a path inside an entry (<c>RedirectAliasName</c>).</param>
+/// <param name="To">
+/// The fields read of an entry, each a path inside it: those it names the alias to use at (<c>RedirectAliasName</c>), then any
+/// other the node takes from it (<c>$alsoSet</c>'s <c>RedirectCurveID</c>).
+/// </param>
 /// <param name="Values">The alias asked for: the value each field of <see cref="Key"/> is compared with, in its order.</param>
 /// <param name="IgnoreSeparators">Whether the node folds punctuation and spacing away, as a last tier.</param>
 /// <param name="CaseSensitive">Whether the node matches as written only.</param>
@@ -29,8 +32,8 @@ public sealed partial record EntryQuestion(
 
     /// <summary>
     /// The path an <see cref="CacheUsageKind.Entry"/> usage is kept under: the list, the fields an entry is chosen by in
-    /// brackets, and the fields it names the alias to use at, <c>NameAliasRedirect[AliasName and AliasNameType] to
-    /// RedirectAliasName and RedirectAliasNameType</c>.
+    /// brackets, and the fields read of it, <c>NameAliasRedirect[AliasName and AliasNameType] to RedirectAliasName and
+    /// RedirectAliasNameType</c>.
     /// </summary>
     public string Path => $"{List}[{string.Join(FieldSeparator, Key)}] to {string.Join(FieldSeparator, To)}";
 

@@ -131,13 +131,14 @@ The row is planned twice by the planner a run uses, and neither pass writes anyt
 - **Without the ledger**, which renders the record as a first delivery would, so a record a run would skip as unchanged
   still shows its document.
 
-Where the route adds to the document, the preview shows it as the route sends it, with a placeholder for each value
-only the platform gives (on the file and manifest routes, `<dataset id the File service returns for <file>>` for each
-dataset id the File service mints). The route's requests follow in order, with the paths the flow's options give
+Where the route adds to the document, the preview shows it as the route sends it, with a placeholder for each value only
+the platform gives (on the file and manifest routes, `<dataset id the File service returns for <file>>` for each dataset
+id the File service mints). The route's requests follow in order, with the paths the flow's options give
 ([Routes](../flow/routes.md)). Then come the payload files the record would upload, part by part, with each parquet
-file's rows and columns read from its footer; the records the document refers to, each with the ledger record that
-holds it; the searches the render made; and the preflight's warnings, which do not stop a run. When the mapping states
-assertions, the preview says what they found of the record and whether the check before sending would hold it.
+file's rows and columns read from its footer, and each curve whose column goes under another name; the records the
+document refers to, each with the ledger record that holds it; the searches the render made; and the preflight's
+warnings, which do not stop a run. When the mapping states assertions, the preview says what they found of the record
+and whether the check before sending would hold it.
 
 ## Bounds
 
@@ -183,11 +184,12 @@ OK  welldb-wellbore-03-delivery: welldb:WB-0001 [<label>]
 | `document` | The OSDU id, size and hash of the document; or `none: <why>` when the row renders no document. |
 | `held` | Why a delivery would hold the record instead of sending it. |
 | `asserted` | What the mapping's assertions found of the document (`<n> of <m> assertion judgement(s) of <mapping> failed (...)`, or that every one was met), with `; the check before sending would hold the record, its document kept` when a failure holds it; then each failure, at most ten, as `<where> fails "<assertion>" (<stage>, <onFail>): <why>`. The document shown is already without what `omit` left out ([mapping assertions](../flow/mapping-assertions.md)). |
+| `redirected` | Each property of a repeated item a redirect [also set](../flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value): the item, the value its own node gave, the value written, and the entry's field it came from. |
 | `coalesce` | Which alternative of each `$coalesce` node gave the value written. |
 | `unverified` | A reference the mapping writes with `$unverified` that names no record the cache holds. |
 | `enrich` | Each enrichment of the mapping, in the order they render, with its enrichment mapping (or `its records`) and what it came to: how many of its rows the record had and how many changes it made, `adds nothing`, `holds the record: <why>`, held and set aside (`onHold: step`), or not rendered because an enrichment before it held the record; then each path it set or added to, each record it `adds <id> (<kind>) from row <n>`, and for one set aside the records it `keeps linking` ([enrichments](../flow/enrich.md)). |
 | `refers to` | Each OSDU id the document refers to, the property it is in, and the ledger record holding it. |
-| `payload` | Each payload part: its files, count and size, and per parquet file its rows and columns. |
+| `payload` | Each payload part: its files, count and size, and per parquet file its rows and columns; then each curve whose column goes under another name ([curves a redirect renames](../guides/bulk-data.md#curves-a-redirect-renames)). The columns are listed as the files name them. |
 | `step <n>` | Each request of the route, in order, with what it carries on the next line. |
 | `note`, `issue` | What the route does beyond its requests; the preflight's warnings. |
 | `placeholder` | Each value of the sent document the platform gives when the record is sent. |
@@ -197,16 +199,18 @@ OK  welldb-wellbore-03-delivery: welldb:WB-0001 [<label>]
 
 The JSON is the preview record, camelCase, properties without a value left out: `flow`, `interface`, `flowId`, `asked`
 (`key`, `how`, `keyParts`, `keyColumns`, `passedOver`, `passedOverWhy`, `scopeRecords`, `values`), `found`, `reason`,
-`inputs` (`mapping`, `kind`, `templateVersion`, `cachePartition`, `cacheVersion`, `contextHash`, `parameters`: the values the
-mapping's parameters rendered with, references resolved), `route` (`protocol`,
-`reason`, `ddms`), `source` (`sourceKey`, `keyParts`, `deliveryKey`, `label`, `identities`, `originFile`, `originRow`,
-`originUpdatedUtc`, `fingerprint`, `deletedUtc`, `hold`, `row`, `datasets`, `omitted`), `decision` (`action`,
-`skipTier`, `reason`, `deliverMetadata`, `deliverPayload`, `ledger`), `document` (`targetId`, `kind`, `metadataHash`,
-`characters`, `held`, `holds`, `rendered`, `sent`, `placeholders`, `omitted`, `searches`, `cacheValues`, `choices`,
-`unverified`, `assertions`: the findings a verdict carries, `enrichment`: each enrichment's `step`, `mapping`, `rows`,
-`effects`, `records`, `holds`, `notRendered`, `setAside`, `keptRecords` and `supplies`), `noDocument`, `references`, `referenceCount`, `payload`, `steps` (`order`, `service`, `request`, `what`,
-`returns`, `repeats`, `body`), `notes`, `issues` and `previewedUtc`. A source previewed one interface at a time gives
-an array of these.
+`inputs` (`mapping`, `kind`, `templateVersion`, `cachePartition`, `cacheVersion`, `contextHash`, `parameters`: the
+values the mapping's parameters rendered with, references resolved), `route` (`protocol`, `reason`, `ddms`), `source`
+(`sourceKey`, `keyParts`, `deliveryKey`, `label`, `identities`, `originFile`, `originRow`, `originUpdatedUtc`,
+`fingerprint`, `deletedUtc`, `hold`, `row`, `datasets`, `omitted`), `decision` (`action`, `skipTier`, `reason`,
+`deliverMetadata`, `deliverPayload`, `ledger`), `document` (`targetId`, `kind`, `metadataHash`, `characters`, `held`,
+`holds`, `rendered`, `sent`, `placeholders`, `omitted`, `searches`, `cacheValues`, `choices`, `redirects`: each property
+a redirect also set, with its `target`, `item`, `from`, `to`, `by`, `type`, `record` and `field`, `unverified`,
+`assertions`: the findings a verdict carries, `enrichment`: each enrichment's `step`, `mapping`, `rows`, `effects`,
+`records`, `holds`, `notRendered`, `setAside`, `keptRecords` and `supplies`), `noDocument`, `references`,
+`referenceCount`, `payload` (its `renamed`: each curve sent under another name, `from` and `to`), `steps` (`order`,
+`service`, `request`, `what`, `returns`, `repeats`, `body`), `notes`, `issues` and `previewedUtc`. A source previewed
+one interface at a time gives an array of these.
 
 ## Examples
 

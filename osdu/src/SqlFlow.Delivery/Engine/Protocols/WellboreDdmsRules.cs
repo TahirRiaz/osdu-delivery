@@ -155,18 +155,27 @@ internal static partial class WellboreDdmsRules
         var curves = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var label in labels)
         {
-            if (ArrayColumn().Match(label) is { Success: true } match)
+            var (name, place) = CurveOf(label);
+            if (place.Length > 0)
             {
-                var name = match.Groups["name"].Value;
                 curves[name] = curves.GetValueOrDefault(name) + 1;
             }
-            else if (label.Length > 0)
+            else if (name.Length > 0)
             {
-                curves[label] = 1;
+                curves[name] = 1;
             }
         }
 
         return curves;
+    }
+
+    /// <summary>The curve a bulk column belongs to, and the column's place in it: <c>[0]</c> of the array curve in <c>ZCVECT[0]</c>, empty for a column that is a curve of its own.</summary>
+    public static (string Curve, string Place) CurveOf(string label)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        return ArrayColumn().Match(label) is { Success: true } match && match.Groups["name"] is var name
+            ? (name.Value, label[name.Length..])
+            : (label, string.Empty);
     }
 
     private static string? CurveColumnsProblem(JsonObject data, IReadOnlyDictionary<string, int> curves, bool widths)

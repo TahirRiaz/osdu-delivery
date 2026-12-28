@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using SqlFlow.Delivery.Rendering;
 
 namespace SqlFlow.Delivery.Engine.Preview;
 
@@ -288,6 +289,9 @@ public sealed record PreviewDocument
     /// <summary>Which alternative each <c>$coalesce</c> node of the mapping took the value it wrote from.</summary>
     public IReadOnlyList<PreviewChoice> Choices { get; init; } = [];
 
+    /// <summary>The properties of repeated items a redirect changed (<c>$alsoSet</c>), each with its old and its new value.</summary>
+    public IReadOnlyList<PreviewRedirect> Redirects { get; init; } = [];
+
     /// <summary>
     /// The references the document carries that name no record the cache holds, written because the mapping says
     /// <c>$unverified</c> where they are built.
@@ -431,6 +435,20 @@ public sealed record PreviewEnrichEffect(string Kind, string Path, JsonNode? Val
 /// </summary>
 public sealed record PreviewChoice(string Target, int Alternative, int Of, string Origin, int Values, bool Unverified);
 
+/// <summary>
+/// One property of a repeated item a redirect changed: the variable, the item's place among the child rows (from 1), the
+/// value its own node gave (null for none), the value the record carries, the variable the redirected node fills, and the
+/// cached record and the field of its entry the value was read from.
+/// </summary>
+public sealed record PreviewRedirect(string Target, int Item, JsonNode? From, JsonNode To, string By, string Type, string Record, string Field)
+{
+    public static PreviewRedirect Of(RedirectChange change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        return new PreviewRedirect(change.Target, change.Item + 1, change.From, change.To, change.By, change.Type, change.Record, change.Field);
+    }
+}
+
 /// <summary>A value of the sent document that the platform gives when the record is sent: where it is, and what it stands for.</summary>
 public sealed record PreviewPlaceholder(string Path, string StandsFor);
 
@@ -489,7 +507,16 @@ public sealed record PreviewPayloadPart
 
     /// <summary>Why the files could not be listed, or null.</summary>
     public string? Problem { get; init; }
+
+    /// <summary>
+    /// The curves whose columns are sent under another name than the files give them, since a redirect changed their
+    /// <c>CurveID</c>: the files are listed as they are stored, and stay so.
+    /// </summary>
+    public IReadOnlyList<PreviewRename> Renamed { get; init; } = [];
 }
+
+/// <summary>A curve of the bulk data sent under another name: the one its column has in the files, and the one it goes under.</summary>
+public sealed record PreviewRename(string From, string To);
 
 /// <summary>One payload file: its name, size and time, and for a parquet file, the shape its footer declares.</summary>
 public sealed record PreviewFile

@@ -74,6 +74,7 @@ internal static partial class EntryValues
             var mistakes = new List<string>();
             var waiting = searched.Unanswered.Count;
             var read = usages.Count;
+            var redirected = searched.Redirected;
             var value = Evaluate(alternatives[i], root, item, renderer, mistakes, usages, searched);
             if (mistakes.Count > 0)
             {
@@ -93,6 +94,9 @@ internal static partial class EntryValues
                 searched.Choose(entry.Target.Text, i + 1, alternatives.Count, Origin(alternatives[i] with { Unverified = false }), unverified);
                 return value;
             }
+
+            // What the entry this alternative followed would set belongs with a value the node does not take.
+            searched.ForgetRedirected(redirected);
         }
 
         if (entry.Required)

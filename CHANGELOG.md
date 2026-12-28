@@ -66,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **Deliveries** lists a change to an entry by the alias it is for and what it named before and names now
   ([redirecting by an entry of a list](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md); the guide
   [consolidating aliases](osdu/docs/reference/guides/consolidating-aliases.md) sets it up from end to end).
+- **A redirect can change what belongs with the value.** `$alsoSet: { CurveID: RedirectCurveID }` beside that `$redirect`
+  gives other properties of the same item what the entry followed holds, so a curve read as another one can take its name
+  too; a property keeps its own value where no entry is followed or the entry says none. A curve renamed so has its column
+  renamed in the log's bulk data as it is sent, the files left as they are, and a name changed in the reference data sends
+  the record and its bulk data together. The mapping's overview, the record's preview and the ledger show the old name and
+  the new one ([changing what belongs with the
+  value](osdu/docs/reference/flow/mapping-lookups-redirect-entry.md#changing-what-belongs-with-the-value), [curves a
+  redirect renames](osdu/docs/reference/guides/bulk-data.md#curves-a-redirect-renames)).
 - **A dimension looks values up in a dataset its record holds.** `lookups` on a dimension, and under its `elements`, find
   one item of an array of objects the record holds (`in: data.ExtensionProperties.CurveTypes`) by `findBy` lines, as a
   mapping's findBy lines find a cached record: in one item, by tiers, a reference met by its code, several items giving
