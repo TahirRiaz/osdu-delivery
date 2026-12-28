@@ -34,6 +34,12 @@ public static class PartitionConnection
     /// <summary>The client secret, a <c>${keyvault:...}</c> or <c>${env:...}</c> reference wherever it is configured.</summary>
     public const string ClientSecretName = "OSDU_CLIENT_SECRET";
 
+    /// <summary>
+    /// Where the platform serves the Wellbore DDMS under its base URL, for a platform that serves it somewhere else than
+    /// <see cref="AssertionSource.DefaultDdmsRoot"/>. Not one of <see cref="Names"/>: a connection is whole without it.
+    /// </summary>
+    public const string WellboreDdmsRootName = "OSDU_WELLBORE_DDMS_ROOT";
+
     /// <summary>Every value the connection is made of, in the order a message names them.</summary>
     public static IReadOnlyList<string> Names { get; } = [UrlName, TokenUrlName, ScopeName, ClientIdName, ClientSecretName];
 
@@ -84,6 +90,26 @@ public static class PartitionConnection
         ArgumentNullException.ThrowIfNull(configured);
         ArgumentNullException.ThrowIfNull(environment);
         return Names.Where(name => ValueOf(name, configured, environment) is null).ToList();
+    }
+
+    /// <summary>
+    /// The path the Wellbore DDMS is served at under the base URL: the one <see cref="WellboreDdmsRootName"/> names, or the
+    /// path the platform serves it at everywhere when nothing sets it.
+    /// </summary>
+    /// <exception cref="SqlFlow.Core.SqlFlowException">The value set is not a path: it starts with one <c>/</c> and names no host, query or reference.</exception>
+    public static string WellboreDdmsRoot(IReadOnlyDictionary<string, string> configured, Func<string, string?> environment)
+    {
+        ArgumentNullException.ThrowIfNull(configured);
+        ArgumentNullException.ThrowIfNull(environment);
+        if (ValueOf(WellboreDdmsRootName, configured, environment) is not { } root)
+        {
+            return AssertionSource.DefaultDdmsRoot;
+        }
+
+        // The person's or the partition's token goes to this path, so it never leads to another host than the base URL's.
+        return root.StartsWith('/') && !root.StartsWith("//", StringComparison.Ordinal) && root.IndexOfAny(['?', '#', '{', '}', '\\']) < 0
+            ? root
+            : throw new SqlFlow.Core.SqlFlowException($"{WellboreDdmsRootName} is not a path under {UrlName}, such as {AssertionSource.DefaultDdmsRoot}.");
     }
 
     /// <summary>

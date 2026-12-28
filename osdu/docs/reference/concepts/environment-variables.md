@@ -71,8 +71,9 @@ credentials its pool's flows use. The control plane never delivers, but it answe
 a record read back, a preview, a source read) with the flow's own credentials, so it is given the same flow references as
 a node; the explorer reads each partition with the platform and client its configuration names, `OSDU_URL`,
 `OSDU_TOKEN_URL`, `OSDU_SCOPE`, `OSDU_CLIENT_ID` and `OSDU_CLIENT_SECRET`, which the control plane's environment gives
-where its configuration does not ([the explorer](explorer.md#how-it-reaches-osdu)). The CLI reads what a local run
-needs.
+where its configuration does not ([the explorer](explorer.md#how-it-reaches-osdu)), and for a download of curves the
+optional `OSDU_WELLBORE_DDMS_ROOT` ([where the DDMS is served](explorer-downloads.md#curves)). The CLI reads what a local
+run needs.
 
 ## Variables the module reads
 

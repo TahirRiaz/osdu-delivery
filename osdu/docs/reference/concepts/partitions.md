@@ -254,7 +254,9 @@ flow's ingestion tables take it from the control plane's environment
 
 `OSDU_URL`, `OSDU_TOKEN_URL`, `OSDU_SCOPE`, `OSDU_CLIENT_ID` and `OSDU_CLIENT_SECRET` are also the partition's own
 connection to OSDU: the explorer reads the partition through them, resolved the same way but with no repository's
-values, and needs no flow to do so ([the explorer](explorer.md#how-it-reaches-osdu)).
+values, and needs no flow to do so ([the explorer](explorer.md#how-it-reaches-osdu)). `OSDU_WELLBORE_DDMS_ROOT`, which a
+partition needs only where its platform serves the Wellbore DDMS at another path than `/api/os-wellbore-ddms`, is read
+beside them for a [download of curves](explorer-downloads.md#curves).
 
 ### What start checks
 

@@ -129,11 +129,12 @@ internal static partial class DirectOperationRunner
     /// (<see cref="PartitionConnection"/>), with no flow: the operation is given the partition and the control plane's
     /// configuration for it (<paramref name="configured"/>, its values for the partition over those for none), which its
     /// references resolve with before this process's environment. With <paramref name="grant"/>, the read is made with the
-    /// person's own OSDU token in place of the connection's client (<see cref="OsduUserRights"/>).
+    /// person's own OSDU token in place of the connection's client (<see cref="OsduUserRights"/>). A read that makes a file
+    /// writes it to <paramref name="file"/>, and answers with what it wrote (<see cref="OperationFiles"/>).
     /// </summary>
     public static async Task<Results<ContentHttpResult, ProblemHttpResult>> RunOnPartitionAsync(
         DirectOperations operations, string partition, IReadOnlyDictionary<string, string> configured, IReadOnlyDictionary<string, string> arguments,
-        ClaimsPrincipal user, OsduRightsGrant? grant, ILoggerFactory loggers, CancellationToken ct)
+        ClaimsPrincipal user, OsduRightsGrant? grant, ILoggerFactory loggers, CancellationToken ct, Stream? file = null)
     {
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentException.ThrowIfNullOrWhiteSpace(partition);
@@ -157,6 +158,11 @@ internal static partial class DirectOperationRunner
         // Checked as every payload of the module's own operations is, before the configuration is laid on it.
         payload.Validate([ExploreOperation.OperationName]);
         var withReferences = ConfiguredRunDispatcher.WithReferences(payload, configured);
+        if (file is not null)
+        {
+            OperationFiles.For(withReferences, file);
+        }
+
         return await ExecuteAsync(operations, withReferences, PartitionConnection.LabelOf(partition), actor, grant, loggers, ct).ConfigureAwait(false);
     }
 

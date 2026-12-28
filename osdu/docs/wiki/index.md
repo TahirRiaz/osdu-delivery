@@ -330,6 +330,9 @@ other packages adopt the same contract.
   why the lifecycle a flow declares keeps an unfinished one out of test and prod while they read one repository, why the
   environment's name says what it asks for, why the sync ignores the flow rather than the runs refusing it, why a
   flow that names none is development, and why branches and exclusions per environment were rejected. Builds on 0061.
+- [0071: the explorer downloads a dataset's file by a signed link, and a record's curves through the control plane](decisions/0071-files-by-link-curves-through-the-control-plane.md):
+  why a file goes from the platform's storage straight to the person while curves pass through, why curves are always those
+  of a version and handed on exactly, what bounds a download, and why the explorer now reads a DDMS.
 - [0046: under the EU AI Act the assistant is not high-risk, says a model writes its answers, and marks what it wrote](decisions/0046-eu-ai-act.md):
   why the assistant's features are limited-risk AI systems, which Annex III uses would change that, how the chat and the
   Slack bot meet Article 50, why only a person records a verdict, why Explain stays off record content, and why an

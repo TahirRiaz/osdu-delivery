@@ -98,6 +98,21 @@ public sealed class OsduUserRightsApiTests
             Assert.Equal(oid, person.Subject);
             Assert.DoesNotContain(token, JsonSerializer.Serialize(payload), StringComparison.Ordinal);
 
+            // A download is a read as any other: refused without the token, and made with it.
+            var curves = $"/api/v1/delivery/explorer/curves?partition={partition}&version=1&targetId={partition}:work-product-component--WellLog:gamma";
+            using (var without = await SendAsync(client, session, HttpMethod.Get, curves))
+            {
+                await RefusedAsync(without, HttpStatusCode.Forbidden, OsduUserRights.TokenRequired);
+            }
+
+            Assert.Empty(operations.Given);
+            using (var downloaded = await SendAsync(client, session, HttpMethod.Get, curves, null, token))
+            {
+                Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode);
+            }
+
+            Assert.Equal(oid, OsduPersonReads.Of(operations.Last())?.Subject);
+
             // OSDU not accepting the token is answered for the browser to ask Microsoft again.
             operations.Answer = _ => throw new OsduPersonRefusedException(OsduPersonRefusal.Refused, 401, "OSDU refused your token (401): 401 Unauthorized");
             using (var refused = await SendAsync(client, session, HttpMethod.Post, Search(partition), new { text = "W1" }, token))

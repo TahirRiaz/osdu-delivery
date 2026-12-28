@@ -88,8 +88,7 @@ public static class ParquetFiles
             return stream;
         }
 
-        var path = Path.Combine(Path.GetTempPath(), "osdu-delivery-spill-" + Guid.NewGuid().ToString("N") + ".parquet");
-        var spill = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        var spill = Spill();
         try
         {
             await using (stream.ConfigureAwait(false))
@@ -105,6 +104,13 @@ public static class ParquetFiles
             await spill.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    /// <summary>An empty temporary file to spill to, deleted when it closes.</summary>
+    internal static FileStream Spill()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "osdu-delivery-spill-" + Guid.NewGuid().ToString("N") + ".parquet");
+        return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1 << 16, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
     }
 
     /// <summary>

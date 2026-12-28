@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using SqlFlow.Core;
 using SqlFlow.Core.Compute;
 using SqlFlow.Delivery.Documents;
+using SqlFlow.Delivery.Engine.Assertions;
 using SqlFlow.Delivery.Engine.Dimensions;
 using SqlFlow.Delivery.Engine.Protocols;
 using SqlFlow.Delivery.Engine.Search;
@@ -35,8 +36,11 @@ namespace SqlFlow.Delivery.Engine.Operations;
 /// <item><description><c>validate</c>: one record (<c>targetId</c>, at its latest or a <c>version</c>) checked against the schema of its kind, the Schema service's or a template a synced repository holds (<c>schema</c>, <c>templateVersion</c>), with the records it refers to looked up in storage, and the assertions of the synced <c>mapping</c> named by its id judged on it (<see cref="ExplorerChecks.RecordAsync"/>).</description></item>
 /// <item><description><c>validate-list</c>: the records a <c>search</c> finds, up to <c>max</c>, checked the same way and counted by rule and by assertion (<see cref="ExplorerChecks.ListAsync"/>).</description></item>
 /// <item><description><c>referenced-by</c>: the types whose schemas name records of a <c>type</c> (<see cref="ExplorerReferences"/>), answered from what the partition's Schema service holds, read once and kept (<see cref="PartitionSchemaIndex"/>); <c>refresh</c> reads it again.</description></item>
+/// <item><description><c>file</c>: a link that downloads the file of one dataset record (<c>targetId</c>), which the File service signs for a few minutes (<see cref="FileDownloads"/>).</description></item>
+/// <item><description><c>curves</c>: the curves the Wellbore DDMS holds for one <c>version</c> of a record (<c>targetId</c>), written as a Parquet file to the stream attached to the payload (<see cref="OperationFiles"/>, <see cref="WellboreCurves"/>); through a partition's own connection alone.</description></item>
 /// </list>
-/// Every read goes to the platform's own services (search, storage and schema), whatever route a flow delivers by.
+/// Every read goes to the platform's own services (search, storage, schema, file and the Wellbore DDMS), whatever route a
+/// flow delivers by.
 /// </summary>
 public sealed class ExploreOperation : DeliveryOperation
 {
@@ -86,6 +90,8 @@ public sealed class ExploreOperation : DeliveryOperation
     public const string ReferencedByAction = "referenced-by";
     public const string SchemasAction = "schemas";
     public const string SchemaAction = "schema";
+    public const string FileAction = "file";
+    public const string CurvesAction = "curves";
 
     /// <summary>
     /// How long an ask of the types or of the partition's kinds waits on a listing of the kinds before it answers without
@@ -127,7 +133,7 @@ public sealed class ExploreOperation : DeliveryOperation
     public static readonly IReadOnlyList<string> Actions =
         [
             TypesAction, SearchAction, FieldsAction, ReadAction, DimensionKeysAction, DimensionExampleAction, DimensionPreviewAction, CachePreviewAction,
-            ValidateAction, ValidateListAction, ReferencedByAction, SchemasAction, SchemaAction,
+            ValidateAction, ValidateListAction, ReferencedByAction, SchemasAction, SchemaAction, FileAction, CurvesAction,
         ];
 
     /// <summary>How the dimension builder's requests and answers are written: the web's conventions, as the API writes them.</summary>
@@ -232,6 +238,8 @@ public sealed class ExploreOperation : DeliveryOperation
             DimensionPreviewAction => await PreviewAsync(context, Sampler(client, context), payload, partition, ct).ConfigureAwait(false),
             CachePreviewAction => await CachePreviewAsync(context, client, payload, ct).ConfigureAwait(false),
             ReferencedByAction => await ReferencedByAsync(context, target, client, partition, payload, ct).ConfigureAwait(false),
+            FileAction => await FileAsync(client, payload, context.Time, ct).ConfigureAwait(false),
+            CurvesAction => await CurvesAsync(context, client, payload, ct).ConfigureAwait(false),
             _ => await explorer.FieldsAsync(payload.RequireArgument(KindArgument), new SchemaServiceReader(client, context.Time), ct).ConfigureAwait(false),
         };
 
@@ -343,6 +351,42 @@ public sealed class ExploreOperation : DeliveryOperation
         SchemaListing? listed = null;
         context.SchemaIndexes?.For(client.Endpoint, partition ?? client.Header(CacheScope.PartitionHeader)).KindsView().Last?.Kinds.TryGetValue(kind, out listed);
         return ExplorerSchemaFile.Of(kind, listed, read);
+    }
+
+    /// <summary>The link that downloads the file of the dataset record the payload names, with when it ends.</summary>
+    private static async Task<ExplorerFileLink> FileAsync(OsduHttpClient client, ComputeTaskPayload payload, TimeProvider time, CancellationToken ct)
+    {
+        var id = TargetId.WithoutVersion(payload.RequireArgument("targetId").Trim());
+        if (!FileDownloads.IsFile(id))
+        {
+            throw new SqlFlowException($"{id} is not a dataset of one file (dataset--File), which is what OSDU links to.");
+        }
+
+        var ends = time.GetUtcNow().UtcDateTime + FileDownloads.Lifetime;
+        var link = await new FileDownloads(client).LinkAsync(id, ct).ConfigureAwait(false)
+            ?? throw new SqlFlowException($"The File service holds no file for {id}.");
+        return new ExplorerFileLink(id, link.AbsoluteUri, ends);
+    }
+
+    /// <summary>
+    /// Writes the curves of the record version the payload names to the stream attached to it, and answers with what was
+    /// written.
+    /// </summary>
+    private static async Task<ExplorerCurves> CurvesAsync(EngineContext context, OsduHttpClient client, ComputeTaskPayload payload, CancellationToken ct)
+    {
+        var file = OperationFiles.Of(payload) ?? throw new SqlFlowException("The curves of a record are written to a file, and none was given to write them to.");
+        if (payload.Argument(ConnectionArgument) is null)
+        {
+            throw new SqlFlowException("The curves of a record are read through a partition's own connection.");
+        }
+
+        var id = TargetId.WithoutVersion(payload.RequireArgument("targetId").Trim());
+        var version = ReadRecordOperation.VersionOf(payload) ?? throw new SqlFlowException("Name the version of the record whose curves to download.");
+        var collection = ExplorerCurves.CollectionOf(id) ?? throw new SqlFlowException(ExplorerCurves.NoCurves(id));
+        var root = PartitionConnection.WellboreDdmsRoot(context.Effective, Environment.GetEnvironmentVariable);
+        var written = await new WellboreCurves(new WellboreBulk(client, root)).WriteAsync(collection, id, version, file, ct).ConfigureAwait(false)
+            ?? throw new SqlFlowException($"The Wellbore DDMS holds no curves for version {version} of {id}.");
+        return new ExplorerCurves(id, version, written.Columns, written.Rows, written.Bytes);
     }
 
     /// <summary>

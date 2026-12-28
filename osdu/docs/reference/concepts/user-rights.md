@@ -62,6 +62,7 @@ actions, runs and schedules keep the partition's client. It is off by default an
 | Read | With your own rights | Why |
 | --- | --- | --- |
 | The explorer: types, search, a record and its versions, properties, checks, Referenced by's answer, a kind's schema | Yes | What OSDU holds, as you are allowed to see it. |
+| A file or curves downloaded from the explorer | Yes | OSDU signs the link, and gives the curves, only where your entitlements let you read them. The link itself then opens with no token. |
 | The dimension and cache builders' previews and keys | Yes | They show records' values. A preview may then show fewer records than the build, which reads with the client. |
 | A record page's OSDU tab, its check, and a record a document refers to | Yes | Read through the record's own flow, its route and endpoint, with your token in place of the flow's credentials. |
 | The partition's schema listing behind the type list and Referenced by | No | It is the partition's, kept for every reader after you and read in the background, so it is read with the client; it holds schemas, never records. |
