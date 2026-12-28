@@ -23,10 +23,14 @@ RUN sed -i 's/\r$//' docker/40-runtime-config.sh && chmod 755 docker/40-runtime-
 # The hash of each inline script the built page holds, which the Content-Security-Policy the container writes at start
 # allows by name: computed here, from the file the image serves, so the policy always matches it.
 RUN node docker/csp-script-hashes.mjs dist/index.html > docker/csp-script-hashes
+# What nginx puts into the document so a link's card names the page it opens, and the picture by its whole address.
+RUN node docker/link-previews.mjs dist/index.html docker docker/link-previews.json
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 COPY --from=build --chown=nginx:nginx /src/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 COPY --from=build /src/docker/csp-script-hashes /etc/nginx/csp-script-hashes
+COPY --from=build /src/docker/link-previews.conf /etc/nginx/conf.d/link-previews.conf
+COPY --from=build /src/docker/link-previews-server.conf /etc/nginx/link-previews-server.conf
 EXPOSE 8080
