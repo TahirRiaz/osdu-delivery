@@ -222,6 +222,12 @@ service the bundled design loads its typeface and logo from ([the designs](../co
 A value that is not an http or https address stops the container, naming the variable, rather than reaching nginx. The
 VS Code extension does not use this image: it loads its own build of the pages with its own policy.
 
+nginx also writes two things into the document it answers with, for the card a chat shows for a link: the sort of page
+the address opens (`Pipeline`), one of a fixed list the image is built with, and the address of the card's picture, from
+the request's own `Host`, written only when it is a plain name and port. Nothing else of the address is repeated, and
+nothing a page holds is said to a request, which carries no session
+([sharing a page](../../../../sqlflow/docs/reference/guides/share-a-page.md#the-card-a-chat-shows)).
+
 ## Each caller's address
 
 Every request reaches the control plane through the Container Apps ingress, which connects from addresses the platform
