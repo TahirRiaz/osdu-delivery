@@ -18,15 +18,16 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { copyLink } from "../../components/copyLink";
+import { withLinkCard } from "../../lib/linkCard";
 import { flowKindIdentity, flowKindToneClasses } from "../../modules/flowKinds";
 import { routeTitle } from "../nav";
-import { tabPageTitle, useWorkbenchTabs, type WorkbenchTab } from "./TabsContext";
+import { tabCard, tabPageTitle, useWorkbenchTabs, type WorkbenchTab } from "./TabsContext";
 import { focusTarget, pageOffset, revealOffset, stripEdges, wheelScroll, type StripEdges } from "./tabStrip";
 
 /** Copies a link to a tab's page as it was left, named as its own Copy link names it. */
 function copyTabLink(tab: WorkbenchTab): void {
   void copyLink(
-    { name: tabPageTitle(tab), address: new URL(tab.url, window.location.origin).toString() },
+    { name: tabPageTitle(tab), address: `${window.location.origin}${withLinkCard(tab.url, tabCard(tab))}` },
     "Open the page and copy it from the address bar instead.",
   );
 }

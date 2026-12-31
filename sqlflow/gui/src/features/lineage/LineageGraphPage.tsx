@@ -35,7 +35,7 @@ import { statusLabels, statusRank } from "../datastreams/streamPresentation";
 import { StreamVerdictCard } from "../datastreams/StreamVerdictCard";
 import { useLocalStorageState } from "../../hooks/useLocalStorageState";
 import { PageTitleActions } from "../../components/PageTitleActions";
-import { useTabSection } from "../../layout/workbench/TabsContext";
+import { useOpenAbout, useTabSection } from "../../layout/workbench/TabsContext";
 import { TriggerRunDialog } from "../runs/TriggerRunDialog";
 import { useThemeMode } from "../../theme/ThemeModeContext";
 import { GraphCanvas, type CanvasLens, type CenterRequest } from "./GraphCanvas";
@@ -376,6 +376,7 @@ export default function LineageGraphPage() {
     : view?.nodes.find((node) => node.id === traceId)?.name ?? nameOf(traceId);
   // A traced graph is about the object it traces, and is called so in the browser's title and in a link to it.
   useTabSection(source === null || traceName === "" ? undefined : traceName);
+  useOpenAbout(source === null || traceName === "" ? undefined : `What ${traceName} is made from, and what is made from it`);
 
   // ---- Actions -------------------------------------------------------------------------------------------------
   const select = useCallback((id: string | null) => {

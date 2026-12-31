@@ -254,7 +254,7 @@ export default function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const q = (searchParams.get("q") ?? "").trim();
   const [term, setTerm] = useState(q);
-  const [openTab, selectTab] = useAddressTab(ADDRESS_TABS, ADDRESS_TABS[0].value);
+  const [openTab, selectTab] = useAddressTab(ADDRESS_TABS, ADDRESS_TABS[0].value, { of: q });
   const tab = ADDRESS_TABS.findIndex((candidate) => candidate.value === openTab) as TabIndex;
   const setTab = (index: TabIndex) => selectTab(ADDRESS_TABS[index].value);
 

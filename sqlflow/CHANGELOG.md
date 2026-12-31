@@ -15,8 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An address keeps the tab in view.** A page's open tab is in its address (`?tab=`),
   so a link, a reload and the workbench's own tabs come back to what was on screen
   ([what an address keeps](docs/reference/guides/share-a-page.md#what-an-address-keeps)).
-- **A link has a card where a chat draws one,** with the product's picture and the sort of page it opens
-  (`Pipeline · SQLFlow`); it names nothing the page holds, since it is drawn without signing in
+- **The card a chat draws for a link says what the link shows:** what the page is called, and under it what it is for and what
+  it is narrowed to (`Ingestion flow that loads ods.Orders, project sales`), with no picture and no slogan. The page writes
+  both into its address, so they are read by whoever is sent the link
   ([the card a chat shows](docs/reference/guides/share-a-page.md#the-card-a-chat-shows)).
 - **A flow's `lifecycle:` decides which environments take it.** One repository serves dev, test and prod, and each
   environment's syncs now take the flows that have reached its own lifecycle: `development` (or `dev`) only in dev, the new

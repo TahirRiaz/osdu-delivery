@@ -24,9 +24,10 @@ import { RichTooltip } from "../../components/RichTooltip";
 import { SearchInput } from "../../components/SearchInput";
 import { TruncatedText } from "../../components/TruncatedText";
 import { SectionLink } from "../../components/SectionLink";
-import { useTabTitle } from "../../layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "../../layout/workbench/TabsContext";
 import { fetchAllPipelines } from "../pipelines/fetchAllPipelines";
 import { groupByProject, pipelineMatches, ProjectGroup } from "../pipelines/ProjectGroup";
+import { repositoryAbout } from "../../lib/pageAbout";
 import { projectOf } from "./project";
 import { TriggerRunDialog } from "../runs/TriggerRunDialog";
 import { useFollowSyncTrace, useSyncTracePanel } from "./useSyncTracePanel";
@@ -325,6 +326,7 @@ export default function RepoDetailPage() {
 
   // The workbench tab reads the repo's name once it is known, instead of the generic route title.
   useTabTitle(repo?.name);
+  useTabAbout(repo === undefined ? undefined : repositoryAbout(repo.requiredLifecycle));
 
   // The git source that drives this repo's auto-sync, matched by name (a repo synced by the CLI has none). Small
   // collection, so one page is fetched and the lookup happens client-side.

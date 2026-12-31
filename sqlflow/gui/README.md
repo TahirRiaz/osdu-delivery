@@ -50,9 +50,11 @@ in a frame for MSAL's silent renewal. Set `SQLFLOW_ENTRA_AUTHORITY` where people
 design loads its stylesheets, fonts and marks from. A value that is not an http or https address stops the container,
 naming the variable.
 
-nginx also names the page an address opens in the document it answers with, for the card a chat shows for a link: the
-image's build writes its settings from the built page and the list of pages (`docker/link-previews.mjs`,
-`docker/link-previews.json`; [sharing a page](../docs/reference/guides/share-a-page.md)).
+nginx also says what a link shows in the document it answers with, for the card a chat draws: the page writes it into its
+address, and a script nginx runs reads it there (`docker/link-card.mjs`, through nginx's own JavaScript module, which the
+image loads). The image's build writes the settings from the built page and the list of pages, whose words an address
+that says nothing gets (`docker/link-previews.mjs`, `docker/link-previews.json`;
+[sharing a page](../docs/reference/guides/share-a-page.md)).
 
 ## Development
 

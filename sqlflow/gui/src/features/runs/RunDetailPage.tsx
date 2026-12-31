@@ -34,9 +34,11 @@ import { TruncatedText } from "../../components/TruncatedText";
 import { SectionLink } from "../../components/SectionLink";
 import { useTraceTray } from "../../layout/workbench/TraceTray";
 import { useAddressTab, type AddressTab } from "../../hooks/useAddressTab";
-import { useTabTitle } from "../../layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "../../layout/workbench/TabsContext";
 import { embeddedHealthCheckName } from "../../lib/definition";
+import { runAbout } from "../../lib/pageAbout";
 import { formatBytes, parseUtc } from "../../lib/time";
+import { flowKindIdentity } from "../../modules/flowKinds";
 import { kindContribution } from "../../modules/registry";
 import { runTraceId, runTraceSpec } from "./runTrace";
 import { RunTypeChangesCard } from "./TypeChanges";
@@ -196,6 +198,15 @@ function RunDetailContent({ runId }: { runId: string }) {
     },
   });
   useTabTitle(query.data?.flowName);
+  useTabAbout(query.data === undefined ? undefined : runAbout({
+    kindLabel: flowKindIdentity(query.data.flowKind).label,
+    status: query.data.status,
+    // A run from the command line was never queued.
+    askedUtc: query.data.enqueuedUtc ?? query.data.startUtc ?? query.data.writtenUtc,
+    rowsLoaded: query.data.rowsLoaded,
+    resultJson: query.data.resultJson,
+    measure: kindContribution(query.data.flowKind)?.runMeasure,
+  }));
 
   // The tabs of this run's kind: the built-in ones that say something about its runs, then what a GUI module adds.
   const flowKind = query.data?.flowKind;

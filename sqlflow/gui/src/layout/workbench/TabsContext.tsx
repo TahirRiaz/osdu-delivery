@@ -10,8 +10,11 @@ import {
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { isHostedPage } from "../../embed/hostState";
+import { saidTogether, type LinkCard } from "../../lib/linkCard";
 import { pageTitle } from "../../lib/pageTitle";
 import { branding } from "../../modules/branding";
+import { useAddressCard } from "../addressCard";
 import { routeTitle } from "../nav";
 
 export interface WorkbenchTab {
@@ -25,6 +28,10 @@ export interface WorkbenchTab {
    * through useTabSection. The strip shows the page's title alone; the browser's title and a link to the page name both.
    */
   section?: string;
+  /** What the page shows, in one sentence without its full stop, reported through useTabAbout: what a link's card says. */
+  about?: string;
+  /** What is open or picked on the page, in the same way, reported through useOpenAbout: a card says it first. */
+  openAbout?: string;
   /**
    * The flow kind of the pipeline the tab shows, reported by its page through useTabFlowKind, so the tab wears the
    * kind's icon: two pipelines of different kinds side by side read apart before either is opened again.
@@ -48,6 +55,8 @@ interface TabsValue {
   setTitle: (path: string, title: string) => void;
   /** Names the part of the page in view, until the function it answers is called. */
   setSection: (path: string, section: string) => () => void;
+  /** Says what the page shows (`about`), or what is open on it (`openAbout`), until the function it answers is called. */
+  setAbout: (path: string, part: AboutPart, about: string) => () => void;
   setFlowKind: (path: string, flowKind: string) => void;
   /**
    * Rewrites the address each tab out of view goes back to. For what every page is read in, such as the scope a module
@@ -55,6 +64,9 @@ interface TabsValue {
    */
   rewriteAddresses: (rewrite: (address: string) => string) => void;
 }
+
+/** Whether a sentence is of the page or of what is open on it. */
+type AboutPart = "about" | "openAbout";
 
 const HOME_PATH = "/";
 
@@ -80,6 +92,8 @@ function loadStoredTabs(): WorkbenchTab[] {
       && typeof (entry as WorkbenchTab).url === "string"
       && typeof (entry as WorkbenchTab).title === "string"
       && ((entry as WorkbenchTab).section === undefined || typeof (entry as WorkbenchTab).section === "string")
+      && ((entry as WorkbenchTab).about === undefined || typeof (entry as WorkbenchTab).about === "string")
+      && ((entry as WorkbenchTab).openAbout === undefined || typeof (entry as WorkbenchTab).openAbout === "string")
       && ((entry as WorkbenchTab).flowKind === undefined || typeof (entry as WorkbenchTab).flowKind === "string"));
   } catch {
     // A corrupt store (manual edit, quota weirdness) just means starting with no restored tabs.
@@ -90,6 +104,18 @@ function loadStoredTabs(): WorkbenchTab[] {
 /** What a tab's page is called outside the workbench: its title, the part of it in view, and the product. */
 export function tabPageTitle(tab: WorkbenchTab): string {
   return pageTitle(tab.title, tab.section, branding().documentTitle);
+}
+
+/**
+ * What a link to a tab's page says of it, for the card a chat draws. The title is left out while it is only the name of the
+ * page's sort, which the address says by itself.
+ */
+export function tabCard(tab: WorkbenchTab): LinkCard {
+  const title = pageTitle(tab.title, tab.section);
+  return {
+    title: title === routeTitle(tab.path).title ? undefined : title,
+    about: saidTogether(tab.openAbout, tab.about),
+  };
 }
 
 /**
@@ -139,6 +165,9 @@ export function TabsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.title = documentTitle;
   }, [documentTitle]);
+
+  // The address says what the page in view shows, for whoever copies it from the browser's bar.
+  useAddressCard(activeTab === undefined ? {} : tabCard(activeTab), !isHostedPage());
 
   const activate = useCallback((tab: WorkbenchTab) => {
     navigate(tab.url);
@@ -211,7 +240,7 @@ export function TabsProvider({ children }: { children: ReactNode }) {
    * routes to it, before the effect above has opened its tab, so the page in view gets its tab here; one no longer in
    * view and closed since stays closed.
    */
-  const report = useCallback((path: string, said: Partial<Pick<WorkbenchTab, "title" | "section" | "flowKind">>) => {
+  const report = useCallback((path: string, said: Partial<Pick<WorkbenchTab, "title" | "section" | "about" | "openAbout" | "flowKind">>) => {
     const inView = pathInView.current === path;
     setTabs((current) => {
       const index = current.findIndex((tab) => tab.path === path);
@@ -220,7 +249,8 @@ export function TabsProvider({ children }: { children: ReactNode }) {
       }
 
       const next = { ...current[index], ...said };
-      if (next.title === current[index].title && next.section === current[index].section && next.flowKind === current[index].flowKind) {
+      if (next.title === current[index].title && next.section === current[index].section && next.about === current[index].about
+        && next.openAbout === current[index].openAbout && next.flowKind === current[index].flowKind) {
         return current;
       }
 
@@ -236,6 +266,14 @@ export function TabsProvider({ children }: { children: ReactNode }) {
       // A page left behind keeps the part it was left on, as its tab keeps the address; one still in view has moved on.
       if (pathInView.current === path) {
         report(path, { section: undefined });
+      }
+    };
+  }, [report]);
+  const setAbout = useCallback((path: string, part: AboutPart, about: string) => {
+    report(path, { [part]: about });
+    return () => {
+      if (pathInView.current === path) {
+        report(path, { [part]: undefined });
       }
     };
   }, [report]);
@@ -263,11 +301,12 @@ export function TabsProvider({ children }: { children: ReactNode }) {
     closeAll,
     setTitle,
     setSection,
+    setAbout,
     setFlowKind,
     rewriteAddresses,
   }), [
-    tabs, location.pathname, activate, close, closeOthers, closeToLeft, closeToRight, closeAll, setTitle, setSection, setFlowKind,
-    rewriteAddresses,
+    tabs, location.pathname, activate, close, closeOthers, closeToLeft, closeToRight, closeAll, setTitle, setSection, setAbout,
+    setFlowKind, rewriteAddresses,
   ]);
 
   return <TabsContext.Provider value={value}>{children}</TabsContext.Provider>;
@@ -286,6 +325,13 @@ export function useWorkbenchTabs(): TabsValue {
 export function useActiveTabTitle(): string | null {
   const context = useContext(TabsContext);
   return context?.tabs.find((tab) => tab.path === context.activePath)?.title ?? null;
+}
+
+/** What a link to the page in view says of it; nothing outside the workbench, where the address says the page's sort alone. */
+export function useActiveCard(): LinkCard {
+  const context = useContext(TabsContext);
+  const tab = context?.tabs.find((candidate) => candidate.path === context.activePath);
+  return useMemo(() => (tab === undefined ? {} : tabCard(tab)), [tab]);
 }
 
 /** Reported by detail pages once their data loads, so the tab reads "orders_ods" instead of "Pipeline". */
@@ -312,6 +358,34 @@ export function useTabSection(section: string | undefined): void {
   useEffect(() => (
     setSection === undefined || section === undefined || section === "" ? undefined : setSection(pathname, section)
   ), [section, pathname, setSection]);
+}
+
+function useAboutPart(part: AboutPart, about: string | undefined): void {
+  const setAbout = useContext(TabsContext)?.setAbout;
+  const { pathname } = useLocation();
+
+  useEffect(() => (
+    setAbout === undefined || about === undefined || about === "" ? undefined : setAbout(pathname, part, about)
+  ), [about, part, pathname, setAbout]);
+}
+
+/**
+ * Reported by a page that shows one thing, once it knows it: what that thing is and what it is for, in one sentence without
+ * its full stop ("Loads ods.Orders from the files of the sales project"). A link's card says it, wherever the link is
+ * pasted, so it says what stays true (which flow, which run, how it ended) and no count that moves on. Never a secret, a
+ * connection or a server: a link goes further than the page. Undefined while the page knows nothing to say, and its sort
+ * is said instead. Does nothing on a page in a window of its own.
+ */
+export function useTabAbout(about: string | undefined): void {
+  useAboutPart("about", about);
+}
+
+/**
+ * Reported for as long as it is shown by what is open, picked or narrowed on a page, in the way of useTabAbout: a link
+ * opens the page on it, so the link's card says it first. One thing on a page reports it at a time.
+ */
+export function useOpenAbout(about: string | undefined): void {
+  useAboutPart("openAbout", about);
 }
 
 /** Reported by a pipeline's page once its data loads, so the tab wears the icon of the pipeline's kind. */
