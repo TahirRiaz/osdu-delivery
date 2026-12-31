@@ -47,19 +47,48 @@ test.describe("shared links", () => {
     expect(new URL(link.text).searchParams.get("tab")).toBe("runs");
     expect(link.html).toContain(`>${DELIVERY_FLOW} \u00b7 Runs \u00b7 OSDU Delivery</a>`);
 
+    // A chat's card is drawn from the address alone, so it says which flow this is and what it is for; and the address bar
+    // holds the same address the button copies.
+    expect(new URL(link.text).searchParams.get("title")).toBe(`${DELIVERY_FLOW} \u00b7 Runs`);
+    expect(new URL(link.text).searchParams.get("about")).toMatch(/^Delivers .*records.* to OSDU, partition dev\. Delivery flow/);
+    expect(adminPage.url()).toBe(link.text);
+
     const opened = await context.newPage();
     await opened.addInitScript((session) => window.sessionStorage.setItem("sqlflow.session", session),
       await adminPage.evaluate(() => window.sessionStorage.getItem("sqlflow.session") ?? ""));
     await opened.goto(link.text);
     await expect(opened.getByTestId("pipeline-tabs").getByRole("tab", { name: "Runs" })).toHaveAttribute("aria-selected", "true", { timeout: FIRST_PAGE_MS });
     await expect(opened).toHaveTitle(`${DELIVERY_FLOW} \u00b7 Runs \u00b7 OSDU Delivery`);
+    await expect(opened).toHaveURL(link.text);
+  });
+
+  test("what an address says is of the page in view, and goes and comes back with it", async ({ adminPage }) => {
+    const said = (name: string) => new URL(adminPage.url()).searchParams.get(name);
+    const path = await openFlow(adminPage);
+    await expect.poll(() => said("title")).toBe(DELIVERY_FLOW);
+
+    // The records a filter narrows the page to are said first: they are what the link opens.
+    await adminPage.goto(`${path}?tab=records&status=held&title=Something+else&about=Not+this+page`);
+    await expect.poll(() => said("title"), { timeout: FIRST_PAGE_MS }).toBe(`${DELIVERY_FLOW} \u00b7 Records`);
+    await expect.poll(() => said("about")).toMatch(/^Held records\. Delivers /);
+    expect(said("status")).toBe("held");
+
+    // A list says nothing of its own: its sort is told by the web server.
+    await adminPage.getByTestId("nav-pipelines").click();
+    await expect(adminPage).toHaveURL(/\/pipelines$/);
+    await adminPage.goBack();
+    await expect(adminPage.getByTestId("page-pipeline-detail")).toBeVisible({ timeout: FIRST_PAGE_MS });
+    await expect.poll(() => said("title")).toBe(`${DELIVERY_FLOW} \u00b7 Records`);
+    await expect.poll(() => said("about")).toMatch(/^Held records\. Delivers /);
+    await adminPage.goForward();
+    await expect(adminPage).toHaveURL(/\/pipelines$/);
   });
 
   test("a card's own link opens the page on the card, lit up", async ({ adminPage }) => {
     const card = adminPage.getByTestId("runs-by-state-card");
     await card.hover();
     const link = await copied(adminPage, () => adminPage.getByTestId("section-link-runs-by-state").click());
-    expect(link.text).toBe(`${E2E.guiBaseUrl}/#runs-by-state`);
+    expect(link.text).toBe(`${E2E.guiBaseUrl}/?title=Runs+by+state#runs-by-state`);
     expect(link.html).toContain(">Runs by state \u00b7 ");
 
     // A short window, so the card is out of view until the link brings it in.
@@ -114,17 +143,15 @@ test.describe("shared links", () => {
 
     // A partition the catalog does not know is no one's to work in: the page opens in the default and says so.
     await adminPage.goto("/delivery/records?q=welldb&partition=gone");
-    await expect(adminPage).toHaveURL(/\/delivery\/records\?q=welldb&partition=dev$/, { timeout: FIRST_PAGE_MS });
+    await expect(adminPage).toHaveURL(/\/delivery\/records\?q=welldb&partition=dev&about=Records,\+matching\+welldb,\+partition\+dev$/, { timeout: FIRST_PAGE_MS });
     await expect(current).toHaveText("dev");
   });
 
-  test("the page a crawler reads names the product and its picture without signing in", async ({ request }) => {
+  test("the page a crawler reads says what the product is without signing in, and shows no picture", async ({ request }) => {
     const answer = await request.get(`${E2E.guiBaseUrl}/pipelines`);
     const html = await answer.text();
     expect(html).toContain('<meta property="og:title" content="OSDU Delivery"');
-    const image = /<meta property="og:image" content="([^"]+)"/.exec(html)?.[1];
-    expect(image).toBe("/brand/link-preview.png");
-    const picture = await request.get(`${E2E.guiBaseUrl}${image}`);
-    expect(picture.headers()["content-type"]).toContain("image/png");
+    expect(html).toContain('<meta property="og:description" content="');
+    expect(html).not.toContain("og:image");
   });
 });

@@ -18,6 +18,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { RunDuration } from "@/components/RunDuration";
 import { SearchInput } from "@/components/SearchInput";
 import { TruncatedText } from "@/components/TruncatedText";
+import { useOpenAbout } from "@/layout/workbench/TabsContext";
 import { useActivePartition } from "./activePartition";
 import { useAddressPartition } from "./useAddressPartition";
 import { Actor } from "./ActivityActor";
@@ -185,6 +186,7 @@ export default function DeliveryActivityPage() {
       ? "No delivery activity recorded yet."
       : "No activity of this flow matches.";
   const scope = flow === "" ? "every delivery flow" : chosen === undefined ? "the chosen flow" : ledgerFlowLabel(chosen, active);
+  useOpenAbout(chosen === undefined ? undefined : `Every run and intervention on ${scope}${active === null ? "" : `, partition ${active}`}`);
 
   return (
     <Page data-testid="page-delivery-activity">

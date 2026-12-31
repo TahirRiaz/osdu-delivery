@@ -7,6 +7,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/componen
 import { useAuth } from "@/auth/AuthContext";
 import { scopeNeeded } from "@/auth/scopes";
 import { useSideBarFold } from "@/layout/workbench/SideBarRoom";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { EmptyState } from "@/components/EmptyState";
 import { Page } from "@/components/Page";
 import { RichTooltip } from "@/components/RichTooltip";
@@ -18,6 +19,7 @@ import { useAddressPartition } from "../useAddressPartition";
 import { WindowFrame } from "../WindowFrame";
 import { failureText } from "../answers";
 import { BuildButton, type BuildMode } from "./BuilderMode";
+import { explorerAbout, typeOfKind } from "../linkAbout";
 import { CacheBuildPanel } from "./cache/CacheBuildPanel";
 import { CacheFieldActions } from "./cache/CacheFieldActions";
 import { useCacheBuild } from "./cache/useCacheBuild";
@@ -81,6 +83,11 @@ export default function ExplorerPage() {
   const browsing = asksRecords || params.get("view") === "types";
   // A group, a type or a kind picked: the one search field searches inside it, and says so; else it searches every type.
   const inPlace = asksRecords && scope.level !== "all";
+  // What a link opens the explorer on: the record in front, else the type and the search its records are of.
+  const typed = scope.level === "type" || scope.level === "kind" ? scopeKind(scope) ?? null : null;
+  const group = scope.level === "group" ? scope.group : null;
+  useTabSection(recordId === null ? typeOfKind(typed) ?? group ?? (text === "" ? undefined : text) : recordId.split(":")[2]);
+  useOpenAbout(explorerAbout({ recordId, kind: typed, group, text, values: filters.length, partition: active }));
   // The place the field's choice of where to search is kept for: the kind pattern in view, every type when none is.
   const placeKey = scopeKind(scope) ?? ALL_KINDS;
   // Asked to (`/`, or Edit on the query sent), the field takes the cursor, at the end of what it shows.

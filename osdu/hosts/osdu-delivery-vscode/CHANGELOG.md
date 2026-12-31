@@ -8,8 +8,9 @@ product's own changes are in the [repository's change log](https://github.com/Ta
 ### Pages
 
 - **A page's link is one click away.** The link sign beside a page's title copies a link to the page in the browser, named
-  for what it shows and on the tab it is on, and the one in a card's heading a link that opens the page on that card. They
-  are shown once `sqlflow.guiUrl`, or the environment, names the GUI's address
+  for what it shows and on the tab it is on, and the one in a card's heading a link that opens the page on that card. A chat
+  that draws a card for the link says on it what the page shows. The signs are there once `sqlflow.guiUrl`, or the
+  environment, names the GUI's address
   ([sharing a page](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/share-a-page.md)).
 - **A page comes back on the tab it was left on,** and in the partition it was read in, when the editor restarts: both are in
   its address now ([what an address keeps](https://github.com/TahirRiaz/osdu-delivery/blob/main/sqlflow/docs/reference/guides/share-a-page.md#what-an-address-keeps)).

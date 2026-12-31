@@ -4,19 +4,22 @@ import { ConnectionRef } from "@/components/ConnectionRef";
 import { DetailPair } from "@/components/DetailPair";
 import { Skeleton } from "@/components/ui/skeleton";
 import { deliveryApi } from "../../api/delivery";
+import { useDeliveryAbout } from "./useDeliveryAbout";
 
 /**
  * Where a delivery source delivers, in its pipeline header: the endpoint and data partition as the flow declares them,
  * secret references and all, since the reference is what names the environment. They stand in for the catalog's target
  * server, which for a flow whose target is not a database says only "file". Every interface of a source shares its
  * target, so the first interface answers for the source. A flow that works in partitions delivers to each of them, and
- * the header lists them all, in the order the flow names them.
+ * the header lists them all, in the order the flow names them. The header stands over every tab of the page, so it is also
+ * what tells a link to the page what the flow delivers.
  */
 export function DeliveryTargetFacts({ pipelineId }: { pipelineId: string }) {
   const interfaces = useQuery({
     queryKey: ["delivery", "interfaces", pipelineId],
     queryFn: () => deliveryApi.interfaces(pipelineId),
   });
+  useDeliveryAbout(interfaces.data);
   const first = interfaces.data?.[0];
   const partitions = useMemo(
     () => [...new Set((interfaces.data ?? []).map((row) => row.partition ?? null).filter((name): name is string => name !== null))],

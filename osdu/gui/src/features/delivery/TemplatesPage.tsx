@@ -10,6 +10,7 @@ import type { AddressTab } from "@/hooks/useAddressTab";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useRememberedAddressTab } from "@/hooks/useRememberedAddressTab";
 import { usePagedRows } from "@/hooks/useTablePaging";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { downloadText } from "@/lib/download";
 import { deliveryApi, type DeliveryTemplate } from "../../api/delivery";
 import { useAuth } from "@/auth/AuthContext";
@@ -27,6 +28,7 @@ import { ProblemsLine, RepositoryPicker } from "./RepositoryGrid";
 import { repositoryGrouping } from "./repositoryGrouping";
 import { ALL_REPOSITORIES, countOf, inRepositoryOrder, latestOf, pickedRepository, repositoriesOf } from "./repositoryRows";
 import { TemplatesBrowseTab } from "./TemplatesBrowseTab";
+import { templateAbout } from "./linkAbout";
 import { problemText } from "./problemText";
 import { entityName, fileName, templateSchemaQuery } from "./templateFormat";
 import { ProblemView, TemplateSheet } from "./TemplateSheet";
@@ -164,6 +166,11 @@ export default function TemplatesPage() {
     queryFn: () => deliveryApi.templateDetail(opened!.repoId, opened!.path),
     enabled: opened !== null,
   });
+
+  // The template open in the sheet is what a link opens the page on.
+  const openKind = opened === null || link === null ? null : opened.kind ?? detail.data?.kind ?? null;
+  useTabSection(openKind === null ? undefined : entityName(openKind));
+  useOpenAbout(openKind === null ? undefined : templateAbout(openKind));
 
   const closeSheet = () => {
     setOpened(null);

@@ -147,9 +147,19 @@ partition the inventory is of, whichever one is picked.
 
 The link sign beside a page's title copies a link to the page as it is shown, and the one in a card's heading a link that
 opens the page on that card. Pasted into Teams or a mail it reads as what it opens, `welllog_01_osdu · Records · OSDU
-Delivery`, and it keeps the tab, the partition and the page's own search. What the card a chat draws for a link says, and
-why it names the sort of page and not the flow, is in
-[SQLFlow's guide](../../../../sqlflow/docs/reference/guides/share-a-page.md).
+Delivery`, and it keeps the tab, the partition and the page's own search.
+
+Where a chat draws a card for the link, the card says what the link shows. A delivery flow's Records tab, narrowed to one
+well and to what is held, reads:
+
+> **welllog_01_osdu · Records**
+> Held records, matching F-12. Delivers WellLog records from dw.WellLog to OSDU, partition dev
+
+A record's card says its type, its flow and its partition, a mapping's what it renders from which table, an assertion
+report's which records it judges, and the explorer's which kind is being looked at. Nothing is looked up for a card: the
+page writes the two lines into its own address, so whoever is sent the link reads them, signed in or not. How that works,
+and how to send a link without them, is in
+[SQLFlow's guide](../../../../sqlflow/docs/reference/guides/share-a-page.md#the-card-a-chat-shows).
 
 ## The home page
 

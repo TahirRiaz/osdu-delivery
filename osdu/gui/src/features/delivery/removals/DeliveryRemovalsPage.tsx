@@ -16,6 +16,7 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
 import { TruncatedText } from "@/components/TruncatedText";
 import { TriggerRunDialog } from "@/features/runs/TriggerRunDialog";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { cn } from "@/lib/utils";
 import { REMOVED_KEY_STATES, removalApi, type RemovalEntry, type RemovalFlow, type RemovedKeyState } from "../../../api/removals";
 import { useActivePartition } from "../activePartition";
@@ -24,6 +25,7 @@ import { ProblemView } from "../TemplateSheet";
 import { DeletionCounts, MarksWithheld, RemovalRunPill } from "./RemovalBadges";
 import { RemovalEntryView } from "./RemovalEntryView";
 import type { RemovalShow } from "./RemovalViewSwitch";
+import { removalAbout } from "../linkAbout";
 import { ledgerName, removalRoute } from "./removalFormat";
 
 /** How often the removals are read again, so a run under way shows what it found as it lands. */
@@ -119,6 +121,8 @@ export default function DeliveryRemovalsPage() {
     ? undefined
     : listed.find((item) => item.flow.pipelineId === askedFlow && (askedRemoval === null || item.entry.name === askedRemoval))
       ?? listed.find((item) => item.flow.pipelineId === askedFlow);
+  useTabSection(current?.entry.name);
+  useOpenAbout(current === undefined ? undefined : removalAbout(current.entry.flow, current.flow.partition));
   const view = params.get("view") === "runs" ? "runs" : "deletions";
   const state = stateOf(params.get("state"));
 

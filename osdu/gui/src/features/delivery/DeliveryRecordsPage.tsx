@@ -8,10 +8,12 @@ import { FilterCombobox, type FilterOption } from "@/components/FilterCombobox";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
 import { downloadFileName } from "@/lib/download";
+import { useOpenAbout } from "@/layout/workbench/TabsContext";
 import { useActivePartition } from "./activePartition";
 import { useAddressPartition } from "./useAddressPartition";
 import { ExportRecordsButton } from "./ExportRecordsButton";
 import { ledgerFlowOptions } from "./ledgerFlowOptions";
+import { recordsAbout } from "./linkAbout";
 import { RecordLookupTable, type LookupReach } from "./RecordLookupTable";
 import { isNarrowed, recordSearchQuery } from "./recordSearch";
 import { RecordSearchFields } from "./RecordSearchFields";
@@ -54,6 +56,8 @@ export default function DeliveryRecordsPage() {
   const narrowed = isNarrowed(search) || flow !== "";
   const [reached, setReached] = useState<LookupReach | null>(null);
   const flowLabel = flow === "" ? null : flowOptions.find((option) => option.value === flow)?.label ?? flow;
+  const listed = recordsAbout({ term: search.term, status: search.status, drifted: search.drifted, flow: flowLabel });
+  useOpenAbout(listed === undefined || active === null ? listed : `${listed}, partition ${active}`);
 
   return (
     <Page data-testid="page-delivery-records">

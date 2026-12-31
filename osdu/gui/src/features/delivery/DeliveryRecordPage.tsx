@@ -18,7 +18,7 @@ import { IdChip } from "@/components/IdChip";
 import { PageTitleActions } from "@/components/PageTitleActions";
 import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
 import { Page } from "@/components/Page";
-import { useTabTitle } from "@/layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "@/layout/workbench/TabsContext";
 import { BlockedBadge, RecordStatusBadge, RestrictedBadge, RestrictedUntilCompleteBadge } from "./DeliveryBadges";
 import { RecordJourney, RecordMilestones } from "./RecordJourney";
 import { RecordName } from "./RecordName";
@@ -26,6 +26,7 @@ import { RECORD_ARTIFACTS_SHOWN, RecordArtifacts, RecordUndoNotice } from "./Rec
 import { RecordEnrichments } from "./RecordEnrichments";
 import { RecordOsduView } from "./RecordOsduView";
 import { RecordParentChips } from "./RecordParentChips";
+import { recordAbout } from "./linkAbout";
 import { readableInOsdu, wroteToOsdu } from "./recordTarget";
 import { settle } from "./answers";
 import { RecordRenderTab, type RenderResults } from "./RecordRenderTab";
@@ -140,6 +141,9 @@ function DeliveryRecordContent({ flowId, deliveryKey }: DeliveryRecordRef) {
     refetchInterval: 15000,
   });
   useTabTitle(query.data ? (query.data.record.label ?? query.data.record.sourceKey) : undefined);
+  useTabAbout(query.data === undefined ? undefined : recordAbout({
+    targetId: query.data.record.targetId, flowName: query.data.flowName, partition: query.data.partition,
+  }));
 
   // The Enrichments tab is there for a record its mapping adds something to; a link to it of any other opens the Timeline.
   const tabs = enrichments.data?.length === 0 ? RECORD_TABS.filter((candidate) => candidate.value !== "enrichments") : RECORD_TABS;

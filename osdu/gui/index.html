@@ -13,19 +13,15 @@
     <meta name="theme-color" content="#283e56" />
     <title>OSDU Delivery</title>
     <meta name="description" content="Wells, logs, seismic, production data and more: delivered, kept in sync, and traceable record by record." />
-    <!-- The card a chat or a mail shows for a link. The web server names the page the link opens in the title and gives
-         the picture its whole address (sqlflow/gui/docker/link-previews.mjs); everything else a page holds needs a sign-in, so a
-         card never says it. -->
+    <!-- The card a chat or a mail shows for a link: what the page is called and what it shows, and nothing else, so ten
+         links in a chat read as ten different things rather than as one advertisement. The web server fills in what the
+         link's own address says (sqlflow/gui/docker/link-previews.mjs); what a page holds needs a sign-in, so
+         a card never says more than its link does. -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="OSDU Delivery" />
     <meta property="og:title" content="OSDU Delivery" />
     <meta property="og:description" content="Wells, logs, seismic, production data and more: delivered, kept in sync, and traceable record by record." />
-    <meta property="og:image" content="/brand/link-preview.png" />
-    <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="OSDU Delivery: get any data into OSDU, configured, not coded" />
-    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:card" content="summary" />
     <!-- Puts on the design and mode this browser wore last before the page first paints, so no other appearance shows
          first, as SQLFlow's index.html does: the ones kept under the keys sqlflow/gui/src/theme/designs.ts names, or the
          operating system's mode when none is kept. The workbench settles it once it knows the designs its modules add. -->
