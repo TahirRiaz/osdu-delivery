@@ -25,7 +25,7 @@
 #
 # Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
 # pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
-FROM rust:1.100-slim-trixie@sha256:996ea1f6b13cbc7c6af06cca5e109a178aadc9717bfcd58ca64240f9bbc15e7c AS build
+FROM rust:1.100-slim-trixie@sha256:ad7ede69a91f2774ba938f9beeb7971568f056854f269b7be7b27cfb4d72062e AS build
 WORKDIR /src
 # The server compiles its documentation and the key census into the binary through repository-relative paths, so the
 # build keeps the repository's shape: SQLFlow's server and language engine with the reference pages they embed, and
@@ -39,7 +39,7 @@ COPY osdu/docs/ osdu/docs/
 # --locked: the build is the one the committed lock file names, which is the one the tests ran against.
 RUN cargo build --release --locked --manifest-path osdu/hosts/osdu-delivery-mcp/Cargo.toml
 
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime
 # The updates Debian has published for the base image's packages since it was built, its security fixes among them (a
 # fix reaches the image when Debian ships it, not when the base image is next rebuilt, and CI's scan fails an image that
 # still lacks one: CONTRIBUTING.md, Dependencies), then the TLS trust roots for the outbound rustls connection to the
