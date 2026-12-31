@@ -28,7 +28,7 @@
 
 # Each base image is named by its tag and pinned by its digest: a build takes the image the tag named when it was
 # pinned, never one the tag was moved to since. Dependabot moves the digests (.github/dependabot.yml).
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:20ea3ff66cb468380b277c332b64cf816a385e44179a11f43fbd9385de4b0f60 AS build
 WORKDIR /src
 COPY . .
 # Framework-dependent publish; building inside the linux SDK image restores the linux-x64 native assets the engine
@@ -36,7 +36,7 @@ COPY . .
 RUN dotnet publish osdu/hosts/SqlFlow.Delivery.Worker.Host/SqlFlow.Delivery.Worker.Host.csproj \
     -c Release -o /app /p:UseAppHost=false
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:521b9fe16b7ddb58d74c6b8c2a9a5cce1c1b75cfa9a76a51086a88362a10f4d8 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:5248d1fe87c7a74753b99db96a1509850cd22329285e614a2b58a21956ab785d AS runtime
 # The updates Ubuntu has published for the base image's packages since it was built, its security fixes among them: a
 # fix reaches the image when Ubuntu ships it, not when the base image is next rebuilt, and CI's scan fails an image that
 # still lacks one (CONTRIBUTING.md, Dependencies).
