@@ -23,7 +23,7 @@ import { RunDuration } from "@/components/RunDuration";
 import { TruncatedText } from "@/components/TruncatedText";
 import { SectionLink } from "@/components/SectionLink";
 import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
-import { useTabTitle } from "@/layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "@/layout/workbench/TabsContext";
 import { SubmissionStatusBadge } from "./DeliveryBadges";
 import { SubmissionCounts } from "./DeliveryFlowPanel";
 import { DeliveredByLine } from "./DeliveryReasonView";
@@ -31,6 +31,7 @@ import { prettyJson } from "./prettyJson";
 import { ReversalCard } from "./ReversalCard";
 import { ReverseButton } from "./ReverseButton";
 import { shortId } from "./idTail";
+import { submissionAbout } from "./linkAbout";
 
 /** Everything the ledger holds about one submission: what it was, how it went, every attempt it produced, and the runs
  * that carried it, with a way back to the records it touched and the reversal of what it put into OSDU. */
@@ -132,6 +133,9 @@ function SubmissionContent({ submissionId }: { submissionId: string }) {
     refetchInterval: 10000,
   });
   useTabTitle(query.data ? `Submission ${shortId(submissionId)}` : undefined);
+  useTabAbout(query.data === undefined
+    ? undefined
+    : submissionAbout({ ...query.data.submission, partition: query.data.partition ?? query.data.submission.partition }));
   const [tab, openTab] = useAddressTab(SUBMISSION_TABS, "attempts");
 
   // The reversal of this submission, once one was asked for. A reverse run just queued opens it when it starts, so the page

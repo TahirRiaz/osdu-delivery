@@ -35,9 +35,9 @@ RUN sed -i 's/\r$//' /src/osdu/deploy/docker/40-runtime-config.sh \
 # The hash of each inline script the built page holds, which the Content-Security-Policy the container writes at start
 # allows by name: computed here with SQLFlow's tool, from the file the image serves, so the policy always matches it.
 RUN node /src/sqlflow/gui/docker/csp-script-hashes.mjs /src/osdu/gui/dist/index.html > /src/csp-script-hashes
-# What nginx puts into the document so a link's card names the page it opens, and the picture by its whole address:
-# written with SQLFlow's tool from the pages SQLFlow declares and this product's.
-RUN node /src/sqlflow/gui/docker/link-previews.mjs /src/osdu/gui/dist/index.html /src \
+# What nginx puts into the document so a link's card says what the link opens: written with SQLFlow's tool from the pages
+# SQLFlow declares and this product's.
+RUN node /src/sqlflow/gui/docker/link-previews.mjs /src/osdu/gui/dist/index.html /src/link-previews \
     /src/sqlflow/gui/docker/link-previews.json /src/osdu/deploy/docker/link-previews.json
 
 # nginx's mainline line: 1.27 has had no image since June 2025, so its Alpine packages no longer took their fixes.
@@ -46,13 +46,15 @@ FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c68
 # fix reaches the image when Alpine ships it, not when the base image is next rebuilt, and CI's scan fails an image that
 # still lacks one (CONTRIBUTING.md, Dependencies). nginx itself comes from nginx.org's packages, which the upgrade leaves
 # as they are. The base image runs as nginx (uid 101), so the upgrade runs as root and the image goes back to 101.
+# The module that runs the script saying what a link opens is in the base image, which loads none: a module is loaded at the
+# top of the main configuration.
 USER root
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+    && sed -i '1i load_module modules/ngx_http_js_module.so;' /etc/nginx/nginx.conf
 USER 101
 COPY --from=build --chown=nginx:nginx /src/osdu/gui/dist /usr/share/nginx/html
 COPY osdu/deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/osdu/deploy/docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 COPY --from=build /src/csp-script-hashes /etc/nginx/csp-script-hashes
-COPY --from=build /src/link-previews.conf /etc/nginx/conf.d/link-previews.conf
-COPY --from=build /src/link-previews-server.conf /etc/nginx/link-previews-server.conf
+COPY --from=build /src/link-previews /etc/nginx/link-previews
 EXPOSE 8080

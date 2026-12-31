@@ -5,10 +5,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthContext";
 import { CorrelationError } from "@/components/CorrelationError";
+import { isHostedPage } from "@/embed/hostState";
+import { useAddressCard } from "@/layout/addressCard";
 import { useWindowTitle } from "@/layout/useWindowTitle";
 import { deliveryApi, type DeliveryRecordRef } from "../../api/delivery";
 import { RecordStatusBadge } from "./DeliveryBadges";
 import { RecordOsduView } from "./RecordOsduView";
+import { osduRecordAbout } from "./linkAbout";
 import { wroteToOsdu } from "./recordTarget";
 import { useRecordOsduRead } from "./useRecordOsduRead";
 
@@ -38,6 +41,7 @@ function OsduRecordWindow({ flowId, deliveryKey }: DeliveryRecordRef) {
 
   // The window's title names the record, so a second screen of windows tells one from another in the task bar.
   useWindowTitle(label ?? undefined, label === null ? undefined : "OSDU");
+  useAddressCard(detail === undefined ? {} : { title: label ?? undefined, about: osduRecordAbout(detail.record.targetId, detail.partition) }, !isHostedPage());
 
   if (query.isError) {
     return (

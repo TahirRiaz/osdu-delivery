@@ -37,6 +37,7 @@
     "src/features/delivery/enrichSteps.ts",
     "src/features/delivery/enrichmentText.ts",
     "src/features/delivery/issueText.ts",
+    "src/features/delivery/linkAbout.ts",
     "src/features/delivery/findingText.ts",
     "src/features/delivery/recordTarget.ts",
     "src/features/delivery/recordStory.ts",
@@ -77,7 +78,10 @@
     "src/features/delivery/explorer/dimension/flowFileQuestion.ts",
     "src/features/delivery/explorer/cache/cacheStory.ts",
     "src/features/delivery/compute/computeUsageModel.ts",
+    "../../sqlflow/gui/src/features/repos/project.ts",
+    "../../sqlflow/gui/src/lib/pageAbout.ts",
     "../../sqlflow/gui/src/lib/pageLink.ts",
+    "../../sqlflow/gui/src/modules/runMeasure.ts",
     "../../sqlflow/gui/src/lib/time.ts",
     "../../sqlflow/gui/src/features/chat/columnLineage.ts",
     "../../sqlflow/gui/src/features/chat/explain.ts"

@@ -12,6 +12,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { cn } from "@/lib/utils";
 import { deliveryApi, type DeliveryDimensionFlow, type DeliveryDimensionView, type DeliveryDimensionViewDetail } from "../../../api/delivery";
 import { useActivePartition } from "../activePartition";
@@ -267,6 +268,9 @@ export function DimensionViewWorkspace({ name, tab, onTab, onOpen, onBack, onOpe
     queryFn: () => deliveryApi.dimensionView(name),
     refetchInterval: REFRESH_MS,
   });
+
+  useTabSection(name);
+  useOpenAbout("A view that joins the dimensions built from OSDU records");
 
   if (detail.isError) {
     return (

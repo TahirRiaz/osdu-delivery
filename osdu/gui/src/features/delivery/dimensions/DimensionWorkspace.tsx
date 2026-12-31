@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
 import { RelativeTime } from "@/components/RelativeTime";
 import { RichTooltip } from "@/components/RichTooltip";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { cn } from "@/lib/utils";
 import { KindText } from "../KindText";
 import { counted } from "../assertions/assertionFormat";
@@ -23,6 +24,8 @@ import { DimensionRemoveButton } from "./DimensionRemoveButton";
 import { DimensionTableGrid } from "./DimensionTableGrid";
 import { DimensionValueSheet } from "./DimensionValueSheet";
 import { DimensionValues } from "./DimensionValues";
+import { useActivePartition } from "../activePartition";
+import { dimensionAbout } from "../linkAbout";
 import { DIMENSION_VIEWS, STANDING_VISUALS, coverage, percent, type DimensionEntry, type DimensionView } from "./dimensionFormat";
 
 /** What each tab is for, as hovering its name says it. */
@@ -202,6 +205,9 @@ export function DimensionWorkspace({ entry, siblings, view, onView, value, onVal
   onRemoved?: () => void;
 }) {
   const { dimension, flow } = entry;
+  const [active] = useActivePartition();
+  useTabSection(dimension.name);
+  useOpenAbout(dimensionAbout(dimension.description, dimension.kind, active));
   const current = dimension.current;
   const covered = current === null ? null : coverage(current);
   const labelled = dimension.label.length > 0;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { shownSearch } from "@/layout/addressCard";
 import {
   composeDimension, dimensionKeyCandidates, dimensionKeys, explorerApi, type DimensionDraft, type DimensionKeysRequest, type ExplorerIndex,
 } from "../../../../api/explorer";
@@ -72,7 +73,7 @@ export function useDimensionBuild({ partition, reachable, scopeKind, recordId, r
   // navigation of the explorer's is still being applied, and only where it says something else.
   const address = params.toString();
   useEffect(() => {
-    const current = new URLSearchParams(window.location.search);
+    const current = new URLSearchParams(shownSearch());
     const wanted = draft === null ? null : draftParam(draft);
     if (current.get(DRAFT_PARAM) === wanted) {
       return;

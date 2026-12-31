@@ -10,7 +10,7 @@ import { CodeView } from "@/components/CodeView";
 import { GlyphRef } from "@/components/GlyphRef";
 import { PageTitleActions } from "@/components/PageTitleActions";
 import { useAddressTab, type AddressTab } from "@/hooks/useAddressTab";
-import { useTabTitle } from "@/layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "@/layout/workbench/TabsContext";
 import { deliveryApi, type DeliveryMappingDetail } from "../../api/delivery";
 import { KindText } from "./KindText";
 import { MappingCoverageView } from "./MappingCoverageView";
@@ -18,6 +18,7 @@ import { MappingLineage } from "./MappingLineage";
 import { MappingPicker } from "./MappingPicker";
 import { MappingShapeView } from "./MappingShapeView";
 import { MappingStatus } from "./MappingStatus";
+import { mappingAbout } from "./linkAbout";
 import { MappingOverview } from "./overview/MappingOverview";
 import { StagedRecordsTab } from "./StagedRecordsTab";
 import { ProblemView } from "./TemplateSheet";
@@ -171,6 +172,7 @@ export default function DeliveryMappingPage() {
   });
   const detail = mapping.data;
   useTabTitle(detail?.mapping.reference);
+  useTabAbout(detail === undefined ? undefined : mappingAbout(detail.mapping.kind));
 
   return (
     <div className="flex flex-col gap-2" data-testid="page-delivery-mapping">

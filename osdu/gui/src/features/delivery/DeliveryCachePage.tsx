@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
+import { pageTitle } from "@/lib/pageTitle";
 import { cn } from "@/lib/utils";
 import { isApiError } from "@/api/client";
 import { deliveryApi, type DeliveryCache, type DeliveryCacheFlow } from "../../api/delivery";
@@ -30,6 +32,7 @@ import { useAddressPartition } from "./useAddressPartition";
 import { DeliveryCacheApprovals } from "./DeliveryCacheApprovals";
 import { DeliveryCacheSetup } from "./DeliveryCacheSetup";
 import { parseSetupNode, type SetupNode } from "./cacheSetupNode";
+import { cacheAbout } from "./linkAbout";
 import { CacheCompareDialog, DeliveryCacheHistory } from "./DeliveryCacheHistory";
 import { DEFAULT_VERSIONS_KEPT } from "./cacheVersionsKept";
 import { DeliveryCacheRecords } from "./DeliveryCacheRecords";
@@ -449,6 +452,8 @@ function CacheWorkbench({ cache, tab, section, node, onNode, type, onTab, onType
 
   const types = summarizeTypes(cache);
   const scoped = type === null ? null : types.find((candidate) => candidate.name === type) ?? null;
+  useTabSection(pageTitle(scoped?.name, tab === "records" ? undefined : `${tab.charAt(0).toUpperCase()}${tab.slice(1)}`));
+  useOpenAbout(cacheAbout(tab, scoped?.name ?? null, cache.scope));
   const approvalTypes = cache.types.filter((candidate) => candidate.onChange === "approve").map((candidate) => candidate.name);
   const records = types.reduce((sum, candidate) => sum + candidate.items, 0);
   const heldTypes = types.filter((candidate) => candidate.items > 0).length;

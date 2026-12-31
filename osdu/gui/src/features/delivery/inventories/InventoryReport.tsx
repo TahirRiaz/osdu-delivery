@@ -22,6 +22,7 @@ import { TruncatedText } from "@/components/TruncatedText";
 import { isApiError } from "@/api/client";
 import { TriggerRunDialog } from "@/features/runs/TriggerRunDialog";
 import { formatDurationSeconds, parseUtc } from "@/lib/time";
+import { useOpenAbout, useTabSection } from "@/layout/workbench/TabsContext";
 import { cn } from "@/lib/utils";
 import type { ExplorerFilter } from "../../../api/explorer";
 import {
@@ -40,6 +41,7 @@ import { InventoryLookupBox } from "./InventoryLookup";
 import { InventoryRecordsGrid } from "./InventoryRecordsGrid";
 import { InventoryRemovals } from "./InventoryRemovals";
 import { InventoryConditionsBar } from "./InventorySelectionParts";
+import { inventoryAbout } from "../linkAbout";
 import { matchedCounts, useConditionSentence, useInventorySelection, useInventorySelectionById } from "./inventorySelection";
 import { DuplicateSelectionBar } from "./duplicates/DuplicateSelectionBar";
 import { duplicateSelectionSentence } from "./duplicates/duplicateModel";
@@ -445,6 +447,8 @@ export function InventoryReport({
     queryFn: () => inventoryApi.removals(reference.partition, reference.inventoryId, RUNS_SHOWN),
     refetchInterval: (query) => ((query.state.data ?? []).some((r) => r.status === "running") ? REMOVAL_REFRESH_MS : IDLE_REFRESH_MS),
   });
+  useTabSection(detail.data?.inventory.name);
+  useOpenAbout(detail.data === undefined ? undefined : inventoryAbout(detail.data.inventory.kind, reference.partition));
   const conditionSentence = useConditionSentence(detail.data?.inventory.kind, conditions);
   const sentence = byNumber ? duplicateSelectionSentence(picked) : conditionSentence;
 

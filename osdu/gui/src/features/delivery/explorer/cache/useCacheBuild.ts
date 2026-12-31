@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { shownSearch } from "@/layout/addressCard";
 import { composeCacheType, explorerApi, type CacheTypeDraft } from "../../../../api/explorer";
 import { kindMatches, type AmbiguousPick, type SegmentFilter } from "../dimension/dimensionDraft";
 import { applyCachePlan, planCachePick, type CachePick, type CachePlan } from "./cacheDraft";
@@ -45,7 +46,7 @@ export function useCacheBuild({ partition, reachable, scopeKind, recordId, recor
   // The address follows the build: written over the address as it stands now, and only where it says something else.
   const address = params.toString();
   useEffect(() => {
-    const current = new URLSearchParams(window.location.search);
+    const current = new URLSearchParams(shownSearch());
     const wanted = draft === null ? null : cacheDraftParam(draft);
     if (current.get(CACHE_PARAM) === wanted) {
       return;

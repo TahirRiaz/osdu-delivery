@@ -222,11 +222,18 @@ service the bundled design loads its typeface and logo from ([the designs](../co
 A value that is not an http or https address stops the container, naming the variable, rather than reaching nginx. The
 VS Code extension does not use this image: it loads its own build of the pages with its own policy.
 
-nginx also writes two things into the document it answers with, for the card a chat shows for a link: the sort of page
-the address opens (`Pipeline`), one of a fixed list the image is built with, and the address of the card's picture, from
-the request's own `Host`, written only when it is a plain name and port. Nothing else of the address is repeated, and
-nothing a page holds is said to a request, which carries no session
-([sharing a page](../../../../sqlflow/docs/reference/guides/share-a-page.md#the-card-a-chat-shows)).
+nginx also writes two lines into the document it answers with, for the card a chat shows for a link: what the page is
+called and what it shows. Both come from the request's own address (`title` and `about`), where the page wrote them;
+nothing is looked up, so a request without a session learns nothing the link did not already say
+([sharing a page](../../../../sqlflow/docs/reference/guides/share-a-page.md#the-card-a-chat-shows)). Two things follow:
+
+- **Names travel in addresses.** The name of a flow, a table, a record or a search is in the address of its page, so it is
+  in the link someone sends, in their browser's history, in the access log of nginx and in that of any proxy on the way.
+  What the page writes there never holds a record's contents, a server, a connection, a path or a secret.
+- **Anyone can write an address.** What one says is bounded (120 and 240 characters), rid of control, zero-width and
+  direction-changing characters, refused when it holds a web address, and escaped before it is written into the document;
+  only the pages of the list the image is built with are told so, and the sign-in page always reads as the product. A
+  script in it stays text, and the policy above would not run it.
 
 ## Each caller's address
 

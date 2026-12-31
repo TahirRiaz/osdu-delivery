@@ -12,7 +12,7 @@ import { pipelineApi } from "@/api/endpoints";
 import { IdChip } from "@/components/IdChip";
 import { Page } from "@/components/Page";
 import { PageHeader } from "@/components/PageHeader";
-import { useTabTitle } from "@/layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "@/layout/workbench/TabsContext";
 import { parseUtc } from "@/lib/time";
 import { deliveryApi, type DeliveryAssertionRun, type DeliveryAssertionRunDetail, type DeliveryTestResult, type TestOutcome } from "../../../api/delivery";
 import { KindText } from "../KindText";
@@ -20,6 +20,7 @@ import { ProblemView } from "../TemplateSheet";
 import { AssertionRunStatusBadge, OutcomeBar, StatusStrip, type StripCell } from "./AssertionBadges";
 import { ResultRow } from "./AssertionResultRow";
 import { AssertionRunDialog, ReportDownloads, type AssertionLaunch } from "./AssertionRunDialog";
+import { assertionReportAbout } from "../linkAbout";
 import { OUTCOME_ORDER, counted, duration, selectionText } from "./assertionFormat";
 import { shortId } from "../idTail";
 
@@ -114,6 +115,7 @@ export default function AssertionReportPage() {
     staleTime: 60000,
   });
   useTabTitle(valid ? `Report #${assertionRunId}` : undefined);
+  useTabAbout(detail.data === undefined ? undefined : assertionReportAbout(detail.data.run));
 
   const results = useMemo(() => {
     const all = detail.data?.results ?? [];
