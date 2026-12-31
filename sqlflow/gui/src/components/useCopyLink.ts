@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { isHostedPage, usePageAddress } from "../embed/hostState";
+import { useActiveCard } from "../layout/workbench/TabsContext";
+import { shownSearch } from "../layout/addressCard";
+import { withLinkCard } from "../lib/linkCard";
 import { sectionAddress } from "../lib/pageLink";
 import { sectionTitle } from "../lib/pageTitle";
 import { copyLink } from "./copyLink";
@@ -26,6 +29,7 @@ export function useCopyLink(): {
   copy: (section?: LinkedSection) => void;
 } {
   const address = usePageAddress();
+  const card = useActiveCard();
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -42,13 +46,16 @@ export function useCopyLink(): {
     }
 
     const link = section === undefined
-      ? { name: document.title, address }
-      : { name: sectionTitle(section.name, document.title), address: sectionAddress(address, section.id) };
+      ? { name: document.title, address: withLinkCard(address, card) }
+      : {
+        name: sectionTitle(section.name, document.title),
+        address: sectionAddress(withLinkCard(address, { ...card, title: sectionTitle(section.name, card.title ?? "") }), section.id),
+      };
     const hosted = isHostedPage();
     void copyLink(link, hosted ? "The editor refused the clipboard." : "Copy it from the address bar instead.").then((done) => {
       if (!done) {
         if (section !== undefined && !hosted) {
-          navigate({ search: window.location.search, hash: section.id }, { replace: true });
+          navigate({ search: shownSearch(), hash: section.id }, { replace: true });
         }
 
         return;
@@ -61,7 +68,7 @@ export function useCopyLink(): {
 
       timer.current = setTimeout(() => setCopied(false), SAID_FOR_MS);
     });
-  }, [address, navigate]);
+  }, [address, card, navigate]);
 
   return { available: address !== null, copied, copy };
 }

@@ -10,6 +10,7 @@ import { holdEntraSignInAnswer, isEntraSignInResponse } from "./auth/entraSignIn
 import { Toaster } from "./components/ui/sonner";
 import { TooltipProvider } from "./components/ui/tooltip";
 import { loadRuntimeConfig } from "./config/runtime";
+import { keepCardsFromRouter } from "./layout/addressCard";
 import { applyRuntimeBranding, branding } from "./modules/branding";
 import { registerModules, type GuiModule } from "./modules/registry";
 import { ThemeModeProvider } from "./theme/ThemeModeContext";
@@ -52,6 +53,9 @@ export function renderApp(modules: readonly GuiModule[] = []): void {
     holdEntraSignInAnswer(window.location.hash);
     window.history.replaceState(null, "", "/login");
   }
+
+  // What a link says of its page for a chat's card is for whoever draws the card, not for the page.
+  keepCardsFromRouter();
 
   registerModules(modules);
 

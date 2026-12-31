@@ -31,8 +31,9 @@ import { RunDuration } from "../../components/RunDuration";
 import { ActiveBadge, RunStatusBadge, ScheduleStateBadge } from "../../components/StatusBadge";
 import { TruncatedText } from "../../components/TruncatedText";
 import { useAddressTab } from "../../hooks/useAddressTab";
-import { useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
+import { useTabAbout, useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
 import { describedStepFacts, embeddedHealthCheckName } from "../../lib/definition";
+import { pipelineAbout } from "../../lib/pageAbout";
 import { formatBytes, formatDurationSeconds } from "../../lib/time";
 import { flowKindIdentity, flowKindToneClasses } from "../../modules/flowKinds";
 import { isLineageDescription } from "../../modules/lineageDescriptionKind";
@@ -461,6 +462,13 @@ export default function PipelineDetailPage() {
   // icon of its kind.
   useTabTitle(detailQuery.data?.name);
   useTabFlowKind(detailQuery.data?.kind);
+  useTabAbout(detailQuery.data === undefined ? undefined : pipelineAbout({
+    kindLabel: flowKindIdentity(detailQuery.data.kind).label,
+    runs: !isLineageDescription(detailQuery.data.kind) && !isReport(detailQuery.data.kind),
+    target: detailQuery.data.loadProfile.target,
+    relativePath: detailQuery.data.relativePath,
+    lifecycle: detailQuery.data.lifecycle,
+  }));
 
   // The tabs of a pipeline of its kind, and the one it opens on.
   const flowKind = detailQuery.data?.kind;

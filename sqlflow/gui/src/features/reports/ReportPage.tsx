@@ -23,7 +23,7 @@ import { reportsApi } from "../../api/endpoints";
 import { useAuth } from "../../auth/AuthContext";
 import { ScopeNotice } from "../../auth/RequireAuth";
 import type { Report, ReportParameter } from "../../api/types";
-import { useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
+import { useTabAbout, useTabFlowKind, useTabTitle } from "../../layout/workbench/TabsContext";
 import { REPORT_KIND } from "../../modules/reportKind";
 import { ReportParameters } from "./ReportParameters";
 import { ReportQuerySheet } from "./ReportQuerySheet";
@@ -119,6 +119,7 @@ export default function ReportPage() {
   const { reportId = "" } = useParams<{ reportId: string }>();
   const report = useQuery({ queryKey: [REPORT_KEY, reportId], queryFn: () => reportsApi.get(reportId) });
   useTabTitle(report.data?.title);
+  useTabAbout(report.data?.description ?? undefined);
   // The tab wears the report kind's icon, as a pipeline's tab wears its kind's.
   useTabFlowKind(report.data === undefined ? undefined : REPORT_KIND);
   // A report's queries run on a worker node as its page opens, which takes the operate scope.

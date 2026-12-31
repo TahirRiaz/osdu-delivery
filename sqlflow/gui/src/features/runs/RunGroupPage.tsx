@@ -28,7 +28,8 @@ import { RunStartedByLine } from "../../components/RunStartedBy";
 import { RunStatusBadge } from "../../components/StatusBadge";
 import { TruncatedText } from "../../components/TruncatedText";
 import { useRunDock } from "./RunDockContext";
-import { useTabTitle } from "../../layout/workbench/TabsContext";
+import { useTabAbout, useTabTitle } from "../../layout/workbench/TabsContext";
+import { runGroupAbout } from "../../lib/pageAbout";
 import { useRunGroupStream } from "./useRunGroupStream";
 
 const memberColumns: Column<RunSummary>[] = [
@@ -167,6 +168,14 @@ function RunGroupContent({ groupId }: { groupId: string }) {
   });
   // The group's scope label: its batch label in batch mode, its anchor flow's name in node mode.
   useTabTitle(query.data?.anchor);
+  useTabAbout(query.data === undefined ? undefined : runGroupAbout({
+    split: query.data.mode === "fanout",
+    memberCount: query.data.memberCount,
+    askedUtc: query.data.enqueuedUtc,
+    endedUtc: query.data.endedUtc,
+    succeeded: query.data.counts.succeeded,
+    failed: query.data.counts.failed,
+  }));
 
   // The live group: while any member is queued or running the member table is fed by the group's SSE stream
   // (each row updates the moment its flow's status or last action changes), and the header pills roll up from
